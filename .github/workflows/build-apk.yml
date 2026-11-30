@@ -1,0 +1,48 @@
+name: Build Tecymisut APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.10.2
+
+      - name: Chạy unit test & build APK Release (R8)
+        run: gradle testDebugUnitTest assembleRelease --no-daemon
+
+      - name: Đóng gói Tecymisut.apk
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk Tecymisut.apk
+          ls -lh Tecymisut.apk
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: Tecymisut-apk
+          path: Tecymisut.apk
+
+      - name: Phát hành Release mới nhất
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: native-build-${{ github.run_number }}
+        run: |
+          SIZE=$(du -h Tecymisut.apk | cut -f1)
+          gh release create "$TAG" Tecymisut.apk \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "Tecymisut Native (build ${{ github.run_number }} · $SIZE)" \
+            --notes "Bản Android thuần Kotlin + Jetpack Compose + Media3 (commit \`$GITHUB_SHA\`). Dung lượng APK: **$SIZE**."
