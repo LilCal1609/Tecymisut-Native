@@ -1,8 +1,15 @@
 package com.tecymisut.player.data
 
 import android.content.Context
+import android.net.Uri
+import com.tecymisut.player.model.ArtistStat
+import com.tecymisut.player.model.ListenEvent
+import com.tecymisut.player.model.RecapPeriod
+import com.tecymisut.player.model.RecapSummary
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.TrackSource
+import com.tecymisut.player.model.TrackStat
+import com.tecymisut.player.model.UserProfile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -13,17 +20,26 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.Calendar
 
 data class LibrarySnapshot(
     val liked: List<Track> = emptyList(),
+    val disliked: List<Track> = emptyList(),
     val recent: List<Track> = emptyList(),
     val searchHistory: List<String> = emptyList(),
+    val profile: UserProfile = UserProfile(),
+    val listenEvents: List<ListenEvent> = emptyList(),
 ) {
     val likedIds: Set<String> = liked.mapTo(HashSet()) { it.id }
+    val dislikedIds: Set<String> = disliked.mapTo(HashSet()) { it.id }
+    val playCounts: Map<String, Int> = listenEvents.groupingBy { it.trackId }.eachCount()
+    val totalListenSec: Int = listenEvents.sumOf { it.listenedSec }
+
+    fun playCountOf(trackId: String): Int = playCounts[trackId] ?: 0
 }
 
-// shortcut: lưu thư viện trong 1 tệp JSON gọn (atomic write), nâng lên Room SQLite nếu sau này có > vài nghìn bài/playlist
-class LibraryStore(context: Context) {
+// shortcut: lưu thư viện + hồ sơ + lịch sử nghe trong 1 tệp JSON gọn (atomic write), nâng lên Room SQLite nếu vượt vài nghìn bản ghi
+class LibraryStore(private val context: Context) {
     private val file = File(context.filesDir, "tecymisut_library.json")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _state = MutableStateFlow(loadFromDisk())
@@ -33,13 +49,80 @@ class LibraryStore(context: Context) {
         val cur = _state.value
         val exists = cur.liked.any { it.id == track.id }
         val nextLiked = if (exists) cur.liked.filterNot { it.id == track.id } else listOf(track) + cur.liked
-        commit(cur.copy(liked = nextLiked))
+        // Thích một bài thì tự gỡ khỏi danh sách không thích
+        val nextDisliked = if (!exists) cur.disliked.filterNot { it.id == track.id } else cur.disliked
+        commit(cur.copy(liked = nextLiked, disliked = nextDisliked))
+    }
+
+    fun toggleDislike(track: Track): Boolean {
+        val cur = _state.value
+        val exists = cur.disliked.any { it.id == track.id }
+        val nextDisliked = if (exists) cur.disliked.filterNot { it.id == track.id } else listOf(track) + cur.disliked
+        val nextLiked = if (!exists) cur.liked.filterNot { it.id == track.id } else cur.liked
+        val nextRecent = if (!exists) cur.recent.filterNot { it.id == track.id } else cur.recent
+        commit(cur.copy(disliked = nextDisliked, liked = nextLiked, recent = nextRecent))
+        return !exists
     }
 
     fun recordPlay(track: Track) {
         val cur = _state.value
+        if (track.id in cur.dislikedIds) return
         val nextRecent = (listOf(track) + cur.recent.filterNot { it.id == track.id }).take(40)
         commit(cur.copy(recent = nextRecent))
+    }
+
+    fun recordListen(track: Track, listenedSec: Int) {
+        if (listenedSec < 5) return
+        val cur = _state.value
+        val event = ListenEvent(
+            trackId = track.id,
+            title = track.title,
+            artist = track.artist,
+            thumbUrl = track.thumbUrl,
+            timestampMs = System.currentTimeMillis(),
+            listenedSec = listenedSec.coerceAtMost(3600),
+        )
+        val nextEvents = (listOf(event) + cur.listenEvents).take(5000)
+        commit(cur.copy(listenEvents = nextEvents))
+    }
+
+    fun updateProfileName(name: String) {
+        val cleaned = name.trim().take(32)
+        if (cleaned.isEmpty()) return
+        val cur = _state.value
+        commit(cur.copy(profile = cur.profile.copy(name = cleaned)))
+    }
+
+    fun saveGenres(genres: List<String>, markOnboarded: Boolean = true) {
+        val cur = _state.value
+        commit(
+            cur.copy(
+                profile = cur.profile.copy(
+                    selectedGenres = genres.distinct(),
+                    onboardingDone = markOnboarded || cur.profile.onboardingDone,
+                )
+            )
+        )
+    }
+
+    fun saveAvatarFromUri(sourceUri: Uri) {
+        scope.launch {
+            try {
+                // Đặt tên kèm timestamp để Coil tải ngay ảnh mới không dính cache cũ
+                val outFile = File(context.filesDir, "avatar_${System.currentTimeMillis()}.jpg")
+                context.contentResolver.openInputStream(sourceUri)?.use { input ->
+                    outFile.outputStream().use { output -> input.copyTo(output) }
+                } ?: return@launch
+
+                // Dọn ảnh avatar cũ của app trong filesDir
+                val oldPath = _state.value.profile.avatarPath
+                commit(_state.value.copy(profile = _state.value.profile.copy(avatarPath = outFile.absolutePath)))
+                if (!oldPath.isNullOrBlank() && oldPath != outFile.absolutePath) {
+                    runCatching { File(oldPath).delete() }
+                }
+            } catch (_: Exception) {
+            }
+        }
     }
 
     fun addSearchHistory(query: String) {
@@ -64,10 +147,22 @@ class LibraryStore(context: Context) {
         if (!file.exists()) return LibrarySnapshot()
         return try {
             val root = JSONObject(file.readText())
+            val profObj = root.optJSONObject("profile")
+            val profile = if (profObj != null) {
+                UserProfile(
+                    name = profObj.optString("name").ifBlank { "Cal" },
+                    avatarPath = profObj.optString("avatarPath").takeIf { it.isNotBlank() && it != "null" },
+                    selectedGenres = decodeStrings(profObj.optJSONArray("selectedGenres")),
+                    onboardingDone = profObj.optBoolean("onboardingDone", false),
+                )
+            } else UserProfile()
             LibrarySnapshot(
                 liked = decodeTracks(root.optJSONArray("liked")),
+                disliked = decodeTracks(root.optJSONArray("disliked")),
                 recent = decodeTracks(root.optJSONArray("recent")),
                 searchHistory = decodeStrings(root.optJSONArray("searchHistory")),
+                profile = profile,
+                listenEvents = decodeEvents(root.optJSONArray("listenEvents")),
             )
         } catch (_: Exception) {
             LibrarySnapshot()
@@ -77,10 +172,20 @@ class LibraryStore(context: Context) {
     @Synchronized
     private fun saveToDisk(snapshot: LibrarySnapshot) {
         try {
+            val profJson = JSONObject()
+                .put("name", snapshot.profile.name)
+                .put("avatarPath", snapshot.profile.avatarPath)
+                .put("selectedGenres", JSONArray(snapshot.profile.selectedGenres))
+                .put("onboardingDone", snapshot.profile.onboardingDone)
+
             val root = JSONObject()
                 .put("liked", encodeTracks(snapshot.liked))
+                .put("disliked", encodeTracks(snapshot.disliked))
                 .put("recent", encodeTracks(snapshot.recent))
                 .put("searchHistory", JSONArray(snapshot.searchHistory))
+                .put("profile", profJson)
+                .put("listenEvents", encodeEvents(snapshot.listenEvents))
+
             val tmp = File(file.parentFile, "${file.name}.tmp")
             tmp.writeText(root.toString())
             if (!tmp.renameTo(file)) {
@@ -129,8 +234,95 @@ class LibraryStore(context: Context) {
         return out
     }
 
+    private fun encodeEvents(list: List<ListenEvent>): JSONArray = JSONArray().apply {
+        list.forEach { e ->
+            put(
+                JSONObject()
+                    .put("trackId", e.trackId)
+                    .put("title", e.title)
+                    .put("artist", e.artist)
+                    .put("thumbUrl", e.thumbUrl)
+                    .put("timestampMs", e.timestampMs)
+                    .put("listenedSec", e.listenedSec)
+            )
+        }
+    }
+
+    private fun decodeEvents(arr: JSONArray?): List<ListenEvent> {
+        if (arr == null) return emptyList()
+        val out = mutableListOf<ListenEvent>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val id = o.optString("trackId")
+            if (id.isBlank()) continue
+            out.add(
+                ListenEvent(
+                    trackId = id,
+                    title = o.optString("title"),
+                    artist = o.optString("artist"),
+                    thumbUrl = o.optString("thumbUrl").takeIf { it.isNotBlank() && it != "null" },
+                    timestampMs = o.optLong("timestampMs", 0L),
+                    listenedSec = o.optInt("listenedSec", 0),
+                )
+            )
+        }
+        return out
+    }
+
     private fun decodeStrings(arr: JSONArray?): List<String> {
         if (arr == null) return emptyList()
         return (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } }
+    }
+
+    companion object {
+        fun buildRecap(events: List<ListenEvent>, period: RecapPeriod, nowMs: Long = System.currentTimeMillis()): RecapSummary {
+            val cal = Calendar.getInstance().apply { timeInMillis = nowMs }
+            val year = cal.get(Calendar.YEAR)
+            val month = cal.get(Calendar.MONTH)
+
+            val filtered = when (period) {
+                RecapPeriod.ALL -> events
+                RecapPeriod.YEAR -> events.filter {
+                    val c = Calendar.getInstance().apply { timeInMillis = it.timestampMs }
+                    c.get(Calendar.YEAR) == year
+                }
+                RecapPeriod.MONTH -> events.filter {
+                    val c = Calendar.getInstance().apply { timeInMillis = it.timestampMs }
+                    c.get(Calendar.YEAR) == year && c.get(Calendar.MONTH) == month
+                }
+            }
+
+            val byTrack = filtered.groupBy { it.trackId }.map { (id, list) ->
+                val sample = list.first()
+                TrackStat(
+                    trackId = id,
+                    title = sample.title,
+                    artist = sample.artist,
+                    thumbUrl = sample.thumbUrl,
+                    playCount = list.size,
+                    totalSec = list.sumOf { it.listenedSec },
+                )
+            }.sortedWith(compareByDescending<TrackStat> { it.playCount }.thenByDescending { it.totalSec })
+
+            val byArtist = filtered
+                .groupBy { it.artist.split(",").firstOrNull()?.trim().orEmpty().ifBlank { "Không rõ" } }
+                .map { (artist, list) ->
+                    ArtistStat(
+                        artist = artist,
+                        playCount = list.size,
+                        totalSec = list.sumOf { it.listenedSec },
+                    )
+                }
+                .sortedWith(compareByDescending<ArtistStat> { it.totalSec }.thenByDescending { it.playCount })
+
+            return RecapSummary(
+                totalSeconds = filtered.sumOf { it.listenedSec },
+                totalPlays = filtered.size,
+                uniqueTracks = byTrack.size,
+                uniqueArtists = byArtist.size,
+                topTracks = byTrack.take(10),
+                topArtists = byArtist.take(8),
+            )
+        }
     }
 }

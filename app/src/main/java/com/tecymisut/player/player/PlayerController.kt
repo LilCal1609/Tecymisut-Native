@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.graphics.drawable.BitmapDrawable
 import android.net.Uri
+import android.os.SystemClock
 import androidx.compose.ui.graphics.Color
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -18,6 +19,8 @@ import coil.request.ImageRequest
 import coil.request.SuccessResult
 import com.tecymisut.player.data.InnerTubeClient
 import com.tecymisut.player.data.LibraryStore
+import com.tecymisut.player.data.LyricsClient
+import com.tecymisut.player.model.LyricsData
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.TrackSource
 import kotlinx.coroutines.CoroutineScope
@@ -55,6 +58,12 @@ data class PlaybackProgress(
     val durationMs: Long = 0L,
 )
 
+data class LyricsUiState(
+    val trackId: String? = null,
+    val loading: Boolean = false,
+    val data: LyricsData? = null,
+)
+
 class PlayerController(
     private val context: Context,
     private val libraryStore: LibraryStore,
@@ -65,20 +74,35 @@ class PlayerController(
     private val _uiState = MutableStateFlow(PlaybackUiState())
     val uiState: StateFlow<PlaybackUiState> = _uiState.asStateFlow()
 
-    // Tách riêng progress Flow để thanh tiến trình không làm vẽ lại danh sách Home/Search/Library
+    // Tách riêng progress Flow để thanh tiến trình không làm vẽ lại Home/Search/Library/Profile
     private val _progress = MutableStateFlow(PlaybackProgress())
     val progress: StateFlow<PlaybackProgress> = _progress.asStateFlow()
+
+    private val _lyrics = MutableStateFlow(LyricsUiState())
+    val lyrics: StateFlow<LyricsUiState> = _lyrics.asStateFlow()
 
     private var controller: MediaController? = null
     private var loadJob: Job? = null
     private var tintJob: Job? = null
+    private var lyricsJob: Job? = null
     private var prefetchJob: Job? = null
     private var progressJob: Job? = null
 
+    // Theo dõi thời gian nghe thật của bài đang phát để ghi vào thống kê / Recap
+    private var trackedSong: Track? = null
+    private var accumulatedListenMs: Long = 0L
+    private var playingSinceMs: Long = 0L
+
     private val listener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (isPlaying) {
+                playingSinceMs = SystemClock.elapsedRealtime()
+                startProgressLoop()
+            } else {
+                accumulateElapsed()
+                stopProgressLoop()
+            }
             _uiState.update { it.copy(isPlaying = isPlaying) }
-            if (isPlaying) startProgressLoop() else stopProgressLoop()
         }
 
         override fun onPlaybackStateChanged(state: Int) {
@@ -90,6 +114,7 @@ class PlayerController(
                     prefetchNextTrack()
                 }
                 Player.STATE_ENDED -> {
+                    flushListenSession()
                     _uiState.update { it.copy(isBuffering = false) }
                     handleTrackEnded()
                 }
@@ -129,29 +154,29 @@ class PlayerController(
     }
 
     fun playTrack(track: Track, list: List<Track> = listOf(track)) {
-        val queue = if (list.any { it.id == track.id }) list else listOf(track) + list
+        flushListenSession()
+        val disliked = libraryStore.state.value.dislikedIds
+        val filtered = list.filter { it.id == track.id || it.id !in disliked }
+        val queue = if (filtered.any { it.id == track.id }) filtered else listOf(track) + filtered
         val idx = queue.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
-        _uiState.update {
-            it.copy(
-                queue = queue,
-                currentIndex = idx,
-                currentTrack = track,
-                isBuffering = true,
-                error = null,
-            )
-        }
-        _progress.value = PlaybackProgress(0L, track.durationSec * 1000L)
-        extractCoverTint(track.highResThumb(256))
-        libraryStore.recordPlay(track)
-        startLoading(track)
+        activateTrack(track, queue, idx)
     }
 
     fun playAtIndex(index: Int) {
         val q = _uiState.value.queue
         if (index !in q.indices) return
-        val track = q[index]
+        flushListenSession()
+        activateTrack(q[index], q, index)
+    }
+
+    private fun activateTrack(track: Track, queue: List<Track>, index: Int) {
+        trackedSong = track
+        accumulatedListenMs = 0L
+        playingSinceMs = 0L
+
         _uiState.update {
             it.copy(
+                queue = queue,
                 currentIndex = index,
                 currentTrack = track,
                 isBuffering = true,
@@ -160,6 +185,7 @@ class PlayerController(
         }
         _progress.value = PlaybackProgress(0L, track.durationSec * 1000L)
         extractCoverTint(track.highResThumb(256))
+        loadLyricsFor(track)
         libraryStore.recordPlay(track)
         startLoading(track)
     }
@@ -175,16 +201,45 @@ class PlayerController(
         if (c.isPlaying) c.pause() else c.play()
     }
 
+    fun dislikeTrack(track: Track) {
+        val nowDisliked = libraryStore.toggleDislike(track)
+        if (!nowDisliked) return
+
+        val st = _uiState.value
+        val newQueue = st.queue.filterNot { it.id == track.id }
+        if (st.currentTrack?.id == track.id) {
+            flushListenSession()
+            if (newQueue.isEmpty()) {
+                controller?.stop()
+                _uiState.update {
+                    it.copy(
+                        currentTrack = null,
+                        queue = emptyList(),
+                        currentIndex = -1,
+                        isPlaying = false,
+                        isBuffering = false,
+                    )
+                }
+            } else {
+                val nextIdx = st.currentIndex.coerceIn(0, newQueue.lastIndex)
+                activateTrack(newQueue[nextIdx], newQueue, nextIdx)
+            }
+        } else {
+            val newIdx = st.currentTrack?.let { cur -> newQueue.indexOfFirst { it.id == cur.id } } ?: -1
+            _uiState.update { it.copy(queue = newQueue, currentIndex = newIdx) }
+        }
+    }
+
     fun next() {
         val st = _uiState.value
-        val q = st.queue
-        if (q.isEmpty()) return
-        val nextIdx = if (st.shuffle && q.size > 1) {
-            var pick = st.currentIndex
-            while (pick == st.currentIndex) pick = Random.nextInt(q.size)
-            pick
+        val disliked = libraryStore.state.value.dislikedIds
+        val candidates = st.queue.indices.filter { st.queue[it].id !in disliked }
+        if (candidates.isEmpty()) return
+        val nextIdx = if (st.shuffle && candidates.size > 1) {
+            val others = candidates.filter { it != st.currentIndex }
+            others[Random.nextInt(others.size)]
         } else {
-            (st.currentIndex + 1) % q.size
+            candidates.firstOrNull { it > st.currentIndex } ?: candidates.first()
         }
         playAtIndex(nextIdx)
     }
@@ -197,9 +252,10 @@ class PlayerController(
             return
         }
         val st = _uiState.value
-        val q = st.queue
-        if (q.isEmpty()) return
-        val prevIdx = if (st.currentIndex > 0) st.currentIndex - 1 else q.lastIndex
+        val disliked = libraryStore.state.value.dislikedIds
+        val candidates = st.queue.indices.filter { st.queue[it].id !in disliked }
+        if (candidates.isEmpty()) return
+        val prevIdx = candidates.lastOrNull { it < st.currentIndex } ?: candidates.last()
         playAtIndex(prevIdx)
     }
 
@@ -225,15 +281,13 @@ class PlayerController(
         }
     }
 
-    fun clearError() {
-        _uiState.update { it.copy(error = null) }
-    }
-
     private fun handleTrackEnded() {
         val st = _uiState.value
         if (st.queue.isEmpty()) return
         when (st.repeatMode) {
             RepeatMode.ONE -> {
+                trackedSong = st.currentTrack
+                accumulatedListenMs = 0L
                 controller?.seekTo(0L)
                 controller?.play()
             }
@@ -241,6 +295,24 @@ class PlayerController(
             RepeatMode.OFF -> {
                 if (st.shuffle || st.currentIndex < st.queue.lastIndex) next()
             }
+        }
+    }
+
+    private fun accumulateElapsed() {
+        if (playingSinceMs > 0L) {
+            val delta = (SystemClock.elapsedRealtime() - playingSinceMs).coerceIn(0L, 60_000L)
+            accumulatedListenMs += delta
+            playingSinceMs = 0L
+        }
+    }
+
+    private fun flushListenSession() {
+        accumulateElapsed()
+        val song = trackedSong
+        val secs = (accumulatedListenMs / 1000L).toInt()
+        accumulatedListenMs = 0L
+        if (song != null && secs >= 5) {
+            libraryStore.recordListen(song, secs)
         }
     }
 
@@ -295,9 +367,21 @@ class PlayerController(
         }
     }
 
+    private fun loadLyricsFor(track: Track) {
+        lyricsJob?.cancel()
+        _lyrics.value = LyricsUiState(trackId = track.id, loading = true, data = null)
+        lyricsJob = scope.launch {
+            val result = LyricsClient.fetchLyrics(track)
+            if (_uiState.value.currentTrack?.id == track.id) {
+                _lyrics.value = LyricsUiState(trackId = track.id, loading = false, data = result)
+            }
+        }
+    }
+
     private fun prefetchNextTrack() {
         val st = _uiState.value
-        val nextTrack = st.queue.getOrNull(st.currentIndex + 1) ?: return
+        val disliked = libraryStore.state.value.dislikedIds
+        val nextTrack = st.queue.drop(st.currentIndex + 1).firstOrNull { it.id !in disliked } ?: return
         if (nextTrack.source != TrackSource.YOUTUBE) return
         prefetchJob?.cancel()
         prefetchJob = scope.launch(Dispatchers.IO) {
@@ -339,7 +423,13 @@ class PlayerController(
         progressJob = scope.launch {
             while (isActive) {
                 syncProgressOnce()
-                delay(500L)
+                // Cộng dồn thời gian nghe liên tục để dù app bị tắt đột ngột vẫn không mất thống kê
+                val now = SystemClock.elapsedRealtime()
+                if (playingSinceMs > 0L) {
+                    accumulatedListenMs += (now - playingSinceMs).coerceIn(0L, 2_000L)
+                    playingSinceMs = now
+                }
+                delay(400L)
             }
         }
     }
@@ -358,9 +448,11 @@ class PlayerController(
     }
 
     fun release() {
+        flushListenSession()
         progressJob?.cancel()
         loadJob?.cancel()
         tintJob?.cancel()
+        lyricsJob?.cancel()
         prefetchJob?.cancel()
         controller?.removeListener(listener)
         controller?.release()

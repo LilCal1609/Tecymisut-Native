@@ -1,0 +1,780 @@
+package com.tecymisut.player.ui
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AutoGraph
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.tecymisut.player.data.LibrarySnapshot
+import com.tecymisut.player.data.LibraryStore
+import com.tecymisut.player.model.GENRE_OPTIONS
+import com.tecymisut.player.model.RecapPeriod
+import com.tecymisut.player.model.Track
+import com.tecymisut.player.model.TrackSource
+import com.tecymisut.player.model.formatListenTotal
+import java.io.File
+import java.util.Calendar
+
+@Composable
+fun AvatarCircle(
+    avatarPath: String?,
+    name: String,
+    size: Dp,
+    onClick: (() -> Unit)? = null,
+    showCameraBadge: Boolean = false,
+) {
+    val ctx = LocalContext.current
+    val avatarFile = remember(avatarPath) { avatarPath?.let(::File)?.takeIf { it.exists() } }
+    Box(
+        modifier = Modifier
+            .size(size)
+            .let { m -> if (onClick != null) m.clickable(onClick = onClick) else m },
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(CircleShape)
+                .background(
+                    Brush.linearGradient(listOf(Color(0xFF1B3A30), Color(0xFF141824)))
+                )
+                .border(1.5.dp, Color.White.copy(alpha = 0.16f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (avatarFile != null) {
+                AsyncImage(
+                    model = ImageRequest.Builder(ctx)
+                        .data(avatarFile)
+                        .crossfade(160)
+                        .build(),
+                    contentDescription = "Avatar",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Text(
+                    text = name.trim().take(1).uppercase().ifEmpty { "T" },
+                    color = OledColors.Accent,
+                    fontSize = (size.value * 0.42f).sp,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+            }
+        }
+        if (showCameraBadge) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .background(OledColors.Accent)
+                    .border(2.dp, OledColors.Bg, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Rounded.CameraAlt,
+                    contentDescription = "Đổi ảnh đại diện",
+                    tint = Color.Black,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun GenreOnboardingScreen(
+    initialSelected: List<String>,
+    isEditMode: Boolean,
+    onSave: (List<String>) -> Unit,
+    onCancel: (() -> Unit)? = null,
+) {
+    var picked by remember(initialSelected) { mutableStateOf(initialSelected.toSet()) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(OledColors.Bg)
+            .background(
+                Brush.verticalGradient(
+                    0f to Color(0xFF0E2B22),
+                    0.45f to OledColors.Bg,
+                    1f to OledColors.Bg,
+                )
+            )
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 20.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = if (isEditMode) "Sửa gu âm nhạc" else "TECYMISUT",
+                    color = OledColors.Accent,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.6.sp,
+                )
+                if (onCancel != null) {
+                    TextButton(onClick = onCancel) {
+                        Text(if (isEditMode) "Huỷ" else "Bỏ qua", color = OledColors.TextSecondary)
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = "Bạn hay nghe\nthể loại nào?",
+                color = OledColors.TextPrimary,
+                fontSize = 32.sp,
+                lineHeight = 38.sp,
+                fontWeight = FontWeight.ExtraBold,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "Chọn vài gu nhạc để trang chủ gợi ý đúng vibe của bạn (có thể đổi lại bất cứ lúc nào trong Hồ sơ).",
+                color = OledColors.TextSecondary,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+            )
+
+            Spacer(Modifier.height(22.dp))
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    GENRE_OPTIONS.forEach { (genre, _) ->
+                        val selected = genre in picked
+                        val bg by animateColorAsState(
+                            targetValue = if (selected) OledColors.Accent else OledColors.SurfaceElevated,
+                            animationSpec = tween(160),
+                            label = "genreBg",
+                        )
+                        val fg by animateColorAsState(
+                            targetValue = if (selected) Color.Black else OledColors.TextPrimary,
+                            animationSpec = tween(160),
+                            label = "genreFg",
+                        )
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(bg)
+                                .border(
+                                    width = 1.dp,
+                                    color = if (selected) OledColors.Accent else OledColors.Divider,
+                                    shape = RoundedCornerShape(24.dp),
+                                )
+                                .clickable {
+                                    picked = if (selected) picked - genre else picked + genre
+                                }
+                                .padding(horizontal = 16.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (selected) {
+                                Icon(
+                                    Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = Color.Black,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                            }
+                            Text(
+                                text = genre,
+                                color = fg,
+                                fontSize = 14.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(24.dp))
+            }
+
+            Button(
+                onClick = { onSave(picked.toList()) },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = OledColors.Accent,
+                    contentColor = Color.Black,
+                ),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 14.dp)
+                    .height(52.dp),
+            ) {
+                val countSuffix = if (picked.isNotEmpty()) " (${picked.size})" else ""
+                Text(
+                    text = if (isEditMode) "Lưu thể loại$countSuffix" else "Bắt đầu nghe nhạc$countSuffix",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ProfileScreen(
+    library: LibrarySnapshot,
+    onPickAvatar: () -> Unit,
+    onRename: (String) -> Unit,
+    onEditGenres: () -> Unit,
+    onOpenRecap: () -> Unit,
+    onRestoreDisliked: (Track) -> Unit,
+) {
+    val profile = library.profile
+    var showRenameDialog by remember { mutableStateOf(false) }
+    var draftName by remember(profile.name) { mutableStateOf(profile.name) }
+
+    if (showRenameDialog) {
+        AlertDialog(
+            onDismissRequest = { showRenameDialog = false },
+            containerColor = OledColors.SurfaceElevated,
+            title = { Text("Đổi tên hiển thị", color = OledColors.TextPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                OutlinedTextField(
+                    value = draftName,
+                    onValueChange = { draftName = it },
+                    singleLine = true,
+                    placeholder = { Text("Nhập tên của bạn") },
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onRename(draftName)
+                    showRenameDialog = false
+                }) {
+                    Text("Lưu", color = OledColors.Accent, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRenameDialog = false }) {
+                    Text("Huỷ", color = OledColors.TextSecondary)
+                }
+            },
+        )
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item(key = "title") {
+            Text(
+                text = "Hồ sơ",
+                color = OledColors.TextPrimary,
+                fontSize = 26.sp,
+                fontWeight = FontWeight.ExtraBold,
+            )
+        }
+
+        // Thẻ hồ sơ cá nhân + đổi avatar
+        item(key = "card_profile") {
+            Surface(
+                color = OledColors.Surface,
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, OledColors.Divider, RoundedCornerShape(20.dp)),
+            ) {
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AvatarCircle(
+                        avatarPath = profile.avatarPath,
+                        name = profile.name,
+                        size = 72.dp,
+                        onClick = onPickAvatar,
+                        showCameraBadge = true,
+                    )
+                    Spacer(Modifier.width(16.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = profile.name,
+                                color = OledColors.TextPrimary,
+                                fontSize = 21.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            IconButton(onClick = {
+                                draftName = profile.name
+                                showRenameDialog = true
+                            }, modifier = Modifier.size(32.dp)) {
+                                Icon(Icons.Rounded.Edit, contentDescription = "Đổi tên", tint = OledColors.TextSecondary, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                        Text(
+                            text = "Chạm ảnh đại diện để đổi từ thư viện ảnh",
+                            color = OledColors.TextSecondary,
+                            fontSize = 12.sp,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Thẻ tổng thời gian nghe + mở Recap (kiểu Mochy)
+        item(key = "card_stats") {
+            Surface(
+                color = Color.Transparent,
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(
+                        Brush.linearGradient(
+                            listOf(Color(0xFF132E25), Color(0xFF111520))
+                        )
+                    )
+                    .border(1.dp, OledColors.Accent.copy(alpha = 0.25f), RoundedCornerShape(20.dp))
+                    .clickable(onClick = onOpenRecap),
+            ) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column {
+                            Text(
+                                text = formatListenTotal(library.totalListenSec),
+                                color = OledColors.TextPrimary,
+                                fontSize = 30.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                            )
+                            Text(
+                                text = "Tổng thời gian nghe · ${library.listenEvents.size} lượt phát",
+                                color = OledColors.TextSecondary,
+                                fontSize = 13.sp,
+                            )
+                        }
+                        Icon(
+                            Icons.Rounded.AutoGraph,
+                            contentDescription = null,
+                            tint = OledColors.Accent,
+                            modifier = Modifier.size(30.dp),
+                        )
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Xem Recap theo tháng & năm",
+                            color = OledColors.Accent,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(20.dp))
+                    }
+                }
+            }
+        }
+
+        // Gu thể loại yêu thích
+        item(key = "card_genres") {
+            Surface(
+                color = OledColors.Surface,
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, OledColors.Divider, RoundedCornerShape(20.dp)),
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Thể loại yêu thích", color = OledColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        TextButton(onClick = onEditGenres) {
+                            Text("Đổi gu", color = OledColors.Accent, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    if (profile.selectedGenres.isEmpty()) {
+                        Text(
+                            text = "Chưa chọn thể loại nào. Bấm 'Đổi gu' để chọn V-Pop, Hip-Hop, Cloud Rap...",
+                            color = OledColors.TextSecondary,
+                            fontSize = 13.sp,
+                        )
+                    } else {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            profile.selectedGenres.forEach { g ->
+                                Text(
+                                    text = g,
+                                    color = OledColors.TextPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(OledColors.SurfaceElevated)
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Danh sách bài không thích (đã ẩn)
+        item(key = "disliked_head") {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(top = 4.dp),
+            ) {
+                Icon(Icons.Rounded.Block, contentDescription = null, tint = Color(0xFFFF7A7A), modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "Đã ẩn / Không thích (${library.disliked.size})",
+                    color = OledColors.TextPrimary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+
+        if (library.disliked.isEmpty()) {
+            item(key = "disliked_empty") {
+                Text(
+                    text = "Chưa có bài nào bị ẩn. Bấm biểu tượng không thích ở bài hát để ẩn khỏi gợi ý và tự bỏ qua khi phát.",
+                    color = OledColors.TextSecondary,
+                    fontSize = 13.sp,
+                )
+            }
+        } else {
+            items(library.disliked, key = { "dis:${it.id}" }) { track ->
+                Surface(
+                    color = OledColors.Surface,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CoverArt(url = track.highResThumb(120), size = 44.dp, cornerRadius = 8.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(track.title, color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(track.artist, color = OledColors.TextSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        TextButton(onClick = { onRestoreDisliked(track) }) {
+                            Icon(Icons.Rounded.Restore, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Bỏ ẩn", color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun RecapScreen(
+    library: LibrarySnapshot,
+    onBack: () -> Unit,
+    onPlayTrack: (Track) -> Unit,
+) {
+    var period by rememberSaveable { mutableStateOf(RecapPeriod.MONTH) }
+    val summary = remember(library.listenEvents, period) {
+        LibraryStore.buildRecap(library.listenEvents, period)
+    }
+    val cal = remember { Calendar.getInstance() }
+    val subtitle = when (period) {
+        RecapPeriod.MONTH -> "Tháng ${cal.get(Calendar.MONTH) + 1}/${cal.get(Calendar.YEAR)}"
+        RecapPeriod.YEAR -> "Năm ${cal.get(Calendar.YEAR)}"
+        RecapPeriod.ALL -> "Từ lúc bắt đầu dùng Tecymisut"
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(OledColors.Bg)
+            .background(
+                Brush.verticalGradient(
+                    0f to Color(0xFF14352A),
+                    0.42f to OledColors.Bg,
+                    1f to OledColors.Bg,
+                )
+            )
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Header
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.Rounded.ArrowBack, contentDescription = "Quay lại", tint = OledColors.TextPrimary)
+                }
+                Column {
+                    Text("Recap âm nhạc", color = OledColors.TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(subtitle, color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+
+            // Chọn Tháng / Năm / Tất cả
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(OledColors.SurfaceElevated)
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                RecapPeriod.entries.forEach { p ->
+                    val selected = p == period
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (selected) OledColors.Accent else Color.Transparent)
+                            .clickable { period = p }
+                            .padding(vertical = 9.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = p.label,
+                            color = if (selected) Color.Black else OledColors.TextPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+
+            AnimatedContent(
+                targetState = summary,
+                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+                label = "recapContent",
+                modifier = Modifier.weight(1f),
+            ) { data ->
+                if (data.totalPlays == 0) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "Nghe vài bài hát để hiện thống kê $subtitle nhé!",
+                            color = OledColors.TextSecondary,
+                            fontSize = 14.sp,
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        item(key = "hero") {
+                            Surface(
+                                color = OledColors.Surface,
+                                shape = RoundedCornerShape(20.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(1.dp, OledColors.Divider, RoundedCornerShape(20.dp)),
+                            ) {
+                                Column(modifier = Modifier.padding(18.dp)) {
+                                    Text("TỔNG THỜI GIAN NGHE", color = OledColors.TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(formatListenTotal(data.totalSeconds), color = OledColors.Accent, fontSize = 36.sp, fontWeight = FontWeight.ExtraBold)
+                                    Spacer(Modifier.height(14.dp))
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        MiniStat("Lượt phát", "${data.totalPlays}")
+                                        MiniStat("Bài hát", "${data.uniqueTracks}")
+                                        MiniStat("Nghệ sĩ", "${data.uniqueArtists}")
+                                    }
+                                }
+                            }
+                        }
+
+                        item(key = "top_tracks_h") {
+                            Text("Nghe nhiều nhất", color = OledColors.TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+                        }
+
+                        itemsIndexed(data.topTracks, key = { _, s -> "rt:${s.trackId}" }) { idx, stat ->
+                            Surface(
+                                color = OledColors.Surface,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        val isLocal = stat.trackId.startsWith("local:")
+                                        onPlayTrack(
+                                            Track(
+                                                id = stat.trackId,
+                                                title = stat.title,
+                                                artist = stat.artist,
+                                                thumbUrl = stat.thumbUrl,
+                                                source = if (isLocal) TrackSource.LOCAL else TrackSource.YOUTUBE,
+                                            )
+                                        )
+                                    },
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "#${idx + 1}",
+                                        color = if (idx < 3) OledColors.Accent else OledColors.TextSecondary,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier.width(30.dp),
+                                    )
+                                    CoverArt(url = stat.thumbUrl, size = 46.dp, cornerRadius = 8.dp)
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(stat.title, color = OledColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(stat.artist, color = OledColors.TextSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Text("${stat.playCount} lượt", color = OledColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                        Text(formatListenTotal(stat.totalSec), color = OledColors.TextSecondary, fontSize = 11.sp)
+                                    }
+                                }
+                            }
+                        }
+
+                        if (data.topArtists.isNotEmpty()) {
+                            item(key = "top_artists_h") {
+                                Text("Top nghệ sĩ", color = OledColors.TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+                            }
+                            itemsIndexed(data.topArtists, key = { _, a -> "ra:${a.artist}" }) { idx, art ->
+                                Surface(
+                                    color = OledColors.Surface,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = "${idx + 1}",
+                                            color = if (idx < 3) OledColors.Accent else OledColors.TextSecondary,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            modifier = Modifier.width(26.dp),
+                                        )
+                                        Text(art.artist, color = OledColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text("${art.playCount} lượt · ${formatListenTotal(art.totalSec)}", color = OledColors.TextSecondary, fontSize = 12.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniStat(label: String, value: String) {
+    Column {
+        Text(value, color = OledColors.TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+        Text(label, color = OledColors.TextSecondary, fontSize = 12.sp)
+    }
+}

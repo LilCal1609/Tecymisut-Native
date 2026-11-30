@@ -1,13 +1,17 @@
 package com.tecymisut.player.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +39,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -74,6 +79,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tecymisut.player.data.InnerTubeClient
 import com.tecymisut.player.data.LibrarySnapshot
 import com.tecymisut.player.data.LibraryStore
+import com.tecymisut.player.model.GENRE_OPTIONS
 import com.tecymisut.player.model.HomeSection
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.player.PlayerController
@@ -84,6 +90,7 @@ private enum class NavTab(val label: String, val icon: ImageVector) {
     HOME("Trang chủ", Icons.Rounded.Home),
     SEARCH("Tìm kiếm", Icons.Rounded.Search),
     LIBRARY("Thư viện", Icons.Rounded.LibraryMusic),
+    PROFILE("Hồ sơ", Icons.Rounded.Person),
 }
 
 private enum class LibraryFilter(val label: String) {
@@ -101,15 +108,20 @@ fun AppRoot(
     hasLocalPermission: Boolean,
     onRequestLocalPermission: () -> Unit,
     onRefreshLocal: () -> Unit,
+    onPickAvatar: () -> Unit,
 ) {
     val playback by playerController.uiState.collectAsStateWithLifecycle()
     val progress by playerController.progress.collectAsStateWithLifecycle()
+    val lyricsState by playerController.lyrics.collectAsStateWithLifecycle()
     val library by libraryStore.state.collectAsStateWithLifecycle()
 
     var currentTab by rememberSaveable { mutableStateOf(NavTab.HOME) }
     var playerExpanded by rememberSaveable { mutableStateOf(false) }
+    var recapOpen by rememberSaveable { mutableStateOf(false) }
+    var editingGenres by rememberSaveable { mutableStateOf(false) }
 
     var homeSections by remember { mutableStateOf<List<HomeSection>>(emptyList()) }
+    var genreSection by remember { mutableStateOf<HomeSection?>(null) }
     var homeLoading by remember { mutableStateOf(true) }
     var homeError by remember { mutableStateOf<String?>(null) }
 
@@ -119,6 +131,7 @@ fun AppRoot(
     var searchError by remember { mutableStateOf<String?>(null) }
 
     val scope = rememberCoroutineScope()
+    val genreMap = remember { GENRE_OPTIONS.toMap() }
 
     fun loadHome() {
         scope.launch {
@@ -130,6 +143,22 @@ fun AppRoot(
                 homeError = e.message ?: "Không tải được trang chủ YouTube Music"
             } finally {
                 homeLoading = false
+            }
+        }
+    }
+
+    fun loadGenreMix(genres: List<String>) {
+        if (genres.isEmpty()) {
+            genreSection = null
+            return
+        }
+        scope.launch {
+            val pick = genres.first()
+            val query = genreMap[pick] ?: "$pick songs"
+            runCatching { InnerTubeClient.searchSongs(query) }.onSuccess { tracks ->
+                if (tracks.isNotEmpty()) {
+                    genreSection = HomeSection(title = "Dành cho gu $pick của bạn", tracks = tracks.take(10))
+                }
             }
         }
     }
@@ -157,9 +186,27 @@ fun AppRoot(
     }
 
     LaunchedEffect(Unit) { loadHome() }
+    LaunchedEffect(library.profile.selectedGenres) {
+        loadGenreMix(library.profile.selectedGenres)
+    }
 
-    BackHandler(enabled = playerExpanded) {
-        playerExpanded = false
+    // Màn chọn thể loại lần đầu mới mở app
+    if (!library.profile.onboardingDone) {
+        GenreOnboardingScreen(
+            initialSelected = library.profile.selectedGenres,
+            isEditMode = false,
+            onSave = { picked -> libraryStore.saveGenres(picked, markOnboarded = true) },
+            onCancel = { libraryStore.saveGenres(emptyList(), markOnboarded = true) },
+        )
+        return
+    }
+
+    BackHandler(enabled = editingGenres || recapOpen || playerExpanded) {
+        when {
+            editingGenres -> editingGenres = false
+            recapOpen -> recapOpen = false
+            playerExpanded -> playerExpanded = false
+        }
     }
 
     val topGlow by animateColorAsState(
@@ -168,12 +215,30 @@ fun AppRoot(
         label = "homeGlow",
     )
 
+    // Lọc bỏ các bài người dùng đã đánh dấu Không thích khỏi gợi ý Trang chủ & Tìm kiếm
+    val visibleSections = remember(genreSection, homeSections, library.dislikedIds) {
+        val merged = buildList {
+            genreSection?.let { add(it) }
+            addAll(homeSections)
+        }
+        merged.mapNotNull { sec ->
+            val kept = sec.tracks.filterNot { it.id in library.dislikedIds }
+            if (kept.isEmpty()) null else sec.copy(tracks = kept)
+        }
+    }
+    val visibleLocal = remember(localTracks, library.dislikedIds) {
+        localTracks.filterNot { it.id in library.dislikedIds }
+    }
+    val visibleSearch = remember(searchResults, library.dislikedIds) {
+        searchResults.filterNot { it.id in library.dislikedIds }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(OledColors.Bg)
     ) {
-        // Quầng sáng nhẹ theo màu ảnh bìa trên cùng (kiểu Mochy, chi phí GPU gần bằng 0)
+        // Quầng sáng nhẹ theo màu ảnh bìa trên cùng
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -186,20 +251,40 @@ fun AppRoot(
                 .fillMaxSize()
                 .statusBarsPadding(),
         ) {
-            Box(modifier = Modifier.weight(1f)) {
-                when (currentTab) {
+            // Chuyển tab có hiệu ứng trượt nhẹ + mờ (120fps)
+            AnimatedContent(
+                targetState = currentTab,
+                transitionSpec = {
+                    val forward = targetState.ordinal >= initialState.ordinal
+                    val enterSlide = slideInHorizontally(tween(210)) { if (forward) it / 8 else -it / 8 }
+                    val exitSlide = slideOutHorizontally(tween(170)) { if (forward) -it / 10 else it / 10 }
+                    (enterSlide + fadeIn(tween(200))) togetherWith (exitSlide + fadeOut(tween(150)))
+                },
+                label = "tabTransition",
+                modifier = Modifier.weight(1f),
+            ) { tab ->
+                when (tab) {
                     NavTab.HOME -> HomeScreen(
-                        sections = homeSections,
+                        profileName = library.profile.name,
+                        avatarPath = library.profile.avatarPath,
+                        sections = visibleSections,
                         loading = homeLoading,
                         error = homeError,
-                        recent = library.recent,
-                        localTracks = localTracks,
+                        recent = library.recent.filterNot { it.id in library.dislikedIds },
+                        localTracks = visibleLocal,
                         activeTrackId = playback.currentTrack?.id,
                         likedIds = library.likedIds,
-                        onRefresh = ::loadHome,
+                        playCountOf = library::playCountOf,
+                        onOpenProfile = { currentTab = NavTab.PROFILE },
+                        onRefresh = {
+                            loadHome()
+                            loadGenreMix(library.profile.selectedGenres)
+                        },
                         onPlay = { t, list -> playerController.playTrack(t, list) },
                         onToggleLike = { libraryStore.toggleLike(it) },
+                        onDislike = { playerController.dislikeTrack(it) },
                     )
+
                     NavTab.SEARCH -> SearchScreen(
                         query = searchQuery,
                         onQueryChange = { searchQuery = it },
@@ -207,24 +292,37 @@ fun AppRoot(
                         onPickHistory = { runSearch(it) },
                         onRemoveHistory = { libraryStore.removeSearchHistory(it) },
                         history = library.searchHistory,
-                        onlineResults = searchResults,
-                        localTracks = localTracks,
+                        onlineResults = visibleSearch,
+                        localTracks = visibleLocal,
                         loading = searchLoading,
                         error = searchError,
                         activeTrackId = playback.currentTrack?.id,
                         likedIds = library.likedIds,
+                        playCountOf = library::playCountOf,
                         onPlay = { t, list -> playerController.playTrack(t, list) },
                         onToggleLike = { libraryStore.toggleLike(it) },
+                        onDislike = { playerController.dislikeTrack(it) },
                     )
+
                     NavTab.LIBRARY -> LibraryScreen(
                         library = library,
-                        localTracks = localTracks,
+                        localTracks = visibleLocal,
                         hasLocalPermission = hasLocalPermission,
                         activeTrackId = playback.currentTrack?.id,
                         onRequestPermission = onRequestLocalPermission,
                         onRefreshLocal = onRefreshLocal,
                         onPlay = { t, list -> playerController.playTrack(t, list) },
                         onToggleLike = { libraryStore.toggleLike(it) },
+                        onDislike = { playerController.dislikeTrack(it) },
+                    )
+
+                    NavTab.PROFILE -> ProfileScreen(
+                        library = library,
+                        onPickAvatar = onPickAvatar,
+                        onRename = { libraryStore.updateProfileName(it) },
+                        onEditGenres = { editingGenres = true },
+                        onOpenRecap = { recapOpen = true },
+                        onRestoreDisliked = { libraryStore.toggleDislike(it) },
                     )
                 }
             }
@@ -238,23 +336,59 @@ fun AppRoot(
                 onNext = { playerController.next() },
             )
 
-            // Thanh điều hướng đáy OLED tối giản
+            // Thanh điều hướng đáy OLED
             BottomNavBar(
                 current = currentTab,
                 onSelect = { currentTab = it },
             )
         }
 
-        // Màn hình Player toàn màn trượt lên mượt 120fps
+        // Màn Recap theo tháng / năm (trượt ngang mượt)
+        AnimatedVisibility(
+            visible = recapOpen,
+            enter = slideInHorizontally(initialOffsetX = { it }, animationSpec = tween(240)) + fadeIn(tween(180)),
+            exit = slideOutHorizontally(targetOffsetX = { it }, animationSpec = tween(200)) + fadeOut(tween(150)),
+        ) {
+            RecapScreen(
+                library = library,
+                onBack = { recapOpen = false },
+                onPlayTrack = { t ->
+                    val resolved = localTracks.firstOrNull { it.id == t.id } ?: t
+                    playerController.playTrack(resolved, listOf(resolved))
+                    recapOpen = false
+                },
+            )
+        }
+
+        // Màn sửa thể loại từ Hồ sơ
+        AnimatedVisibility(
+            visible = editingGenres,
+            enter = slideInVertically(initialOffsetY = { it }, animationSpec = tween(240)) + fadeIn(tween(180)),
+            exit = slideOutVertically(targetOffsetY = { it }, animationSpec = tween(200)) + fadeOut(tween(150)),
+        ) {
+            GenreOnboardingScreen(
+                initialSelected = library.profile.selectedGenres,
+                isEditMode = true,
+                onSave = { picked ->
+                    libraryStore.saveGenres(picked, markOnboarded = true)
+                    editingGenres = false
+                },
+                onCancel = { editingGenres = false },
+            )
+        }
+
+        // Màn hình Player toàn màn (kèm Lời bài hát đồng bộ)
         AnimatedVisibility(
             visible = playerExpanded && playback.currentTrack != null,
-            enter = slideInVertically(initialOffsetY = { it }, animationSpec = tween(240)) + fadeIn(tween(180)),
+            enter = slideInVertically(initialOffsetY = { it }, animationSpec = tween(250)) + fadeIn(tween(180)),
             exit = slideOutVertically(targetOffsetY = { it }, animationSpec = tween(200)) + fadeOut(tween(150)),
         ) {
             FullPlayerSheet(
                 playback = playback,
                 progress = progress,
+                lyricsState = lyricsState,
                 likedIds = library.likedIds,
+                playCountOf = library::playCountOf,
                 onDismiss = { playerExpanded = false },
                 onTogglePlay = { playerController.togglePlayPause() },
                 onNext = { playerController.next() },
@@ -263,6 +397,7 @@ fun AppRoot(
                 onToggleShuffle = { playerController.toggleShuffle() },
                 onCycleRepeat = { playerController.cycleRepeatMode() },
                 onToggleLike = { libraryStore.toggleLike(it) },
+                onDislike = { playerController.dislikeTrack(it) },
                 onSelectQueueIndex = { playerController.playAtIndex(it) },
             )
         }
@@ -275,7 +410,7 @@ private fun BottomNavBar(
     onSelect: (NavTab) -> Unit,
 ) {
     Surface(
-        color = Color(0xF009090C),
+        color = Color(0xF209090C),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -293,10 +428,10 @@ private fun BottomNavBar(
                     modifier = Modifier
                         .clip(RoundedCornerShape(14.dp))
                         .clickable { onSelect(tab) }
-                        .padding(horizontal = 22.dp, vertical = 6.dp),
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Icon(tab.icon, contentDescription = tab.label, tint = tint, modifier = Modifier.size(24.dp))
+                    Icon(tab.icon, contentDescription = tab.label, tint = tint, modifier = Modifier.size(23.dp))
                     Spacer(Modifier.height(2.dp))
                     Text(
                         text = tab.label,
@@ -312,6 +447,8 @@ private fun BottomNavBar(
 
 @Composable
 private fun HomeScreen(
+    profileName: String,
+    avatarPath: String?,
     sections: List<HomeSection>,
     loading: Boolean,
     error: String?,
@@ -319,9 +456,12 @@ private fun HomeScreen(
     localTracks: List<Track>,
     activeTrackId: String?,
     likedIds: Set<String>,
+    playCountOf: (String) -> Int,
+    onOpenProfile: () -> Unit,
     onRefresh: () -> Unit,
     onPlay: (Track, List<Track>) -> Unit,
     onToggleLike: (Track) -> Unit,
+    onDislike: (Track) -> Unit,
 ) {
     val greeting = remember {
         when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
@@ -344,20 +484,25 @@ private fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(greeting, color = OledColors.TextPrimary, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("Tecymisut · Android thuần", color = OledColors.TextSecondary, fontSize = 12.sp)
+                    Text("Xin chào, $profileName", color = OledColors.TextSecondary, fontSize = 13.sp)
                 }
                 IconButton(onClick = onRefresh) {
                     Icon(Icons.Rounded.Refresh, contentDescription = "Tải lại", tint = OledColors.TextPrimary)
                 }
+                Spacer(Modifier.width(4.dp))
+                AvatarCircle(
+                    avatarPath = avatarPath,
+                    name = profileName,
+                    size = 36.dp,
+                    onClick = onOpenProfile,
+                )
             }
         }
 
         if (recent.isNotEmpty()) {
-            item(key = "recent_head") {
-                SectionHeader("Phát gần đây")
-            }
+            item(key = "recent_head") { SectionHeader("Phát gần đây") }
             item(key = "recent_row") {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
@@ -367,6 +512,7 @@ private fun HomeScreen(
                         QuickCard(
                             track = track,
                             isActive = track.id == activeTrackId,
+                            playCount = playCountOf(track.id),
                             onClick = { onPlay(track, recent) },
                         )
                     }
@@ -376,9 +522,7 @@ private fun HomeScreen(
         }
 
         if (localTracks.isNotEmpty()) {
-            item(key = "local_head") {
-                SectionHeader("Trên máy (${localTracks.size} bài)")
-            }
+            item(key = "local_head") { SectionHeader("Trên máy (${localTracks.size} bài)") }
             item(key = "local_row") {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
@@ -388,6 +532,7 @@ private fun HomeScreen(
                         QuickCard(
                             track = track,
                             isActive = track.id == activeTrackId,
+                            playCount = playCountOf(track.id),
                             onClick = { onPlay(track, localTracks) },
                         )
                     }
@@ -427,16 +572,16 @@ private fun HomeScreen(
             }
         } else {
             sections.forEachIndexed { sIdx, section ->
-                item(key = "sec_h_$sIdx") {
-                    SectionHeader(section.title)
-                }
+                item(key = "sec_h_$sIdx") { SectionHeader(section.title) }
                 items(section.tracks.take(8), key = { "sec_${sIdx}_${it.id}" }) { track ->
                     TrackRow(
                         track = track,
                         isActive = track.id == activeTrackId,
                         isLiked = track.id in likedIds,
+                        playCount = playCountOf(track.id),
                         onClick = { onPlay(track, section.tracks) },
                         onToggleLike = { onToggleLike(track) },
+                        onDislike = { onDislike(track) },
                     )
                 }
             }
@@ -448,6 +593,7 @@ private fun HomeScreen(
 private fun QuickCard(
     track: Track,
     isActive: Boolean,
+    playCount: Int,
     onClick: () -> Unit,
 ) {
     Column(
@@ -466,8 +612,9 @@ private fun QuickCard(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        val sub = if (playCount > 0) "${track.artist} · $playCount lượt" else track.artist
         Text(
-            text = track.artist,
+            text = sub,
             color = OledColors.TextSecondary,
             fontSize = 11.sp,
             maxLines = 1,
@@ -490,8 +637,10 @@ private fun SearchScreen(
     error: String?,
     activeTrackId: String?,
     likedIds: Set<String>,
+    playCountOf: (String) -> Int,
     onPlay: (Track, List<Track>) -> Unit,
     onToggleLike: (Track) -> Unit,
+    onDislike: (Track) -> Unit,
 ) {
     val kb = LocalSoftwareKeyboardController.current
     val localMatches = remember(query, localTracks) {
@@ -589,8 +738,10 @@ private fun SearchScreen(
                         track = track,
                         isActive = track.id == activeTrackId,
                         isLiked = track.id in likedIds,
+                        playCount = playCountOf(track.id),
                         onClick = { onPlay(track, localMatches) },
                         onToggleLike = { onToggleLike(track) },
+                        onDislike = { onDislike(track) },
                     )
                 }
             }
@@ -617,8 +768,10 @@ private fun SearchScreen(
                         track = track,
                         isActive = track.id == activeTrackId,
                         isLiked = track.id in likedIds,
+                        playCount = playCountOf(track.id),
                         onClick = { onPlay(track, onlineResults) },
                         onToggleLike = { onToggleLike(track) },
+                        onDislike = { onDislike(track) },
                     )
                 }
             }
@@ -636,6 +789,7 @@ private fun LibraryScreen(
     onRefreshLocal: () -> Unit,
     onPlay: (Track, List<Track>) -> Unit,
     onToggleLike: (Track) -> Unit,
+    onDislike: (Track) -> Unit,
 ) {
     var filter by rememberSaveable { mutableStateOf(LibraryFilter.ALL) }
     val tracks = remember(filter, library, localTracks) {
@@ -643,7 +797,7 @@ private fun LibraryScreen(
             LibraryFilter.ALL -> (library.liked + localTracks).distinctBy { it.id }
             LibraryFilter.LIKED -> library.liked
             LibraryFilter.LOCAL -> localTracks
-            LibraryFilter.RECENT -> library.recent
+            LibraryFilter.RECENT -> library.recent.filterNot { it.id in library.dislikedIds }
         }
     }
 
@@ -742,8 +896,10 @@ private fun LibraryScreen(
                         track = track,
                         isActive = track.id == activeTrackId,
                         isLiked = track.id in library.likedIds,
+                        playCount = library.playCountOf(track.id),
                         onClick = { onPlay(track, tracks) },
                         onToggleLike = { onToggleLike(track) },
+                        onDislike = { onDislike(track) },
                     )
                 }
             }
