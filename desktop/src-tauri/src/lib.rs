@@ -246,10 +246,37 @@ async fn start_google_oauth(auth_url: String) -> Result<String, String> {
     }
 }
 
+#[tauri::command]
+fn get_build_number() -> u32 {
+    option_env!("GITHUB_RUN_NUMBER")
+        .and_then(|s| s.parse::<u32>().ok())
+        .unwrap_or(999)
+}
+
+#[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    if !url.starts_with("https://") {
+        return Err("Chỉ hỗ trợ mở liên kết https://".to_string());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("rundll32")
+            .args(["url.dll,FileProtocolHandler", &url])
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![yt_search, start_google_oauth])
+        .invoke_handler(tauri::generate_handler![
+            yt_search,
+            start_google_oauth,
+            get_build_number,
+            open_url
+        ])
         .run(tauri::generate_context!())
         .expect("Lỗi khởi chạy Tecymisut Desktop");
 }

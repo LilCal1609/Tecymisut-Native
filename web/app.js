@@ -4,7 +4,7 @@
 const SUPABASE_URL = 'https://ykekybcmliysyvqfyytx.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_WsvPSq1B93IpX_wMdnXKyA_ZiQ2vkqT';
 const IS_TAURI = Boolean(window.__TAURI_INTERNALS__ || window.__TAURI__);
-const DESKTOP_BUILD_NUMBER = 3;
+const tauriInvoke = () => window.__TAURI_INTERNALS__?.invoke || window.__TAURI__?.core?.invoke;
 
 const GENRE_QUERIES = {
   'New Wave': ['Kiddi Lil Liem', 'Hoo Eren nhạc'],
@@ -26,8 +26,6 @@ const MOODS = [
 
 const PIPED_INSTANCES = [
   'https://api.piped.private.coffee',
-  'https://pipedapi.kavin.rocks',
-  'https://pipedapi.adminforge.de',
 ];
 
 // ---- Helpers bảo mật (SHA-256 + PKCE S256) ----
@@ -97,6 +95,7 @@ const player = {
 
 let ytPlayer = null;
 let ytReady = false;
+let pendingVideoId = null;
 const localAudio = document.getElementById('local-audio');
 const localFilesMap = new Map();
 
@@ -359,7 +358,13 @@ window.onYouTubeIframeAPIReady = () => {
     height: '1', width: '1',
     playerVars: { autoplay: 1, playsinline: 1, controls: 0 },
     events: {
-      onReady: () => { ytReady = true; },
+      onReady: () => {
+        ytReady = true;
+        if (pendingVideoId && ytPlayer?.loadVideoById) {
+          ytPlayer.loadVideoById(pendingVideoId);
+          pendingVideoId = null;
+        }
+      },
       onStateChange: (e) => {
         if (e.data === YT.PlayerState.PLAYING) {
           player.playing = true; player.lastTick = performance.now(); renderMiniAndControls();
@@ -430,7 +435,12 @@ function playTrack(track, list = [track]) {
     localAudio.play().catch(() => {});
   } else {
     localAudio.pause();
-    if (ytReady && ytPlayer?.loadVideoById) ytPlayer.loadVideoById(track.id);
+    if (ytReady && ytPlayer?.loadVideoById) {
+      pendingVideoId = null;
+      ytPlayer.loadVideoById(track.id);
+    } else {
+      pendingVideoId = track.id;
+    }
   }
   render();
 }
@@ -877,7 +887,7 @@ function render() {
           <div class="row" style="flex-wrap:wrap;justify-content:flex-end">
             <button class="pill-btn" id="upd-today">Không hiện lại trong hôm nay</button>
             <button class="pill-btn" id="upd-later">Để sau</button>
-            <a class="pill-btn primary" href="${esc(ui.desktopUpdate.url)}" target="_blank" style="text-decoration:none">Tải cập nhật</a>
+            <button class="pill-btn primary" id="upd-go">Tải cập nhật</button>
           </div>
         </div>
       </div>` : ''}
@@ -1053,6 +1063,12 @@ function bindEvents(disSet) {
   document.getElementById('full-like')?.addEventListener('click', () => player.track && toggleLike(player.track));
   document.getElementById('full-dis')?.addEventListener('click', () => player.track && dislikeTrack(player.track));
   document.getElementById('full-seek')?.addEventListener('change', (e) => seekToMs(Number(e.target.value)));
+  document.getElementById('upd-go')?.addEventListener('click', () => {
+    const url = ui.desktopUpdate?.url;
+    if (!url) return;
+    if (IS_TAURI) tauriInvoke()?.('open_url', { url }).catch(() => {});
+    else window.open(url, '_blank');
+  });
   document.getElementById('upd-later')?.addEventListener('click', () => { ui.desktopUpdate = null; render(); });
   document.getElementById('upd-today')?.addEventListener('click', () => {
     localStorage.setItem('tecymisut_win_upd_hide', new Date().toISOString().slice(0, 10));
@@ -1068,14 +1084,23 @@ async function checkWindowsUpdateOnStart() {
   const today = new Date().toISOString().slice(0, 10);
   if (localStorage.getItem('tecymisut_win_upd_hide') === today) return;
   try {
-    const r = await fetch('https://api.github.com/repos/LilCal1609/Tecymisut-Native/releases?per_page=8');
+    const myBuild = Number(await tauriInvoke()?.('get_build_number')) || 999;
+    const r = await fetch('https://api.github.com/repos/LilCal1609/Tecymisut-Native/releases?per_page=15');
     const rels = await r.json();
-    const winRel = (rels || []).find((x) => /^windows-build-\d+$/.test(x.tag_name || ''));
-    if (!winRel) return;
-    const num = Number(winRel.tag_name.split('-').pop() || 0);
-    const exe = (winRel.assets || []).find((a) => (a.name || '').endsWith('.exe'));
-    if (num > DESKTOP_BUILD_NUMBER && exe?.browser_download_url) {
-      ui.desktopUpdate = { tag: winRel.tag_name, url: exe.browser_download_url };
+    let bestNum = 0;
+    let bestRel = null;
+    for (const x of rels || []) {
+      const m = /^windows-build-(\d+)$/.exec(x.tag_name || '');
+      if (!m) continue;
+      const num = Number(m[1]);
+      const exe = (x.assets || []).find((a) => (a.name || '').endsWith('.exe'));
+      if (num > bestNum && exe?.browser_download_url) {
+        bestNum = num;
+        bestRel = { tag: x.tag_name, url: exe.browser_download_url };
+      }
+    }
+    if (bestRel && bestNum > myBuild) {
+      ui.desktopUpdate = bestRel;
       render();
     }
   } catch {}
