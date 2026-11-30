@@ -5,6 +5,7 @@ import com.tecymisut.player.data.InnerTubeClient
 import com.tecymisut.player.data.LibraryStore
 import com.tecymisut.player.data.LyricsClient
 import com.tecymisut.player.data.SecurityManager
+import com.tecymisut.player.data.SocialClient
 import com.tecymisut.player.data.SupabaseSync
 import com.tecymisut.player.model.GENRE_QUERIES
 import com.tecymisut.player.model.ListenEvent
@@ -256,5 +257,22 @@ class InnerTubeParserTest {
         assertTrue(SecurityManager.constantTimeEquals(h1, h1Again))
         assertEquals(false, SecurityManager.constantTimeEquals(h1, h2))
         assertEquals("user_123_abc", SecurityManager.safeKey("user/123:abc"))
+    }
+
+    @Test
+    fun vietnameseAutoplayAndSocialHelpers_workCorrectly() {
+        assertTrue(InnerTubeClient.isVietnameseTrack("em đi đi (Remix)", "BIG WIND, Lil Liem"))
+        assertTrue(InnerTubeClient.isVietnameseTrack("uocgicoaynoiyeutoi", "Lil Liem"))
+        assertTrue(InnerTubeClient.isVietnameseTrack("Nơi Này Có Anh", "Sơn Tùng M-TP"))
+        assertEquals(false, InnerTubeClient.isVietnameseTrack("Blinding Lights", "The Weeknd"))
+
+        assertTrue(SocialClient.isValidHalfStarRating(1.0f))
+        assertTrue(SocialClient.isValidHalfStarRating(2.5f))
+        assertTrue(SocialClient.isValidHalfStarRating(5.0f))
+        assertEquals(false, SocialClient.isValidHalfStarRating(0.5f))
+        assertEquals(false, SocialClient.isValidHalfStarRating(1.3f))
+        assertEquals(false, SocialClient.isValidHalfStarRating(5.5f))
+
+        assertEquals("USR#ABC1234567", SocialClient.friendCodeOf("abc12345-6789-ffff"))
     }
 }

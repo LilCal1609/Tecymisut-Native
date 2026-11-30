@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -41,6 +42,7 @@ class MainActivity : ComponentActivity() {
     private var localTracks by mutableStateOf<List<Track>>(emptyList())
     private var hasAudioPermission by mutableStateOf(false)
     private var biometricUnlockSignal by mutableIntStateOf(0)
+    private var pickedCommunityAudioUri by mutableStateOf<Uri?>(null)
 
     private val audioPermission: String
         get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -60,6 +62,12 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) libraryStore.saveAvatarFromUri(uri)
+    }
+
+    private val communityAudioPicker = registerForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) pickedCommunityAudioUri = uri
     }
 
     private val deviceCredentialLauncher = registerForActivityResult(
@@ -113,6 +121,7 @@ class MainActivity : ComponentActivity() {
                     localTracks = localTracks,
                     hasLocalPermission = hasAudioPermission,
                     biometricUnlockSignal = biometricUnlockSignal,
+                    pickedCommunityAudioUri = pickedCommunityAudioUri,
                     onRequestLocalPermission = { permissionLauncher.launch(audioPermission) },
                     onRefreshLocal = ::scanLocalAudio,
                     onPickAvatar = {
@@ -120,6 +129,8 @@ class MainActivity : ComponentActivity() {
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                         )
                     },
+                    onPickCommunityAudio = { communityAudioPicker.launch("audio/*") },
+                    onClearPickedCommunityAudio = { pickedCommunityAudioUri = null },
                     onSignInGoogle = { supabaseSync.launchGoogleSignIn(this) },
                     onRequestBiometricUnlock = ::launchDeviceCredentialUnlock,
                     onInstallUpdate = { appUpdater.downloadAndInstall(this) },

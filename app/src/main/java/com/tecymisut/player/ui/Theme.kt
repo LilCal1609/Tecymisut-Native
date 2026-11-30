@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import com.tecymisut.player.model.UiStyle
 
 val LocalUiStyle = staticCompositionLocalOf { UiStyle.DEFAULT }
+val LocalLowSpecMode = staticCompositionLocalOf { false }
 
 object OledColors {
     val Bg = Color(0xFF000000)
@@ -28,9 +29,8 @@ object OledColors {
 }
 
 /**
- * Thẻ kính trong suốt thật (nhìn xuyên rõ nền & nội dung cuộn phía sau ở 120fps):
- * - Nền siêu mỏng 18%-28% để thấy rõ lớp dưới
- * - Dải phản chiếu ánh sáng chéo + viền bắt sáng trên/dưới kiểu Apple Liquid Glass
+ * Thẻ kính Liquid Glass có độ mờ cân bằng (60%-74%) giúp nhìn rõ màu sắc/chuyển động phía sau
+ * nhưng CHỮ LUÔN SẮC NÉT KHÔNG BỊ TRÙNG RỐI, đồng thời cực nhẹ trên máy yếu.
  */
 @Composable
 fun Modifier.glassSurface(
@@ -41,26 +41,26 @@ fun Modifier.glassSurface(
 ): Modifier {
     val shape = RoundedCornerShape(cornerRadius)
     return if (LocalUiStyle.current == UiStyle.LIQUID_GLASS) {
-        val sheerBase = if (elevated) Color(0x420A1018) else Color(0x2E0B111A)
+        val frostedBase = if (elevated) Color(0xBF0E141D) else Color(0x9C101620)
         val glassSheen = Brush.linearGradient(
             colors = listOf(
-                Color.White.copy(alpha = if (elevated) 0.22f else 0.16f),
+                Color.White.copy(alpha = if (elevated) 0.16f else 0.12f),
                 tint.copy(alpha = if (tint == Color.Transparent) 0.05f else 0.14f),
-                Color.White.copy(alpha = 0.03f),
+                Color.White.copy(alpha = 0.02f),
             )
         )
         val glassRim = Brush.verticalGradient(
             colors = listOf(
-                Color.White.copy(alpha = if (elevated) 0.50f else 0.36f),
-                Color.White.copy(alpha = 0.09f),
-                Color.White.copy(alpha = if (elevated) 0.26f else 0.18f),
+                Color.White.copy(alpha = if (elevated) 0.42f else 0.30f),
+                Color.White.copy(alpha = 0.08f),
+                Color.White.copy(alpha = if (elevated) 0.22f else 0.14f),
             )
         )
         this
             .clip(shape)
-            .background(sheerBase)
+            .background(frostedBase)
             .background(glassSheen)
-            .border(1.1.dp, glassRim, shape)
+            .border(1.dp, glassRim, shape)
     } else {
         val base = if (elevated) OledColors.SurfaceElevated else OledColors.Surface
         this

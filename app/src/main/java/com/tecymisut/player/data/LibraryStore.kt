@@ -2,7 +2,9 @@ package com.tecymisut.player.data
 
 import android.content.Context
 import android.net.Uri
+import com.tecymisut.player.model.AppLanguage
 import com.tecymisut.player.model.ArtistStat
+import com.tecymisut.player.model.ClockStyle
 import com.tecymisut.player.model.ListenEvent
 import com.tecymisut.player.model.RecapPeriod
 import com.tecymisut.player.model.RecapSummary
@@ -10,6 +12,7 @@ import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.TrackSource
 import com.tecymisut.player.model.TrackStat
 import com.tecymisut.player.model.UiStyle
+import com.tecymisut.player.model.UserPlaylist
 import com.tecymisut.player.model.UserProfile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +30,7 @@ data class LibrarySnapshot(
     val liked: List<Track> = emptyList(),
     val disliked: List<Track> = emptyList(),
     val recent: List<Track> = emptyList(),
+    val playlists: List<UserPlaylist> = emptyList(),
     val searchHistory: List<String> = emptyList(),
     val profile: UserProfile = UserProfile(),
     val listenEvents: List<ListenEvent> = emptyList(),
@@ -128,6 +132,69 @@ class LibraryStore(private val context: Context) {
         commit(cur.copy(profile = cur.profile.copy(uiStyle = style)))
     }
 
+    fun updateLanguage(language: AppLanguage) {
+        val cur = _state.value
+        if (cur.profile.language == language) return
+        commit(cur.copy(profile = cur.profile.copy(language = language)))
+    }
+
+    fun updateLowSpecMode(enabled: Boolean) {
+        val cur = _state.value
+        if (cur.profile.lowSpecMode == enabled) return
+        commit(cur.copy(profile = cur.profile.copy(lowSpecMode = enabled)))
+    }
+
+    fun updateClockStyle(style: ClockStyle) {
+        val cur = _state.value
+        if (cur.profile.clockStyle == style) return
+        commit(cur.copy(profile = cur.profile.copy(clockStyle = style)))
+    }
+
+    fun toggleLinkedPlatform(platformName: String) {
+        val cur = _state.value
+        val existing = cur.profile.linkedPlatforms
+        val next = if (platformName in existing) existing - platformName else existing + platformName
+        commit(cur.copy(profile = cur.profile.copy(linkedPlatforms = next)))
+    }
+
+    fun updateLyricsOffsetMs(offsetMs: Long) {
+        val clamped = offsetMs.coerceIn(-5000L, 5000L)
+        val cur = _state.value
+        commit(cur.copy(profile = cur.profile.copy(lyricsOffsetMs = clamped)))
+    }
+
+    fun toggleVinylMode() {
+        val cur = _state.value
+        commit(cur.copy(profile = cur.profile.copy(vinylMode = !cur.profile.vinylMode)))
+    }
+
+    fun createPlaylist(name: String, initialTrack: Track? = null) {
+        val clean = name.trim().take(48)
+        if (clean.isEmpty()) return
+        val cur = _state.value
+        val pl = UserPlaylist(
+            id = "pl_${System.currentTimeMillis()}",
+            name = clean,
+            tracks = listOfNotNull(initialTrack),
+        )
+        commit(cur.copy(playlists = listOf(pl) + cur.playlists))
+    }
+
+    fun addTrackToPlaylist(playlistId: String, track: Track) {
+        val cur = _state.value
+        val next = cur.playlists.map { pl ->
+            if (pl.id == playlistId && pl.tracks.none { it.id == track.id }) {
+                pl.copy(tracks = pl.tracks + track)
+            } else pl
+        }
+        commit(cur.copy(playlists = next))
+    }
+
+    fun deletePlaylist(playlistId: String) {
+        val cur = _state.value
+        commit(cur.copy(playlists = cur.playlists.filterNot { it.id == playlistId }))
+    }
+
     fun updateProfileName(name: String) {
         val cleaned = name.trim().take(32)
         if (cleaned.isEmpty()) return
@@ -226,10 +293,12 @@ class LibraryStore(private val context: Context) {
         val mergedUiStyle = if (lp.uiStyle == UiStyle.DEFAULT && cp.uiStyle != UiStyle.DEFAULT) cp.uiStyle else lp.uiStyle
         val mergedJoined = listOf(lp.joinedAtMs, cp.joinedAtMs).filter { it > 0L }.minOrNull() ?: System.currentTimeMillis()
 
+        val mergedPlaylists = (cur.playlists + cloud.playlists).distinctBy { it.id }
         val next = LibrarySnapshot(
             liked = mergedLiked.filterNot { it.id in dislikedSet },
             disliked = mergedDisliked,
             recent = mergedRecent,
+            playlists = mergedPlaylists,
             searchHistory = mergedHistory,
             profile = UserProfile(
                 name = mergedName,
@@ -238,6 +307,12 @@ class LibraryStore(private val context: Context) {
                 onboardingDone = mergedOnboarded,
                 uiStyle = mergedUiStyle,
                 joinedAtMs = mergedJoined,
+                language = lp.language,
+                lowSpecMode = lp.lowSpecMode,
+                clockStyle = lp.clockStyle,
+                linkedPlatforms = (lp.linkedPlatforms + cp.linkedPlatforms).distinct(),
+                lyricsOffsetMs = lp.lyricsOffsetMs,
+                vinylMode = lp.vinylMode,
             ),
             listenEvents = mergedEvents,
         )
@@ -292,11 +367,29 @@ class LibraryStore(private val context: Context) {
                 .put("onboardingDone", snapshot.profile.onboardingDone)
                 .put("uiStyle", snapshot.profile.uiStyle.name)
                 .put("joinedAtMs", snapshot.profile.joinedAtMs)
+                .put("language", snapshot.profile.language.name)
+                .put("lowSpecMode", snapshot.profile.lowSpecMode)
+                .put("clockStyle", snapshot.profile.clockStyle.name)
+                .put("linkedPlatforms", JSONArray(snapshot.profile.linkedPlatforms))
+                .put("lyricsOffsetMs", snapshot.profile.lyricsOffsetMs)
+                .put("vinylMode", snapshot.profile.vinylMode)
+
+            val playlistsArr = JSONArray().apply {
+                snapshot.playlists.forEach { pl ->
+                    put(
+                        JSONObject()
+                            .put("id", pl.id)
+                            .put("name", pl.name)
+                            .put("tracks", encodeTracksStatic(pl.tracks))
+                    )
+                }
+            }
 
             return JSONObject()
                 .put("liked", encodeTracksStatic(snapshot.liked))
                 .put("disliked", encodeTracksStatic(snapshot.disliked))
                 .put("recent", encodeTracksStatic(snapshot.recent))
+                .put("playlists", playlistsArr)
                 .put("searchHistory", JSONArray(snapshot.searchHistory))
                 .put("profile", profJson)
                 .put("listenEvents", encodeEventsStatic(snapshot.listenEvents))
@@ -306,6 +399,8 @@ class LibraryStore(private val context: Context) {
             val profObj = root.optJSONObject("profile")
             val profile = if (profObj != null) {
                 val style = runCatching { UiStyle.valueOf(profObj.optString("uiStyle")) }.getOrDefault(UiStyle.DEFAULT)
+                val lang = runCatching { AppLanguage.valueOf(profObj.optString("language")) }.getOrDefault(AppLanguage.VI)
+                val clock = runCatching { ClockStyle.valueOf(profObj.optString("clockStyle")) }.getOrDefault(ClockStyle.DIGITAL)
                 UserProfile(
                     name = profObj.optString("name").ifBlank { "Cal" },
                     avatarPath = profObj.optString("avatarPath").takeIf { it.isNotBlank() && it != "null" },
@@ -313,12 +408,31 @@ class LibraryStore(private val context: Context) {
                     onboardingDone = profObj.optBoolean("onboardingDone", false),
                     uiStyle = style,
                     joinedAtMs = profObj.optLong("joinedAtMs", 0L),
+                    language = lang,
+                    lowSpecMode = profObj.optBoolean("lowSpecMode", false),
+                    clockStyle = clock,
+                    linkedPlatforms = decodeStringsStatic(profObj.optJSONArray("linkedPlatforms")),
+                    lyricsOffsetMs = profObj.optLong("lyricsOffsetMs", 0L),
+                    vinylMode = profObj.optBoolean("vinylMode", false),
                 )
             } else UserProfile()
+            val playlists = mutableListOf<UserPlaylist>()
+            val plArr = root.optJSONArray("playlists")
+            if (plArr != null) {
+                for (i in 0 until plArr.length()) {
+                    val o = plArr.optJSONObject(i) ?: continue
+                    val id = o.optString("id")
+                    val name = o.optString("name")
+                    if (id.isNotBlank() && name.isNotBlank()) {
+                        playlists.add(UserPlaylist(id = id, name = name, tracks = decodeTracksStatic(o.optJSONArray("tracks"))))
+                    }
+                }
+            }
             return LibrarySnapshot(
                 liked = decodeTracksStatic(root.optJSONArray("liked")),
                 disliked = decodeTracksStatic(root.optJSONArray("disliked")),
                 recent = decodeTracksStatic(root.optJSONArray("recent")),
+                playlists = playlists,
                 searchHistory = decodeStringsStatic(root.optJSONArray("searchHistory")),
                 profile = profile,
                 listenEvents = decodeEventsStatic(root.optJSONArray("listenEvents")),

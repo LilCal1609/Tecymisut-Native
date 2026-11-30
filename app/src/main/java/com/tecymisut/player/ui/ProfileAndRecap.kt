@@ -36,20 +36,19 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoGraph
 import androidx.compose.material.icons.rounded.Backspace
-import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.CloudSync
+import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Fingerprint
-import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Restore
-import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -621,143 +620,23 @@ private fun PinKeyButton(label: String, onClick: () -> Unit) {
 fun ProfileScreen(
     library: LibrarySnapshot,
     cloud: CloudUiState,
-    updateState: UpdateUiState,
-    pinEnabled: Boolean,
-    biometricEnabled: Boolean,
     onPickAvatar: () -> Unit,
     onRename: (String) -> Unit,
-    onChangeUiStyle: (UiStyle) -> Unit,
     onEditGenres: () -> Unit,
     onOpenRecap: () -> Unit,
-    onRestoreDisliked: (Track) -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenCommunity: () -> Unit,
+    onOpenFriends: () -> Unit,
     onSignInGoogle: () -> Unit,
     onSyncNow: () -> Unit,
     onSignOut: () -> Unit,
-    onSignOutAllDevices: () -> Unit,
-    onSetPin: (String) -> Boolean,
-    onClearPin: (String) -> PinVerifyResult,
-    onToggleBiometric: (Boolean) -> Unit,
-    onCheckUpdate: () -> Unit,
-    onInstallUpdate: () -> Unit,
     bottomInset: Dp = 16.dp,
 ) {
     val profile = library.profile
+    val str = LocalStrings.current
     val isGlass = LocalUiStyle.current == UiStyle.LIQUID_GLASS
     var showRenameDialog by remember { mutableStateOf(false) }
     var draftName by remember(profile.name) { mutableStateOf(profile.name) }
-    var showPinDialog by remember { mutableStateOf(false) }
-    var showSignOutAllDialog by remember { mutableStateOf(false) }
-    var pinInput1 by remember { mutableStateOf("") }
-    var pinInput2 by remember { mutableStateOf("") }
-    var pinErr by remember { mutableStateOf<String?>(null) }
-
-    if (showPinDialog) {
-        AlertDialog(
-            onDismissRequest = {
-                showPinDialog = false
-                pinInput1 = ""
-                pinInput2 = ""
-                pinErr = null
-            },
-            containerColor = OledColors.SurfaceElevated,
-            title = {
-                Text(
-                    text = if (pinEnabled) "Tắt khoá PIN" else "Đặt mã PIN (4–6 số)",
-                    color = OledColors.TextPrimary,
-                    fontWeight = FontWeight.Bold,
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = pinInput1,
-                        onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) pinInput1 = it },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        placeholder = { Text(if (pinEnabled) "Nhập PIN hiện tại" else "Nhập PIN mới (4–6 số)") },
-                    )
-                    if (!pinEnabled) {
-                        OutlinedTextField(
-                            value = pinInput2,
-                            onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) pinInput2 = it },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            placeholder = { Text("Nhập lại mã PIN") },
-                        )
-                    }
-                    if (!pinErr.isNullOrBlank()) {
-                        Text(pinErr!!, color = Color(0xFFFF7A7A), fontSize = 12.sp)
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (pinEnabled) {
-                        when (val res = onClearPin(pinInput1)) {
-                            PinVerifyResult.Success -> {
-                                showPinDialog = false
-                                pinInput1 = ""
-                                pinErr = null
-                            }
-                            is PinVerifyResult.Wrong -> pinErr = "Sai PIN (còn ${res.attemptsLeft} lần)"
-                            is PinVerifyResult.Locked -> pinErr = "Khoá tạm ${res.secondsLeft}s"
-                        }
-                    } else {
-                        if (!SecurityManager.isValidPinFormat(pinInput1)) {
-                            pinErr = "PIN phải gồm 4 đến 6 chữ số"
-                        } else if (pinInput1 != pinInput2) {
-                            pinErr = "2 lần nhập PIN chưa khớp"
-                        } else if (onSetPin(pinInput1)) {
-                            showPinDialog = false
-                            pinInput1 = ""
-                            pinInput2 = ""
-                            pinErr = null
-                        }
-                    }
-                }) {
-                    Text(if (pinEnabled) "Tắt PIN" else "Lưu PIN", color = OledColors.Accent, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    showPinDialog = false
-                    pinInput1 = ""
-                    pinInput2 = ""
-                    pinErr = null
-                }) {
-                    Text("Huỷ", color = OledColors.TextSecondary)
-                }
-            },
-        )
-    }
-
-    if (showSignOutAllDialog) {
-        AlertDialog(
-            onDismissRequest = { showSignOutAllDialog = false },
-            containerColor = OledColors.SurfaceElevated,
-            title = { Text("Đăng xuất mọi thiết bị?", color = OledColors.TextPrimary, fontWeight = FontWeight.Bold) },
-            text = {
-                Text(
-                    "Toàn bộ điện thoại, máy tính Windows và iOS đang đăng nhập tài khoản Google này sẽ bị thu hồi phiên ngay lập tức.",
-                    color = OledColors.TextSecondary,
-                    fontSize = 14.sp,
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showSignOutAllDialog = false
-                    onSignOutAllDevices()
-                }) {
-                    Text("Đăng xuất tất cả", color = Color(0xFFFF7A7A), fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showSignOutAllDialog = false }) {
-                    Text("Huỷ", color = OledColors.TextSecondary)
-                }
-            },
-        )
-    }
 
     val joinedLabel = remember(profile.joinedAtMs) {
         val ms = profile.joinedAtMs.takeIf { it > 0L } ?: System.currentTimeMillis()
@@ -805,12 +684,24 @@ fun ProfileScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item(key = "title") {
-            Text(
-                text = "Chào bạn, ${profile.name}!",
-                color = OledColors.TextPrimary,
-                fontSize = 27.sp,
-                fontWeight = FontWeight.ExtraBold,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "${str.helloUser} ${profile.name}!",
+                    color = OledColors.TextPrimary,
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = onOpenSettings) {
+                    Icon(Icons.Rounded.Settings, contentDescription = str.settings, tint = OledColors.TextPrimary)
+                }
+            }
         }
 
         // Thẻ thành viên kiểu Mochy ("THẺ CỦA ...") + đổi avatar
@@ -1051,222 +942,32 @@ fun ProfileScreen(
             }
         }
 
-        // Thẻ Bảo mật tài khoản (AES-256-GCM + Khoá PIN + Vân tay + Đăng xuất mọi thiết bị)
-        item(key = "card_security") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .glassSurface(cornerRadius = 20.dp)
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Security, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Bảo mật tài khoản", color = OledColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                }
-                Text(
-                    text = "Token mã hoá AES-256-GCM (Android Keystore) · Dữ liệu tách riêng theo từng tài khoản.",
-                    color = OledColors.TextSecondary,
-                    fontSize = 12.sp,
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Lock, contentDescription = null, tint = OledColors.TextPrimary, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Column {
-                            Text("Khoá ứng dụng bằng PIN", color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                            Text(if (pinEnabled) "Đang bật (chống dò sai 5 lần)" else "Chưa bật", color = OledColors.TextSecondary, fontSize = 11.sp)
-                        }
-                    }
-                    TextButton(onClick = { showPinDialog = true }) {
-                        Text(if (pinEnabled) "Tắt PIN" else "Bật PIN", color = OledColors.Accent, fontWeight = FontWeight.Bold)
-                    }
-                }
-                if (pinEnabled) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Fingerprint, contentDescription = null, tint = OledColors.TextPrimary, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("Mở bằng vân tay / khoá máy", color = OledColors.TextPrimary, fontSize = 14.sp)
-                        }
-                        Switch(
-                            checked = biometricEnabled,
-                            onCheckedChange = onToggleBiometric,
-                            colors = SwitchDefaults.colors(checkedTrackColor = OledColors.Accent),
-                        )
-                    }
-                }
-                if (cloud.session != null) {
-                    TextButton(
-                        onClick = { showSignOutAllDialog = true },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text("Đăng xuất khỏi tất cả thiết bị", color = Color(0xFFFF7A7A), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
+        // Các mục tiện ích nổi bật: Cộng đồng / Kho Beat, Bạn bè & Chia sẻ, Cài đặt (gồm Ngôn ngữ, Máy yếu, Sao lưu, Nhạc ẩn)
+        item(key = "card_community") {
+            ProfileNavTile(
+                icon = Icons.Rounded.CloudUpload,
+                title = "${str.communityMusic} & ${str.beatStore}",
+                subtitle = "Đăng nhạc của bạn, kho Beat riêng & khám phá bài nhiều lượt nghe",
+                onClick = onOpenCommunity,
+            )
         }
 
-        // Thẻ Phiên bản & Cập nhật đè trực tiếp trong app (kiểu Mochy)
-        item(key = "card_update") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .glassSurface(cornerRadius = 20.dp)
-                    .padding(16.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column {
-                        Text(
-                            text = "Phiên bản & Cập nhật",
-                            color = OledColors.TextSecondary,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            text = updateState.currentVersion,
-                            color = OledColors.TextPrimary,
-                            fontSize = 26.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                        )
-                    }
-                    val avail = updateState.available
-                    Button(
-                        onClick = { if (avail != null) onInstallUpdate() else onCheckUpdate() },
-                        enabled = !updateState.checking && !updateState.downloading,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (avail != null) OledColors.Accent else Color.White.copy(alpha = 0.14f),
-                            contentColor = if (avail != null) Color.Black else OledColors.TextPrimary,
-                        ),
-                        shape = RoundedCornerShape(14.dp),
-                    ) {
-                        Text(
-                            text = when {
-                                updateState.downloading -> "${(updateState.progress * 100).toInt()}%"
-                                updateState.checking -> "Đang kiểm tra..."
-                                avail != null -> "Cập nhật v1.0.${avail.buildNumber}"
-                                else -> "Kiểm tra mới"
-                            },
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
-                if (updateState.downloading) {
-                    Spacer(Modifier.height(10.dp))
-                    LinearProgressIndicator(
-                        progress = { updateState.progress },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(5.dp)
-                            .clip(RoundedCornerShape(4.dp)),
-                        color = OledColors.Accent,
-                        trackColor = Color.White.copy(alpha = 0.12f),
-                    )
-                }
-                val note = updateState.error ?: updateState.statusMessage
-                if (!note.isNullOrBlank()) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = note,
-                        color = if (updateState.error != null) Color(0xFFFF7A7A) else OledColors.Accent,
-                        fontSize = 12.sp,
-                    )
-                }
-            }
+        item(key = "card_friends") {
+            ProfileNavTile(
+                icon = Icons.Rounded.Group,
+                title = str.friendsShare,
+                subtitle = "Kết bạn qua mã USR# & chia sẻ bài hát, danh sách phát, tuyển tập",
+                onClick = onOpenFriends,
+            )
         }
 
-        // Chế độ giao diện: Mặc định (OLED) ↔ Liquid Glass
-        item(key = "card_ui_style") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .glassSurface(cornerRadius = 20.dp)
-                    .padding(16.dp),
-            ) {
-                Text(
-                    text = "Chế độ giao diện",
-                    color = OledColors.TextPrimary,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    UiStyle.entries.forEach { style ->
-                        val selected = profile.uiStyle == style
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(
-                                    when {
-                                        style == UiStyle.LIQUID_GLASS -> Brush.linearGradient(
-                                            listOf(
-                                                Color.White.copy(alpha = 0.22f),
-                                                Color(0xFF1E3A34).copy(alpha = 0.55f),
-                                                Color.White.copy(alpha = 0.06f),
-                                            )
-                                        )
-                                        else -> Brush.linearGradient(
-                                            listOf(Color(0xFF0A0A0D), Color(0xFF15151C))
-                                        )
-                                    }
-                                )
-                                .border(
-                                    width = if (selected) 1.5.dp else 1.dp,
-                                    color = if (selected) OledColors.Accent else Color.White.copy(alpha = 0.14f),
-                                    shape = RoundedCornerShape(16.dp),
-                                )
-                                .clickable { onChangeUiStyle(style) }
-                                .padding(12.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = style.label,
-                                    color = if (selected) OledColors.Accent else OledColors.TextPrimary,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                )
-                                if (selected) {
-                                    Icon(
-                                        Icons.Rounded.Check,
-                                        contentDescription = null,
-                                        tint = OledColors.Accent,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = style.desc,
-                                color = OledColors.TextSecondary,
-                                fontSize = 11.sp,
-                                lineHeight = 15.sp,
-                            )
-                        }
-                    }
-                }
-            }
+        item(key = "card_settings_hub") {
+            ProfileNavTile(
+                icon = Icons.Rounded.Settings,
+                title = str.settings,
+                subtitle = "Ngôn ngữ (VI/EN) · Giao diện · Máy yếu · Liên kết nhạc · Sao lưu · Nhạc ẩn (${library.disliked.size})",
+                onClick = onOpenSettings,
+            )
         }
 
         // Gu thể loại yêu thích
@@ -1315,58 +1016,40 @@ fun ProfileScreen(
                 }
             }
         }
+    }
+}
 
-        // Danh sách bài không thích (đã ẩn)
-        item(key = "disliked_head") {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(top = 4.dp),
-            ) {
-                Icon(Icons.Rounded.Block, contentDescription = null, tint = Color(0xFFFF7A7A), modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = "Đã ẩn / Không thích (${library.disliked.size})",
-                    color = OledColors.TextPrimary,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
+@Composable
+private fun ProfileNavTile(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .glassSurface(cornerRadius = 20.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(OledColors.Accent.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(22.dp))
         }
-
-        if (library.disliked.isEmpty()) {
-            item(key = "disliked_empty") {
-                Text(
-                    text = "Chưa có bài nào bị ẩn. Bấm biểu tượng không thích ở bài hát để ẩn khỏi gợi ý và tự bỏ qua khi phát.",
-                    color = OledColors.TextSecondary,
-                    fontSize = 13.sp,
-                )
-            }
-        } else {
-            items(library.disliked, key = { "dis:${it.id}" }) { track ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .glassSurface(cornerRadius = 14.dp, showBorderInDefault = false),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        CoverArt(url = track.highResThumb(120), size = 44.dp, cornerRadius = 8.dp)
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(track.title, color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(track.artist, color = OledColors.TextSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        TextButton(onClick = { onRestoreDisliked(track) }) {
-                            Icon(Icons.Rounded.Restore, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Bỏ ẩn", color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, color = OledColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(2.dp))
+            Text(subtitle, color = OledColors.TextSecondary, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
+        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = OledColors.TextSecondary, modifier = Modifier.size(20.dp))
     }
 }
 

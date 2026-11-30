@@ -5,11 +5,34 @@ import androidx.compose.runtime.Immutable
 enum class TrackSource {
     YOUTUBE,
     LOCAL,
+    COMMUNITY,
 }
 
 enum class UiStyle(val label: String, val desc: String) {
     DEFAULT("Mặc định (OLED)", "Nền đen thuần OLED tối giản, tiết kiệm pin"),
-    LIQUID_GLASS("Liquid Glass", "Thẻ kính trong suốt, viền bắt sáng & nền loang màu"),
+    LIQUID_GLASS("Liquid Glass", "Kính mờ dễ đọc, viền bắt sáng & nền loang màu"),
+}
+
+enum class AppLanguage(val label: String) {
+    VI("Tiếng Việt"),
+    EN("English"),
+}
+
+enum class ClockStyle(val label: String) {
+    DIGITAL("Đồng hồ số"),
+    ANALOG("Đồng hồ tròn"),
+}
+
+enum class MusicPlatform(val label: String) {
+    YOUTUBE_MUSIC("YouTube Music"),
+    SPOTIFY("Spotify"),
+    SOUNDCLOUD("SoundCloud"),
+    TIDAL("Tidal"),
+}
+
+enum class CommunityKind(val key: String, val label: String) {
+    SONG("song", "Nhạc cộng đồng"),
+    BEAT("beat", "Kho Beat"),
 }
 
 @Immutable
@@ -24,7 +47,7 @@ data class Track(
 ) {
     fun highResThumb(size: Int = 544): String? {
         val url = thumbUrl ?: return null
-        if (source == TrackSource.LOCAL) return url
+        if (source != TrackSource.YOUTUBE) return url
         return SIZE_REGEX.replace(url, "=w$size-h$size")
     }
 
@@ -36,6 +59,77 @@ data class Track(
 @Immutable
 data class HomeSection(
     val title: String,
+    val tracks: List<Track>,
+)
+
+@Immutable
+data class AlbumItem(
+    val id: String,
+    val title: String,
+    val artist: String,
+    val thumbUrl: String?,
+    val query: String,
+)
+
+@Immutable
+data class UserPlaylist(
+    val id: String,
+    val name: String,
+    val tracks: List<Track> = emptyList(),
+)
+
+@Immutable
+data class TrackReview(
+    val id: String,
+    val trackId: String,
+    val userId: String,
+    val userName: String,
+    val rating: Float,
+    val comment: String,
+    val createdAtMs: Long = 0L,
+)
+
+@Immutable
+data class CommunityUpload(
+    val id: String,
+    val kind: CommunityKind,
+    val title: String,
+    val artist: String,
+    val genre: String,
+    val bpm: Int?,
+    val audioUrl: String,
+    val coverUrl: String?,
+    val playCount: Int,
+    val uploaderName: String,
+) {
+    fun toTrack(): Track = Track(
+        id = "comm:$id",
+        title = if (kind == CommunityKind.BEAT && bpm != null) "$title (${bpm} BPM)" else title,
+        artist = "$artist · ${if (kind == CommunityKind.BEAT) "Beat" else uploaderName}",
+        thumbUrl = coverUrl,
+        source = TrackSource.COMMUNITY,
+        localUri = audioUrl,
+    )
+}
+
+@Immutable
+data class FriendEntry(
+    val userId: String,
+    val friendCode: String,
+    val displayName: String,
+    val avatarUrl: String?,
+    val status: String,
+    val incoming: Boolean,
+)
+
+@Immutable
+data class SharedMusicItem(
+    val id: String,
+    val senderName: String,
+    val itemKind: String,
+    val title: String,
+    val subtitle: String,
+    val note: String,
     val tracks: List<Track>,
 )
 
@@ -59,6 +153,12 @@ data class UserProfile(
     val onboardingDone: Boolean = false,
     val uiStyle: UiStyle = UiStyle.DEFAULT,
     val joinedAtMs: Long = 0L,
+    val language: AppLanguage = AppLanguage.VI,
+    val lowSpecMode: Boolean = false,
+    val clockStyle: ClockStyle = ClockStyle.DIGITAL,
+    val linkedPlatforms: List<String> = emptyList(),
+    val lyricsOffsetMs: Long = 0L,
+    val vinylMode: Boolean = false,
 )
 
 @Immutable
@@ -66,16 +166,17 @@ data class MoodCard(
     val title: String,
     val query: String,
     val colorHex: Long,
+    val iconKey: String = "music",
 )
 
-// Thẻ "Tâm trạng & khoảnh khắc" kiểu Mochy cho màn Tìm kiếm
+// Thẻ "Tâm trạng & khoảnh khắc" kèm icon cho màn Tìm kiếm
 val MOOD_CARDS: List<MoodCard> = listOf(
-    MoodCard("Đêm muộn", "Lil Liem Kiddi chill đêm khuya", 0xFF1D2D44),
-    MoodCard("Buồn", "nhạc Việt buồn chill ballad", 0xFF3A2338),
-    MoodCard("Gaming", "Phonk EDM gaming bass boosted", 0xFF1E3A34),
-    MoodCard("Lãng mạn", "R&B Việt tình yêu chill", 0xFF4A2535),
-    MoodCard("Tập trung", "Lo-Fi chill study beats", 0xFF233746),
-    MoodCard("Party", "Vinahouse hip hop quẩy", 0xFF43301D),
+    MoodCard("Đêm muộn", "Lil Liem Kiddi chill đêm khuya", 0xFF1D2D44, "night"),
+    MoodCard("Buồn", "nhạc Việt buồn chill ballad", 0xFF3A2338, "rain"),
+    MoodCard("Gaming", "Phonk EDM gaming bass boosted", 0xFF1E3A34, "game"),
+    MoodCard("Lãng mạn", "R&B Việt tình yêu chill", 0xFF4A2535, "love"),
+    MoodCard("Tập trung", "Lo-Fi chill study beats", 0xFF233746, "focus"),
+    MoodCard("Party", "Vinahouse hip hop quẩy", 0xFF43301D, "party"),
 )
 
 @Immutable

@@ -1,5 +1,6 @@
 package com.tecymisut.player.data
 
+import com.tecymisut.player.model.AlbumItem
 import com.tecymisut.player.model.HomeSection
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.TrackSource
@@ -132,7 +133,7 @@ object InnerTubeClient {
         parseHomeSections(json)
     }
 
-    suspend fun searchSongs(query: String): List<Track> = withContext(Dispatchers.IO) {
+    suspend fun searchSongs(query: String, extended: Boolean = false): List<Track> = withContext(Dispatchers.IO) {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return@withContext emptyList()
         val body = JSONObject()
@@ -150,22 +151,161 @@ object InnerTubeClient {
             )
         )
         val songs = parseTracksFromNode(json)
-        if (songs.isNotEmpty()) return@withContext songs
+        if (!extended && songs.isNotEmpty()) return@withContext songs
 
-        // Dự phòng: nếu bộ lọc bài hát rỗng thì tìm tổng hợp không params
+        // Kéo dài danh sách tìm kiếm thêm nhiều lựa chọn hơn (gộp thêm kết quả tổng hợp & remix)
         val fallbackBody = JSONObject()
             .put("context", webRemixContext())
             .put("query", trimmed)
-        val fallbackJson = postJson(
-            url = "https://music.youtube.com/youtubei/v1/search?prettyPrint=false",
-            body = fallbackBody,
-            headers = mapOf(
-                "User-Agent" to DEFAULT_USER_AGENT,
-                "Origin" to "https://music.youtube.com",
+        val fallbackJson = runCatching {
+            postJson(
+                url = "https://music.youtube.com/youtubei/v1/search?prettyPrint=false",
+                body = fallbackBody,
+                headers = mapOf(
+                    "User-Agent" to DEFAULT_USER_AGENT,
+                    "Origin" to "https://music.youtube.com",
+                )
             )
-        )
-        parseTracksFromNode(fallbackJson)
+        }.getOrNull()
+        val extra = fallbackJson?.let(::parseTracksFromNode).orEmpty()
+        (songs + extra).distinctBy { it.id }.take(40)
     }
+
+    /** Tìm kiếm album của nghệ sĩ / từ khoá trên YouTube Music để tín đồ nghe trọn album. */
+    suspend fun searchAlbums(query: String): List<AlbumItem> = withContext(Dispatchers.IO) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return@withContext emptyList()
+        try {
+            val body = JSONObject()
+                .put("context", webRemixContext())
+                .put("query", "$trimmed album")
+                .put("params", "EgWKAQIYAWoMEAMQBBAJEAoQBRAV")
+            val json = postJson(
+                url = "https://music.youtube.com/youtubei/v1/search?prettyPrint=false",
+                body = body,
+                headers = mapOf(
+                    "User-Agent" to DEFAULT_USER_AGENT,
+                    "Origin" to "https://music.youtube.com",
+                )
+            )
+            val out = mutableListOf<AlbumItem>()
+            collectAlbums(json, out, HashSet())
+            if (out.isNotEmpty()) return@withContext out.take(18)
+        } catch (_: Exception) {
+        }
+        // Fallback: gom theo nghệ sĩ từ kết quả bài hát
+        searchSongs("$trimmed full album").take(12).map { t ->
+            AlbumItem(
+                id = "alb:${t.id}",
+                title = t.title,
+                artist = t.artist,
+                thumbUrl = t.highResThumb(400),
+                query = "${t.title} ${t.artist}",
+            )
+        }
+    }
+
+    private fun collectAlbums(node: Any?, out: MutableList<AlbumItem>, seen: MutableSet<String>) {
+        when (node) {
+            is JSONArray -> for (i in 0 until node.length()) collectAlbums(node.opt(i), out, seen)
+            is JSONObject -> {
+                val item = node.optJSONObject("musicResponsiveListItemRenderer")
+                if (item != null) {
+                    val browseId = item.optJSONObject("navigationEndpoint")
+                        ?.optJSONObject("browseEndpoint")
+                        ?.optString("browseId")
+                        .orEmpty()
+                    val cols = item.optJSONArray("flexColumns")
+                    val title = cols?.optJSONObject(0)
+                        ?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")
+                        ?.optJSONObject("text")
+                        ?.optJSONArray("runs")
+                        ?.let { runs -> (0 until runs.length()).joinToString("") { runs.optJSONObject(it)?.optString("text").orEmpty() } }
+                        ?.trim().orEmpty()
+                    val sub = cols?.optJSONObject(1)
+                        ?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")
+                        ?.optJSONObject("text")
+                        ?.optJSONArray("runs")
+                        ?.let { runs -> (0 until runs.length()).joinToString("") { runs.optJSONObject(it)?.optString("text").orEmpty() } }
+                        ?.trim().orEmpty()
+                    val thumb = item.optJSONObject("thumbnail")
+                        ?.optJSONObject("musicThumbnailRenderer")
+                        ?.optJSONObject("thumbnail")
+                        ?.optJSONArray("thumbnails")
+                        ?.let { arr -> if (arr.length() > 0) arr.optJSONObject(arr.length() - 1)?.optString("url") else null }
+                    val key = browseId.ifBlank { title }
+                    if (title.isNotBlank() && key.isNotBlank() && seen.add(key)) {
+                        val artistClean = sub.split("•", "·").map { it.trim() }
+                            .firstOrNull { it.isNotBlank() && !it.equals("Album", true) && !it.equals("EP", true) && !it.equals("Đĩa đơn", true) }
+                            ?: sub.ifBlank { "Album" }
+                        out.add(
+                            AlbumItem(
+                                id = key,
+                                title = title,
+                                artist = artistClean,
+                                thumbUrl = thumb,
+                                query = "$title $artistClean",
+                            )
+                        )
+                    }
+                }
+                val keys = node.keys()
+                while (keys.hasNext()) collectAlbums(node.opt(keys.next()), out, seen)
+            }
+        }
+    }
+
+    /** Nhận diện bài hát Việt Nam (có dấu tiếng Việt hoặc thuộc nghệ sĩ Việt/underground). */
+    fun isVietnameseTrack(title: String, artist: String): Boolean {
+        val text = "$title $artist"
+        if (VN_DIACRITICS_REGEX.containsMatchIn(text)) return true
+        val lower = text.lowercase(Locale.ROOT)
+        return VN_ARTIST_HINTS.any { lower.contains(it) }
+    }
+
+    /** Gợi ý tự động phát bài kế tiếp: bài Việt luôn ưu tiên nối tiếp sang nhạc Việt cùng gu! */
+    suspend fun findAutoplayNext(
+        current: Track,
+        recentIds: Set<String>,
+        dislikedIds: Set<String>,
+    ): List<Track> = withContext(Dispatchers.IO) {
+        val primaryArtist = current.artist.split(",", "•", "·").firstOrNull()?.trim().orEmpty()
+        val isVn = isVietnameseTrack(current.title, current.artist)
+        val queries = if (isVn) {
+            listOf(
+                if (primaryArtist.isNotBlank()) "$primaryArtist nhạc Việt" else "${current.title} nhạc Việt",
+                "Lil Liem Kiddi Hoo Eren nhạc Việt",
+            )
+        } else {
+            listOf(
+                if (primaryArtist.isNotBlank()) "$primaryArtist top songs" else "${current.title} songs",
+            )
+        }
+        val pool = mutableListOf<Track>()
+        for (q in queries) {
+            val found = runCatching { searchSongs(q, extended = false) }.getOrDefault(emptyList())
+            pool.addAll(found)
+            if (pool.size >= 14) break
+        }
+        val filtered = pool
+            .distinctBy { it.id }
+            .filter { it.id != current.id && it.id !in dislikedIds && it.id !in recentIds }
+        if (isVn) {
+            val vnFirst = filtered.filter { isVietnameseTrack(it.title, it.artist) }
+            if (vnFirst.isNotEmpty()) vnFirst.take(12) else filtered.take(12)
+        } else {
+            filtered.take(12)
+        }
+    }
+
+    private val VN_DIACRITICS_REGEX = Regex("[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđÀÁẠẢÃÂẦẤẬẨẪĂẰẮẶẲẴÈÉẸẺẼÊỀẾỆỂỄÌÍỊỈĨÒÓỌỎÕÔỒỐỘỔỖƠỜỚỢỞỠÙÚỤỦŨƯỪỨỰỬỮỲÝỴỶỸĐ]")
+    private val VN_ARTIST_HINTS = listOf(
+        "kiddi", "lil liem", "lilliem", "hoo", "eren", "big wind", "dangrangto",
+        "mck", "obito", "wxrdie", "tlinh", "low g", "wren evans", "hieuthuhai",
+        "son tung", "quan a.p", "vstra", "grey d", "amee", "b ray", "andree",
+        "touliver", "binz", "soobin", "den vau", "vu.", "ngot", "chillies",
+        "nhac viet", "v-pop", "rap viet",
+    )
 
     suspend fun resolveStream(videoId: String): ResolvedStream = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()

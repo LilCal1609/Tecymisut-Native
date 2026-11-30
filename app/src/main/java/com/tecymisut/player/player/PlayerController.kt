@@ -20,6 +20,7 @@ import coil.request.SuccessResult
 import com.tecymisut.player.data.InnerTubeClient
 import com.tecymisut.player.data.LibraryStore
 import com.tecymisut.player.data.LyricsClient
+import com.tecymisut.player.data.SocialClient
 import com.tecymisut.player.model.LyricsData
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.TrackSource
@@ -40,6 +41,7 @@ import kotlinx.coroutines.withContext
 import kotlin.random.Random
 
 enum class RepeatMode { OFF, ALL, ONE }
+enum class QueueOrigin { AUTO_RADIO, PLAYLIST, LIKED, ALBUM }
 
 data class PlaybackUiState(
     val currentTrack: Track? = null,
@@ -90,6 +92,8 @@ class PlayerController(
     private var prefetchJob: Job? = null
     private var progressJob: Job? = null
     private var sleepJob: Job? = null
+    private var autoplayJob: Job? = null
+    private var queueOrigin: QueueOrigin = QueueOrigin.AUTO_RADIO
 
     // Theo dõi thời gian nghe thật của bài đang phát để ghi vào thống kê / Recap
     private var trackedSong: Track? = null
@@ -143,6 +147,23 @@ class PlayerController(
 
     init {
         scope.launch { ensureController() }
+        NotificationActionBridge.onToggleLike = {
+            scope.launch {
+                _uiState.value.currentTrack?.let { t ->
+                    libraryStore.toggleLike(t)
+                    syncNotificationButtons()
+                }
+            }
+        }
+        NotificationActionBridge.onCycleRepeat = {
+            scope.launch { cycleRepeatMode() }
+        }
+    }
+
+    fun syncNotificationButtons() {
+        val cur = _uiState.value.currentTrack
+        val liked = cur != null && cur.id in libraryStore.state.value.likedIds
+        NotificationActionBridge.onUpdateCustomLayout?.invoke(liked, _uiState.value.repeatMode)
     }
 
     private suspend fun ensureController(): MediaController? {
@@ -158,8 +179,9 @@ class PlayerController(
         }
     }
 
-    fun playTrack(track: Track, list: List<Track> = listOf(track)) {
+    fun playTrack(track: Track, list: List<Track> = listOf(track), origin: QueueOrigin = QueueOrigin.AUTO_RADIO) {
         flushListenSession()
+        queueOrigin = origin
         val disliked = libraryStore.state.value.dislikedIds
         val filtered = list.filter { it.id == track.id || it.id !in disliked }
         val queue = if (filtered.any { it.id == track.id }) filtered else listOf(track) + filtered
@@ -194,6 +216,7 @@ class PlayerController(
         extractCoverTint(track.highResThumb(256))
         loadLyricsFor(track)
         libraryStore.recordPlay(track)
+        syncNotificationButtons()
         startLoading(track)
     }
 
@@ -286,6 +309,7 @@ class PlayerController(
             }
             st.copy(repeatMode = next)
         }
+        syncNotificationButtons()
     }
 
     /** Hẹn giờ tắt nhạc kiểu gọn nhẹ (null = huỷ hẹn giờ). */
@@ -308,10 +332,10 @@ class PlayerController(
 
     private fun handleTrackEnded() {
         val st = _uiState.value
-        if (st.queue.isEmpty()) return
+        val cur = st.currentTrack ?: return
         when (st.repeatMode) {
             RepeatMode.ONE -> {
-                trackedSong = st.currentTrack
+                trackedSong = cur
                 accumulatedListenMs = 0L
                 completedCurrentRun = false
                 controller?.seekTo(0L)
@@ -319,7 +343,37 @@ class PlayerController(
             }
             RepeatMode.ALL -> next()
             RepeatMode.OFF -> {
-                if (st.shuffle || st.currentIndex < st.queue.lastIndex) next()
+                val disliked = libraryStore.state.value.dislikedIds
+                val remaining = st.queue.indices.filter { it > st.currentIndex && st.queue[it].id !in disliked }
+                // Nếu đang phát trong Playlist / Yêu thích / Album → nối tiếp đúng thứ tự danh sách
+                if (queueOrigin != QueueOrigin.AUTO_RADIO && remaining.isNotEmpty()) {
+                    playAtIndex(if (st.shuffle) remaining.random() else remaining.first())
+                    return
+                }
+                // Nếu đang phát nhạc lẻ/trang chủ: ưu tiên bài kế tiếp cùng hệ nhạc Việt (nếu bài vừa xong là nhạc Việt)
+                val curIsVn = InnerTubeClient.isVietnameseTrack(cur.title, cur.artist)
+                val matchingNext = if (curIsVn) {
+                    remaining.firstOrNull { InnerTubeClient.isVietnameseTrack(st.queue[it].title, st.queue[it].artist) }
+                } else remaining.firstOrNull()
+
+                if (matchingNext != null) {
+                    playAtIndex(matchingNext)
+                } else {
+                    // Tự động tìm & phát bài tiếp theo cùng gu (nhạc Việt → nhạc Việt) thay vì đứng im tạm dừng!
+                    autoplayJob?.cancel()
+                    autoplayJob = scope.launch {
+                        val recentIds = libraryStore.state.value.recent.take(15).mapTo(HashSet()) { it.id }
+                        val more = InnerTubeClient.findAutoplayNext(cur, recentIds, disliked)
+                        if (more.isNotEmpty()) {
+                            val mergedQueue = (st.queue + more).distinctBy { it.id }
+                            val firstNew = more.first()
+                            val idx = mergedQueue.indexOfFirst { it.id == firstNew.id }.coerceAtLeast(0)
+                            activateTrack(firstNew, mergedQueue, idx)
+                        } else if (remaining.isNotEmpty()) {
+                            playAtIndex(remaining.first())
+                        }
+                    }
+                }
             }
         }
     }
@@ -343,7 +397,12 @@ class PlayerController(
             (endedNaturally && (durSec < 15 || secs >= (durSec * 0.5).toInt())) ||
                 (durSec >= 15 && secs >= (durSec * 0.85).toInt())
             )
-        if (completed) completedCurrentRun = true
+        if (completed) {
+            completedCurrentRun = true
+            if (song.source == TrackSource.COMMUNITY) {
+                scope.launch { SocialClient.incrementCommunityPlay(song.id) }
+            }
+        }
         if (completed || secs >= 5) {
             libraryStore.recordListen(song, secs, completed)
         }
@@ -361,6 +420,10 @@ class PlayerController(
                 var badge = "LOCAL"
                 val mediaUri = when (track.source) {
                     TrackSource.LOCAL -> Uri.parse(track.localUri ?: error("Thiếu đường dẫn tệp nhạc"))
+                    TrackSource.COMMUNITY -> {
+                        badge = if (track.artist.contains("Beat", ignoreCase = true)) "BEAT" else "COMM"
+                        Uri.parse(track.localUri ?: error("Thiếu liên kết phát nhạc cộng đồng"))
+                    }
                     TrackSource.YOUTUBE -> {
                         val stream = InnerTubeClient.resolveStream(track.id)
                         isHls = stream.isHls
@@ -495,7 +558,10 @@ class PlayerController(
         flushListenSession()
         progressJob?.cancel()
         sleepJob?.cancel()
+        autoplayJob?.cancel()
         loadJob?.cancel()
+        NotificationActionBridge.onToggleLike = null
+        NotificationActionBridge.onCycleRepeat = null
         tintJob?.cancel()
         lyricsJob?.cancel()
         prefetchJob?.cancel()

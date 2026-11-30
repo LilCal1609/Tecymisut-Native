@@ -1,0 +1,1593 @@
+package com.tecymisut.player.ui
+
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AudioFile
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.CloudSync
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.tecymisut.player.data.AuthSession
+import com.tecymisut.player.data.CloudUiState
+import com.tecymisut.player.data.LibrarySnapshot
+import com.tecymisut.player.data.PinVerifyResult
+import com.tecymisut.player.data.SecurityManager
+import com.tecymisut.player.data.SocialClient
+import com.tecymisut.player.data.SyncStatus
+import com.tecymisut.player.data.UpdateUiState
+import com.tecymisut.player.model.AppLanguage
+import com.tecymisut.player.model.ClockStyle
+import com.tecymisut.player.model.CommunityKind
+import com.tecymisut.player.model.CommunityUpload
+import com.tecymisut.player.model.FriendEntry
+import com.tecymisut.player.model.MusicPlatform
+import com.tecymisut.player.model.SharedMusicItem
+import com.tecymisut.player.model.Track
+import com.tecymisut.player.model.TrackReview
+import com.tecymisut.player.model.UiStyle
+import com.tecymisut.player.model.UserPlaylist
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.util.Calendar
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+/**
+ * Đồng hồ nhỏ cho màn Thư viện: chạm để chuyển nhanh giữa đồng hồ tròn treo tường & đồng hồ số điện thoại.
+ */
+@Composable
+fun MiniClockWidget(
+    style: ClockStyle,
+    onToggleStyle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            nowMs = System.currentTimeMillis()
+            delay(1000L)
+        }
+    }
+    val cal = remember(nowMs) { Calendar.getInstance().apply { timeInMillis = nowMs } }
+    val hour = cal.get(Calendar.HOUR_OF_DAY)
+    val minute = cal.get(Calendar.MINUTE)
+    val second = cal.get(Calendar.SECOND)
+
+    if (style == ClockStyle.ANALOG) {
+        Box(
+            modifier = modifier
+                .size(54.dp)
+                .clip(CircleShape)
+                .glassSurface(cornerRadius = 27.dp, elevated = true)
+                .clickable(onClick = onToggleStyle),
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize().padding(6.dp)) {
+                val cx = size.width / 2f
+                val cy = size.height / 2f
+                val r = size.minDimension / 2f
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.22f),
+                    radius = r,
+                    style = Stroke(width = 1.4.dp.toPx()),
+                )
+                for (i in 0 until 12) {
+                    val a = (i * 30.0 - 90.0) * PI / 180.0
+                    val inner = if (i % 3 == 0) r * 0.76f else r * 0.85f
+                    drawLine(
+                        color = Color.White.copy(alpha = if (i % 3 == 0) 0.75f else 0.35f),
+                        start = Offset(cx + cos(a).toFloat() * inner, cy + sin(a).toFloat() * inner),
+                        end = Offset(cx + cos(a).toFloat() * r * 0.96f, cy + sin(a).toFloat() * r * 0.96f),
+                        strokeWidth = if (i % 3 == 0) 1.5.dp.toPx() else 1.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                }
+                val hAngle = (((hour % 12) + minute / 60.0) * 30.0 - 90.0) * PI / 180.0
+                val mAngle = ((minute + second / 60.0) * 6.0 - 90.0) * PI / 180.0
+                val sAngle = (second * 6.0 - 90.0) * PI / 180.0
+                drawLine(
+                    color = Color.White,
+                    start = Offset(cx, cy),
+                    end = Offset(cx + cos(hAngle).toFloat() * r * 0.50f, cy + sin(hAngle).toFloat() * r * 0.50f),
+                    strokeWidth = 2.2.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+                drawLine(
+                    color = Color.White.copy(alpha = 0.90f),
+                    start = Offset(cx, cy),
+                    end = Offset(cx + cos(mAngle).toFloat() * r * 0.72f, cy + sin(mAngle).toFloat() * r * 0.72f),
+                    strokeWidth = 1.6.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+                drawLine(
+                    color = OledColors.Accent,
+                    start = Offset(cx, cy),
+                    end = Offset(cx + cos(sAngle).toFloat() * r * 0.78f, cy + sin(sAngle).toFloat() * r * 0.78f),
+                    strokeWidth = 1.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+                drawCircle(color = OledColors.Accent, radius = 2.dp.toPx(), center = Offset(cx, cy))
+            }
+        }
+    } else {
+        Column(
+            modifier = modifier
+                .glassSurface(cornerRadius = 14.dp, elevated = true)
+                .clickable(onClick = onToggleStyle)
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.End,
+        ) {
+            Text(
+                text = "%02d:%02d".format(hour, minute),
+                color = OledColors.TextPrimary,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.ExtraBold,
+            )
+            Text(
+                text = ":%02d".format(second),
+                color = OledColors.Accent,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SettingsScreen(
+    library: LibrarySnapshot,
+    cloud: CloudUiState,
+    updateState: UpdateUiState,
+    pinEnabled: Boolean,
+    biometricEnabled: Boolean,
+    onBack: () -> Unit,
+    onChangeLanguage: (AppLanguage) -> Unit,
+    onChangeUiStyle: (UiStyle) -> Unit,
+    onToggleLowSpec: (Boolean) -> Unit,
+    onChangeClockStyle: (ClockStyle) -> Unit,
+    onToggleLinkedPlatform: (String) -> Unit,
+    onRestoreDisliked: (Track) -> Unit,
+    onSyncNow: () -> Unit,
+    onSignOutAllDevices: () -> Unit,
+    onSetPin: (String) -> Boolean,
+    onClearPin: (String) -> PinVerifyResult,
+    onToggleBiometric: (Boolean) -> Unit,
+    onCheckUpdate: () -> Unit,
+    onInstallUpdate: () -> Unit,
+) {
+    val str = LocalStrings.current
+    val profile = library.profile
+    var showPinDialog by remember { mutableStateOf(false) }
+    var showSignOutAllDialog by remember { mutableStateOf(false) }
+    var pinInput1 by remember { mutableStateOf("") }
+    var pinInput2 by remember { mutableStateOf("") }
+    var pinErr by remember { mutableStateOf<String?>(null) }
+
+    if (showPinDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                showPinDialog = false
+                pinInput1 = ""
+                pinInput2 = ""
+                pinErr = null
+            },
+            containerColor = OledColors.SurfaceElevated,
+            title = {
+                Text(
+                    text = if (pinEnabled) "Tắt khoá PIN" else "Đặt mã PIN (4–6 số)",
+                    color = OledColors.TextPrimary,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = pinInput1,
+                        onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) pinInput1 = it },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        placeholder = { Text(if (pinEnabled) "Nhập PIN hiện tại" else "Nhập PIN mới (4–6 số)") },
+                    )
+                    if (!pinEnabled) {
+                        OutlinedTextField(
+                            value = pinInput2,
+                            onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) pinInput2 = it },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            placeholder = { Text("Nhập lại mã PIN") },
+                        )
+                    }
+                    if (!pinErr.isNullOrBlank()) {
+                        Text(pinErr!!, color = Color(0xFFFF7A7A), fontSize = 12.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (pinEnabled) {
+                        when (val res = onClearPin(pinInput1)) {
+                            PinVerifyResult.Success -> {
+                                showPinDialog = false
+                                pinInput1 = ""
+                                pinErr = null
+                            }
+                            is PinVerifyResult.Wrong -> pinErr = "Sai PIN (còn ${res.attemptsLeft} lần)"
+                            is PinVerifyResult.Locked -> pinErr = "Khoá tạm ${res.secondsLeft}s"
+                        }
+                    } else {
+                        if (!SecurityManager.isValidPinFormat(pinInput1)) {
+                            pinErr = "PIN phải gồm 4 đến 6 chữ số"
+                        } else if (pinInput1 != pinInput2) {
+                            pinErr = "2 lần nhập PIN chưa khớp"
+                        } else if (onSetPin(pinInput1)) {
+                            showPinDialog = false
+                            pinInput1 = ""
+                            pinInput2 = ""
+                            pinErr = null
+                        }
+                    }
+                }) {
+                    Text(if (pinEnabled) "Tắt PIN" else "Lưu PIN", color = OledColors.Accent, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showPinDialog = false
+                    pinInput1 = ""
+                    pinInput2 = ""
+                    pinErr = null
+                }) {
+                    Text("Huỷ", color = OledColors.TextSecondary)
+                }
+            },
+        )
+    }
+
+    if (showSignOutAllDialog) {
+        AlertDialog(
+            onDismissRequest = { showSignOutAllDialog = false },
+            containerColor = OledColors.SurfaceElevated,
+            title = { Text("Đăng xuất mọi thiết bị?", color = OledColors.TextPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Toàn bộ điện thoại, Windows và iOS đang đăng nhập tài khoản Google này sẽ bị thu hồi phiên ngay lập tức.",
+                    color = OledColors.TextSecondary,
+                    fontSize = 14.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showSignOutAllDialog = false
+                    onSignOutAllDevices()
+                }) {
+                    Text("Đăng xuất tất cả", color = Color(0xFFFF7A7A), fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSignOutAllDialog = false }) {
+                    Text("Huỷ", color = OledColors.TextSecondary)
+                }
+            },
+        )
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(OledColors.Bg)
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = OledColors.TextPrimary)
+                }
+                Text(str.settings, color = OledColors.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+            }
+
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 36.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                // 1. Ngôn ngữ (Tiếng Việt / English)
+                item(key = "set_lang") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .glassSurface(cornerRadius = 20.dp)
+                            .padding(16.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Language, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(str.language, color = OledColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            AppLanguage.entries.forEach { lang ->
+                                val active = profile.language == lang
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(if (active) OledColors.Accent else Color.White.copy(alpha = 0.08f))
+                                        .clickable { onChangeLanguage(lang) }
+                                        .padding(vertical = 11.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = lang.label,
+                                        color = if (active) Color.Black else OledColors.TextPrimary,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 2. Chế độ giao diện (OLED vs Liquid Glass) + Hiệu năng máy yếu + Đồng hồ Thư viện
+                item(key = "set_appearance") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .glassSurface(cornerRadius = 20.dp)
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(str.uiMode, color = OledColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            UiStyle.entries.forEach { style ->
+                                val selected = profile.uiStyle == style
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(
+                                            if (style == UiStyle.LIQUID_GLASS) {
+                                                Brush.linearGradient(listOf(Color(0x55204238), Color(0xCC0D131D)))
+                                            } else {
+                                                Brush.linearGradient(listOf(Color(0xFF0A0A0D), Color(0xFF15151C)))
+                                            }
+                                        )
+                                        .border(
+                                            width = if (selected) 1.5.dp else 1.dp,
+                                            color = if (selected) OledColors.Accent else Color.White.copy(alpha = 0.14f),
+                                            shape = RoundedCornerShape(16.dp),
+                                        )
+                                        .clickable { onChangeUiStyle(style) }
+                                        .padding(12.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = style.label,
+                                            color = if (selected) OledColors.Accent else OledColors.TextPrimary,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                        )
+                                        if (selected) {
+                                            Icon(Icons.Rounded.Check, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(16.dp))
+                                        }
+                                    }
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(style.desc, color = OledColors.TextSecondary, fontSize = 11.sp, lineHeight = 15.sp)
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.Speed, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(20.dp))
+                                Spacer(Modifier.width(10.dp))
+                                Column {
+                                    Text(str.lowSpecMode, color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(str.lowSpecDesc, color = OledColors.TextSecondary, fontSize = 11.sp)
+                                }
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Switch(
+                                checked = profile.lowSpecMode,
+                                onCheckedChange = onToggleLowSpec,
+                                colors = SwitchDefaults.colors(checkedTrackColor = OledColors.Accent),
+                            )
+                        }
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Schedule, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(str.clockWidget, color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            ClockStyle.entries.forEach { cs ->
+                                val active = profile.clockStyle == cs
+                                val label = if (cs == ClockStyle.ANALOG) str.clockAnalog else str.clockDigital
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (active) OledColors.Accent else Color.White.copy(alpha = 0.08f))
+                                        .clickable { onChangeClockStyle(cs) }
+                                        .padding(vertical = 9.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(label, color = if (active) Color.Black else OledColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 3. Liên kết nền tảng nhạc (YouTube Music / Spotify / SoundCloud / Tidal) để hiện Tuyển tập
+                item(key = "set_platforms") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .glassSurface(cornerRadius = 20.dp)
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Link, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(str.linkedPlatforms, color = OledColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Text(str.linkedPlatformsDesc, color = OledColors.TextSecondary, fontSize = 12.sp)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            MusicPlatform.entries.forEach { plat ->
+                                val linked = plat.name in profile.linkedPlatforms
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(if (linked) OledColors.Accent.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.07f))
+                                        .border(
+                                            1.dp,
+                                            if (linked) OledColors.Accent else Color.White.copy(alpha = 0.14f),
+                                            RoundedCornerShape(14.dp),
+                                        )
+                                        .clickable { onToggleLinkedPlatform(plat.name) }
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    if (linked) {
+                                        Icon(Icons.Rounded.Check, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(15.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                    }
+                                    Text(
+                                        text = plat.label,
+                                        color = if (linked) OledColors.Accent else OledColors.TextPrimary,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 4. Sao lưu & Quyền riêng tư / Bảo mật tài khoản
+                item(key = "set_security") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .glassSurface(cornerRadius = 20.dp)
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Security, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(str.backupPrivacy, color = OledColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Text(
+                            "Token mã hoá AES-256-GCM (Android Keystore) · Thư viện tách riêng từng tài khoản & sao lưu Supabase.",
+                            color = OledColors.TextSecondary,
+                            fontSize = 12.sp,
+                        )
+                        if (cloud.session != null) {
+                            val (icon, tint, label) = when (cloud.syncStatus) {
+                                SyncStatus.SYNCING -> Triple(Icons.Rounded.CloudSync, OledColors.Accent, "Đang đồng bộ Supabase...")
+                                SyncStatus.SYNCED -> Triple(Icons.Rounded.CloudDone, OledColors.Accent, "Đã sao lưu lên Supabase")
+                                SyncStatus.ERROR -> Triple(Icons.Rounded.CloudOff, Color(0xFFFFB74D), "Đồng bộ lỗi — chạm để thử lại")
+                                SyncStatus.IDLE -> Triple(Icons.Rounded.CloudDone, OledColors.TextSecondary, "Chạm để sao lưu ngay")
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.White.copy(alpha = 0.06f))
+                                    .clickable(onClick = onSyncNow)
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+                                Spacer(Modifier.width(10.dp))
+                                Text(label, color = tint, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.Lock, contentDescription = null, tint = OledColors.TextPrimary, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Column {
+                                    Text("Khoá ứng dụng bằng PIN", color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(if (pinEnabled) "Đang bật" else "Chưa bật", color = OledColors.TextSecondary, fontSize = 11.sp)
+                                }
+                            }
+                            TextButton(onClick = { showPinDialog = true }) {
+                                Text(if (pinEnabled) "Tắt PIN" else "Bật PIN", color = OledColors.Accent, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        if (pinEnabled) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Rounded.Fingerprint, contentDescription = null, tint = OledColors.TextPrimary, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Mở bằng vân tay / khoá máy", color = OledColors.TextPrimary, fontSize = 14.sp)
+                                }
+                                Switch(
+                                    checked = biometricEnabled,
+                                    onCheckedChange = onToggleBiometric,
+                                    colors = SwitchDefaults.colors(checkedTrackColor = OledColors.Accent),
+                                )
+                            }
+                        }
+                        if (cloud.session != null) {
+                            TextButton(
+                                onClick = { showSignOutAllDialog = true },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text("Đăng xuất khỏi tất cả thiết bị", color = Color(0xFFFF7A7A), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+
+                // 5. Phiên bản & Cập nhật trực tiếp
+                item(key = "set_update") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .glassSurface(cornerRadius = 20.dp)
+                            .padding(16.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column {
+                                Text("Phiên bản & Cập nhật", color = OledColors.TextSecondary, fontSize = 12.sp)
+                                Text(updateState.currentVersion, color = OledColors.TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+                            }
+                            val avail = updateState.available
+                            Button(
+                                onClick = { if (avail != null) onInstallUpdate() else onCheckUpdate() },
+                                enabled = !updateState.checking && !updateState.downloading,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (avail != null) OledColors.Accent else Color.White.copy(alpha = 0.14f),
+                                    contentColor = if (avail != null) Color.Black else OledColors.TextPrimary,
+                                ),
+                                shape = RoundedCornerShape(14.dp),
+                            ) {
+                                Text(
+                                    text = when {
+                                        updateState.downloading -> "${(updateState.progress * 100).toInt()}%"
+                                        updateState.checking -> "Đang kiểm tra..."
+                                        avail != null -> "Cập nhật v1.0.${avail.buildNumber}"
+                                        else -> "Kiểm tra mới"
+                                    },
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+                        if (updateState.downloading) {
+                            Spacer(Modifier.height(10.dp))
+                            LinearProgressIndicator(
+                                progress = { updateState.progress },
+                                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(4.dp)),
+                                color = OledColors.Accent,
+                                trackColor = Color.White.copy(alpha = 0.12f),
+                            )
+                        }
+                        val note = updateState.error ?: updateState.statusMessage
+                        if (!note.isNullOrBlank()) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(note, color = if (updateState.error != null) Color(0xFFFF7A7A) else OledColors.Accent, fontSize = 12.sp)
+                        }
+                    }
+                }
+
+                // 6. Nhạc đã ẩn / Không thích (đưa gọn vào Cài đặt để Hồ sơ đẹp & sạch sẽ)
+                item(key = "set_disliked_h") {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                        Icon(Icons.Rounded.Block, contentDescription = null, tint = Color(0xFFFF7A7A), modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("${str.hiddenTracks} (${library.disliked.size})", color = OledColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                if (library.disliked.isEmpty()) {
+                    item(key = "set_disliked_empty") {
+                        Text(
+                            "Chưa có bài nào bị ẩn. Các bài bạn đánh dấu không thích sẽ được quản lý tại đây.",
+                            color = OledColors.TextSecondary,
+                            fontSize = 13.sp,
+                        )
+                    }
+                } else {
+                    items(library.disliked, key = { "set_dis:${it.id}" }) { track ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .glassSurface(cornerRadius = 14.dp, showBorderInDefault = false)
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CoverArt(url = track.highResThumb(120), size = 42.dp, cornerRadius = 8.dp)
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(track.title, color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(track.artist, color = OledColors.TextSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            TextButton(onClick = { onRestoreDisliked(track) }) {
+                                Icon(Icons.Rounded.Restore, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Bỏ ẩn", color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Hộp thoại Đánh giá bài hát: bắt buộc chọn sao (1, 1.5, 2, 2.5, ..., 5 ★) rồi mới mở viết bình luận.
+ */
+@Composable
+fun TrackReviewDialog(
+    track: Track,
+    session: AuthSession?,
+    userName: String,
+    onDismiss: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var reviews by remember { mutableStateOf<List<TrackReview>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var selectedRating by remember { mutableFloatStateOf(0f) }
+    var comment by remember { mutableStateOf("") }
+    var submitting by remember { mutableStateOf(false) }
+    var statusMsg by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(track.id) {
+        loading = true
+        reviews = SocialClient.fetchReviews(track.id)
+        loading = false
+    }
+
+    val avg = remember(reviews) {
+        if (reviews.isEmpty()) 0f else reviews.map { it.rating }.average().toFloat()
+    }
+    val ratingSteps = remember { listOf(1.0f, 1.5f, 2.0f, 2.5f, 3.0f, 3.5f, 4.0f, 4.5f, 5.0f) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = OledColors.SurfaceElevated,
+        title = {
+            Column {
+                Text(track.title, color = OledColors.TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val avgText = if (reviews.isNotEmpty()) "★ %.1f (%d đánh giá)".format(avg, reviews.size) else "Chưa có đánh giá nào"
+                Text(avgText, color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text("Chọn số sao trước khi bình luận (1 → 5 ★):", color = OledColors.TextSecondary, fontSize = 12.sp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    ratingSteps.forEach { step ->
+                        val active = selectedRating == step
+                        val label = if (step % 1f == 0f) "${step.toInt()}★" else "${step}★"
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (active) OledColors.Accent else Color.White.copy(alpha = 0.09f))
+                                .clickable { selectedRating = step }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (active) Color.Black else OledColors.TextPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                }
+
+                if (session == null) {
+                    Text("Hãy đăng nhập Google để gửi đánh giá & bình luận.", color = Color(0xFFFFB74D), fontSize = 12.sp)
+                } else {
+                    OutlinedTextField(
+                        value = comment,
+                        onValueChange = { comment = it },
+                        enabled = selectedRating >= 1.0f && !submitting,
+                        placeholder = {
+                            Text(
+                                if (selectedRating < 1.0f) "Hãy chấm sao ở trên để mở khung bình luận..." else "Cảm nhận của bạn về bài hát này...",
+                                fontSize = 13.sp,
+                            )
+                        },
+                        maxLines = 3,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                submitting = true
+                                statusMsg = null
+                                val res = SocialClient.submitReview(session, track.id, userName, selectedRating, comment)
+                                submitting = false
+                                res.onSuccess {
+                                    comment = ""
+                                    statusMsg = "Đã gửi đánh giá ${selectedRating}★!"
+                                    reviews = SocialClient.fetchReviews(track.id)
+                                }.onFailure {
+                                    statusMsg = it.message
+                                }
+                            }
+                        },
+                        enabled = selectedRating >= 1.0f && comment.isNotBlank() && !submitting,
+                        colors = ButtonDefaults.buttonColors(containerColor = OledColors.Accent, contentColor = Color.Black),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(if (submitting) "Đang gửi..." else "Gửi đánh giá", fontWeight = FontWeight.ExtraBold)
+                    }
+                }
+
+                if (!statusMsg.isNullOrBlank()) {
+                    Text(statusMsg!!, color = OledColors.Accent, fontSize = 12.sp)
+                }
+
+                if (loading) {
+                    Box(modifier = Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = OledColors.Accent, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
+                    }
+                } else if (reviews.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 180.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        reviews.forEach { r ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.White.copy(alpha = 0.06f))
+                                    .padding(10.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(r.userName, color = OledColors.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    Text("★ ${r.rating}", color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                                }
+                                Spacer(Modifier.height(3.dp))
+                                Text(r.comment, color = OledColors.TextSecondary, fontSize = 13.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Đóng", color = OledColors.TextPrimary, fontWeight = FontWeight.Bold)
+            }
+        },
+    )
+}
+
+/**
+ * Trung tâm Cộng đồng: 2 khu vực tách biệt rõ ràng — "Nhạc cộng đồng" & "Kho Beat".
+ */
+@Composable
+fun CommunityHubScreen(
+    session: AuthSession?,
+    userName: String,
+    activeTrackId: String?,
+    likedIds: Set<String>,
+    pickedAudioUri: Uri?,
+    onPickAudio: () -> Unit,
+    onClearPickedAudio: () -> Unit,
+    onPlay: (Track, List<Track>) -> Unit,
+    onToggleLike: (Track) -> Unit,
+    onBack: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val str = LocalStrings.current
+    var tab by remember { mutableStateOf(CommunityKind.SONG) }
+    var uploads by remember { mutableStateOf<List<CommunityUpload>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var showUploadDialog by remember { mutableStateOf(false) }
+
+    var titleInput by remember { mutableStateOf("") }
+    var artistInput by remember(userName) { mutableStateOf(userName) }
+    var genreInput by remember { mutableStateOf("New Wave") }
+    var bpmInput by remember { mutableStateOf("") }
+    var uploading by remember { mutableStateOf(false) }
+    var uploadErr by remember { mutableStateOf<String?>(null) }
+
+    fun refresh(kind: CommunityKind) {
+        scope.launch {
+            loading = true
+            uploads = SocialClient.fetchCommunityTracks(kind = kind, limit = 40)
+            loading = false
+        }
+    }
+
+    LaunchedEffect(tab) { refresh(tab) }
+
+    val pickedFileName = remember(pickedAudioUri) {
+        pickedAudioUri?.let { uri ->
+            runCatching {
+                ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) c.getString(0) else null
+                }
+            }.getOrNull() ?: uri.lastPathSegment
+        }
+    }
+
+    if (showUploadDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!uploading) showUploadDialog = false },
+            containerColor = OledColors.SurfaceElevated,
+            title = {
+                Text(
+                    text = if (tab == CommunityKind.BEAT) str.uploadBeat else str.uploadSong,
+                    color = OledColors.TextPrimary,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (session == null) {
+                        Text("Hãy đăng nhập Google để đăng nhạc hoặc beat lên Tecymisut.", color = Color(0xFFFFB74D), fontSize = 13.sp)
+                    } else {
+                        OutlinedTextField(
+                            value = titleInput,
+                            onValueChange = { titleInput = it },
+                            singleLine = true,
+                            placeholder = { Text(if (tab == CommunityKind.BEAT) "Tên Beat (vd: New Wave Type Beat)" else "Tên bài hát") },
+                        )
+                        OutlinedTextField(
+                            value = artistInput,
+                            onValueChange = { artistInput = it },
+                            singleLine = true,
+                            placeholder = { Text(if (tab == CommunityKind.BEAT) "Producer" else "Nghệ sĩ") },
+                        )
+                        OutlinedTextField(
+                            value = genreInput,
+                            onValueChange = { genreInput = it },
+                            singleLine = true,
+                            placeholder = { Text("Thể loại (New Wave, Cloud Rap, V-Pop...)") },
+                        )
+                        if (tab == CommunityKind.BEAT) {
+                            OutlinedTextField(
+                                value = bpmInput,
+                                onValueChange = { if (it.length <= 3 && it.all(Char::isDigit)) bpmInput = it },
+                                singleLine = true,
+                                placeholder = { Text("BPM (vd: 132)") },
+                            )
+                        }
+                        Button(
+                            onClick = onPickAudio,
+                            colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.14f), contentColor = OledColors.TextPrimary),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(Icons.Rounded.AudioFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = pickedFileName ?: "Chọn tệp nhạc (MP3 / M4A / WAV)",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (!uploadErr.isNullOrBlank()) {
+                            Text(uploadErr!!, color = Color(0xFFFF7A7A), fontSize = 12.sp)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                if (session != null) {
+                    TextButton(
+                        enabled = !uploading && titleInput.isNotBlank() && pickedAudioUri != null,
+                        onClick = {
+                            val uri = pickedAudioUri ?: return@TextButton
+                            scope.launch {
+                                uploading = true
+                                uploadErr = null
+                                val res = SocialClient.uploadCommunityAudio(
+                                    context = ctx,
+                                    session = session,
+                                    audioUri = uri,
+                                    kind = tab,
+                                    title = titleInput,
+                                    artist = artistInput.ifBlank { userName },
+                                    genre = genreInput,
+                                    bpm = bpmInput.toIntOrNull(),
+                                    uploaderName = userName,
+                                )
+                                uploading = false
+                                res.onSuccess {
+                                    titleInput = ""
+                                    bpmInput = ""
+                                    onClearPickedAudio()
+                                    showUploadDialog = false
+                                    refresh(tab)
+                                }.onFailure {
+                                    uploadErr = it.message
+                                }
+                            }
+                        },
+                    ) {
+                        Text(if (uploading) "Đang tải lên..." else "Đăng lên", color = OledColors.Accent, fontWeight = FontWeight.ExtraBold)
+                    }
+                }
+            },
+            dismissButton = {
+                if (!uploading) {
+                    TextButton(onClick = { showUploadDialog = false }) {
+                        Text("Huỷ", color = OledColors.TextSecondary)
+                    }
+                }
+            },
+        )
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(OledColors.Bg)
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = OledColors.TextPrimary)
+                    }
+                    Text("${str.communityMusic} & ${str.beatStore}", color = OledColors.TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+                }
+                IconButton(onClick = { showUploadDialog = true }) {
+                    Icon(Icons.Rounded.CloudUpload, contentDescription = "Upload", tint = OledColors.Accent)
+                }
+            }
+
+            // 2 Tab riêng biệt: Nhạc cộng đồng vs Kho Beat
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .glassSurface(cornerRadius = 14.dp, elevated = true)
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                CommunityKind.entries.forEach { k ->
+                    val active = tab == k
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (active) OledColors.Accent else Color.Transparent)
+                            .clickable { tab = k }
+                            .padding(vertical = 10.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = if (k == CommunityKind.BEAT) Icons.Rounded.GraphicEq else Icons.Rounded.MusicNote,
+                            contentDescription = null,
+                            tint = if (active) Color.Black else OledColors.TextPrimary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = if (k == CommunityKind.BEAT) str.beatStore else str.communityMusic,
+                            color = if (active) Color.Black else OledColors.TextPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                    }
+                }
+            }
+
+            Text(
+                text = "Bài có nhiều lượt nghe nhất sẽ được tự động đề xuất lên Trang chủ cho mọi người.",
+                color = OledColors.TextSecondary,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            )
+
+            if (loading) {
+                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = OledColors.Accent, strokeWidth = 2.5.dp)
+                }
+            } else if (uploads.isEmpty()) {
+                Column(
+                    modifier = Modifier.weight(1f).fillMaxWidth().padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(
+                        if (tab == CommunityKind.BEAT) "Chưa có Beat nào — hãy là producer đầu tiên đăng beat!" else "Chưa có bài nhạc cộng đồng nào — bấm nút mây ở góc trên để đăng!",
+                        color = OledColors.TextSecondary,
+                        fontSize = 14.sp,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Button(
+                        onClick = { showUploadDialog = true },
+                        colors = ButtonDefaults.buttonColors(containerColor = OledColors.Accent, contentColor = Color.Black),
+                    ) {
+                        Text(if (tab == CommunityKind.BEAT) str.uploadBeat else str.uploadSong, fontWeight = FontWeight.Bold)
+                    }
+                }
+            } else {
+                val trackList = remember(uploads) { uploads.map { it.toTrack() } }
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(bottom = 32.dp),
+                ) {
+                    items(uploads, key = { "comm_${it.id}" }) { item ->
+                        val t = item.toTrack()
+                        TrackRow(
+                            track = t,
+                            isActive = t.id == activeTrackId,
+                            isLiked = t.id in likedIds,
+                            playCount = item.playCount,
+                            onClick = { onPlay(t, trackList) },
+                            onToggleLike = { onToggleLike(t) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Màn Kết bạn qua lại & Hộp thư chia sẻ âm nhạc (bài hát, danh sách phát, tuyển tập).
+ */
+@Composable
+fun FriendsAndShareScreen(
+    session: AuthSession?,
+    userName: String,
+    onPlayTracks: (Track, List<Track>) -> Unit,
+    onBack: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val clipboard = LocalClipboardManager.current
+    val str = LocalStrings.current
+    var search by remember { mutableStateOf("") }
+    var searchResults by remember { mutableStateOf<List<FriendEntry>>(emptyList()) }
+    var friends by remember { mutableStateOf<List<FriendEntry>>(emptyList()) }
+    var inbox by remember { mutableStateOf<List<SharedMusicItem>>(emptyList()) }
+    var statusMsg by remember { mutableStateOf<String?>(null) }
+
+    fun reload() {
+        val s = session ?: return
+        scope.launch {
+            friends = SocialClient.fetchFriends(s)
+            inbox = SocialClient.fetchSharedInbox(s)
+        }
+    }
+
+    LaunchedEffect(session?.userId) { reload() }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(OledColors.Bg)
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = OledColors.TextPrimary)
+                }
+                Text(str.friendsShare, color = OledColors.TextPrimary, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+            }
+
+            if (session == null) {
+                Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                    Text("Đăng nhập Google để có mã USR#, kết bạn và chia sẻ nhạc/playlist cùng bạn bè.", color = OledColors.TextSecondary, fontSize = 14.sp)
+                }
+            } else {
+                val myCode = remember(session.userId) { SocialClient.friendCodeOf(session.userId) }
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 36.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    item(key = "my_code") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .glassSurface(cornerRadius = 18.dp, elevated = true)
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column {
+                                Text("Mã kết bạn của bạn", color = OledColors.TextSecondary, fontSize = 11.sp)
+                                Text(myCode, color = OledColors.Accent, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                            }
+                            TextButton(onClick = {
+                                clipboard.setText(AnnotatedString(myCode))
+                                statusMsg = "Đã sao chép mã $myCode"
+                            }) {
+                                Icon(Icons.Rounded.ContentCopy, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Sao chép", color = OledColors.Accent, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+
+                    item(key = "friend_search") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedTextField(
+                                value = search,
+                                onValueChange = { search = it },
+                                singleLine = true,
+                                placeholder = { Text("Tìm bạn theo tên hoặc mã USR#...", fontSize = 13.sp) },
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = OledColors.Accent,
+                                    unfocusedBorderColor = OledColors.Divider,
+                                    focusedTextColor = OledColors.TextPrimary,
+                                    unfocusedTextColor = OledColors.TextPrimary,
+                                ),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(1f),
+                            )
+                            IconButton(
+                                onClick = {
+                                    scope.launch {
+                                        searchResults = SocialClient.searchDirectory(session, search)
+                                        if (searchResults.isEmpty()) statusMsg = "Không tìm thấy người dùng nào"
+                                    }
+                                },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(OledColors.Accent),
+                            ) {
+                                Icon(Icons.Rounded.Search, contentDescription = "Tìm", tint = Color.Black)
+                            }
+                        }
+                    }
+
+                    if (!statusMsg.isNullOrBlank()) {
+                        item(key = "friend_msg") {
+                            Text(statusMsg!!, color = OledColors.Accent, fontSize = 12.sp)
+                        }
+                    }
+
+                    if (searchResults.isNotEmpty()) {
+                        item(key = "sr_h") { Text("Kết quả tìm kiếm", color = OledColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+                        items(searchResults, key = { "sr:${it.userId}" }) { u ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .glassSurface(cornerRadius = 14.dp)
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                AvatarCircle(avatarPath = u.avatarUrl, name = u.displayName, size = 40.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(u.displayName, color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                    Text(u.friendCode, color = OledColors.TextSecondary, fontSize = 11.sp)
+                                }
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        val res = SocialClient.sendFriendRequest(session, u.userId)
+                                        statusMsg = if (res.isSuccess) "Đã gửi lời mời kết bạn tới ${u.displayName}" else res.exceptionOrNull()?.message
+                                        reload()
+                                    }
+                                }) {
+                                    Icon(Icons.Rounded.PersonAdd, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Kết bạn", color = OledColors.Accent, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+
+                    item(key = "fr_h") {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Group, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Danh sách bạn bè (${friends.size})", color = OledColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    if (friends.isEmpty()) {
+                        item(key = "fr_empty") {
+                            Text("Chưa có bạn bè nào. Nhập mã USR# ở trên để kết bạn!", color = OledColors.TextSecondary, fontSize = 13.sp)
+                        }
+                    } else {
+                        items(friends, key = { "fr:${it.userId}" }) { f ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .glassSurface(cornerRadius = 14.dp)
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                AvatarCircle(avatarPath = f.avatarUrl, name = f.displayName, size = 40.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(f.displayName, color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        when {
+                                            f.status == "accepted" -> "${f.friendCode} · Đã kết bạn"
+                                            f.incoming -> "${f.friendCode} · Muốn kết bạn với bạn"
+                                            else -> "${f.friendCode} · Đang chờ chấp nhận"
+                                        },
+                                        color = if (f.status == "accepted") OledColors.Accent else OledColors.TextSecondary,
+                                        fontSize = 11.sp,
+                                    )
+                                }
+                                if (f.status == "pending" && f.incoming) {
+                                    Button(
+                                        onClick = {
+                                            scope.launch {
+                                                SocialClient.acceptFriend(session, f.userId)
+                                                statusMsg = "Đã trở thành bạn bè với ${f.displayName}!"
+                                                reload()
+                                            }
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = OledColors.Accent, contentColor = Color.Black),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                    ) {
+                                        Text("Chấp nhận", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    item(key = "inbox_h") {
+                        Text("Nhạc & Playlist bạn bè chia sẻ (${inbox.size})", color = OledColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+                    }
+                    if (inbox.isEmpty()) {
+                        item(key = "inbox_empty") {
+                            Text("Chưa có chia sẻ nào. Dùng nút Chia sẻ trong trình phát hoặc danh sách phát để gửi nhạc cho bạn bè!", color = OledColors.TextSecondary, fontSize = 13.sp)
+                        }
+                    } else {
+                        items(inbox, key = { "sh:${it.id}" }) { sh ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .glassSurface(cornerRadius = 16.dp)
+                                    .clickable { onPlayTracks(sh.tracks.first(), sh.tracks) }
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                CoverArt(url = sh.tracks.firstOrNull()?.highResThumb(160), size = 48.dp, cornerRadius = 10.dp)
+                                Spacer(Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(sh.title, color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${sh.senderName} gửi ${sh.itemKind} · ${sh.tracks.size} bài", color = OledColors.Accent, fontSize = 11.sp)
+                                    if (sh.note.isNotBlank()) {
+                                        Text("\"${sh.note}\"", color = OledColors.TextSecondary, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = "Phát", tint = OledColors.Accent, modifier = Modifier.size(26.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ShareToFriendDialog(
+    session: AuthSession?,
+    userName: String,
+    itemKind: String,
+    title: String,
+    subtitle: String,
+    tracks: List<Track>,
+    onDismiss: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var friends by remember { mutableStateOf<List<FriendEntry>>(emptyList()) }
+    var note by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(session?.userId) {
+        if (session != null) {
+            friends = SocialClient.fetchFriends(session).filter { it.status == "accepted" }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = OledColors.SurfaceElevated,
+        title = { Text("Chia sẻ cho bạn bè", color = OledColors.TextPrimary, fontWeight = FontWeight.ExtraBold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("$title ($subtitle)", color = OledColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (session == null) {
+                    Text("Hãy đăng nhập Google và kết bạn trước khi chia sẻ.", color = Color(0xFFFFB74D), fontSize = 13.sp)
+                } else if (friends.isEmpty()) {
+                    Text("Chưa có bạn bè đã kết nối. Vào Hồ sơ → Bạn bè & Chia sẻ để kết bạn nhé!", color = OledColors.TextSecondary, fontSize = 13.sp)
+                } else {
+                    OutlinedTextField(
+                        value = note,
+                        onValueChange = { note = it },
+                        singleLine = true,
+                        placeholder = { Text("Lời nhắn ngắn (tuỳ chọn)...") },
+                    )
+                    friends.forEach { f ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.White.copy(alpha = 0.06f))
+                                .clickable {
+                                    scope.launch {
+                                        val res = SocialClient.shareMusicToFriend(
+                                            session = session,
+                                            receiverId = f.userId,
+                                            senderName = userName,
+                                            itemKind = itemKind,
+                                            title = title,
+                                            subtitle = subtitle,
+                                            note = note,
+                                            tracks = tracks,
+                                        )
+                                        status = if (res.isSuccess) "Đã gửi tới ${f.displayName}!" else res.exceptionOrNull()?.message
+                                    }
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AvatarCircle(avatarPath = f.avatarUrl, name = f.displayName, size = 34.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Text(f.displayName, color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                            Icon(Icons.Rounded.Send, contentDescription = "Gửi", tint = OledColors.Accent, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+                if (!status.isNullOrBlank()) {
+                    Text(status!!, color = OledColors.Accent, fontSize = 12.sp)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Đóng", color = OledColors.TextPrimary, fontWeight = FontWeight.Bold) }
+        },
+    )
+}
+
+@Composable
+fun AddToPlaylistDialog(
+    track: Track,
+    playlists: List<UserPlaylist>,
+    onAdd: (String, Track) -> Unit,
+    onCreate: (String, Track) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var newName by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = OledColors.SurfaceElevated,
+        title = { Text("Thêm vào danh sách phát", color = OledColors.TextPrimary, fontWeight = FontWeight.ExtraBold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(track.title, color = OledColors.Accent, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = newName,
+                        onValueChange = { newName = it },
+                        singleLine = true,
+                        placeholder = { Text("Tên danh sách mới...") },
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(
+                        enabled = newName.isNotBlank(),
+                        onClick = {
+                            onCreate(newName, track)
+                            onDismiss()
+                        },
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (newName.isNotBlank()) OledColors.Accent else Color.White.copy(alpha = 0.1f)),
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = "Tạo", tint = Color.Black)
+                    }
+                }
+                playlists.forEach { pl ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.White.copy(alpha = 0.06f))
+                            .clickable {
+                                onAdd(pl.id, track)
+                                onDismiss()
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.PlaylistAdd, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(pl.name, color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text("${pl.tracks.size} bài hát", color = OledColors.TextSecondary, fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Đóng", color = OledColors.TextSecondary) }
+        },
+    )
+}
