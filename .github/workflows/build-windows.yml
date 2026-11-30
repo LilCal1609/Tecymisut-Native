@@ -58,5 +58,5 @@ jobs:
           $mb = [math]::Round((Get-Item "Tecymisut-Windows-Setup.exe").Length / 1MB, 2)
           gh release create "$env:TAG" "Tecymisut-Windows-Setup.exe" `
             --repo "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" `
-            --title "Tecymisut Windows Setup (build ${{ github.run_number }} · $mb MB)" `
-            --notes "Bản cài đặt Windows (.exe) siêu nhẹ dùng Tauri v2 + WebView2, chung tài khoản Google & Supabase với Android/iOS."
+            --title "💻 [WINDOWS] Download Tecymisut Setup EXE (build ${{ github.run_number }} · $mb MB)" `
+            --notes "### 💻 Download Windows`nTải tệp **Tecymisut-Windows-Setup.exe** bên dưới (Windows 10/11 · **$mb MB**).`nChạy cài đè trực tiếp khi có bản mới, chung tài khoản Google & Supabase với Android và iOS."
