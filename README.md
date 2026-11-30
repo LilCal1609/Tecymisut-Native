@@ -16,9 +16,9 @@
 
 ## 💻 WINDOWS
 
-[![Download Windows EXE](https://img.shields.io/badge/DOWNLOAD_WINDOWS-Tecymisut--Setup.exe-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/LilCal1609/Tecymisut-Native/releases/download/windows-build-2/Tecymisut-Windows-Setup.exe)
+[![Download Windows EXE](https://img.shields.io/badge/DOWNLOAD_WINDOWS-Tecymisut--Setup.exe-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/LilCal1609/Tecymisut-Native/releases/download/windows-build-4/Tecymisut-Windows-Setup.exe)
 
-- 👉 **Link tải trực tiếp:** [Download Windows (.exe)](https://github.com/LilCal1609/Tecymisut-Native/releases/download/windows-build-2/Tecymisut-Windows-Setup.exe) · [Xem tất cả bản Releases](https://github.com/LilCal1609/Tecymisut-Native/releases)
+- 👉 **Link tải trực tiếp:** [Download Windows (.exe)](https://github.com/LilCal1609/Tecymisut-Native/releases/download/windows-build-4/Tecymisut-Windows-Setup.exe) · [Xem tất cả bản Releases](https://github.com/LilCal1609/Tecymisut-Native/releases)
 - **Cách cài:** Chạy `Tecymisut-Windows-Setup.exe` (chỉ ~2.4 MB, dùng WebView2 sẵn có trên Windows 10/11). Bản mới chỉ cần chạy cài đè trực tiếp.
 
 ---
