@@ -19,6 +19,8 @@ import kotlinx.coroutines.launch
 import okhttp3.Request
 import org.json.JSONObject
 import java.io.File
+import java.util.Calendar
+import java.util.Locale
 
 @Immutable
 data class UpdateInfo(
@@ -33,7 +35,7 @@ data class UpdateUiState(
     val currentVersion: String = BuildConfig.VERSION_NAME,
     val currentBuild: Int = BuildConfig.VERSION_CODE,
     val available: UpdateInfo? = null,
-    val dismissed: Boolean = false,
+    val showStartupDialog: Boolean = false,
     val checking: Boolean = false,
     val downloading: Boolean = false,
     val progress: Float = 0f,
@@ -42,11 +44,13 @@ data class UpdateUiState(
 )
 
 /**
- * Tự kiểm tra bản phát hành mới trên GitHub Releases và tải + cài đè APK ngay trong app
- * (không cần gỡ app cũ, giữ nguyên dữ liệu cục bộ & đăng nhập).
+ * Tự kiểm tra bản phát hành mới mỗi khi mở app:
+ * - Nếu có bản mới hơn BuildConfig.VERSION_CODE → hiện hộp thoại thông báo cập nhật.
+ * - Hỗ trợ nút "Không hiện lại trong hôm nay" (lưu ngày YYYY-MM-DD, sang ngày mai tự nhắc lại).
  */
 class AppUpdater(private val context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val prefsFile = File(context.filesDir, "tecymisut_update_prefs.json")
     private val http = InnerTubeClient.httpClient
 
     private val _state = MutableStateFlow(UpdateUiState())
@@ -56,8 +60,15 @@ class AppUpdater(private val context: Context) {
         checkForUpdate(manual = false)
     }
 
-    fun dismissBanner() {
-        _state.update { it.copy(dismissed = true) }
+    /** Đóng hộp thoại trong phiên hiện tại (mở lại app vẫn sẽ nhắc). */
+    fun dismissForSession() {
+        _state.update { it.copy(showStartupDialog = false) }
+    }
+
+    /** Ẩn thông báo cập nhật trong hết ngày hôm nay (sang ngày mai sẽ hiện lại nếu chưa cập nhật). */
+    fun dismissForToday() {
+        saveDismissedDate(todayKey())
+        _state.update { it.copy(showStartupDialog = false) }
     }
 
     fun checkForUpdate(manual: Boolean = true) {
@@ -81,11 +92,12 @@ class AppUpdater(private val context: Context) {
                     if (!resp.isSuccessful) error("Không kiểm tra được cập nhật (${resp.code})")
                     val info = parseLatestRelease(JSONObject(raw))
                     if (info != null && info.buildNumber > BuildConfig.VERSION_CODE) {
+                        val mutedToday = isDismissedToday(readDismissedDate(), todayKey())
                         _state.update {
                             it.copy(
                                 checking = false,
                                 available = info,
-                                dismissed = false,
+                                showStartupDialog = manual || !mutedToday,
                                 statusMessage = null,
                                 error = null,
                             )
@@ -95,6 +107,7 @@ class AppUpdater(private val context: Context) {
                             it.copy(
                                 checking = false,
                                 available = null,
+                                showStartupDialog = false,
                                 statusMessage = if (manual) "Bạn đang dùng bản mới nhất (${BuildConfig.VERSION_NAME})" else null,
                                 error = null,
                             )
@@ -200,6 +213,7 @@ class AppUpdater(private val context: Context) {
                     it.copy(
                         downloading = false,
                         progress = 1f,
+                        showStartupDialog = false,
                         statusMessage = "Đang mở trình cài đặt cập nhật...",
                     )
                 }
@@ -216,9 +230,34 @@ class AppUpdater(private val context: Context) {
         }
     }
 
+    private fun readDismissedDate(): String? {
+        if (!prefsFile.exists()) return null
+        return runCatching { JSONObject(prefsFile.readText()).optString("dismissedDate").takeIf { it.isNotBlank() } }.getOrNull()
+    }
+
+    private fun saveDismissedDate(dateKey: String) {
+        runCatching {
+            prefsFile.writeText(JSONObject().put("dismissedDate", dateKey).toString())
+        }
+    }
+
     companion object {
         private const val LATEST_RELEASE_API =
             "https://api.github.com/repos/LilCal1609/Tecymisut-Native/releases/latest"
+
+        fun todayKey(nowMs: Long = System.currentTimeMillis()): String {
+            val cal = Calendar.getInstance().apply { timeInMillis = nowMs }
+            return String.format(
+                Locale.US,
+                "%04d-%02d-%02d",
+                cal.get(Calendar.YEAR),
+                cal.get(Calendar.MONTH) + 1,
+                cal.get(Calendar.DAY_OF_MONTH),
+            )
+        }
+
+        fun isDismissedToday(savedDate: String?, today: String): Boolean =
+            !savedDate.isNullOrBlank() && savedDate == today
 
         fun parseBuildNumber(tag: String): Int {
             val m = Regex("(\\d+)$").find(tag.trim()) ?: return 0

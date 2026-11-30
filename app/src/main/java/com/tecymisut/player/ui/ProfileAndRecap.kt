@@ -639,6 +639,7 @@ fun ProfileScreen(
     onToggleBiometric: (Boolean) -> Unit,
     onCheckUpdate: () -> Unit,
     onInstallUpdate: () -> Unit,
+    bottomInset: Dp = 16.dp,
 ) {
     val profile = library.profile
     val isGlass = LocalUiStyle.current == UiStyle.LIQUID_GLASS
@@ -797,8 +798,10 @@ fun ProfileScreen(
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = bottomInset),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item(key = "title") {

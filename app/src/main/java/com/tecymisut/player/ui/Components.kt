@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -952,18 +953,19 @@ private fun SyncedLyricsPanel(
     }
     val listState = rememberLazyListState()
     val supportsHardwareBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val appleEase = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
 
-    // Trượt dòng từ từ êm dịu kiểu Apple Music / Mochy (680ms FastOutSlowInEasing)
+    // Trượt dòng chậm mượt kiểu Apple Music / lyrics.mp4 (720ms ease-out êm dịu)
     LaunchedEffect(activeIdx) {
         if (activeIdx < 0) return@LaunchedEffect
         val visible = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == activeIdx }
         if (visible != null) {
-            val desiredTop = (listState.layoutInfo.viewportSize.height * 0.22f).roundToInt()
+            val desiredTop = (listState.layoutInfo.viewportSize.height * 0.21f).roundToInt()
             val delta = (visible.offset - desiredTop).toFloat()
-            if (abs(delta) > 4f) {
+            if (abs(delta) > 3f) {
                 listState.animateScrollBy(
                     value = delta,
-                    animationSpec = tween(durationMillis = 680, easing = FastOutSlowInEasing),
+                    animationSpec = tween(durationMillis = 720, easing = appleEase),
                 )
             }
         } else {
@@ -974,8 +976,8 @@ private fun SyncedLyricsPanel(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 36.dp, bottom = 180.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp),
+        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 40.dp, bottom = 220.dp),
+        verticalArrangement = Arrangement.spacedBy(26.dp),
     ) {
         itemsIndexed(data.lines, key = { i, l -> "${l.timeMs}:$i" }) { index, line ->
             val isActive = !data.synced || index == activeIdx
@@ -986,38 +988,40 @@ private fun SyncedLyricsPanel(
                 !data.synced -> 0.90f
                 isActive -> 1f
                 isPast && dist == 1 -> 0.16f
-                isPast -> 0.10f
+                isPast -> 0.09f
                 dist == 1 -> 0.34f
                 dist == 2 -> 0.22f
-                else -> 0.15f
+                dist == 3 -> 0.16f
+                else -> 0.11f
             }
             val targetBlur = when {
                 !data.synced || !supportsHardwareBlur -> 0.dp
                 isActive -> 0.dp
-                isPast && dist == 1 -> 2.5.dp
-                isPast -> 4.dp
-                dist == 1 -> 1.8.dp
-                dist == 2 -> 3.2.dp
-                else -> 4.5.dp
+                isPast && dist == 1 -> 2.6.dp
+                isPast -> 4.2.dp
+                dist == 1 -> 2.0.dp
+                dist == 2 -> 3.4.dp
+                dist == 3 -> 4.6.dp
+                else -> 5.6.dp
             }
 
             val textColor by animateColorAsState(
                 targetValue = Color.White.copy(alpha = targetAlpha),
-                animationSpec = tween(420, easing = FastOutSlowInEasing),
+                animationSpec = tween(520, easing = appleEase),
                 label = "lyricAlpha",
             )
             val blurDp by animateDpAsState(
                 targetValue = targetBlur,
-                animationSpec = tween(460, easing = FastOutSlowInEasing),
+                animationSpec = tween(540, easing = appleEase),
                 label = "lyricBlur",
             )
             val scale by animateFloatAsState(
-                targetValue = if (data.synced && isActive) 1.03f else 1f,
-                animationSpec = tween(520, easing = FastOutSlowInEasing),
+                targetValue = if (data.synced && isActive) 1.03f else 0.98f,
+                animationSpec = tween(560, easing = appleEase),
                 label = "lyricScale",
             )
 
-            // Hiệu ứng karaoke: chữ chưa hát tới tối mờ (0.28), hát tới đâu sáng trắng rực tới đó (1.0)
+            // Hiệu ứng karaoke: chữ chưa hát tới tối dịu (0.40), hát tới đâu sáng trắng rực tới đó (1.0)
             val displayAnnotated = if (data.synced && isActive) {
                 val nextStart = data.lines.getOrNull(index + 1)?.timeMs ?: (line.timeMs + 4200L)
                 val lineDurMs = (nextStart - line.timeMs).coerceIn(1400L, 7500L)
@@ -1030,8 +1034,8 @@ private fun SyncedLyricsPanel(
             Text(
                 text = displayAnnotated,
                 color = if (data.synced && isActive) Color.White else textColor,
-                fontSize = if (data.synced && isActive) 25.sp else 23.sp,
-                lineHeight = if (data.synced && isActive) 35.sp else 31.sp,
+                fontSize = if (data.synced && isActive) 26.sp else 24.sp,
+                lineHeight = if (data.synced && isActive) 36.sp else 33.sp,
                 fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Bold,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1055,7 +1059,7 @@ private fun SyncedLyricsPanel(
 
 private fun buildKaraokeLine(text: String, progress: Float): AnnotatedString {
     if (text.isEmpty()) return AnnotatedString("")
-    val dim = Color.White.copy(alpha = 0.28f)
+    val dim = Color.White.copy(alpha = 0.40f)
     val bright = Color.White
     val words = text.split(" ")
     val totalChars = text.length.coerceAtLeast(1).toFloat()

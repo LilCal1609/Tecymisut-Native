@@ -27,6 +27,11 @@ object OledColors {
     val Divider = Color(0x18FFFFFF)
 }
 
+/**
+ * Thẻ kính trong suốt thật (nhìn xuyên rõ nền & nội dung cuộn phía sau ở 120fps):
+ * - Nền siêu mỏng 18%-28% để thấy rõ lớp dưới
+ * - Dải phản chiếu ánh sáng chéo + viền bắt sáng trên/dưới kiểu Apple Liquid Glass
+ */
 @Composable
 fun Modifier.glassSurface(
     cornerRadius: Dp = 20.dp,
@@ -36,26 +41,26 @@ fun Modifier.glassSurface(
 ): Modifier {
     val shape = RoundedCornerShape(cornerRadius)
     return if (LocalUiStyle.current == UiStyle.LIQUID_GLASS) {
-        val baseDark = if (elevated) Color(0x8A141A24) else Color(0x6610151E)
+        val sheerBase = if (elevated) Color(0x420A1018) else Color(0x2E0B111A)
         val glassSheen = Brush.linearGradient(
             colors = listOf(
-                Color.White.copy(alpha = if (elevated) 0.20f else 0.14f),
-                tint.copy(alpha = if (tint == Color.Transparent) 0.04f else 0.16f),
-                Color.White.copy(alpha = 0.04f),
+                Color.White.copy(alpha = if (elevated) 0.22f else 0.16f),
+                tint.copy(alpha = if (tint == Color.Transparent) 0.05f else 0.14f),
+                Color.White.copy(alpha = 0.03f),
             )
         )
         val glassRim = Brush.verticalGradient(
             colors = listOf(
-                Color.White.copy(alpha = if (elevated) 0.36f else 0.26f),
-                Color.White.copy(alpha = 0.07f),
-                Color.White.copy(alpha = 0.16f),
+                Color.White.copy(alpha = if (elevated) 0.50f else 0.36f),
+                Color.White.copy(alpha = 0.09f),
+                Color.White.copy(alpha = if (elevated) 0.26f else 0.18f),
             )
         )
         this
             .clip(shape)
-            .background(baseDark)
+            .background(sheerBase)
             .background(glassSheen)
-            .border(1.dp, glassRim, shape)
+            .border(1.1.dp, glassRim, shape)
     } else {
         val base = if (elevated) OledColors.SurfaceElevated else OledColors.Surface
         this

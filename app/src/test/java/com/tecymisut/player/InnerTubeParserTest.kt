@@ -222,6 +222,9 @@ class InnerTubeParserTest {
         val info = AppUpdater.parseLatestRelease(releaseJson)
         assertEquals(7, info?.buildNumber)
         assertEquals("https://example.com/Tecymisut.apk", info?.apkUrl)
+        assertTrue(AppUpdater.isDismissedToday("2026-11-30", "2026-11-30"))
+        assertEquals(false, AppUpdater.isDismissedToday("2026-11-29", "2026-11-30"))
+        assertEquals(false, AppUpdater.isDismissedToday(null, "2026-11-30"))
     }
 
     @Test

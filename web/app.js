@@ -4,6 +4,7 @@
 const SUPABASE_URL = 'https://ykekybcmliysyvqfyytx.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_WsvPSq1B93IpX_wMdnXKyA_ZiQ2vkqT';
 const IS_TAURI = Boolean(window.__TAURI_INTERNALS__ || window.__TAURI__);
+const DESKTOP_BUILD_NUMBER = 3;
 
 const GENRE_QUERIES = {
   'New Wave': ['Kiddi Lil Liem', 'Hoo Eren nhạc'],
@@ -76,6 +77,7 @@ const ui = {
   syncStatus: 'idle',
   authError: '',
   authBusy: false,
+  desktopUpdate: null,
 };
 
 const player = {
@@ -851,20 +853,34 @@ function render() {
 
   root.innerHTML = `
     <div class="main-scroll">${mainHtml}</div>
-    ${player.track ? `
-      <div class="mini-player" id="mini-open">
-        <div class="row" style="padding:8px 10px">
-          <div class="track-art" style="width:42px;height:42px">${player.track.thumbUrl ? `<img src="${esc(player.track.thumbUrl)}"/>` : '♪'}</div>
-          <div class="grow"><div class="track-title trunc" style="font-size:14px">${esc(player.track.title)}</div><div class="track-sub trunc">${esc(player.track.artist)}</div></div>
-          <button class="icon-btn" id="mini-play">${player.playing ? '❚❚' : '▶'}</button>
-          <button class="icon-btn" id="mini-next">⏭</button>
+    <div class="floating-dock">
+      ${player.track ? `
+        <div class="mini-player" id="mini-open">
+          <div class="row" style="padding:8px 10px">
+            <div class="track-art" style="width:42px;height:42px">${player.track.thumbUrl ? `<img src="${esc(player.track.thumbUrl)}"/>` : '♪'}</div>
+            <div class="grow"><div class="track-title trunc" style="font-size:14px">${esc(player.track.title)}</div><div class="track-sub trunc">${esc(player.track.artist)}</div></div>
+            <button class="icon-btn" id="mini-play">${player.playing ? '❚❚' : '▶'}</button>
+            <button class="icon-btn" id="mini-next">⏭</button>
+          </div>
+          <div class="mini-bar"><div id="mini-progress" style="width:${player.durMs ? (player.posMs / player.durMs) * 100 : 0}%"></div></div>
+        </div>` : ''}
+      <nav class="bottom-nav">
+        ${[['home','⌂','Trang chủ'],['search','⌕','Tìm kiếm'],['library','♫','Thư viện'],['profile','☺','Hồ sơ']].map(([k,ic,lb]) =>
+          `<button class="nav-item ${ui.tab === k ? 'active' : ''}" data-tab="${k}"><span style="font-size:18px">${ic}</span><span>${lb}</span></button>`).join('')}
+      </nav>
+    </div>
+    ${ui.desktopUpdate ? `
+      <div style="position:fixed;inset:0;z-index:60;background:rgba(0,0,0,0.68);display:flex;align-items:center;justify-content:center;padding:20px">
+        <div class="card" style="max-width:380px;width:100%;background:#181b22">
+          <div style="font-size:18px;font-weight:800">Có bản cập nhật mới (${esc(ui.desktopUpdate.tag)})</div>
+          <p class="track-sub" style="margin:8px 0 14px;line-height:1.5">Tải bản cài đặt Windows mới nhất và cài đè trực tiếp không mất dữ liệu.</p>
+          <div class="row" style="flex-wrap:wrap;justify-content:flex-end">
+            <button class="pill-btn" id="upd-today">Không hiện lại trong hôm nay</button>
+            <button class="pill-btn" id="upd-later">Để sau</button>
+            <a class="pill-btn primary" href="${esc(ui.desktopUpdate.url)}" target="_blank" style="text-decoration:none">Tải cập nhật</a>
+          </div>
         </div>
-        <div class="mini-bar"><div id="mini-progress" style="width:${player.durMs ? (player.posMs / player.durMs) * 100 : 0}%"></div></div>
       </div>` : ''}
-    <nav class="bottom-nav">
-      ${[['home','⌂','Trang chủ'],['search','⌕','Tìm kiếm'],['library','♫','Thư viện'],['profile','☺','Hồ sơ']].map(([k,ic,lb]) =>
-        `<button class="nav-item ${ui.tab === k ? 'active' : ''}" data-tab="${k}"><span style="font-size:18px">${ic}</span><span>${lb}</span></button>`).join('')}
-    </nav>
     ${ui.playerOpen && player.track ? renderPlayerSheet(likedSet.has(player.track.id)) : ''}
   `;
 
@@ -1037,9 +1053,32 @@ function bindEvents(disSet) {
   document.getElementById('full-like')?.addEventListener('click', () => player.track && toggleLike(player.track));
   document.getElementById('full-dis')?.addEventListener('click', () => player.track && dislikeTrack(player.track));
   document.getElementById('full-seek')?.addEventListener('change', (e) => seekToMs(Number(e.target.value)));
+  document.getElementById('upd-later')?.addEventListener('click', () => { ui.desktopUpdate = null; render(); });
+  document.getElementById('upd-today')?.addEventListener('click', () => {
+    localStorage.setItem('tecymisut_win_upd_hide', new Date().toISOString().slice(0, 10));
+    ui.desktopUpdate = null; render();
+  });
   document.querySelectorAll('.lyric-line[data-seek]').forEach((el) => {
     el.onclick = () => { const ms = Number(el.dataset.seek); if (ms >= 0) seekToMs(ms); };
   });
+}
+
+async function checkWindowsUpdateOnStart() {
+  if (!IS_TAURI) return;
+  const today = new Date().toISOString().slice(0, 10);
+  if (localStorage.getItem('tecymisut_win_upd_hide') === today) return;
+  try {
+    const r = await fetch('https://api.github.com/repos/LilCal1609/Tecymisut-Native/releases?per_page=8');
+    const rels = await r.json();
+    const winRel = (rels || []).find((x) => /^windows-build-\d+$/.test(x.tag_name || ''));
+    if (!winRel) return;
+    const num = Number(winRel.tag_name.split('-').pop() || 0);
+    const exe = (winRel.assets || []).find((a) => (a.name || '').endsWith('.exe'));
+    if (num > DESKTOP_BUILD_NUMBER && exe?.browser_download_url) {
+      ui.desktopUpdate = { tag: winRel.tag_name, url: exe.browser_download_url };
+      render();
+    }
+  } catch {}
 }
 
 // ---- Khởi động ----
@@ -1047,6 +1086,7 @@ async function boot() {
   if ('serviceWorker' in navigator && !IS_TAURI) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
+  checkWindowsUpdateOnStart();
   const params = new URLSearchParams(window.location.search);
   const code = params.get('code');
   const verifier = sessionStorage.getItem('tecymisut_pkce_verifier');

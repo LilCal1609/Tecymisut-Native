@@ -1,5 +1,6 @@
 package com.tecymisut.player.ui
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -50,6 +51,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -62,6 +64,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -73,10 +76,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -85,6 +94,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -328,6 +338,96 @@ fun AppRoot(
         searchResults.filterNot { it.id in library.dislikedIds }
     }
 
+    val contentBottomInset = if (playback.currentTrack != null) 168.dp else 104.dp
+
+    // Hộp thoại thông báo cập nhật mỗi khi vào app nếu có bản mới (có nút "Không hiện lại trong hôm nay")
+    val startupUpdate = updateState.available
+    if (startupUpdate != null && updateState.showStartupDialog) {
+        val sizeMb = if (startupUpdate.sizeBytes > 0L) {
+            " · %.1f MB".format(startupUpdate.sizeBytes / (1024f * 1024f))
+        } else ""
+        AlertDialog(
+            onDismissRequest = { if (!updateState.downloading) appUpdater.dismissForSession() },
+            containerColor = OledColors.SurfaceElevated,
+            title = {
+                Text(
+                    text = "Có bản cập nhật mới v1.0.${startupUpdate.buildNumber}",
+                    color = OledColors.TextPrimary,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Phiên bản hiện tại: ${updateState.currentVersion} → mới: v1.0.${startupUpdate.buildNumber}$sizeMb.\nCập nhật đè trực tiếp, không cần gỡ app và giữ nguyên toàn bộ dữ liệu.",
+                        color = OledColors.TextSecondary,
+                        fontSize = 14.sp,
+                    )
+                    if (updateState.downloading) {
+                        LinearProgressIndicator(
+                            progress = { updateState.progress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(5.dp)
+                                .clip(RoundedCornerShape(4.dp)),
+                            color = OledColors.Accent,
+                            trackColor = Color.White.copy(alpha = 0.14f),
+                        )
+                        Text(
+                            text = "Đang tải ${(updateState.progress * 100).toInt()}%...",
+                            color = OledColors.Accent,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    val note = updateState.error ?: updateState.statusMessage
+                    if (!note.isNullOrBlank()) {
+                        Text(
+                            text = note,
+                            color = if (updateState.error != null) Color(0xFFFF7A7A) else OledColors.Accent,
+                            fontSize = 12.sp,
+                        )
+                    }
+                    if (!updateState.downloading) {
+                        TextButton(
+                            onClick = { appUpdater.dismissForToday() },
+                            contentPadding = PaddingValues(0.dp),
+                        ) {
+                            Text(
+                                text = "Không hiện lại trong hôm nay",
+                                color = OledColors.TextSecondary,
+                                fontSize = 13.sp,
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = onInstallUpdate,
+                    enabled = !updateState.downloading,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = OledColors.Accent,
+                        contentColor = Color.Black,
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Text(
+                        text = if (updateState.downloading) "${(updateState.progress * 100).toInt()}%" else "Cập nhật ngay",
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                }
+            },
+            dismissButton = {
+                if (!updateState.downloading) {
+                    TextButton(onClick = { appUpdater.dismissForSession() }) {
+                        Text("Để sau", color = OledColors.TextSecondary)
+                    }
+                }
+            },
+        )
+    }
+
     CompositionLocalProvider(LocalUiStyle provides uiStyle) {
         Box(
             modifier = Modifier
@@ -345,7 +445,30 @@ fun AppRoot(
                     } else m
                 }
         ) {
-            if (!isGlass) {
+            if (isGlass) {
+                // Quầng màu lỏng phát sáng phía sau để các thẻ Liquid Glass xuyên thấu nhìn rõ màu nền
+                val orbMod = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    Modifier.blur(64.dp, BlurredEdgeTreatment.Unbounded)
+                } else Modifier
+                Box(
+                    modifier = Modifier
+                        .size(260.dp)
+                        .align(Alignment.TopStart)
+                        .then(orbMod)
+                        .background(
+                            Brush.radialGradient(listOf(activeAccent.copy(alpha = 0.60f), Color.Transparent))
+                        )
+                )
+                Box(
+                    modifier = Modifier
+                        .size(280.dp)
+                        .align(Alignment.BottomEnd)
+                        .then(orbMod)
+                        .background(
+                            Brush.radialGradient(listOf(OledColors.Accent.copy(alpha = 0.34f), Color.Transparent))
+                        )
+                )
+            } else {
                 // Quầng sáng nhẹ theo màu ảnh bìa trên cùng cho chế độ OLED mặc định
                 Box(
                     modifier = Modifier
@@ -355,203 +478,138 @@ fun AppRoot(
                 )
             }
 
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding(),
-            ) {
-                // Thanh báo cập nhật trực tiếp ngay trong app khi có bản mới trên GitHub Releases
-                val availUpdate = updateState.available
-                if (availUpdate != null && !updateState.dismissed) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                            .glassSurface(cornerRadius = 16.dp, elevated = true, tint = OledColors.Accent)
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Có bản cập nhật mới v1.0.${availUpdate.buildNumber}",
-                                    color = OledColors.TextPrimary,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                                Text(
-                                    text = updateState.error
-                                        ?: updateState.statusMessage
-                                        ?: "Cập nhật đè trực tiếp, không cần gỡ app",
-                                    color = if (updateState.error != null) Color(0xFFFF7A7A) else OledColors.TextSecondary,
-                                    fontSize = 11.sp,
-                                )
-                            }
-                            Button(
-                                onClick = onInstallUpdate,
-                                enabled = !updateState.downloading,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = OledColors.Accent,
-                                    contentColor = Color.Black,
-                                ),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                shape = RoundedCornerShape(12.dp),
-                            ) {
-                                Text(
-                                    text = if (updateState.downloading) "${(updateState.progress * 100).toInt()}%" else "Cập nhật",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                )
-                            }
-                            if (!updateState.downloading) {
-                                IconButton(
-                                    onClick = { appUpdater.dismissBanner() },
-                                    modifier = Modifier.size(30.dp),
-                                ) {
-                                    Icon(Icons.Rounded.Close, contentDescription = "Đóng", tint = OledColors.TextSecondary, modifier = Modifier.size(16.dp))
-                                }
-                            }
+            // Nội dung tràn toàn màn hình (cuộn XUYÊN NGAY PHÍA SAU MiniPlayer & thanh Tab kính trong suốt!)
+            AnimatedContent(
+                targetState = currentTab,
+                transitionSpec = {
+                    val forward = targetState.ordinal >= initialState.ordinal
+                    val enterSlide = slideInHorizontally(tween(210)) { if (forward) it / 8 else -it / 8 }
+                    val exitSlide = slideOutHorizontally(tween(170)) { if (forward) -it / 10 else it / 10 }
+                    (enterSlide + fadeIn(tween(200))) togetherWith (exitSlide + fadeOut(tween(150)))
+                },
+                label = "tabTransition",
+                modifier = Modifier.fillMaxSize(),
+            ) { tab ->
+                when (tab) {
+                    NavTab.HOME -> {
+                        val topTracks = remember(library.listenEvents) {
+                            LibraryStore.buildRecap(library.listenEvents, RecapPeriod.ALL).topTracks.take(5)
                         }
-                        if (updateState.downloading) {
-                            Spacer(Modifier.height(6.dp))
-                            LinearProgressIndicator(
-                                progress = { updateState.progress },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(4.dp)
-                                    .clip(RoundedCornerShape(3.dp)),
-                                color = OledColors.Accent,
-                                trackColor = Color.White.copy(alpha = 0.14f),
-                            )
-                        }
-                    }
-                }
-
-                // Chuyển tab có hiệu ứng trượt nhẹ + mờ (120fps)
-                AnimatedContent(
-                    targetState = currentTab,
-                    transitionSpec = {
-                        val forward = targetState.ordinal >= initialState.ordinal
-                        val enterSlide = slideInHorizontally(tween(210)) { if (forward) it / 8 else -it / 8 }
-                        val exitSlide = slideOutHorizontally(tween(170)) { if (forward) -it / 10 else it / 10 }
-                        (enterSlide + fadeIn(tween(200))) togetherWith (exitSlide + fadeOut(tween(150)))
-                    },
-                    label = "tabTransition",
-                    modifier = Modifier.weight(1f),
-                ) { tab ->
-                    when (tab) {
-                        NavTab.HOME -> {
-                            val topTracks = remember(library.listenEvents) {
-                                LibraryStore.buildRecap(library.listenEvents, RecapPeriod.ALL).topTracks.take(5)
-                            }
-                            HomeScreen(
-                                profileName = library.profile.name,
-                                avatarPath = library.profile.avatarPath,
-                                playback = playback,
-                                sections = visibleSections,
-                                loading = homeLoading,
-                                error = homeError,
-                                likedTracks = library.liked,
-                                recent = library.recent.filterNot { it.id in library.dislikedIds },
-                                topTracks = topTracks,
-                                localTracks = visibleLocal,
-                                activeTrackId = playback.currentTrack?.id,
-                                likedIds = library.likedIds,
-                                playCountOf = library::playCountOf,
-                                onOpenProfile = { currentTab = NavTab.PROFILE },
-                                onOpenPlayer = { if (playback.currentTrack != null) playerExpanded = true },
-                                onTogglePlay = { playerController.togglePlayPause() },
-                                onRefresh = {
-                                    loadHome()
-                                    loadGenreMix(library.profile.selectedGenres)
-                                },
-                                onPlay = { t, list ->
-                                    val resolved = localTracks.firstOrNull { it.id == t.id } ?: t
-                                    playerController.playTrack(resolved, list)
-                                },
-                                onToggleLike = { libraryStore.toggleLike(it) },
-                                onDislike = { playerController.dislikeTrack(it) },
-                            )
-                        }
-
-                        NavTab.SEARCH -> SearchScreen(
-                            query = searchQuery,
-                            onQueryChange = { searchQuery = it },
-                            onSubmit = { runSearch(searchQuery) },
-                            onPickHistory = { runSearch(it) },
-                            onRemoveHistory = { libraryStore.removeSearchHistory(it) },
-                            history = library.searchHistory,
-                            onlineResults = visibleSearch,
+                        HomeScreen(
+                            profileName = library.profile.name,
+                            avatarPath = library.profile.avatarPath,
+                            playback = playback,
+                            sections = visibleSections,
+                            loading = homeLoading,
+                            error = homeError,
+                            likedTracks = library.liked,
+                            recent = library.recent.filterNot { it.id in library.dislikedIds },
+                            topTracks = topTracks,
                             localTracks = visibleLocal,
-                            loading = searchLoading,
-                            error = searchError,
                             activeTrackId = playback.currentTrack?.id,
                             likedIds = library.likedIds,
                             playCountOf = library::playCountOf,
-                            onPlay = { t, list -> playerController.playTrack(t, list) },
+                            bottomInset = contentBottomInset,
+                            onOpenProfile = { currentTab = NavTab.PROFILE },
+                            onOpenPlayer = { if (playback.currentTrack != null) playerExpanded = true },
+                            onTogglePlay = { playerController.togglePlayPause() },
+                            onRefresh = {
+                                loadHome()
+                                loadGenreMix(library.profile.selectedGenres)
+                            },
+                            onPlay = { t, list ->
+                                val resolved = localTracks.firstOrNull { it.id == t.id } ?: t
+                                playerController.playTrack(resolved, list)
+                            },
                             onToggleLike = { libraryStore.toggleLike(it) },
                             onDislike = { playerController.dislikeTrack(it) },
-                        )
-
-                        NavTab.LIBRARY -> LibraryScreen(
-                            library = library,
-                            localTracks = visibleLocal,
-                            hasLocalPermission = hasLocalPermission,
-                            activeTrackId = playback.currentTrack?.id,
-                            onRequestPermission = onRequestLocalPermission,
-                            onRefreshLocal = onRefreshLocal,
-                            onPlay = { t, list -> playerController.playTrack(t, list) },
-                            onToggleLike = { libraryStore.toggleLike(it) },
-                            onDislike = { playerController.dislikeTrack(it) },
-                        )
-
-                        NavTab.PROFILE -> ProfileScreen(
-                            library = library,
-                            cloud = cloud,
-                            updateState = updateState,
-                            pinEnabled = pinEnabled,
-                            biometricEnabled = biometricEnabled,
-                            onPickAvatar = onPickAvatar,
-                            onRename = { libraryStore.updateProfileName(it) },
-                            onChangeUiStyle = { libraryStore.updateUiStyle(it) },
-                            onEditGenres = { editingGenres = true },
-                            onOpenRecap = { recapOpen = true },
-                            onRestoreDisliked = { libraryStore.toggleDislike(it) },
-                            onSignInGoogle = onSignInGoogle,
-                            onSyncNow = { supabaseSync.syncNow() },
-                            onSignOut = { supabaseSync.signOut(globalAllDevices = false) },
-                            onSignOutAllDevices = { supabaseSync.signOut(globalAllDevices = true) },
-                            onSetPin = { pin ->
-                                val ok = securityManager.setPin(accountKey, pin, enableBiometric = true)
-                                if (ok) {
-                                    pinEnabled = true
-                                    biometricEnabled = true
-                                    appUnlocked = true
-                                }
-                                ok
-                            },
-                            onClearPin = { pin ->
-                                val res = securityManager.verifyPin(accountKey, pin)
-                                if (res is com.tecymisut.player.data.PinVerifyResult.Success) {
-                                    securityManager.clearPin(accountKey)
-                                    pinEnabled = false
-                                    appUnlocked = true
-                                }
-                                res
-                            },
-                            onToggleBiometric = { enabled ->
-                                securityManager.setBiometricEnabled(accountKey, enabled)
-                                biometricEnabled = enabled
-                            },
-                            onCheckUpdate = { appUpdater.checkForUpdate(manual = true) },
-                            onInstallUpdate = onInstallUpdate,
                         )
                     }
-                }
 
-                // Mini Player nổi ngay trên thanh tab
+                    NavTab.SEARCH -> SearchScreen(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        onSubmit = { runSearch(searchQuery) },
+                        onPickHistory = { runSearch(it) },
+                        onRemoveHistory = { libraryStore.removeSearchHistory(it) },
+                        history = library.searchHistory,
+                        onlineResults = visibleSearch,
+                        localTracks = visibleLocal,
+                        loading = searchLoading,
+                        error = searchError,
+                        activeTrackId = playback.currentTrack?.id,
+                        likedIds = library.likedIds,
+                        playCountOf = library::playCountOf,
+                        bottomInset = contentBottomInset,
+                        onPlay = { t, list -> playerController.playTrack(t, list) },
+                        onToggleLike = { libraryStore.toggleLike(it) },
+                        onDislike = { playerController.dislikeTrack(it) },
+                    )
+
+                    NavTab.LIBRARY -> LibraryScreen(
+                        library = library,
+                        localTracks = visibleLocal,
+                        hasLocalPermission = hasLocalPermission,
+                        activeTrackId = playback.currentTrack?.id,
+                        bottomInset = contentBottomInset,
+                        onRequestPermission = onRequestLocalPermission,
+                        onRefreshLocal = onRefreshLocal,
+                        onPlay = { t, list -> playerController.playTrack(t, list) },
+                        onToggleLike = { libraryStore.toggleLike(it) },
+                        onDislike = { playerController.dislikeTrack(it) },
+                    )
+
+                    NavTab.PROFILE -> ProfileScreen(
+                        library = library,
+                        cloud = cloud,
+                        updateState = updateState,
+                        pinEnabled = pinEnabled,
+                        biometricEnabled = biometricEnabled,
+                        onPickAvatar = onPickAvatar,
+                        onRename = { libraryStore.updateProfileName(it) },
+                        onChangeUiStyle = { libraryStore.updateUiStyle(it) },
+                        onEditGenres = { editingGenres = true },
+                        onOpenRecap = { recapOpen = true },
+                        onRestoreDisliked = { libraryStore.toggleDislike(it) },
+                        onSignInGoogle = onSignInGoogle,
+                        onSyncNow = { supabaseSync.syncNow() },
+                        onSignOut = { supabaseSync.signOut(globalAllDevices = false) },
+                        onSignOutAllDevices = { supabaseSync.signOut(globalAllDevices = true) },
+                        onSetPin = { pin ->
+                            val ok = securityManager.setPin(accountKey, pin, enableBiometric = true)
+                            if (ok) {
+                                pinEnabled = true
+                                biometricEnabled = true
+                                appUnlocked = true
+                            }
+                            ok
+                        },
+                        onClearPin = { pin ->
+                            val res = securityManager.verifyPin(accountKey, pin)
+                            if (res is com.tecymisut.player.data.PinVerifyResult.Success) {
+                                securityManager.clearPin(accountKey)
+                                pinEnabled = false
+                                appUnlocked = true
+                            }
+                            res
+                        },
+                        onToggleBiometric = { enabled ->
+                            securityManager.setBiometricEnabled(accountKey, enabled)
+                            biometricEnabled = enabled
+                        },
+                        onCheckUpdate = { appUpdater.checkForUpdate(manual = true) },
+                        onInstallUpdate = onInstallUpdate,
+                        bottomInset = contentBottomInset,
+                    )
+                }
+            }
+
+            // Thanh nổi phía dưới (MiniPlayer + BottomNav nổi trực tiếp lên trên danh sách nhạc để Liquid Glass xuyên thấu!)
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth(),
+            ) {
                 MiniPlayerBar(
                     playback = playback,
                     progress = progress,
@@ -559,8 +617,6 @@ fun AppRoot(
                     onTogglePlay = { playerController.togglePlayPause() },
                     onNext = { playerController.next() },
                 )
-
-                // Thanh điều hướng đáy (OLED hoặc Liquid Glass nổi)
                 BottomNavBar(
                     current = currentTab,
                     accentTint = activeAccent,
@@ -729,6 +785,7 @@ private fun HomeScreen(
     activeTrackId: String?,
     likedIds: Set<String>,
     playCountOf: (String) -> Int,
+    bottomInset: Dp,
     onOpenProfile: () -> Unit,
     onOpenPlayer: () -> Unit,
     onTogglePlay: () -> Unit,
@@ -751,14 +808,14 @@ private fun HomeScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 16.dp),
+        contentPadding = PaddingValues(bottom = bottomInset),
     ) {
-        // Banner Hero kiểu Mochy ("Đang phát" hoặc "Đề xuất cho bạn") kèm ảnh nền tối mượt
+        // Banner Hero tràn lên tận đỉnh màn hình (sau thanh trạng thái) + phai mờ 2 đầu hoà tan hoàn toàn vào nền
         item(key = "hero_header") {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(if (heroTrack != null) 220.dp else 88.dp)
+                    .height(if (heroTrack != null) 288.dp else 116.dp)
                     .clickable(enabled = heroTrack != null) {
                         if (heroIsCurrent) onOpenPlayer()
                         else if (heroTrack != null) onPlay(heroTrack, sections.firstOrNull()?.tracks ?: listOf(heroTrack))
@@ -770,16 +827,34 @@ private fun HomeScreen(
                         model = ImageRequest.Builder(ctx).data(heroArt).crossfade(220).build(),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            // Mặt nạ alpha hòa tan mượt cả mép trên lẫn mép dưới (không còn vạch cắt cứng ở đỉnh hay đáy)
+                            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                            .drawWithContent {
+                                drawContent()
+                                drawRect(
+                                    brush = Brush.verticalGradient(
+                                        0.0f to Color(0x99000000),
+                                        0.16f to Color.Black,
+                                        0.56f to Color.Black,
+                                        0.84f to Color(0x55000000),
+                                        1.0f to Color.Transparent,
+                                    ),
+                                    blendMode = BlendMode.DstIn,
+                                )
+                            },
                     )
+                    // Lớp tối dịu giúp đồng hồ thanh trạng thái & chữ nổi bật rõ nét
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(
                                 Brush.verticalGradient(
-                                    0f to Color(0x70000000),
-                                    0.45f to Color(0x90000000),
-                                    1f to OledColors.Bg,
+                                    0f to Color(0x78000000),
+                                    0.35f to Color(0x45000000),
+                                    0.80f to Color(0x88000000),
+                                    1f to Color.Transparent,
                                 )
                             )
                     )
@@ -788,7 +863,8 @@ private fun HomeScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Row(
@@ -1097,6 +1173,7 @@ private fun SearchScreen(
     activeTrackId: String?,
     likedIds: Set<String>,
     playCountOf: (String) -> Int,
+    bottomInset: Dp,
     onPlay: (Track, List<Track>) -> Unit,
     onToggleLike: (Track) -> Unit,
     onDislike: (Track) -> Unit,
@@ -1109,7 +1186,11 @@ private fun SearchScreen(
         else localTracks.filter { it.title.contains(q, true) || it.artist.contains(q, true) }.take(10)
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding(),
+    ) {
         Text(
             text = "Tìm kiếm",
             color = OledColors.TextPrimary,
@@ -1155,7 +1236,7 @@ private fun SearchScreen(
 
         LazyColumn(
             modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(bottom = 16.dp),
+            contentPadding = PaddingValues(bottom = bottomInset),
         ) {
             if (query.isBlank() && onlineResults.isEmpty()) {
                 if (history.isNotEmpty()) {
@@ -1270,6 +1351,7 @@ private fun LibraryScreen(
     localTracks: List<Track>,
     hasLocalPermission: Boolean,
     activeTrackId: String?,
+    bottomInset: Dp,
     onRequestPermission: () -> Unit,
     onRefreshLocal: () -> Unit,
     onPlay: (Track, List<Track>) -> Unit,
@@ -1286,7 +1368,11 @@ private fun LibraryScreen(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding(),
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1422,7 +1508,7 @@ private fun LibraryScreen(
         } else {
             LazyColumn(
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(bottom = 16.dp),
+                contentPadding = PaddingValues(bottom = bottomInset),
             ) {
                 items(tracks, key = { "lib:${it.id}" }) { track ->
                     TrackRow(
