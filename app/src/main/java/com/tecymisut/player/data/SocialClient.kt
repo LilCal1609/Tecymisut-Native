@@ -10,6 +10,8 @@ import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.TrackReview
 import com.tecymisut.player.model.TrackSource
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
@@ -20,33 +22,73 @@ import java.net.URLEncoder
 import java.time.Instant
 
 /**
- * Kết nối trực tiếp các bảng cộng đồng trên Supabase (file supabase/009_tecymisut_social.sql):
- * - Đăng nhạc cộng đồng & Kho Beat riêng (Storage bucket community_audio + bảng community_tracks)
- * - Đánh giá sao (1..5 bước 0.5) bắt buộc trước khi bình luận (bảng track_reviews)
- * - Kết bạn qua lại theo mã USR# / tên & chia sẻ bài hát / danh sách phát / tuyển tập
+ * Kết nối trực tiếp tới dự án Supabase cộng đồng riêng `tecymisut-social` (Singapore):
+ * - Đăng nhập Google & sao lưu cá nhân giữ nguyên trên `SupabaseSync` (không mất nhạc cũ)
+ * - Các tính năng cộng đồng tự động lấy phiên Anonymous Auth (im lặng, không cần đăng nhập lại):
+ *   + Đăng nhạc cộng đồng & Kho Beat riêng (Storage bucket `community_audio` + bảng `community_tracks`)
+ *   + Đánh giá sao (1..5 bước 0.5) bắt buộc trước khi bình luận (`track_reviews`)
+ *   + Kết bạn qua lại theo mã USR# / tên & chia sẻ bài hát / danh sách phát / tuyển tập (`friendships`, `shared_music`)
  */
 object SocialClient {
+    const val SOCIAL_URL = "https://jccwgmnqvkxaxflhoihs.supabase.co"
+    const val SOCIAL_KEY = "sb_publishable_7ukpwel0zi0QIkTuhj9CRQ_nUwZelWr"
+
     private val http = InnerTubeClient.httpClient
     private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
-    private val baseUrl = SupabaseSync.SUPABASE_URL
-    private val apiKey = SupabaseSync.SUPABASE_KEY
+    private val authMutex = Mutex()
+
+    @Volatile private var cachedToken: String? = null
+    @Volatile private var cachedTokenExpSec: Long = 0L
 
     fun friendCodeOf(userId: String): String =
         "USR#" + userId.replace("-", "").take(10).uppercase()
 
+    /** Tự lấy JWT ẩn danh (Anonymous Auth) của dự án `tecymisut-social` để ghi dữ liệu an toàn qua RLS. */
+    private suspend fun ensureSocialToken(): String? {
+        val nowSec = System.currentTimeMillis() / 1000L
+        val current = cachedToken
+        if (!current.isNullOrBlank() && nowSec < cachedTokenExpSec - 60L) return current
+        return authMutex.withLock {
+            val again = cachedToken
+            if (!again.isNullOrBlank() && (System.currentTimeMillis() / 1000L) < cachedTokenExpSec - 60L) {
+                return@withLock again
+            }
+            runCatching {
+                val req = Request.Builder()
+                    .url("$SOCIAL_URL/auth/v1/signup")
+                    .post("{}".toRequestBody(JSON_MEDIA))
+                    .header("apikey", SOCIAL_KEY)
+                    .build()
+                http.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@runCatching null
+                    val o = JSONObject(resp.body?.string().orEmpty())
+                    val tok = o.optString("access_token")
+                    val exp = o.optLong("expires_at", (System.currentTimeMillis() / 1000L) + 3300L)
+                    if (tok.isNotBlank()) {
+                        cachedToken = tok
+                        cachedTokenExpSec = exp
+                        tok
+                    } else null
+                }
+            }.getOrNull()
+        }
+    }
+
     suspend fun syncDirectoryEntry(session: AuthSession, displayName: String, avatarUrl: String?) =
         withContext(Dispatchers.IO) {
+            val token = ensureSocialToken() ?: return@withContext
             runCatching {
                 val payload = JSONObject()
+                    .put("user_id", session.userId)
                     .put("friend_code", friendCodeOf(session.userId))
                     .put("display_name", displayName.take(40))
                     .put("avatar_url", avatarUrl?.takeIf { it.startsWith("http") })
                     .put("updated_at", Instant.now().toString())
                 val req = Request.Builder()
-                    .url("$baseUrl/rest/v1/user_directory?on_conflict=user_id")
+                    .url("$SOCIAL_URL/rest/v1/user_directory?on_conflict=user_id")
                     .post(payload.toString().toRequestBody(JSON_MEDIA))
-                    .header("apikey", apiKey)
-                    .header("Authorization", "Bearer ${session.accessToken}")
+                    .header("apikey", SOCIAL_KEY)
+                    .header("Authorization", "Bearer $token")
                     .header("Prefer", "resolution=merge-duplicates,return=minimal")
                     .build()
                 http.newCall(req).execute().close()
@@ -59,9 +101,9 @@ object SocialClient {
             try {
                 val filter = if (kind != null) "&kind=eq.${kind.key}" else ""
                 val req = Request.Builder()
-                    .url("$baseUrl/rest/v1/community_tracks?select=*${filter}&order=play_count.desc,created_at.desc&limit=$limit")
+                    .url("$SOCIAL_URL/rest/v1/community_tracks?select=*${filter}&order=play_count.desc,created_at.desc&limit=$limit")
                     .get()
-                    .header("apikey", apiKey)
+                    .header("apikey", SOCIAL_KEY)
                     .build()
                 http.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) return@withContext emptyList()
@@ -103,6 +145,7 @@ object SocialClient {
         uploaderName: String,
     ): Result<CommunityUpload> = withContext(Dispatchers.IO) {
         runCatching {
+            val token = ensureSocialToken() ?: error("Không kết nối được máy chủ cộng đồng")
             val bytes = context.contentResolver.openInputStream(audioUri)?.use { it.readBytes() }
                 ?: error("Không đọc được tệp âm thanh")
             if (bytes.size > 24 * 1024 * 1024) error("Tệp tối đa 24 MB")
@@ -113,20 +156,22 @@ object SocialClient {
                 mime.contains("flac") -> "flac"
                 else -> "mp3"
             }
-            val storagePath = "${session.userId}/${kind.key}_${System.currentTimeMillis()}.$ext"
+            val safeUid = session.userId.replace(Regex("[^a-zA-Z0-9_-]"), "")
+            val storagePath = "$safeUid/${kind.key}_${System.currentTimeMillis()}.$ext"
             val uploadReq = Request.Builder()
-                .url("$baseUrl/storage/v1/object/community_audio/$storagePath")
+                .url("$SOCIAL_URL/storage/v1/object/community_audio/$storagePath")
                 .post(bytes.toRequestBody(mime.toMediaType()))
-                .header("apikey", apiKey)
-                .header("Authorization", "Bearer ${session.accessToken}")
+                .header("apikey", SOCIAL_KEY)
+                .header("Authorization", "Bearer $token")
                 .header("x-upsert", "true")
                 .build()
             http.newCall(uploadReq).execute().use { resp ->
-                if (!resp.isSuccessful) error("Tải file lên lỗi (${resp.code}) — hãy chạy file SQL 009 trên Supabase")
+                if (!resp.isSuccessful) error("Tải file âm thanh lên lỗi (${resp.code})")
             }
 
-            val publicUrl = "$baseUrl/storage/v1/object/public/community_audio/$storagePath"
+            val publicUrl = "$SOCIAL_URL/storage/v1/object/public/community_audio/$storagePath"
             val row = JSONObject()
+                .put("owner_uid", session.userId)
                 .put("uploader_name", uploaderName.ifBlank { session.displayName })
                 .put("kind", kind.key)
                 .put("title", title.trim().take(120))
@@ -137,10 +182,10 @@ object SocialClient {
                 .put("cover_url", session.avatarUrl ?: JSONObject.NULL)
 
             val insertReq = Request.Builder()
-                .url("$baseUrl/rest/v1/community_tracks")
+                .url("$SOCIAL_URL/rest/v1/community_tracks")
                 .post(row.toString().toRequestBody(JSON_MEDIA))
-                .header("apikey", apiKey)
-                .header("Authorization", "Bearer ${session.accessToken}")
+                .header("apikey", SOCIAL_KEY)
+                .header("Authorization", "Bearer $token")
                 .header("Prefer", "return=representation")
                 .build()
             http.newCall(insertReq).execute().use { resp ->
@@ -168,9 +213,9 @@ object SocialClient {
         if (rawUuid.length < 20) return@withContext
         runCatching {
             val req = Request.Builder()
-                .url("$baseUrl/rest/v1/rpc/increment_community_play")
+                .url("$SOCIAL_URL/rest/v1/rpc/increment_community_play")
                 .post(JSONObject().put("p_id", rawUuid).toString().toRequestBody(JSON_MEDIA))
-                .header("apikey", apiKey)
+                .header("apikey", SOCIAL_KEY)
                 .build()
             http.newCall(req).execute().close()
         }
@@ -186,9 +231,9 @@ object SocialClient {
         try {
             val enc = URLEncoder.encode(trackId, "UTF-8")
             val req = Request.Builder()
-                .url("$baseUrl/rest/v1/track_reviews?select=*&track_id=eq.$enc&order=created_at.desc&limit=40")
+                .url("$SOCIAL_URL/rest/v1/track_reviews?select=*&track_id=eq.$enc&order=created_at.desc&limit=40")
                 .get()
-                .header("apikey", apiKey)
+                .header("apikey", SOCIAL_KEY)
                 .build()
             http.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return@withContext emptyList()
@@ -227,20 +272,22 @@ object SocialClient {
             if (!isValidHalfStarRating(rating)) error("Vui lòng chọn số sao từ 1 đến 5 (bước 0.5)")
             val clean = comment.trim()
             if (clean.isEmpty()) error("Hãy viết nhận xét ngắn cho bài hát")
+            val token = ensureSocialToken() ?: error("Không kết nối được máy chủ đánh giá")
             val body = JSONObject()
                 .put("track_id", trackId)
+                .put("user_id", session.userId)
                 .put("user_name", userName.ifBlank { session.displayName })
                 .put("rating", rating.toDouble())
                 .put("comment", clean.take(500))
             val req = Request.Builder()
-                .url("$baseUrl/rest/v1/track_reviews?on_conflict=track_id,user_id")
+                .url("$SOCIAL_URL/rest/v1/track_reviews?on_conflict=track_id,user_id")
                 .post(body.toString().toRequestBody(JSON_MEDIA))
-                .header("apikey", apiKey)
-                .header("Authorization", "Bearer ${session.accessToken}")
+                .header("apikey", SOCIAL_KEY)
+                .header("Authorization", "Bearer $token")
                 .header("Prefer", "resolution=merge-duplicates,return=minimal")
                 .build()
             http.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) error("Gửi đánh giá lỗi (${resp.code}) — hãy chạy SQL 009 trên Supabase")
+                if (!resp.isSuccessful) error("Gửi đánh giá lỗi (${resp.code})")
             }
         }
     }
@@ -252,10 +299,9 @@ object SocialClient {
         try {
             val enc = URLEncoder.encode("*$q*", "UTF-8")
             val req = Request.Builder()
-                .url("$baseUrl/rest/v1/user_directory?select=*&or=(friend_code.ilike.$enc,display_name.ilike.$enc)&limit=20")
+                .url("$SOCIAL_URL/rest/v1/user_directory?select=*&or=(friend_code.ilike.$enc,display_name.ilike.$enc)&limit=20")
                 .get()
-                .header("apikey", apiKey)
-                .header("Authorization", "Bearer ${session.accessToken}")
+                .header("apikey", SOCIAL_KEY)
                 .build()
             http.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return@withContext emptyList()
@@ -284,12 +330,14 @@ object SocialClient {
     }
 
     suspend fun fetchFriends(session: AuthSession): List<FriendEntry> = withContext(Dispatchers.IO) {
+        val token = ensureSocialToken() ?: return@withContext emptyList()
         try {
+            val encMe = URLEncoder.encode(session.userId, "UTF-8")
             val req = Request.Builder()
-                .url("$baseUrl/rest/v1/friendships?select=*")
+                .url("$SOCIAL_URL/rest/v1/friendships?select=*&or=(requester_id.eq.$encMe,addressee_id.eq.$encMe)")
                 .get()
-                .header("apikey", apiKey)
-                .header("Authorization", "Bearer ${session.accessToken}")
+                .header("apikey", SOCIAL_KEY)
+                .header("Authorization", "Bearer $token")
                 .build()
             val pairs = http.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return@withContext emptyList()
@@ -305,12 +353,11 @@ object SocialClient {
                 }
             }
             if (pairs.isEmpty()) return@withContext emptyList()
-            val idsParam = pairs.joinToString(",") { it.first }
+            val idsParam = pairs.joinToString(",") { URLEncoder.encode(it.first, "UTF-8") }
             val dirReq = Request.Builder()
-                .url("$baseUrl/rest/v1/user_directory?select=*&user_id=in.($idsParam)")
+                .url("$SOCIAL_URL/rest/v1/user_directory?select=*&user_id=in.($idsParam)")
                 .get()
-                .header("apikey", apiKey)
-                .header("Authorization", "Bearer ${session.accessToken}")
+                .header("apikey", SOCIAL_KEY)
                 .build()
             val dirMap = HashMap<String, JSONObject>()
             http.newCall(dirReq).execute().use { resp ->
@@ -340,11 +387,15 @@ object SocialClient {
 
     suspend fun sendFriendRequest(session: AuthSession, addresseeId: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
+            val token = ensureSocialToken() ?: error("Không kết nối được máy chủ bạn bè")
+            val body = JSONObject()
+                .put("requester_id", session.userId)
+                .put("addressee_id", addresseeId)
             val req = Request.Builder()
-                .url("$baseUrl/rest/v1/friendships")
-                .post(JSONObject().put("addressee_id", addresseeId).toString().toRequestBody(JSON_MEDIA))
-                .header("apikey", apiKey)
-                .header("Authorization", "Bearer ${session.accessToken}")
+                .url("$SOCIAL_URL/rest/v1/friendships")
+                .post(body.toString().toRequestBody(JSON_MEDIA))
+                .header("apikey", SOCIAL_KEY)
+                .header("Authorization", "Bearer $token")
                 .header("Prefer", "return=minimal")
                 .build()
             http.newCall(req).execute().use { resp ->
@@ -355,11 +406,14 @@ object SocialClient {
 
     suspend fun acceptFriend(session: AuthSession, requesterId: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
+            val token = ensureSocialToken() ?: error("Không kết nối được máy chủ bạn bè")
+            val encReq = URLEncoder.encode(requesterId, "UTF-8")
+            val encMe = URLEncoder.encode(session.userId, "UTF-8")
             val req = Request.Builder()
-                .url("$baseUrl/rest/v1/friendships?requester_id=eq.$requesterId&addressee_id=eq.${session.userId}")
+                .url("$SOCIAL_URL/rest/v1/friendships?requester_id=eq.$encReq&addressee_id=eq.$encMe")
                 .patch(JSONObject().put("status", "accepted").toString().toRequestBody(JSON_MEDIA))
-                .header("apikey", apiKey)
-                .header("Authorization", "Bearer ${session.accessToken}")
+                .header("apikey", SOCIAL_KEY)
+                .header("Authorization", "Bearer $token")
                 .header("Prefer", "return=minimal")
                 .build()
             http.newCall(req).execute().use { resp ->
@@ -379,6 +433,7 @@ object SocialClient {
         tracks: List<Track>,
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
+            val token = ensureSocialToken() ?: error("Không kết nối được máy chủ chia sẻ")
             val arr = JSONArray()
             tracks.take(30).forEach { t ->
                 arr.put(
@@ -393,6 +448,7 @@ object SocialClient {
                 )
             }
             val body = JSONObject()
+                .put("sender_id", session.userId)
                 .put("sender_name", senderName.ifBlank { session.displayName })
                 .put("receiver_id", receiverId)
                 .put("item_kind", itemKind)
@@ -401,10 +457,10 @@ object SocialClient {
                 .put("note", note.take(240))
                 .put("payload", JSONObject().put("tracks", arr))
             val req = Request.Builder()
-                .url("$baseUrl/rest/v1/shared_music")
+                .url("$SOCIAL_URL/rest/v1/shared_music")
                 .post(body.toString().toRequestBody(JSON_MEDIA))
-                .header("apikey", apiKey)
-                .header("Authorization", "Bearer ${session.accessToken}")
+                .header("apikey", SOCIAL_KEY)
+                .header("Authorization", "Bearer $token")
                 .header("Prefer", "return=minimal")
                 .build()
             http.newCall(req).execute().use { resp ->
@@ -414,12 +470,14 @@ object SocialClient {
     }
 
     suspend fun fetchSharedInbox(session: AuthSession): List<SharedMusicItem> = withContext(Dispatchers.IO) {
+        val token = ensureSocialToken() ?: return@withContext emptyList()
         try {
+            val encMe = URLEncoder.encode(session.userId, "UTF-8")
             val req = Request.Builder()
-                .url("$baseUrl/rest/v1/shared_music?select=*&receiver_id=eq.${session.userId}&order=created_at.desc&limit=25")
+                .url("$SOCIAL_URL/rest/v1/shared_music?select=*&receiver_id=eq.$encMe&order=created_at.desc&limit=25")
                 .get()
-                .header("apikey", apiKey)
-                .header("Authorization", "Bearer ${session.accessToken}")
+                .header("apikey", SOCIAL_KEY)
+                .header("Authorization", "Bearer $token")
                 .build()
             http.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return@withContext emptyList()
