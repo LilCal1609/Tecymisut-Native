@@ -13,6 +13,7 @@ import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.TrackSource
 import com.tecymisut.player.model.formatDuration
 import com.tecymisut.player.model.formatListenTotal
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -225,6 +226,19 @@ class InnerTubeParserTest {
         assertTrue(AppUpdater.isDismissedToday("2026-11-30", "2026-11-30"))
         assertEquals(false, AppUpdater.isDismissedToday("2026-11-29", "2026-11-30"))
         assertEquals(false, AppUpdater.isDismissedToday(null, "2026-11-30"))
+
+        val listJson = JSONArray(
+            """
+            [
+              { "tag_name": "windows-build-4", "assets": [{ "name": "Tecymisut-Windows-Setup.exe", "browser_download_url": "https://ex/w.exe", "size": 2000 }] },
+              { "tag_name": "native-build-9", "assets": [{ "name": "Tecymisut.apk", "browser_download_url": "https://ex/9.apk", "size": 3000 }] },
+              { "tag_name": "native-build-12", "assets": [{ "name": "Tecymisut.apk", "browser_download_url": "https://ex/12.apk", "size": 3200 }] }
+            ]
+            """.trimIndent()
+        )
+        val bestAndroid = AppUpdater.parseLatestAndroidRelease(listJson)
+        assertEquals(12, bestAndroid?.buildNumber)
+        assertEquals("https://ex/12.apk", bestAndroid?.apkUrl)
     }
 
     @Test

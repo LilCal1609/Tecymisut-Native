@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import okhttp3.Request
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.Calendar
@@ -83,14 +84,14 @@ class AppUpdater(private val context: Context) {
         scope.launch {
             try {
                 val req = Request.Builder()
-                    .url(LATEST_RELEASE_API)
+                    .url(RELEASES_LIST_API)
                     .header("User-Agent", "Tecymisut-Android/${BuildConfig.VERSION_NAME}")
                     .header("Accept", "application/vnd.github+json")
                     .build()
                 http.newCall(req).execute().use { resp ->
                     val raw = resp.body?.string().orEmpty()
                     if (!resp.isSuccessful) error("Không kiểm tra được cập nhật (${resp.code})")
-                    val info = parseLatestRelease(JSONObject(raw))
+                    val info = parseLatestAndroidRelease(JSONArray(raw))
                     if (info != null && info.buildNumber > BuildConfig.VERSION_CODE) {
                         val mutedToday = isDismissedToday(readDismissedDate(), todayKey())
                         _state.update {
@@ -242,8 +243,8 @@ class AppUpdater(private val context: Context) {
     }
 
     companion object {
-        private const val LATEST_RELEASE_API =
-            "https://api.github.com/repos/LilCal1609/Tecymisut-Native/releases/latest"
+        private const val RELEASES_LIST_API =
+            "https://api.github.com/repos/LilCal1609/Tecymisut-Native/releases?per_page=30"
 
         fun todayKey(nowMs: Long = System.currentTimeMillis()): String {
             val cal = Calendar.getInstance().apply { timeInMillis = nowMs }
@@ -262,6 +263,19 @@ class AppUpdater(private val context: Context) {
         fun parseBuildNumber(tag: String): Int {
             val m = Regex("(\\d+)$").find(tag.trim()) ?: return 0
             return m.groupValues[1].toIntOrNull() ?: 0
+        }
+
+        /** Chọn bản phát hành Android (.apk) có số build cao nhất (bỏ qua các bản Windows). */
+        fun parseLatestAndroidRelease(releases: JSONArray): UpdateInfo? {
+            var best: UpdateInfo? = null
+            for (i in 0 until releases.length()) {
+                val obj = releases.optJSONObject(i) ?: continue
+                val info = parseLatestRelease(obj) ?: continue
+                if (best == null || info.buildNumber > best.buildNumber) {
+                    best = info
+                }
+            }
+            return best
         }
 
         fun parseLatestRelease(root: JSONObject): UpdateInfo? {
