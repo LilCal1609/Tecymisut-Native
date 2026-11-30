@@ -94,6 +94,7 @@ import com.tecymisut.player.data.AppUpdater
 import com.tecymisut.player.data.InnerTubeClient
 import com.tecymisut.player.data.LibrarySnapshot
 import com.tecymisut.player.data.LibraryStore
+import com.tecymisut.player.data.SecurityManager
 import com.tecymisut.player.data.SupabaseSync
 import com.tecymisut.player.model.GENRE_QUERIES
 import com.tecymisut.player.model.HomeSection
@@ -131,13 +132,16 @@ fun AppRoot(
     playerController: PlayerController,
     libraryStore: LibraryStore,
     supabaseSync: SupabaseSync,
+    securityManager: SecurityManager,
     appUpdater: AppUpdater,
     localTracks: List<Track>,
     hasLocalPermission: Boolean,
+    biometricUnlockSignal: Int,
     onRequestLocalPermission: () -> Unit,
     onRefreshLocal: () -> Unit,
     onPickAvatar: () -> Unit,
     onSignInGoogle: () -> Unit,
+    onRequestBiometricUnlock: () -> Unit,
     onInstallUpdate: () -> Unit,
 ) {
     val playback by playerController.uiState.collectAsStateWithLifecycle()
@@ -146,6 +150,15 @@ fun AppRoot(
     val library by libraryStore.state.collectAsStateWithLifecycle()
     val cloud by supabaseSync.state.collectAsStateWithLifecycle()
     val updateState by appUpdater.state.collectAsStateWithLifecycle()
+
+    val accountKey = cloud.session?.userId ?: "guest"
+    var pinEnabled by remember(accountKey) { mutableStateOf(securityManager.isPinEnabled(accountKey)) }
+    var biometricEnabled by remember(accountKey) { mutableStateOf(securityManager.isBiometricEnabled(accountKey)) }
+    var appUnlocked by remember(accountKey) { mutableStateOf(!securityManager.isPinEnabled(accountKey)) }
+
+    LaunchedEffect(biometricUnlockSignal) {
+        if (biometricUnlockSignal > 0) appUnlocked = true
+    }
 
     var currentTab by rememberSaveable { mutableStateOf(NavTab.HOME) }
     var playerExpanded by rememberSaveable { mutableStateOf(false) }
@@ -241,6 +254,23 @@ fun AppRoot(
             cloud = cloud,
             onSignInGoogle = onSignInGoogle,
             onContinueGuest = { supabaseSync.continueAsGuest() },
+        )
+        return
+    }
+
+    // Màn khoá PIN + Vân tay bảo vệ tài khoản khi người dùng bật khoá ứng dụng
+    if (pinEnabled && !appUnlocked) {
+        PinLockScreen(
+            profileName = library.profile.name,
+            avatarPath = library.profile.avatarPath,
+            biometricEnabled = biometricEnabled,
+            onVerifyPin = { securityManager.verifyPin(accountKey, it) },
+            onRequestBiometric = onRequestBiometricUnlock,
+            onUnlocked = { appUnlocked = true },
+            onSignOut = {
+                supabaseSync.signOut(globalAllDevices = false)
+                appUnlocked = true
+            },
         )
         return
     }
@@ -481,6 +511,8 @@ fun AppRoot(
                             library = library,
                             cloud = cloud,
                             updateState = updateState,
+                            pinEnabled = pinEnabled,
+                            biometricEnabled = biometricEnabled,
                             onPickAvatar = onPickAvatar,
                             onRename = { libraryStore.updateProfileName(it) },
                             onChangeUiStyle = { libraryStore.updateUiStyle(it) },
@@ -489,7 +521,30 @@ fun AppRoot(
                             onRestoreDisliked = { libraryStore.toggleDislike(it) },
                             onSignInGoogle = onSignInGoogle,
                             onSyncNow = { supabaseSync.syncNow() },
-                            onSignOut = { supabaseSync.signOut() },
+                            onSignOut = { supabaseSync.signOut(globalAllDevices = false) },
+                            onSignOutAllDevices = { supabaseSync.signOut(globalAllDevices = true) },
+                            onSetPin = { pin ->
+                                val ok = securityManager.setPin(accountKey, pin, enableBiometric = true)
+                                if (ok) {
+                                    pinEnabled = true
+                                    biometricEnabled = true
+                                    appUnlocked = true
+                                }
+                                ok
+                            },
+                            onClearPin = { pin ->
+                                val res = securityManager.verifyPin(accountKey, pin)
+                                if (res is com.tecymisut.player.data.PinVerifyResult.Success) {
+                                    securityManager.clearPin(accountKey)
+                                    pinEnabled = false
+                                    appUnlocked = true
+                                }
+                                res
+                            },
+                            onToggleBiometric = { enabled ->
+                                securityManager.setBiometricEnabled(accountKey, enabled)
+                                biometricEnabled = enabled
+                            },
                             onCheckUpdate = { appUpdater.checkForUpdate(manual = true) },
                             onInstallUpdate = onInstallUpdate,
                         )

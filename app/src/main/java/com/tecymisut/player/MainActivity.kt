@@ -1,6 +1,8 @@
 package com.tecymisut.player
 
 import android.Manifest
+import android.app.KeyguardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -13,6 +15,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
@@ -20,6 +23,7 @@ import androidx.lifecycle.lifecycleScope
 import com.tecymisut.player.data.AppUpdater
 import com.tecymisut.player.data.LibraryStore
 import com.tecymisut.player.data.LocalMusicScanner
+import com.tecymisut.player.data.SecurityManager
 import com.tecymisut.player.data.SupabaseSync
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.player.PlayerController
@@ -29,12 +33,14 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private lateinit var libraryStore: LibraryStore
+    private lateinit var securityManager: SecurityManager
     private lateinit var supabaseSync: SupabaseSync
     private lateinit var appUpdater: AppUpdater
     private lateinit var playerController: PlayerController
 
     private var localTracks by mutableStateOf<List<Track>>(emptyList())
     private var hasAudioPermission by mutableStateOf(false)
+    private var biometricUnlockSignal by mutableIntStateOf(0)
 
     private val audioPermission: String
         get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -56,6 +62,27 @@ class MainActivity : ComponentActivity() {
         if (uri != null) libraryStore.saveAvatarFromUri(uri)
     }
 
+    private val deviceCredentialLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == RESULT_OK) {
+            biometricUnlockSignal += 1
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun launchDeviceCredentialUnlock() {
+        val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager ?: return
+        if (!km.isDeviceSecure) return
+        val intent = km.createConfirmDeviceCredentialIntent(
+            "Mở khoá Tecymisut",
+            "Xác nhận bằng vân tay, khuôn mặt hoặc mật khẩu máy",
+        )
+        if (intent != null) {
+            runCatching { deviceCredentialLauncher.launch(intent) }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
@@ -64,7 +91,8 @@ class MainActivity : ComponentActivity() {
         )
 
         libraryStore = LibraryStore(applicationContext)
-        supabaseSync = SupabaseSync(applicationContext, libraryStore)
+        securityManager = SecurityManager(applicationContext)
+        supabaseSync = SupabaseSync(applicationContext, libraryStore, securityManager)
         appUpdater = AppUpdater(applicationContext)
         playerController = PlayerController(applicationContext, libraryStore)
 
@@ -80,9 +108,11 @@ class MainActivity : ComponentActivity() {
                     playerController = playerController,
                     libraryStore = libraryStore,
                     supabaseSync = supabaseSync,
+                    securityManager = securityManager,
                     appUpdater = appUpdater,
                     localTracks = localTracks,
                     hasLocalPermission = hasAudioPermission,
+                    biometricUnlockSignal = biometricUnlockSignal,
                     onRequestLocalPermission = { permissionLauncher.launch(audioPermission) },
                     onRefreshLocal = ::scanLocalAudio,
                     onPickAvatar = {
@@ -91,6 +121,7 @@ class MainActivity : ComponentActivity() {
                         )
                     },
                     onSignInGoogle = { supabaseSync.launchGoogleSignIn(this) },
+                    onRequestBiometricUnlock = ::launchDeviceCredentialUnlock,
                     onInstallUpdate = { appUpdater.downloadAndInstall(this) },
                 )
             }

@@ -4,6 +4,7 @@ import com.tecymisut.player.data.AppUpdater
 import com.tecymisut.player.data.InnerTubeClient
 import com.tecymisut.player.data.LibraryStore
 import com.tecymisut.player.data.LyricsClient
+import com.tecymisut.player.data.SecurityManager
 import com.tecymisut.player.data.SupabaseSync
 import com.tecymisut.player.model.GENRE_QUERIES
 import com.tecymisut.player.model.ListenEvent
@@ -221,5 +222,22 @@ class InnerTubeParserTest {
         val info = AppUpdater.parseLatestRelease(releaseJson)
         assertEquals(7, info?.buildNumber)
         assertEquals("https://example.com/Tecymisut.apk", info?.apkUrl)
+    }
+
+    @Test
+    fun securityManager_pinValidationAndSaltedHash_workCorrectly() {
+        assertTrue(SecurityManager.isValidPinFormat("1234"))
+        assertTrue(SecurityManager.isValidPinFormat("009988"))
+        assertEquals(false, SecurityManager.isValidPinFormat("123"))
+        assertEquals(false, SecurityManager.isValidPinFormat("12ab"))
+
+        val salt1 = SecurityManager.generateSalt()
+        val salt2 = SecurityManager.generateSalt()
+        val h1 = SecurityManager.hashPin("2468", salt1)
+        val h1Again = SecurityManager.hashPin("2468", salt1)
+        val h2 = SecurityManager.hashPin("2468", salt2)
+        assertTrue(SecurityManager.constantTimeEquals(h1, h1Again))
+        assertEquals(false, SecurityManager.constantTimeEquals(h1, h2))
+        assertEquals("user_123_abc", SecurityManager.safeKey("user/123:abc"))
     }
 }

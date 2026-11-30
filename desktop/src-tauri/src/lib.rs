@@ -1,0 +1,215 @@
+use serde::Serialize;
+use serde_json::{json, Value};
+use std::collections::HashSet;
+use std::time::Duration;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct TrackDto {
+    id: String,
+    title: String,
+    artist: String,
+    duration_sec: i32,
+    thumb_url: Option<String>,
+    source: &'static str,
+}
+
+#[tauri::command]
+async fn yt_search(query: String) -> Result<Vec<TrackDto>, String> {
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(12))
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let body = json!({
+        "context": {
+            "client": {
+                "clientName": "WEB_REMIX",
+                "clientVersion": "1.20250210.01.00",
+                "hl": "vi",
+                "gl": "VN"
+            }
+        },
+        "query": query,
+        "params": "EgWKAQIIAWoMEAMQBBAJEAoQBRAV"
+    });
+
+    let resp = client
+        .post("https://music.youtube.com/youtubei/v1/search?prettyPrint=false")
+        .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+        .header("Origin", "https://music.youtube.com")
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+
+    let root: Value = resp.json().await.map_err(|e| e.to_string())?;
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    collect_tracks(&root, &mut out, &mut seen);
+    Ok(out)
+}
+
+fn collect_tracks(node: &Value, out: &mut Vec<TrackDto>, seen: &mut HashSet<String>) {
+    match node {
+        Value::Array(arr) => {
+            for item in arr {
+                collect_tracks(item, out, seen);
+            }
+        }
+        Value::Object(map) => {
+            if let Some(item) = map.get("musicResponsiveListItemRenderer") {
+                if let Some(t) = parse_responsive_item(item) {
+                    if seen.insert(t.id.clone()) {
+                        out.push(t);
+                    }
+                }
+            }
+            for (_, v) in map {
+                collect_tracks(v, out, seen);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn parse_responsive_item(item: &Value) -> Option<TrackDto> {
+    let vid = item
+        .pointer("/playlistItemData/videoId")
+        .and_then(|v| v.as_str())
+        .or_else(|| {
+            item.pointer("/overlay/musicItemThumbnailOverlayRenderer/content/musicPlayButtonRenderer/playNavigationEndpoint/watchEndpoint/videoId")
+                .and_then(|v| v.as_str())
+        })?;
+    if vid.len() != 11 {
+        return None;
+    }
+
+    let cols = item.get("flexColumns")?.as_array()?;
+    let title = cols
+        .first()
+        .and_then(|c| c.pointer("/musicResponsiveListItemFlexColumnRenderer/text/runs"))
+        .and_then(|r| r.as_array())
+        .map(|runs| {
+            runs.iter()
+                .filter_map(|x| x.get("text").and_then(|t| t.as_str()))
+                .collect::<String>()
+        })
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+    if title.is_empty() {
+        return None;
+    }
+
+    let mut artist = String::from("YouTube Music");
+    let mut duration_sec = 0;
+    if let Some(runs) = cols
+        .get(1)
+        .and_then(|c| c.pointer("/musicResponsiveListItemFlexColumnRenderer/text/runs"))
+        .and_then(|r| r.as_array())
+    {
+        let mut artists = Vec::new();
+        for r in runs {
+            let txt = r.get("text").and_then(|t| t.as_str()).unwrap_or("").trim();
+            if txt.is_empty() || txt == "•" || txt == "·" || txt == "Bài hát" || txt == "Song" || txt == "Video" {
+                continue;
+            }
+            if let Some(d) = parse_duration(txt) {
+                duration_sec = d;
+            } else if !txt.contains("lượt") && !txt.contains("views") && !txt.contains("plays") {
+                artists.push(txt);
+            }
+        }
+        if !artists.is_empty() {
+            artist = artists.into_iter().take(2).collect::<Vec<_>>().join(", ");
+        }
+    }
+
+    let thumb_url = item
+        .pointer("/thumbnail/musicThumbnailRenderer/thumbnail/thumbnails")
+        .and_then(|v| v.as_array())
+        .and_then(|arr| arr.last())
+        .and_then(|t| t.get("url"))
+        .and_then(|u| u.as_str())
+        .map(|s| s.to_string());
+
+    Some(TrackDto {
+        id: vid.to_string(),
+        title,
+        artist,
+        duration_sec,
+        thumb_url,
+        source: "YOUTUBE",
+    })
+}
+
+fn parse_duration(s: &str) -> Option<i32> {
+    let parts: Vec<&str> = s.split(':').collect();
+    if parts.len() == 2 {
+        let m: i32 = parts[0].parse().ok()?;
+        let sec: i32 = parts[1].parse().ok()?;
+        Some(m * 60 + sec)
+    } else if parts.len() == 3 {
+        let h: i32 = parts[0].parse().ok()?;
+        let m: i32 = parts[1].parse().ok()?;
+        let sec: i32 = parts[2].parse().ok()?;
+        Some(h * 3600 + m * 60 + sec)
+    } else {
+        None
+    }
+}
+
+/// Mở trình duyệt đăng nhập Google và lắng nghe 1 lượt callback cục bộ 127.0.0.1:43821 để nhận mã PKCE
+#[tauri::command]
+async fn start_google_oauth(auth_url: String) -> Result<String, String> {
+    let listener = TcpListener::bind("127.0.0.1:43821")
+        .await
+        .map_err(|e| format!("Không mở được cổng callback cục bộ: {e}"))?;
+
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", &auth_url])
+            .spawn()
+            .map_err(|e| format!("Không mở được trình duyệt: {e}"))?;
+    }
+
+    let (mut socket, _) = tokio::time::timeout(Duration::from_secs(180), listener.accept())
+        .await
+        .map_err(|_| "Hết thời gian chờ đăng nhập Google".to_string())?
+        .map_err(|e| e.to_string())?;
+
+    let mut buf = [0u8; 4096];
+    let n = socket.read(&mut buf).await.unwrap_or(0);
+    let req_str = String::from_utf8_lossy(&buf[..n]);
+    let first_line = req_str.lines().next().unwrap_or("");
+    let path = first_line.split_whitespace().nth(1).unwrap_or("");
+    let code = path
+        .split('?')
+        .nth(1)
+        .and_then(|q| {
+            q.split('&')
+                .find_map(|kv| kv.strip_prefix("code=").map(|v| v.to_string()))
+        });
+
+    let html = "<!doctype html><html><meta charset='utf-8'><body style='background:#080b0e;color:#fff;font-family:sans-serif;text-align:center;padding:60px'><h2>Đăng nhập thành công!</h2><p>Bạn có thể đóng tab này và quay lại ứng dụng Tecymisut.</p></body></html>";
+    let resp = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+        html.len(),
+        html
+    );
+    let _ = socket.write_all(resp.as_bytes()).await;
+
+    code.ok_or_else(|| "Không nhận được mã xác thực từ Google".to_string())
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![yt_search, start_google_oauth])
+        .run(tauri::generate_context!())
+        .expect("Lỗi khởi chạy Tecymisut Desktop");
+}

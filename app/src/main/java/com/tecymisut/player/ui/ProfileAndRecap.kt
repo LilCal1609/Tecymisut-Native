@@ -35,6 +35,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoGraph
+import androidx.compose.material.icons.rounded.Backspace
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
@@ -43,9 +44,12 @@ import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -54,10 +58,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -71,6 +79,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -81,6 +90,8 @@ import coil.request.ImageRequest
 import com.tecymisut.player.data.CloudUiState
 import com.tecymisut.player.data.LibrarySnapshot
 import com.tecymisut.player.data.LibraryStore
+import com.tecymisut.player.data.PinVerifyResult
+import com.tecymisut.player.data.SecurityManager
 import com.tecymisut.player.data.SyncStatus
 import com.tecymisut.player.data.UpdateUiState
 import com.tecymisut.player.model.GENRE_LIST
@@ -432,12 +443,187 @@ fun GenreOnboardingScreen(
     }
 }
 
+@Composable
+fun PinLockScreen(
+    profileName: String,
+    avatarPath: String?,
+    biometricEnabled: Boolean,
+    onVerifyPin: (String) -> PinVerifyResult,
+    onRequestBiometric: () -> Unit,
+    onUnlocked: () -> Unit,
+    onSignOut: () -> Unit,
+) {
+    var entered by remember { mutableStateOf("") }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(biometricEnabled) {
+        if (biometricEnabled) onRequestBiometric()
+    }
+
+    fun submit(pin: String) {
+        when (val r = onVerifyPin(pin)) {
+            PinVerifyResult.Success -> {
+                errorMsg = null
+                onUnlocked()
+            }
+            is PinVerifyResult.Wrong -> {
+                entered = ""
+                errorMsg = "Sai mã PIN (còn ${r.attemptsLeft} lần thử)"
+            }
+            is PinVerifyResult.Locked -> {
+                entered = ""
+                errorMsg = "Nhập sai quá nhiều — thử lại sau ${r.secondsLeft}s"
+            }
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(OledColors.Bg)
+            .background(
+                Brush.verticalGradient(
+                    0f to Color(0xFF0E2921),
+                    0.45f to OledColors.Bg,
+                    1f to OledColors.Bg,
+                )
+            )
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 28.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Spacer(Modifier.height(14.dp))
+                AvatarCircle(avatarPath = avatarPath, name = profileName, size = 68.dp)
+                Spacer(Modifier.height(12.dp))
+                Text("Mở khoá $profileName", color = OledColors.TextPrimary, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+                Spacer(Modifier.height(4.dp))
+                Text("Nhập mã PIN bảo vệ tài khoản (4–6 số)", color = OledColors.TextSecondary, fontSize = 13.sp)
+                Spacer(Modifier.height(22.dp))
+
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    repeat(6) { idx ->
+                        val filled = idx < entered.length
+                        Box(
+                            modifier = Modifier
+                                .size(14.dp)
+                                .clip(CircleShape)
+                                .background(if (filled) OledColors.Accent else Color.White.copy(alpha = 0.18f))
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = errorMsg ?: "",
+                    color = Color(0xFFFF7A7A),
+                    fontSize = 13.sp,
+                    modifier = Modifier.height(20.dp),
+                )
+            }
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                val rows = listOf(
+                    listOf("1", "2", "3"),
+                    listOf("4", "5", "6"),
+                    listOf("7", "8", "9"),
+                )
+                rows.forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                        row.forEach { d ->
+                            PinKeyButton(label = d) {
+                                if (entered.length < 6) {
+                                    entered += d
+                                    errorMsg = null
+                                }
+                            }
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (biometricEnabled) {
+                        Box(
+                            modifier = Modifier
+                                .size(68.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.08f))
+                                .clickable(onClick = onRequestBiometric),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Rounded.Fingerprint, contentDescription = "Vân tay", tint = OledColors.Accent, modifier = Modifier.size(30.dp))
+                        }
+                    } else {
+                        Spacer(Modifier.size(68.dp))
+                    }
+                    PinKeyButton(label = "0") {
+                        if (entered.length < 6) {
+                            entered += "0"
+                            errorMsg = null
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(68.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .clickable { if (entered.isNotEmpty()) entered = entered.dropLast(1) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Rounded.Backspace, contentDescription = "Xoá", tint = OledColors.TextPrimary, modifier = Modifier.size(24.dp))
+                    }
+                }
+
+                Spacer(Modifier.height(4.dp))
+                Button(
+                    onClick = { submit(entered) },
+                    enabled = entered.length in 4..6,
+                    colors = ButtonDefaults.buttonColors(containerColor = OledColors.Accent, contentColor = Color.Black),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp),
+                ) {
+                    Text("Mở khoá", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                }
+                TextButton(onClick = onSignOut) {
+                    Text("Đổi tài khoản / Đăng xuất", color = OledColors.TextSecondary, fontSize = 13.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PinKeyButton(label: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(68.dp)
+            .clip(CircleShape)
+            .background(OledColors.SurfaceElevated)
+            .border(1.dp, OledColors.Divider, CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = OledColors.TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProfileScreen(
     library: LibrarySnapshot,
     cloud: CloudUiState,
     updateState: UpdateUiState,
+    pinEnabled: Boolean,
+    biometricEnabled: Boolean,
     onPickAvatar: () -> Unit,
     onRename: (String) -> Unit,
     onChangeUiStyle: (UiStyle) -> Unit,
@@ -447,6 +633,10 @@ fun ProfileScreen(
     onSignInGoogle: () -> Unit,
     onSyncNow: () -> Unit,
     onSignOut: () -> Unit,
+    onSignOutAllDevices: () -> Unit,
+    onSetPin: (String) -> Boolean,
+    onClearPin: (String) -> PinVerifyResult,
+    onToggleBiometric: (Boolean) -> Unit,
     onCheckUpdate: () -> Unit,
     onInstallUpdate: () -> Unit,
 ) {
@@ -454,6 +644,119 @@ fun ProfileScreen(
     val isGlass = LocalUiStyle.current == UiStyle.LIQUID_GLASS
     var showRenameDialog by remember { mutableStateOf(false) }
     var draftName by remember(profile.name) { mutableStateOf(profile.name) }
+    var showPinDialog by remember { mutableStateOf(false) }
+    var showSignOutAllDialog by remember { mutableStateOf(false) }
+    var pinInput1 by remember { mutableStateOf("") }
+    var pinInput2 by remember { mutableStateOf("") }
+    var pinErr by remember { mutableStateOf<String?>(null) }
+
+    if (showPinDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                showPinDialog = false
+                pinInput1 = ""
+                pinInput2 = ""
+                pinErr = null
+            },
+            containerColor = OledColors.SurfaceElevated,
+            title = {
+                Text(
+                    text = if (pinEnabled) "Tắt khoá PIN" else "Đặt mã PIN (4–6 số)",
+                    color = OledColors.TextPrimary,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = pinInput1,
+                        onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) pinInput1 = it },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        placeholder = { Text(if (pinEnabled) "Nhập PIN hiện tại" else "Nhập PIN mới (4–6 số)") },
+                    )
+                    if (!pinEnabled) {
+                        OutlinedTextField(
+                            value = pinInput2,
+                            onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) pinInput2 = it },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            placeholder = { Text("Nhập lại mã PIN") },
+                        )
+                    }
+                    if (!pinErr.isNullOrBlank()) {
+                        Text(pinErr!!, color = Color(0xFFFF7A7A), fontSize = 12.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (pinEnabled) {
+                        when (val res = onClearPin(pinInput1)) {
+                            PinVerifyResult.Success -> {
+                                showPinDialog = false
+                                pinInput1 = ""
+                                pinErr = null
+                            }
+                            is PinVerifyResult.Wrong -> pinErr = "Sai PIN (còn ${res.attemptsLeft} lần)"
+                            is PinVerifyResult.Locked -> pinErr = "Khoá tạm ${res.secondsLeft}s"
+                        }
+                    } else {
+                        if (!SecurityManager.isValidPinFormat(pinInput1)) {
+                            pinErr = "PIN phải gồm 4 đến 6 chữ số"
+                        } else if (pinInput1 != pinInput2) {
+                            pinErr = "2 lần nhập PIN chưa khớp"
+                        } else if (onSetPin(pinInput1)) {
+                            showPinDialog = false
+                            pinInput1 = ""
+                            pinInput2 = ""
+                            pinErr = null
+                        }
+                    }
+                }) {
+                    Text(if (pinEnabled) "Tắt PIN" else "Lưu PIN", color = OledColors.Accent, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showPinDialog = false
+                    pinInput1 = ""
+                    pinInput2 = ""
+                    pinErr = null
+                }) {
+                    Text("Huỷ", color = OledColors.TextSecondary)
+                }
+            },
+        )
+    }
+
+    if (showSignOutAllDialog) {
+        AlertDialog(
+            onDismissRequest = { showSignOutAllDialog = false },
+            containerColor = OledColors.SurfaceElevated,
+            title = { Text("Đăng xuất mọi thiết bị?", color = OledColors.TextPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Toàn bộ điện thoại, máy tính Windows và iOS đang đăng nhập tài khoản Google này sẽ bị thu hồi phiên ngay lập tức.",
+                    color = OledColors.TextSecondary,
+                    fontSize = 14.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showSignOutAllDialog = false
+                    onSignOutAllDevices()
+                }) {
+                    Text("Đăng xuất tất cả", color = Color(0xFFFF7A7A), fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSignOutAllDialog = false }) {
+                    Text("Huỷ", color = OledColors.TextSecondary)
+                }
+            },
+        )
+    }
 
     val joinedLabel = remember(profile.joinedAtMs) {
         val ms = profile.joinedAtMs.takeIf { it > 0L } ?: System.currentTimeMillis()
@@ -740,6 +1043,71 @@ fun ProfileScreen(
                             fontWeight = FontWeight.Bold,
                         )
                         Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(20.dp))
+                    }
+                }
+            }
+        }
+
+        // Thẻ Bảo mật tài khoản (AES-256-GCM + Khoá PIN + Vân tay + Đăng xuất mọi thiết bị)
+        item(key = "card_security") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .glassSurface(cornerRadius = 20.dp)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Security, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Bảo mật tài khoản", color = OledColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
+                Text(
+                    text = "Token mã hoá AES-256-GCM (Android Keystore) · Dữ liệu tách riêng theo từng tài khoản.",
+                    color = OledColors.TextSecondary,
+                    fontSize = 12.sp,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Lock, contentDescription = null, tint = OledColors.TextPrimary, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Column {
+                            Text("Khoá ứng dụng bằng PIN", color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text(if (pinEnabled) "Đang bật (chống dò sai 5 lần)" else "Chưa bật", color = OledColors.TextSecondary, fontSize = 11.sp)
+                        }
+                    }
+                    TextButton(onClick = { showPinDialog = true }) {
+                        Text(if (pinEnabled) "Tắt PIN" else "Bật PIN", color = OledColors.Accent, fontWeight = FontWeight.Bold)
+                    }
+                }
+                if (pinEnabled) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Fingerprint, contentDescription = null, tint = OledColors.TextPrimary, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Mở bằng vân tay / khoá máy", color = OledColors.TextPrimary, fontSize = 14.sp)
+                        }
+                        Switch(
+                            checked = biometricEnabled,
+                            onCheckedChange = onToggleBiometric,
+                            colors = SwitchDefaults.colors(checkedTrackColor = OledColors.Accent),
+                        )
+                    }
+                }
+                if (cloud.session != null) {
+                    TextButton(
+                        onClick = { showSignOutAllDialog = true },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Đăng xuất khỏi tất cả thiết bị", color = Color(0xFFFF7A7A), fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }

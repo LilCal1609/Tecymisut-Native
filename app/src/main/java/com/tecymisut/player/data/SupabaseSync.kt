@@ -58,6 +58,7 @@ data class CloudUiState(
 class SupabaseSync(
     private val context: Context,
     private val libraryStore: LibraryStore,
+    private val securityManager: SecurityManager,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val authFile = File(context.filesDir, "tecymisut_auth.json")
@@ -81,9 +82,13 @@ class SupabaseSync(
                 scheduleUpload(immediate = false)
             }
         }
-        // Nếu đã đăng nhập sẵn từ trước → tự động tải dữ liệu Supabase ngay khi mở app không cần hỏi
-        _state.value.session?.let { existing ->
+        // Tách vùng lưu trữ theo đúng tài khoản đang đăng nhập rồi mới tự động đồng bộ Supabase
+        val existing = _state.value.session
+        if (existing != null) {
+            libraryStore.switchAccount(existing.userId)
             scope.launch { autoSyncOnStart(existing) }
+        } else {
+            libraryStore.switchAccount("guest")
         }
     }
 
@@ -148,18 +153,21 @@ class SupabaseSync(
         return true
     }
 
-    fun signOut() {
+    fun signOut(globalAllDevices: Boolean = false) {
         val old = _state.value.session
         uploadJob?.cancel()
         cloudPulled = false
         serverRootCache = JSONObject()
         _state.value = CloudUiState(session = null, guestMode = true)
         saveStoredState(_state.value)
+        // Chuyển ngay về vùng lưu trữ riêng của Khách để tài khoản sau không thấy dữ liệu cũ
+        libraryStore.switchAccount("guest")
         if (old != null) {
             scope.launch {
                 runCatching {
+                    val scopeParam = if (globalAllDevices) "global" else "local"
                     val req = Request.Builder()
-                        .url("$SUPABASE_URL/auth/v1/logout")
+                        .url("$SUPABASE_URL/auth/v1/logout?scope=$scopeParam")
                         .post("{}".toRequestBody(JSON_MEDIA))
                         .header("apikey", SUPABASE_KEY)
                         .header("Authorization", "Bearer ${old.accessToken}")
@@ -184,6 +192,7 @@ class SupabaseSync(
     }
 
     private suspend fun completeSignIn(session: AuthSession) {
+        libraryStore.switchAccount(session.userId)
         _state.update {
             it.copy(
                 session = session,
@@ -410,7 +419,10 @@ class SupabaseSync(
     private fun loadStoredState(): CloudUiState {
         if (!authFile.exists()) return CloudUiState()
         return try {
-            val root = JSONObject(authFile.readText())
+            val raw = authFile.readText()
+            val decrypted = securityManager.decryptAtRest(raw)
+            if (decrypted.isBlank()) return CloudUiState()
+            val root = JSONObject(decrypted)
             val guest = root.optBoolean("guestMode", false)
             val s = root.optJSONObject("session")
             val session = if (s != null && s.optString("userId").isNotBlank()) {
@@ -449,8 +461,9 @@ class SupabaseSync(
                         .put("joinedAtMs", s.joinedAtMs)
                 )
             }
+            val encrypted = securityManager.encryptAtRest(root.toString())
             val tmp = File(authFile.parentFile, "${authFile.name}.tmp")
-            tmp.writeText(root.toString())
+            tmp.writeText(encrypted)
             if (!tmp.renameTo(authFile)) {
                 tmp.copyTo(authFile, overwrite = true)
                 tmp.delete()

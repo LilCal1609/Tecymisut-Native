@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -17,6 +18,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -68,9 +70,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
@@ -83,8 +87,12 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -537,6 +545,7 @@ fun FullPlayerSheet(
                         SyncedLyricsPanel(
                             lyricsState = lyricsState,
                             positionMs = progress.positionMs,
+                            isPlaying = playback.isPlaying,
                             onSeek = onSeek,
                         )
                         // Màn mờ trên cùng để lời cuộn biến mất êm dịu
@@ -903,6 +912,7 @@ fun FullPlayerSheet(
 private fun SyncedLyricsPanel(
     lyricsState: LyricsUiState,
     positionMs: Long,
+    isPlaying: Boolean,
     onSeek: (Long) -> Unit,
 ) {
     if (lyricsState.loading) {
@@ -923,15 +933,40 @@ private fun SyncedLyricsPanel(
         return
     }
 
-    val activeIdx = remember(data, positionMs) {
-        if (data.synced) LyricsClient.activeLineIndex(data.lines, positionMs) else -1
+    // Nội suy thời gian từng khung hình (60-120fps) để chữ sáng dần mượt mà không bị giật theo chu kỳ 400ms
+    var smoothPosMs by remember { mutableLongStateOf(positionMs) }
+    LaunchedEffect(positionMs, isPlaying) {
+        smoothPosMs = positionMs
+        if (!isPlaying) return@LaunchedEffect
+        val anchorNano = System.nanoTime()
+        while (true) {
+            withFrameNanos { now ->
+                val deltaMs = ((now - anchorNano) / 1_000_000L).coerceIn(0L, 1200L)
+                smoothPosMs = positionMs + deltaMs
+            }
+        }
+    }
+
+    val activeIdx = remember(data, smoothPosMs) {
+        if (data.synced) LyricsClient.activeLineIndex(data.lines, smoothPosMs) else -1
     }
     val listState = rememberLazyListState()
     val supportsHardwareBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
+    // Trượt dòng từ từ êm dịu kiểu Apple Music / Mochy (680ms FastOutSlowInEasing)
     LaunchedEffect(activeIdx) {
-        if (activeIdx >= 0) {
-            // Giữ 1 dòng quá khứ mờ ngay trên câu đang hát (đúng bố cục Apple Music / Mochy)
+        if (activeIdx < 0) return@LaunchedEffect
+        val visible = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == activeIdx }
+        if (visible != null) {
+            val desiredTop = (listState.layoutInfo.viewportSize.height * 0.22f).roundToInt()
+            val delta = (visible.offset - desiredTop).toFloat()
+            if (abs(delta) > 4f) {
+                listState.animateScrollBy(
+                    value = delta,
+                    animationSpec = tween(durationMillis = 680, easing = FastOutSlowInEasing),
+                )
+            }
+        } else {
             listState.animateScrollToItem(index = (activeIdx - 1).coerceAtLeast(0))
         }
     }
@@ -939,8 +974,8 @@ private fun SyncedLyricsPanel(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 26.dp, bottom = 120.dp),
-        verticalArrangement = Arrangement.spacedBy(22.dp),
+        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 36.dp, bottom = 180.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
         itemsIndexed(data.lines, key = { i, l -> "${l.timeMs}:$i" }) { index, line ->
             val isActive = !data.synced || index == activeIdx
@@ -952,9 +987,9 @@ private fun SyncedLyricsPanel(
                 isActive -> 1f
                 isPast && dist == 1 -> 0.16f
                 isPast -> 0.10f
-                dist == 1 -> 0.36f
-                dist == 2 -> 0.24f
-                else -> 0.17f
+                dist == 1 -> 0.34f
+                dist == 2 -> 0.22f
+                else -> 0.15f
             }
             val targetBlur = when {
                 !data.synced || !supportsHardwareBlur -> 0.dp
@@ -968,25 +1003,35 @@ private fun SyncedLyricsPanel(
 
             val textColor by animateColorAsState(
                 targetValue = Color.White.copy(alpha = targetAlpha),
-                animationSpec = tween(260),
+                animationSpec = tween(420, easing = FastOutSlowInEasing),
                 label = "lyricAlpha",
             )
             val blurDp by animateDpAsState(
                 targetValue = targetBlur,
-                animationSpec = tween(260),
+                animationSpec = tween(460, easing = FastOutSlowInEasing),
                 label = "lyricBlur",
             )
             val scale by animateFloatAsState(
                 targetValue = if (data.synced && isActive) 1.03f else 1f,
-                animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+                animationSpec = tween(520, easing = FastOutSlowInEasing),
                 label = "lyricScale",
             )
 
+            // Hiệu ứng karaoke: chữ chưa hát tới tối mờ (0.28), hát tới đâu sáng trắng rực tới đó (1.0)
+            val displayAnnotated = if (data.synced && isActive) {
+                val nextStart = data.lines.getOrNull(index + 1)?.timeMs ?: (line.timeMs + 4200L)
+                val lineDurMs = (nextStart - line.timeMs).coerceIn(1400L, 7500L)
+                val progress = ((smoothPosMs - line.timeMs).toFloat() / (lineDurMs * 0.88f)).coerceIn(0f, 1f)
+                buildKaraokeLine(line.text, progress)
+            } else {
+                AnnotatedString(line.text)
+            }
+
             Text(
-                text = line.text,
-                color = textColor,
+                text = displayAnnotated,
+                color = if (data.synced && isActive) Color.White else textColor,
                 fontSize = if (data.synced && isActive) 25.sp else 23.sp,
-                lineHeight = if (data.synced && isActive) 34.sp else 31.sp,
+                lineHeight = if (data.synced && isActive) 35.sp else 31.sp,
                 fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Bold,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1004,6 +1049,31 @@ private fun SyncedLyricsPanel(
                     }
                     .padding(vertical = 2.dp),
             )
+        }
+    }
+}
+
+private fun buildKaraokeLine(text: String, progress: Float): AnnotatedString {
+    if (text.isEmpty()) return AnnotatedString("")
+    val dim = Color.White.copy(alpha = 0.28f)
+    val bright = Color.White
+    val words = text.split(" ")
+    val totalChars = text.length.coerceAtLeast(1).toFloat()
+    var cursor = 0
+    return buildAnnotatedString {
+        words.forEachIndexed { idx, word ->
+            val startFrac = cursor / totalChars
+            val endFrac = (cursor + word.length) / totalChars
+            val wordLen = (endFrac - startFrac).coerceAtLeast(0.05f)
+            val lit = ((progress - startFrac) / wordLen).coerceIn(0f, 1f)
+            withStyle(SpanStyle(color = lerp(dim, bright, lit))) {
+                append(word)
+            }
+            cursor += word.length
+            if (idx < words.lastIndex) {
+                append(" ")
+                cursor += 1
+            }
         }
     }
 }

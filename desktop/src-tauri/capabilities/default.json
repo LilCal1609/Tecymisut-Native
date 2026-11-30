@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Quyền cơ bản cho Tecymisut Desktop",
+  "windows": ["main"],
+  "permissions": [
+    "core:default"
+  ]
+}

@@ -41,11 +41,18 @@ data class LibrarySnapshot(
     fun playCountOf(trackId: String): Int = playCounts[trackId] ?: 0
 }
 
-// shortcut: lưu thư viện + hồ sơ + lịch sử nghe trong 1 tệp JSON gọn (atomic write), nâng lên Room SQLite nếu vượt vài nghìn bản ghi
+// shortcut: lưu thư viện + hồ sơ + lịch sử nghe trong 1 tệp JSON tách riêng theo từng tài khoản (atomic write), nâng lên Room SQLite nếu vượt vài nghìn bản ghi
 class LibraryStore(private val context: Context) {
-    private val file = File(context.filesDir, "tecymisut_library.json")
+    private val legacyFile = File(context.filesDir, "tecymisut_library.json")
+
+    @Volatile
+    private var activeAccountKey: String = "guest"
+
+    @Volatile
+    private var file: File = resolveFile("guest")
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val _state = MutableStateFlow(loadFromDisk())
+    private val _state = MutableStateFlow(loadFromDisk(file))
     val state: StateFlow<LibrarySnapshot> = _state.asStateFlow()
 
     @Volatile
@@ -54,6 +61,24 @@ class LibraryStore(private val context: Context) {
     fun setOnLocalChangeListener(listener: (() -> Unit)?) {
         onLocalChange = listener
     }
+
+    /** Tách hoàn toàn dữ liệu theo từng tài khoản khi nhiều người dùng chung máy. */
+    @Synchronized
+    fun switchAccount(accountKey: String) {
+        val safe = SecurityManager.safeKey(accountKey)
+        if (safe == activeAccountKey && file.exists()) return
+        val target = resolveFile(safe)
+        // Di trú dữ liệu bản cũ sang tài khoản đăng nhập đầu tiên nếu file riêng chưa có
+        if (!target.exists() && legacyFile.exists()) {
+            runCatching { legacyFile.copyTo(target, overwrite = false) }
+        }
+        activeAccountKey = safe
+        file = target
+        _state.value = loadFromDisk(target)
+    }
+
+    private fun resolveFile(safeKey: String): File =
+        File(context.filesDir, "tecymisut_library_$safeKey.json")
 
     fun toggleLike(track: Track) {
         val cur = _state.value
@@ -229,10 +254,14 @@ class LibraryStore(private val context: Context) {
         onLocalChange?.invoke()
     }
 
-    private fun loadFromDisk(): LibrarySnapshot {
-        if (!file.exists()) return LibrarySnapshot(profile = UserProfile(joinedAtMs = System.currentTimeMillis()))
+    private fun loadFromDisk(targetFile: File = file): LibrarySnapshot {
+        val source = when {
+            targetFile.exists() -> targetFile
+            activeAccountKey == "guest" && legacyFile.exists() -> legacyFile
+            else -> return LibrarySnapshot(profile = UserProfile(joinedAtMs = System.currentTimeMillis()))
+        }
         return try {
-            decodeSnapshot(JSONObject(file.readText()))
+            decodeSnapshot(JSONObject(source.readText()))
         } catch (_: Exception) {
             LibrarySnapshot(profile = UserProfile(joinedAtMs = System.currentTimeMillis()))
         }
@@ -241,11 +270,12 @@ class LibraryStore(private val context: Context) {
     @Synchronized
     private fun saveToDisk(snapshot: LibrarySnapshot) {
         try {
+            val target = file
             val root = encodeSnapshot(snapshot)
-            val tmp = File(file.parentFile, "${file.name}.tmp")
+            val tmp = File(target.parentFile, "${target.name}.tmp")
             tmp.writeText(root.toString())
-            if (!tmp.renameTo(file)) {
-                tmp.copyTo(file, overwrite = true)
+            if (!tmp.renameTo(target)) {
+                tmp.copyTo(target, overwrite = true)
                 tmp.delete()
             }
         } catch (_: Exception) {
