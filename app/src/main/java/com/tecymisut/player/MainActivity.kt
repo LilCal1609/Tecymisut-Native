@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import com.tecymisut.player.data.AppUpdater
 import com.tecymisut.player.data.LibraryStore
 import com.tecymisut.player.data.LocalMusicScanner
 import com.tecymisut.player.data.SupabaseSync
@@ -29,6 +30,7 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     private lateinit var libraryStore: LibraryStore
     private lateinit var supabaseSync: SupabaseSync
+    private lateinit var appUpdater: AppUpdater
     private lateinit var playerController: PlayerController
 
     private var localTracks by mutableStateOf<List<Track>>(emptyList())
@@ -63,6 +65,7 @@ class MainActivity : ComponentActivity() {
 
         libraryStore = LibraryStore(applicationContext)
         supabaseSync = SupabaseSync(applicationContext, libraryStore)
+        appUpdater = AppUpdater(applicationContext)
         playerController = PlayerController(applicationContext, libraryStore)
 
         // Xử lý callback nếu app được mở lại từ trình duyệt đăng nhập Google
@@ -77,6 +80,7 @@ class MainActivity : ComponentActivity() {
                     playerController = playerController,
                     libraryStore = libraryStore,
                     supabaseSync = supabaseSync,
+                    appUpdater = appUpdater,
                     localTracks = localTracks,
                     hasLocalPermission = hasAudioPermission,
                     onRequestLocalPermission = { permissionLauncher.launch(audioPermission) },
@@ -87,6 +91,7 @@ class MainActivity : ComponentActivity() {
                         )
                     },
                     onSignInGoogle = { supabaseSync.launchGoogleSignIn(this) },
+                    onInstallUpdate = { appUpdater.downloadAndInstall(this) },
                 )
             }
         }

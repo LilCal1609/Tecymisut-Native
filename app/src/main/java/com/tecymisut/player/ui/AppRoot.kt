@@ -57,6 +57,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -89,6 +90,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.tecymisut.player.data.AppUpdater
 import com.tecymisut.player.data.InnerTubeClient
 import com.tecymisut.player.data.LibrarySnapshot
 import com.tecymisut.player.data.LibraryStore
@@ -129,18 +131,21 @@ fun AppRoot(
     playerController: PlayerController,
     libraryStore: LibraryStore,
     supabaseSync: SupabaseSync,
+    appUpdater: AppUpdater,
     localTracks: List<Track>,
     hasLocalPermission: Boolean,
     onRequestLocalPermission: () -> Unit,
     onRefreshLocal: () -> Unit,
     onPickAvatar: () -> Unit,
     onSignInGoogle: () -> Unit,
+    onInstallUpdate: () -> Unit,
 ) {
     val playback by playerController.uiState.collectAsStateWithLifecycle()
     val progress by playerController.progress.collectAsStateWithLifecycle()
     val lyricsState by playerController.lyrics.collectAsStateWithLifecycle()
     val library by libraryStore.state.collectAsStateWithLifecycle()
     val cloud by supabaseSync.state.collectAsStateWithLifecycle()
+    val updateState by appUpdater.state.collectAsStateWithLifecycle()
 
     var currentTab by rememberSaveable { mutableStateOf(NavTab.HOME) }
     var playerExpanded by rememberSaveable { mutableStateOf(false) }
@@ -325,6 +330,75 @@ fun AppRoot(
                     .fillMaxSize()
                     .statusBarsPadding(),
             ) {
+                // Thanh báo cập nhật trực tiếp ngay trong app khi có bản mới trên GitHub Releases
+                val availUpdate = updateState.available
+                if (availUpdate != null && !updateState.dismissed) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .glassSurface(cornerRadius = 16.dp, elevated = true, tint = OledColors.Accent)
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Có bản cập nhật mới v1.0.${availUpdate.buildNumber}",
+                                    color = OledColors.TextPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = updateState.error
+                                        ?: updateState.statusMessage
+                                        ?: "Cập nhật đè trực tiếp, không cần gỡ app",
+                                    color = if (updateState.error != null) Color(0xFFFF7A7A) else OledColors.TextSecondary,
+                                    fontSize = 11.sp,
+                                )
+                            }
+                            Button(
+                                onClick = onInstallUpdate,
+                                enabled = !updateState.downloading,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = OledColors.Accent,
+                                    contentColor = Color.Black,
+                                ),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                shape = RoundedCornerShape(12.dp),
+                            ) {
+                                Text(
+                                    text = if (updateState.downloading) "${(updateState.progress * 100).toInt()}%" else "Cập nhật",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                )
+                            }
+                            if (!updateState.downloading) {
+                                IconButton(
+                                    onClick = { appUpdater.dismissBanner() },
+                                    modifier = Modifier.size(30.dp),
+                                ) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Đóng", tint = OledColors.TextSecondary, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                        if (updateState.downloading) {
+                            Spacer(Modifier.height(6.dp))
+                            LinearProgressIndicator(
+                                progress = { updateState.progress },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(3.dp)),
+                                color = OledColors.Accent,
+                                trackColor = Color.White.copy(alpha = 0.14f),
+                            )
+                        }
+                    }
+                }
+
                 // Chuyển tab có hiệu ứng trượt nhẹ + mờ (120fps)
                 AnimatedContent(
                     targetState = currentTab,
@@ -406,6 +480,7 @@ fun AppRoot(
                         NavTab.PROFILE -> ProfileScreen(
                             library = library,
                             cloud = cloud,
+                            updateState = updateState,
                             onPickAvatar = onPickAvatar,
                             onRename = { libraryStore.updateProfileName(it) },
                             onChangeUiStyle = { libraryStore.updateUiStyle(it) },
@@ -415,6 +490,8 @@ fun AppRoot(
                             onSignInGoogle = onSignInGoogle,
                             onSyncNow = { supabaseSync.syncNow() },
                             onSignOut = { supabaseSync.signOut() },
+                            onCheckUpdate = { appUpdater.checkForUpdate(manual = true) },
+                            onInstallUpdate = onInstallUpdate,
                         )
                     }
                 }

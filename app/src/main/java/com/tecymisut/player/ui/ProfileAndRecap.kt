@@ -52,6 +52,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -81,6 +82,7 @@ import com.tecymisut.player.data.CloudUiState
 import com.tecymisut.player.data.LibrarySnapshot
 import com.tecymisut.player.data.LibraryStore
 import com.tecymisut.player.data.SyncStatus
+import com.tecymisut.player.data.UpdateUiState
 import com.tecymisut.player.model.GENRE_LIST
 import com.tecymisut.player.model.RecapPeriod
 import com.tecymisut.player.model.Track
@@ -435,6 +437,7 @@ fun GenreOnboardingScreen(
 fun ProfileScreen(
     library: LibrarySnapshot,
     cloud: CloudUiState,
+    updateState: UpdateUiState,
     onPickAvatar: () -> Unit,
     onRename: (String) -> Unit,
     onChangeUiStyle: (UiStyle) -> Unit,
@@ -444,6 +447,8 @@ fun ProfileScreen(
     onSignInGoogle: () -> Unit,
     onSyncNow: () -> Unit,
     onSignOut: () -> Unit,
+    onCheckUpdate: () -> Unit,
+    onInstallUpdate: () -> Unit,
 ) {
     val profile = library.profile
     val isGlass = LocalUiStyle.current == UiStyle.LIQUID_GLASS
@@ -736,6 +741,79 @@ fun ProfileScreen(
                         )
                         Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(20.dp))
                     }
+                }
+            }
+        }
+
+        // Thẻ Phiên bản & Cập nhật đè trực tiếp trong app (kiểu Mochy)
+        item(key = "card_update") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .glassSurface(cornerRadius = 20.dp)
+                    .padding(16.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column {
+                        Text(
+                            text = "Phiên bản & Cập nhật",
+                            color = OledColors.TextSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = updateState.currentVersion,
+                            color = OledColors.TextPrimary,
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                    }
+                    val avail = updateState.available
+                    Button(
+                        onClick = { if (avail != null) onInstallUpdate() else onCheckUpdate() },
+                        enabled = !updateState.checking && !updateState.downloading,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (avail != null) OledColors.Accent else Color.White.copy(alpha = 0.14f),
+                            contentColor = if (avail != null) Color.Black else OledColors.TextPrimary,
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                    ) {
+                        Text(
+                            text = when {
+                                updateState.downloading -> "${(updateState.progress * 100).toInt()}%"
+                                updateState.checking -> "Đang kiểm tra..."
+                                avail != null -> "Cập nhật v1.0.${avail.buildNumber}"
+                                else -> "Kiểm tra mới"
+                            },
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                if (updateState.downloading) {
+                    Spacer(Modifier.height(10.dp))
+                    LinearProgressIndicator(
+                        progress = { updateState.progress },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(4.dp)),
+                        color = OledColors.Accent,
+                        trackColor = Color.White.copy(alpha = 0.12f),
+                    )
+                }
+                val note = updateState.error ?: updateState.statusMessage
+                if (!note.isNullOrBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = note,
+                        color = if (updateState.error != null) Color(0xFFFF7A7A) else OledColors.Accent,
+                        fontSize = 12.sp,
+                    )
                 }
             }
         }

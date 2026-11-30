@@ -12,8 +12,9 @@ android {
         applicationId = "com.tecymisut.player"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        val ciBuild = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 6
+        versionCode = ciBuild
+        versionName = "1.0.$ciBuild"
 
         // Chỉ đóng gói arm64-v8a cho điện thoại Android hiện đại để APK siêu nhẹ
         ndk {
@@ -21,12 +22,23 @@ android {
         }
     }
 
+    signingConfigs {
+        create("release") {
+            val envPath = System.getenv("ANDROID_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+            storeFile = if (envPath != null) file(envPath) else file("tecymisut-signing.p12")
+            storeType = "PKCS12"
+            storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() } ?: "tecymisut"
+            keyAlias = System.getenv("ANDROID_KEY_ALIAS")?.takeIf { it.isNotBlank() } ?: "tecymisut"
+            keyPassword = System.getenv("ANDROID_KEY_PASSWORD")?.takeIf { it.isNotBlank() } ?: "tecymisut"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            // Dùng debug keystore mặc định khi chưa cấu hình keystore riêng để APK cài thẳng lên máy
-            signingConfig = signingConfigs.getByName("debug")
+            // Dùng chung 1 chứng chỉ cố định để các bản sau cập nhật đè trực tiếp không phải gỡ app
+            signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -46,6 +58,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {

@@ -1,5 +1,6 @@
 package com.tecymisut.player
 
+import com.tecymisut.player.data.AppUpdater
 import com.tecymisut.player.data.InnerTubeClient
 import com.tecymisut.player.data.LibraryStore
 import com.tecymisut.player.data.LyricsClient
@@ -198,5 +199,27 @@ class InnerTubeParserTest {
         assertEquals(1, restored.listenEvents.size)
         assertTrue(restored.listenEvents.first().completed)
         assertEquals(listOf("New Wave", "Cloud Rap"), restored.profile.selectedGenres)
+    }
+
+    @Test
+    fun appUpdater_parsesBuildNumberAndApkAsset() {
+        assertEquals(6, AppUpdater.parseBuildNumber("native-build-6"))
+        assertEquals(12, AppUpdater.parseBuildNumber("v1.0.12"))
+        assertEquals(0, AppUpdater.parseBuildNumber("release"))
+
+        val releaseJson = JSONObject(
+            """
+            {
+              "tag_name": "native-build-7",
+              "assets": [
+                { "name": "notes.txt", "browser_download_url": "https://example.com/notes.txt", "size": 100 },
+                { "name": "Tecymisut.apk", "browser_download_url": "https://example.com/Tecymisut.apk", "size": 3200000 }
+              ]
+            }
+            """.trimIndent()
+        )
+        val info = AppUpdater.parseLatestRelease(releaseJson)
+        assertEquals(7, info?.buildNumber)
+        assertEquals("https://example.com/Tecymisut.apk", info?.apkUrl)
     }
 }
