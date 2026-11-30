@@ -9,27 +9,15 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: false
+  contents: write
 
 jobs:
   deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/configure-pages@v5
-        with:
-          enablement: true
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: web
-      - id: deployment
-        uses: actions/deploy-pages@v4
+      - name: Xuất thư mục web lên nhánh gh-pages (tự bật GitHub Pages cho iOS)
+        run: |
+          TREE=$(git rev-parse HEAD:web)
+          COMMIT=$(git commit-tree "$TREE" -m "deploy web/iOS PWA from $GITHUB_SHA")
+          git push --force origin "$COMMIT:refs/heads/gh-pages"
