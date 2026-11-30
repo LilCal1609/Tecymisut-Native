@@ -40,6 +40,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -54,6 +55,7 @@ import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.ThumbDownOffAlt
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -61,6 +63,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -323,6 +326,7 @@ fun FullPlayerSheet(
     onToggleLike: (Track) -> Unit,
     onDislike: (Track) -> Unit,
     onSelectQueueIndex: (Int) -> Unit,
+    onSetSleepTimer: (Int?) -> Unit,
 ) {
     val track = playback.currentTrack ?: return
     val isGlass = LocalUiStyle.current == UiStyle.LIQUID_GLASS
@@ -330,6 +334,57 @@ fun FullPlayerSheet(
     val playCount = playCountOf(track.id)
     var mode by remember { mutableStateOf(PlayerMode.COVER) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    var showSleepDialog by remember { mutableStateOf(false) }
+
+    if (showSleepDialog) {
+        AlertDialog(
+            onDismissRequest = { showSleepDialog = false },
+            containerColor = OledColors.SurfaceElevated,
+            title = { Text("Hẹn giờ tắt nhạc", color = OledColors.TextPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(15, 30, 45, 60).forEach { mins ->
+                        TextButton(
+                            onClick = {
+                                onSetSleepTimer(mins)
+                                showSleepDialog = false
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = "Tắt sau $mins phút",
+                                color = OledColors.TextPrimary,
+                                fontSize = 15.sp,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                    if (playback.sleepTimerEndMs != null) {
+                        TextButton(
+                            onClick = {
+                                onSetSleepTimer(null)
+                                showSleepDialog = false
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = "Huỷ hẹn giờ hiện tại",
+                                color = Color(0xFFFF7A7A),
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSleepDialog = false }) {
+                    Text("Đóng", color = OledColors.TextSecondary)
+                }
+            },
+        )
+    }
 
     // Bấm Back khi đang ở Lời bài hát / Hàng đợi sẽ quay lại Ảnh bìa trước
     BackHandler(enabled = mode != PlayerMode.COVER) {
@@ -555,15 +610,25 @@ fun FullPlayerSheet(
                             )
                         }
 
-                        IconButton(onClick = {
-                            mode = if (mode == PlayerMode.QUEUE) PlayerMode.COVER else PlayerMode.QUEUE
-                        }) {
-                            Icon(
-                                Icons.Rounded.QueueMusic,
-                                contentDescription = "Hàng đợi",
-                                tint = if (mode == PlayerMode.QUEUE) OledColors.Accent else OledColors.TextPrimary,
-                                modifier = Modifier.size(24.dp),
-                            )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { showSleepDialog = true }) {
+                                Icon(
+                                    Icons.Rounded.Bedtime,
+                                    contentDescription = "Hẹn giờ tắt nhạc",
+                                    tint = if (playback.sleepTimerEndMs != null) OledColors.Accent else OledColors.TextPrimary,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                            IconButton(onClick = {
+                                mode = if (mode == PlayerMode.QUEUE) PlayerMode.COVER else PlayerMode.QUEUE
+                            }) {
+                                Icon(
+                                    Icons.Rounded.QueueMusic,
+                                    contentDescription = "Hàng đợi",
+                                    tint = if (mode == PlayerMode.QUEUE) OledColors.Accent else OledColors.TextPrimary,
+                                    modifier = Modifier.size(24.dp),
+                                )
+                            }
                         }
                     }
 
@@ -651,20 +716,37 @@ fun FullPlayerSheet(
                         }
                     }
 
-                    // Tên bài + nghệ sĩ + số lần nghe trọn bài + nút Không thích / Thích
+                    // Tên bài + huy hiệu chất lượng (OPUS/AAC kiểu Mochy) + nghệ sĩ + số lần nghe
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = track.title,
-                                color = OledColors.TextPrimary,
-                                fontSize = 21.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = track.title,
+                                    color = OledColors.TextPrimary,
+                                    fontSize = 21.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                playback.audioBadge?.let { badge ->
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = badge,
+                                        color = Color.White.copy(alpha = 0.86f),
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(Color.White.copy(alpha = 0.14f))
+                                            .border(0.8.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(6.dp))
+                                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                                    )
+                                }
+                            }
                             Spacer(Modifier.height(3.dp))
                             val countPart = if (playCount > 0) " · $playCount lượt nghe" else ""
                             Text(

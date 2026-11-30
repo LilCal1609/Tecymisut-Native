@@ -50,6 +50,8 @@ data class PlaybackUiState(
     val shuffle: Boolean = false,
     val repeatMode: RepeatMode = RepeatMode.OFF,
     val accentTint: Color = Color(0xFF1D352B),
+    val audioBadge: String? = null,
+    val sleepTimerEndMs: Long? = null,
     val error: String? = null,
 )
 
@@ -87,6 +89,7 @@ class PlayerController(
     private var lyricsJob: Job? = null
     private var prefetchJob: Job? = null
     private var progressJob: Job? = null
+    private var sleepJob: Job? = null
 
     // Theo dõi thời gian nghe thật của bài đang phát để ghi vào thống kê / Recap
     private var trackedSong: Track? = null
@@ -285,6 +288,24 @@ class PlayerController(
         }
     }
 
+    /** Hẹn giờ tắt nhạc kiểu gọn nhẹ (null = huỷ hẹn giờ). */
+    fun setSleepTimerMinutes(minutes: Int?) {
+        sleepJob?.cancel()
+        sleepJob = null
+        if (minutes == null || minutes <= 0) {
+            _uiState.update { it.copy(sleepTimerEndMs = null) }
+            return
+        }
+        val durationMs = minutes * 60_000L
+        val endAt = System.currentTimeMillis() + durationMs
+        _uiState.update { it.copy(sleepTimerEndMs = endAt) }
+        sleepJob = scope.launch {
+            delay(durationMs)
+            controller?.pause()
+            _uiState.update { it.copy(sleepTimerEndMs = null) }
+        }
+    }
+
     private fun handleTrackEnded() {
         val st = _uiState.value
         if (st.queue.isEmpty()) return
@@ -337,15 +358,25 @@ class PlayerController(
             }
             try {
                 var isHls = false
+                var badge = "LOCAL"
                 val mediaUri = when (track.source) {
                     TrackSource.LOCAL -> Uri.parse(track.localUri ?: error("Thiếu đường dẫn tệp nhạc"))
                     TrackSource.YOUTUBE -> {
                         val stream = InnerTubeClient.resolveStream(track.id)
                         isHls = stream.isHls
+                        badge = when {
+                            stream.isHls -> "HLS"
+                            stream.mimeType.contains("webm", ignoreCase = true) ||
+                                stream.mimeType.contains("opus", ignoreCase = true) -> "OPUS"
+                            stream.mimeType.contains("mp4", ignoreCase = true) ||
+                                stream.mimeType.contains("m4a", ignoreCase = true) -> "AAC"
+                            else -> "HQ"
+                        }
                         StreamHeaderRegistry.register(stream.url, stream.userAgent)
                         Uri.parse(stream.url)
                     }
                 }
+                _uiState.update { it.copy(audioBadge = badge) }
                 val metadata = MediaMetadata.Builder()
                     .setTitle(track.title)
                     .setArtist(track.artist)
@@ -463,6 +494,7 @@ class PlayerController(
     fun release() {
         flushListenSession()
         progressJob?.cancel()
+        sleepJob?.cancel()
         loadJob?.cancel()
         tintJob?.cancel()
         lyricsJob?.cancel()

@@ -1,6 +1,7 @@
 package com.tecymisut.player
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
@@ -18,6 +19,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.tecymisut.player.data.LibraryStore
 import com.tecymisut.player.data.LocalMusicScanner
+import com.tecymisut.player.data.SupabaseSync
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.player.PlayerController
 import com.tecymisut.player.ui.AppRoot
@@ -26,6 +28,7 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private lateinit var libraryStore: LibraryStore
+    private lateinit var supabaseSync: SupabaseSync
     private lateinit var playerController: PlayerController
 
     private var localTracks by mutableStateOf<List<Track>>(emptyList())
@@ -59,7 +62,11 @@ class MainActivity : ComponentActivity() {
         )
 
         libraryStore = LibraryStore(applicationContext)
+        supabaseSync = SupabaseSync(applicationContext, libraryStore)
         playerController = PlayerController(applicationContext, libraryStore)
+
+        // Xử lý callback nếu app được mở lại từ trình duyệt đăng nhập Google
+        supabaseSync.handleAuthCallback(intent?.data)
 
         hasAudioPermission = ContextCompat.checkSelfPermission(this, audioPermission) == PackageManager.PERMISSION_GRANTED
         if (hasAudioPermission) scanLocalAudio()
@@ -69,6 +76,7 @@ class MainActivity : ComponentActivity() {
                 AppRoot(
                     playerController = playerController,
                     libraryStore = libraryStore,
+                    supabaseSync = supabaseSync,
                     localTracks = localTracks,
                     hasLocalPermission = hasAudioPermission,
                     onRequestLocalPermission = { permissionLauncher.launch(audioPermission) },
@@ -78,9 +86,29 @@ class MainActivity : ComponentActivity() {
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                         )
                     },
+                    onSignInGoogle = { supabaseSync.launchGoogleSignIn(this) },
                 )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        supabaseSync.handleAuthCallback(intent.data)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Nếu người dùng bấm quay lại từ Chrome mà chưa hoàn tất đăng nhập Google, tắt vòng xoay chờ
+        if (intent?.data?.scheme != SupabaseSync.OAUTH_SCHEME) {
+            supabaseSync.cancelPendingAuthIfIdle()
+        }
+    }
+
+    override fun onStop() {
+        supabaseSync.flushOnBackground()
+        super.onStop()
     }
 
     private fun scanLocalAudio() {

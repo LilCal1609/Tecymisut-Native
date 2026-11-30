@@ -48,6 +48,13 @@ class LibraryStore(private val context: Context) {
     private val _state = MutableStateFlow(loadFromDisk())
     val state: StateFlow<LibrarySnapshot> = _state.asStateFlow()
 
+    @Volatile
+    private var onLocalChange: (() -> Unit)? = null
+
+    fun setOnLocalChangeListener(listener: (() -> Unit)?) {
+        onLocalChange = listener
+    }
+
     fun toggleLike(track: Track) {
         val cur = _state.value
         val exists = cur.liked.any { it.id == track.id }
@@ -148,57 +155,93 @@ class LibraryStore(private val context: Context) {
         commit(cur.copy(searchHistory = cur.searchHistory.filterNot { it == query }))
     }
 
-    private fun commit(next: LibrarySnapshot) {
+    fun applyGoogleAccountDefaults(displayName: String?, avatarUrl: String?, joinedAtMs: Long) {
+        val cur = _state.value
+        val p = cur.profile
+        val nextName = if (p.name == "Cal" && !displayName.isNullOrBlank()) displayName.trim().take(32) else p.name
+        val nextAvatar = if (p.avatarPath.isNullOrBlank() && !avatarUrl.isNullOrBlank()) avatarUrl else p.avatarPath
+        val nextJoined = if (p.joinedAtMs <= 0L && joinedAtMs > 0L) joinedAtMs else p.joinedAtMs
+        if (nextName == p.name && nextAvatar == p.avatarPath && nextJoined == p.joinedAtMs) return
+        commit(cur.copy(profile = p.copy(name = nextName, avatarPath = nextAvatar, joinedAtMs = nextJoined)))
+    }
+
+    fun exportSnapshotJson(): JSONObject = encodeSnapshot(_state.value)
+
+    /** Gộp dữ liệu tải về từ Supabase vào máy (không mất dữ liệu cục bộ hiện có). */
+    fun mergeFromCloud(cloud: LibrarySnapshot) {
+        val cur = _state.value
+        val mergedLiked = (cur.liked + cloud.liked).distinctBy { it.id }
+        val mergedDisliked = (cur.disliked + cloud.disliked).distinctBy { it.id }
+        val dislikedSet = mergedDisliked.mapTo(HashSet()) { it.id }
+        val mergedRecent = (cur.recent + cloud.recent)
+            .distinctBy { it.id }
+            .filterNot { it.id in dislikedSet }
+            .take(40)
+        val mergedHistory = (cur.searchHistory + cloud.searchHistory)
+            .distinctBy { it.lowercase() }
+            .take(12)
+        val mergedEvents = (cur.listenEvents + cloud.listenEvents)
+            .distinctBy { "${it.trackId}:${it.timestampMs}" }
+            .sortedByDescending { it.timestampMs }
+            .take(5000)
+
+        val cp = cloud.profile
+        val lp = cur.profile
+        val localAvatarExists = lp.avatarPath?.let { path ->
+            path.startsWith("http", ignoreCase = true) || File(path).exists()
+        } ?: false
+        val mergedAvatar = when {
+            localAvatarExists -> lp.avatarPath
+            !cp.avatarPath.isNullOrBlank() -> cp.avatarPath
+            else -> lp.avatarPath
+        }
+        val mergedName = if (lp.name == "Cal" && cp.name.isNotBlank() && cp.name != "Cal") cp.name else lp.name
+        val mergedGenres = (lp.selectedGenres + cp.selectedGenres).distinct()
+        val mergedOnboarded = lp.onboardingDone || cp.onboardingDone || mergedGenres.isNotEmpty()
+        val mergedUiStyle = if (lp.uiStyle == UiStyle.DEFAULT && cp.uiStyle != UiStyle.DEFAULT) cp.uiStyle else lp.uiStyle
+        val mergedJoined = listOf(lp.joinedAtMs, cp.joinedAtMs).filter { it > 0L }.minOrNull() ?: System.currentTimeMillis()
+
+        val next = LibrarySnapshot(
+            liked = mergedLiked.filterNot { it.id in dislikedSet },
+            disliked = mergedDisliked,
+            recent = mergedRecent,
+            searchHistory = mergedHistory,
+            profile = UserProfile(
+                name = mergedName,
+                avatarPath = mergedAvatar,
+                selectedGenres = mergedGenres,
+                onboardingDone = mergedOnboarded,
+                uiStyle = mergedUiStyle,
+                joinedAtMs = mergedJoined,
+            ),
+            listenEvents = mergedEvents,
+        )
         _state.value = next
         scope.launch { saveToDisk(next) }
     }
 
+    private fun commit(next: LibrarySnapshot) {
+        val withJoin = if (next.profile.joinedAtMs <= 0L) {
+            next.copy(profile = next.profile.copy(joinedAtMs = System.currentTimeMillis()))
+        } else next
+        _state.value = withJoin
+        scope.launch { saveToDisk(withJoin) }
+        onLocalChange?.invoke()
+    }
+
     private fun loadFromDisk(): LibrarySnapshot {
-        if (!file.exists()) return LibrarySnapshot()
+        if (!file.exists()) return LibrarySnapshot(profile = UserProfile(joinedAtMs = System.currentTimeMillis()))
         return try {
-            val root = JSONObject(file.readText())
-            val profObj = root.optJSONObject("profile")
-            val profile = if (profObj != null) {
-                val style = runCatching { UiStyle.valueOf(profObj.optString("uiStyle")) }.getOrDefault(UiStyle.DEFAULT)
-                UserProfile(
-                    name = profObj.optString("name").ifBlank { "Cal" },
-                    avatarPath = profObj.optString("avatarPath").takeIf { it.isNotBlank() && it != "null" },
-                    selectedGenres = decodeStrings(profObj.optJSONArray("selectedGenres")),
-                    onboardingDone = profObj.optBoolean("onboardingDone", false),
-                    uiStyle = style,
-                )
-            } else UserProfile()
-            LibrarySnapshot(
-                liked = decodeTracks(root.optJSONArray("liked")),
-                disliked = decodeTracks(root.optJSONArray("disliked")),
-                recent = decodeTracks(root.optJSONArray("recent")),
-                searchHistory = decodeStrings(root.optJSONArray("searchHistory")),
-                profile = profile,
-                listenEvents = decodeEvents(root.optJSONArray("listenEvents")),
-            )
+            decodeSnapshot(JSONObject(file.readText()))
         } catch (_: Exception) {
-            LibrarySnapshot()
+            LibrarySnapshot(profile = UserProfile(joinedAtMs = System.currentTimeMillis()))
         }
     }
 
     @Synchronized
     private fun saveToDisk(snapshot: LibrarySnapshot) {
         try {
-            val profJson = JSONObject()
-                .put("name", snapshot.profile.name)
-                .put("avatarPath", snapshot.profile.avatarPath)
-                .put("selectedGenres", JSONArray(snapshot.profile.selectedGenres))
-                .put("onboardingDone", snapshot.profile.onboardingDone)
-                .put("uiStyle", snapshot.profile.uiStyle.name)
-
-            val root = JSONObject()
-                .put("liked", encodeTracks(snapshot.liked))
-                .put("disliked", encodeTracks(snapshot.disliked))
-                .put("recent", encodeTracks(snapshot.recent))
-                .put("searchHistory", JSONArray(snapshot.searchHistory))
-                .put("profile", profJson)
-                .put("listenEvents", encodeEvents(snapshot.listenEvents))
-
+            val root = encodeSnapshot(snapshot)
             val tmp = File(file.parentFile, "${file.name}.tmp")
             tmp.writeText(root.toString())
             if (!tmp.renameTo(file)) {
@@ -209,87 +252,197 @@ class LibraryStore(private val context: Context) {
         }
     }
 
-    private fun encodeTracks(list: List<Track>): JSONArray = JSONArray().apply {
-        list.forEach { t ->
-            put(
-                JSONObject()
-                    .put("id", t.id)
-                    .put("title", t.title)
-                    .put("artist", t.artist)
-                    .put("durationSec", t.durationSec)
-                    .put("thumbUrl", t.thumbUrl)
-                    .put("source", t.source.name)
-                    .put("localUri", t.localUri)
-            )
-        }
-    }
-
-    private fun decodeTracks(arr: JSONArray?): List<Track> {
-        if (arr == null) return emptyList()
-        val out = mutableListOf<Track>()
-        for (i in 0 until arr.length()) {
-            val o = arr.optJSONObject(i) ?: continue
-            val id = o.optString("id")
-            if (id.isBlank()) continue
-            val src = runCatching { TrackSource.valueOf(o.optString("source")) }.getOrDefault(TrackSource.YOUTUBE)
-            out.add(
-                Track(
-                    id = id,
-                    title = o.optString("title"),
-                    artist = o.optString("artist"),
-                    durationSec = o.optInt("durationSec", 0),
-                    thumbUrl = o.optString("thumbUrl").takeIf { it.isNotBlank() && it != "null" },
-                    source = src,
-                    localUri = o.optString("localUri").takeIf { it.isNotBlank() && it != "null" },
-                )
-            )
-        }
-        return out
-    }
-
-    private fun encodeEvents(list: List<ListenEvent>): JSONArray = JSONArray().apply {
-        list.forEach { e ->
-            put(
-                JSONObject()
-                    .put("trackId", e.trackId)
-                    .put("title", e.title)
-                    .put("artist", e.artist)
-                    .put("thumbUrl", e.thumbUrl)
-                    .put("timestampMs", e.timestampMs)
-                    .put("listenedSec", e.listenedSec)
-                    .put("completed", e.completed)
-            )
-        }
-    }
-
-    private fun decodeEvents(arr: JSONArray?): List<ListenEvent> {
-        if (arr == null) return emptyList()
-        val out = mutableListOf<ListenEvent>()
-        for (i in 0 until arr.length()) {
-            val o = arr.optJSONObject(i) ?: continue
-            val id = o.optString("trackId")
-            if (id.isBlank()) continue
-            out.add(
-                ListenEvent(
-                    trackId = id,
-                    title = o.optString("title"),
-                    artist = o.optString("artist"),
-                    thumbUrl = o.optString("thumbUrl").takeIf { it.isNotBlank() && it != "null" },
-                    timestampMs = o.optLong("timestampMs", 0L),
-                    listenedSec = o.optInt("listenedSec", 0),
-                    completed = o.optBoolean("completed", true),
-                )
-            )
-        }
-        return out
-    }
-
-    private fun decodeStrings(arr: JSONArray?): List<String> {
-        if (arr == null) return emptyList()
-        return (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } }
-    }
-
     companion object {
+        fun encodeSnapshot(snapshot: LibrarySnapshot): JSONObject {
+            val avatarToStore = snapshot.profile.avatarPath
+            val profJson = JSONObject()
+                .put("name", snapshot.profile.name)
+                .put("avatarPath", avatarToStore)
+                .put("selectedGenres", JSONArray(snapshot.profile.selectedGenres))
+                .put("onboardingDone", snapshot.profile.onboardingDone)
+                .put("uiStyle", snapshot.profile.uiStyle.name)
+                .put("joinedAtMs", snapshot.profile.joinedAtMs)
+
+            return JSONObject()
+                .put("liked", encodeTracksStatic(snapshot.liked))
+                .put("disliked", encodeTracksStatic(snapshot.disliked))
+                .put("recent", encodeTracksStatic(snapshot.recent))
+                .put("searchHistory", JSONArray(snapshot.searchHistory))
+                .put("profile", profJson)
+                .put("listenEvents", encodeEventsStatic(snapshot.listenEvents))
+        }
+
+        fun decodeSnapshot(root: JSONObject): LibrarySnapshot {
+            val profObj = root.optJSONObject("profile")
+            val profile = if (profObj != null) {
+                val style = runCatching { UiStyle.valueOf(profObj.optString("uiStyle")) }.getOrDefault(UiStyle.DEFAULT)
+                UserProfile(
+                    name = profObj.optString("name").ifBlank { "Cal" },
+                    avatarPath = profObj.optString("avatarPath").takeIf { it.isNotBlank() && it != "null" },
+                    selectedGenres = decodeStringsStatic(profObj.optJSONArray("selectedGenres")),
+                    onboardingDone = profObj.optBoolean("onboardingDone", false),
+                    uiStyle = style,
+                    joinedAtMs = profObj.optLong("joinedAtMs", 0L),
+                )
+            } else UserProfile()
+            return LibrarySnapshot(
+                liked = decodeTracksStatic(root.optJSONArray("liked")),
+                disliked = decodeTracksStatic(root.optJSONArray("disliked")),
+                recent = decodeTracksStatic(root.optJSONArray("recent")),
+                searchHistory = decodeStringsStatic(root.optJSONArray("searchHistory")),
+                profile = profile,
+                listenEvents = decodeEventsStatic(root.optJSONArray("listenEvents")),
+            )
+        }
+
+        /**
+         * Đọc bản sao lưu trên Supabase (bảng library_backups):
+         * - Hỗ trợ cả định dạng mới ("native") của Tecymisut Native
+         * - Lẫn định dạng cũ (tracks/liked/history) từ Tecymisut React Native (zyx) để tự khôi phục không mất bài thích!
+         */
+        fun parseCloudBackup(root: JSONObject): LibrarySnapshot {
+            val nativeSnap = root.optJSONObject("native")?.let(::decodeSnapshot) ?: LibrarySnapshot()
+
+            // Khôi phục thêm từ bản sao zyx cũ nếu có
+            val trackMap = HashMap<String, Track>()
+            val zyxTracks = root.optJSONArray("tracks")
+            if (zyxTracks != null) {
+                for (i in 0 until zyxTracks.length()) {
+                    val row = zyxTracks.optJSONArray(i) ?: continue
+                    val id = row.optString(0)
+                    if (id.isBlank()) continue
+                    val title = row.optString(1)
+                    val artist = row.optString(2)
+                    val dur = row.optInt(4, 0)
+                    val thumb = row.optString(5).takeIf { it.isNotBlank() && it != "null" }
+                    trackMap[id] = Track(id = id, title = title, artist = artist, durationSec = dur, thumbUrl = thumb)
+                }
+            }
+
+            val legacyLiked = mutableListOf<Track>()
+            val zyxLiked = root.optJSONArray("liked")
+            if (zyxLiked != null) {
+                for (i in 0 until zyxLiked.length()) {
+                    val row = zyxLiked.optJSONArray(i) ?: continue
+                    val id = row.optString(0)
+                    trackMap[id]?.let { legacyLiked.add(it) }
+                }
+            }
+
+            val legacyEvents = mutableListOf<ListenEvent>()
+            val zyxHistory = root.optJSONArray("history")
+            if (zyxHistory != null) {
+                for (i in 0 until zyxHistory.length()) {
+                    val row = zyxHistory.optJSONArray(i) ?: continue
+                    val id = row.optString(0)
+                    val at = row.optLong(1, 0L)
+                    val t = trackMap[id] ?: continue
+                    val rawSecs = if (row.length() > 6 && !row.isNull(6)) row.optInt(6, 0) else t.durationSec.coerceAtLeast(180)
+                    val secs = rawSecs.coerceIn(0, 3600)
+                    val isDone = t.durationSec <= 0 || secs >= (t.durationSec * 0.85).toInt()
+                    legacyEvents.add(
+                        ListenEvent(
+                            trackId = t.id,
+                            title = t.title,
+                            artist = t.artist,
+                            thumbUrl = t.thumbUrl,
+                            timestampMs = at,
+                            listenedSec = secs,
+                            completed = isDone,
+                        )
+                    )
+                }
+            }
+
+            return nativeSnap.copy(
+                liked = (nativeSnap.liked + legacyLiked).distinctBy { it.id },
+                listenEvents = (nativeSnap.listenEvents + legacyEvents)
+                    .distinctBy { "${it.trackId}:${it.timestampMs}" }
+                    .sortedByDescending { it.timestampMs }
+                    .take(5000),
+            )
+        }
+
+        private fun encodeTracksStatic(list: List<Track>): JSONArray = JSONArray().apply {
+            list.forEach { t ->
+                put(
+                    JSONObject()
+                        .put("id", t.id)
+                        .put("title", t.title)
+                        .put("artist", t.artist)
+                        .put("durationSec", t.durationSec)
+                        .put("thumbUrl", t.thumbUrl)
+                        .put("source", t.source.name)
+                        .put("localUri", t.localUri)
+                )
+            }
+        }
+
+        private fun decodeTracksStatic(arr: JSONArray?): List<Track> {
+            if (arr == null) return emptyList()
+            val out = mutableListOf<Track>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val id = o.optString("id")
+                if (id.isBlank()) continue
+                val src = runCatching { TrackSource.valueOf(o.optString("source")) }.getOrDefault(TrackSource.YOUTUBE)
+                out.add(
+                    Track(
+                        id = id,
+                        title = o.optString("title"),
+                        artist = o.optString("artist"),
+                        durationSec = o.optInt("durationSec", 0),
+                        thumbUrl = o.optString("thumbUrl").takeIf { it.isNotBlank() && it != "null" },
+                        source = src,
+                        localUri = o.optString("localUri").takeIf { it.isNotBlank() && it != "null" },
+                    )
+                )
+            }
+            return out
+        }
+
+        private fun encodeEventsStatic(list: List<ListenEvent>): JSONArray = JSONArray().apply {
+            list.forEach { e ->
+                put(
+                    JSONObject()
+                        .put("trackId", e.trackId)
+                        .put("title", e.title)
+                        .put("artist", e.artist)
+                        .put("thumbUrl", e.thumbUrl)
+                        .put("timestampMs", e.timestampMs)
+                        .put("listenedSec", e.listenedSec)
+                        .put("completed", e.completed)
+                )
+            }
+        }
+
+        private fun decodeEventsStatic(arr: JSONArray?): List<ListenEvent> {
+            if (arr == null) return emptyList()
+            val out = mutableListOf<ListenEvent>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val id = o.optString("trackId")
+                if (id.isBlank()) continue
+                out.add(
+                    ListenEvent(
+                        trackId = id,
+                        title = o.optString("title"),
+                        artist = o.optString("artist"),
+                        thumbUrl = o.optString("thumbUrl").takeIf { it.isNotBlank() && it != "null" },
+                        timestampMs = o.optLong("timestampMs", 0L),
+                        listenedSec = o.optInt("listenedSec", 0),
+                        completed = o.optBoolean("completed", true),
+                    )
+                )
+            }
+            return out
+        }
+
+        private fun decodeStringsStatic(arr: JSONArray?): List<String> {
+            if (arr == null) return emptyList()
+            return (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } }
+        }
+
         fun buildRecap(events: List<ListenEvent>, period: RecapPeriod, nowMs: Long = System.currentTimeMillis()): RecapSummary {
             val cal = Calendar.getInstance().apply { timeInMillis = nowMs }
             val year = cal.get(Calendar.YEAR)

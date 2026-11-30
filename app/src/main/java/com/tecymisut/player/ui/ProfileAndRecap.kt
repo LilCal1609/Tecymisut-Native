@@ -39,15 +39,20 @@ import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Logout
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -59,19 +64,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.tecymisut.player.data.CloudUiState
 import com.tecymisut.player.data.LibrarySnapshot
 import com.tecymisut.player.data.LibraryStore
+import com.tecymisut.player.data.SyncStatus
 import com.tecymisut.player.model.GENRE_LIST
 import com.tecymisut.player.model.RecapPeriod
 import com.tecymisut.player.model.Track
@@ -90,7 +99,13 @@ fun AvatarCircle(
     showCameraBadge: Boolean = false,
 ) {
     val ctx = LocalContext.current
-    val avatarFile = remember(avatarPath) { avatarPath?.let(::File)?.takeIf { it.exists() } }
+    val avatarData: Any? = remember(avatarPath) {
+        when {
+            avatarPath.isNullOrBlank() -> null
+            avatarPath.startsWith("http", ignoreCase = true) -> avatarPath
+            else -> File(avatarPath).takeIf { it.exists() }
+        }
+    }
     Box(
         modifier = Modifier
             .size(size)
@@ -106,10 +121,10 @@ fun AvatarCircle(
                 .border(1.5.dp, Color.White.copy(alpha = 0.16f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            if (avatarFile != null) {
+            if (avatarData != null) {
                 AsyncImage(
                     model = ImageRequest.Builder(ctx)
-                        .data(avatarFile)
+                        .data(avatarData)
                         .crossfade(160)
                         .build(),
                     contentDescription = "Avatar",
@@ -141,6 +156,127 @@ fun AvatarCircle(
                     tint = Color.Black,
                     modifier = Modifier.size(14.dp),
                 )
+            }
+        }
+    }
+}
+
+@Composable
+fun GoogleLoginScreen(
+    cloud: CloudUiState,
+    onSignInGoogle: () -> Unit,
+    onContinueGuest: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(OledColors.Bg)
+            .background(
+                Brush.verticalGradient(
+                    0f to Color(0xFF11352A),
+                    0.45f to Color(0xFF070C0E),
+                    1f to OledColors.Bg,
+                )
+            )
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 26.dp, vertical = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Spacer(Modifier.height(16.dp))
+
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    modifier = Modifier
+                        .size(76.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(Brush.linearGradient(listOf(OledColors.Accent, Color(0xFF137A5A)))),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Rounded.MusicNote,
+                        contentDescription = null,
+                        tint = Color.Black,
+                        modifier = Modifier.size(40.dp),
+                    )
+                }
+                Spacer(Modifier.height(22.dp))
+                Text(
+                    text = "TECYMISUT",
+                    color = OledColors.Accent,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 2.4.sp,
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = "Nghe nhạc siêu mượt,\ntự đồng bộ mọi nơi",
+                    color = OledColors.TextPrimary,
+                    fontSize = 30.sp,
+                    lineHeight = 37.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = "Đăng nhập bằng Google để tự động tải lại bài thích, lịch sử nghe & Recap từ Supabase.",
+                    color = OledColors.TextSecondary,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    textAlign = TextAlign.Center,
+                )
+            }
+
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (!cloud.authError.isNullOrBlank()) {
+                    Text(
+                        text = cloud.authError,
+                        color = Color(0xFFFF7A7A),
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(bottom = 12.dp),
+                    )
+                }
+
+                Button(
+                    onClick = onSignInGoogle,
+                    enabled = !cloud.authBusy,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color.White,
+                        contentColor = Color.Black,
+                    ),
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp),
+                ) {
+                    if (cloud.authBusy) {
+                        CircularProgressIndicator(
+                            color = Color.Black,
+                            strokeWidth = 2.4.dp,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text("Đang kết nối Google...", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    } else {
+                        Text("G", color = Color(0xFF4285F4), fontSize = 20.sp, fontWeight = FontWeight.Black)
+                        Spacer(Modifier.width(10.dp))
+                        Text("Tiếp tục với Google", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+                TextButton(onClick = onContinueGuest) {
+                    Text("Dùng không cần tài khoản", color = OledColors.TextSecondary, fontSize = 14.sp)
+                }
             }
         }
     }
@@ -298,17 +434,30 @@ fun GenreOnboardingScreen(
 @Composable
 fun ProfileScreen(
     library: LibrarySnapshot,
+    cloud: CloudUiState,
     onPickAvatar: () -> Unit,
     onRename: (String) -> Unit,
     onChangeUiStyle: (UiStyle) -> Unit,
     onEditGenres: () -> Unit,
     onOpenRecap: () -> Unit,
     onRestoreDisliked: (Track) -> Unit,
+    onSignInGoogle: () -> Unit,
+    onSyncNow: () -> Unit,
+    onSignOut: () -> Unit,
 ) {
     val profile = library.profile
     val isGlass = LocalUiStyle.current == UiStyle.LIQUID_GLASS
     var showRenameDialog by remember { mutableStateOf(false) }
     var draftName by remember(profile.name) { mutableStateOf(profile.name) }
+
+    val joinedLabel = remember(profile.joinedAtMs) {
+        val ms = profile.joinedAtMs.takeIf { it > 0L } ?: System.currentTimeMillis()
+        val cal = Calendar.getInstance().apply { timeInMillis = ms }
+        "tham gia vào Tháng ${cal.get(Calendar.MONTH) + 1}, ${cal.get(Calendar.YEAR)}"
+    }
+    val memberCode = remember(cloud.session?.userId) {
+        cloud.session?.userId?.replace("-", "")?.take(10)?.uppercase() ?: "LOCAL"
+    }
 
     if (showRenameDialog) {
         AlertDialog(
@@ -346,60 +495,184 @@ fun ProfileScreen(
     ) {
         item(key = "title") {
             Text(
-                text = "Hồ sơ",
+                text = "Chào bạn, ${profile.name}!",
                 color = OledColors.TextPrimary,
-                fontSize = 26.sp,
+                fontSize = 27.sp,
                 fontWeight = FontWeight.ExtraBold,
             )
         }
 
-        // Thẻ hồ sơ cá nhân + đổi avatar
+        // Thẻ thành viên kiểu Mochy ("THẺ CỦA ...") + đổi avatar
         item(key = "card_profile") {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .glassSurface(cornerRadius = 20.dp),
+                    .glassSurface(cornerRadius = 22.dp, elevated = true)
+                    .padding(18.dp),
             ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AvatarCircle(
-                        avatarPath = profile.avatarPath,
-                        name = profile.name,
-                        size = 72.dp,
-                        onClick = onPickAvatar,
-                        showCameraBadge = true,
+                // Chữ mờ chạy dọc mép phải đúng chất thẻ Mochy
+                Text(
+                    text = "THẺ CỦA ${profile.name.uppercase()}",
+                    color = Color.White.copy(alpha = 0.08f),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 2.sp,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .rotate(90f),
+                )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "HỒ SƠ  USR#$memberCode",
+                        color = OledColors.TextSecondary.copy(alpha = 0.78f),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.2.sp,
                     )
-                    Spacer(Modifier.width(16.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = profile.name,
-                                color = OledColors.TextPrimary,
-                                fontSize = 21.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            IconButton(onClick = {
-                                draftName = profile.name
-                                showRenameDialog = true
-                            }, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Rounded.Edit, contentDescription = "Đổi tên", tint = OledColors.TextSecondary, modifier = Modifier.size(16.dp))
-                            }
-                        }
-                        Text(
-                            text = "Chạm ảnh đại diện để đổi từ thư viện ảnh",
-                            color = OledColors.TextSecondary,
-                            fontSize = 12.sp,
+                    Spacer(Modifier.height(14.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AvatarCircle(
+                            avatarPath = profile.avatarPath,
+                            name = profile.name,
+                            size = 76.dp,
+                            onClick = onPickAvatar,
+                            showCameraBadge = true,
                         )
+                        Spacer(Modifier.width(16.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "THẺ CỦA",
+                                color = OledColors.TextSecondary,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.4.sp,
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = profile.name,
+                                    color = OledColors.TextPrimary,
+                                    fontSize = 23.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                IconButton(
+                                    onClick = {
+                                        draftName = profile.name
+                                        showRenameDialog = true
+                                    },
+                                    modifier = Modifier.size(32.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Edit,
+                                        contentDescription = "Đổi tên",
+                                        tint = OledColors.TextSecondary,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
+                            Text(
+                                text = joinedLabel,
+                                color = OledColors.TextSecondary,
+                                fontSize = 12.sp,
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // Thẻ tổng thời gian nghe + mở Recap
+        // Tài khoản Google & tự đồng bộ Supabase
+        item(key = "card_cloud") {
+            val session = cloud.session
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .glassSurface(cornerRadius = 20.dp)
+                    .padding(16.dp),
+            ) {
+                if (session != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val (syncIcon, syncColor, syncLabel) = when (cloud.syncStatus) {
+                            SyncStatus.SYNCING -> Triple(Icons.Rounded.CloudSync, OledColors.Accent, "Đang tự đồng bộ Supabase...")
+                            SyncStatus.SYNCED -> Triple(Icons.Rounded.CloudDone, OledColors.Accent, "Đã tự đồng bộ Supabase")
+                            SyncStatus.ERROR -> Triple(Icons.Rounded.CloudOff, Color(0xFFFFB74D), "Chưa đồng bộ được — chạm thử lại")
+                            SyncStatus.IDLE -> Triple(Icons.Rounded.CloudDone, OledColors.TextSecondary, "Tự động sao lưu Google + Supabase")
+                        }
+                        Icon(syncIcon, contentDescription = null, tint = syncColor, modifier = Modifier.size(26.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable(onClick = onSyncNow),
+                        ) {
+                            Text(
+                                text = session.email.ifBlank { session.displayName },
+                                color = OledColors.TextPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = syncLabel,
+                                color = syncColor,
+                                fontSize = 12.sp,
+                            )
+                        }
+                        IconButton(onClick = onSignOut) {
+                            Icon(
+                                Icons.Rounded.Logout,
+                                contentDescription = "Đăng xuất",
+                                tint = OledColors.TextSecondary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                } else {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = "Sao lưu đám mây Supabase",
+                            color = OledColors.TextPrimary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "Đăng nhập Google để tự động tải lại bài thích & lịch sử nghe mỗi khi cài app.",
+                            color = OledColors.TextSecondary,
+                            fontSize = 12.sp,
+                        )
+                        if (!cloud.authError.isNullOrBlank()) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(cloud.authError, color = Color(0xFFFF7A7A), fontSize = 12.sp)
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Button(
+                            onClick = onSignInGoogle,
+                            enabled = !cloud.authBusy,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color.White,
+                                contentColor = Color.Black,
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            if (cloud.authBusy) {
+                                CircularProgressIndicator(color = Color.Black, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            Text("Đăng nhập bằng Google", fontWeight = FontWeight.ExtraBold)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Thẻ tổng thời gian nghe cỡ lớn kiểu Mochy + mở Recap
         item(key = "card_stats") {
             val statsCardMod = if (isGlass) {
                 Modifier
@@ -429,11 +702,11 @@ fun ProfileScreen(
                             Text(
                                 text = formatListenTotal(library.totalListenSec),
                                 color = OledColors.TextPrimary,
-                                fontSize = 30.sp,
+                                fontSize = 36.sp,
                                 fontWeight = FontWeight.ExtraBold,
                             )
                             Text(
-                                text = "Tổng thời gian nghe · ${library.totalCompletedPlays} lượt nghe trọn bài",
+                                text = "Tổng thời gian nghe · ${library.totalCompletedPlays} lượt trọn bài",
                                 color = OledColors.TextSecondary,
                                 fontSize = 13.sp,
                             )
@@ -456,7 +729,7 @@ fun ProfileScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "Xem Recap theo tháng & năm",
+                            text = "Xem thống kê & Recap",
                             color = OledColors.Accent,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,

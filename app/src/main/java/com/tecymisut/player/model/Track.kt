@@ -58,6 +58,24 @@ data class UserProfile(
     val selectedGenres: List<String> = emptyList(),
     val onboardingDone: Boolean = false,
     val uiStyle: UiStyle = UiStyle.DEFAULT,
+    val joinedAtMs: Long = 0L,
+)
+
+@Immutable
+data class MoodCard(
+    val title: String,
+    val query: String,
+    val colorHex: Long,
+)
+
+// Thẻ "Tâm trạng & khoảnh khắc" kiểu Mochy cho màn Tìm kiếm
+val MOOD_CARDS: List<MoodCard> = listOf(
+    MoodCard("Đêm muộn", "Lil Liem Kiddi chill đêm khuya", 0xFF1D2D44),
+    MoodCard("Buồn", "nhạc Việt buồn chill ballad", 0xFF3A2338),
+    MoodCard("Gaming", "Phonk EDM gaming bass boosted", 0xFF1E3A34),
+    MoodCard("Lãng mạn", "R&B Việt tình yêu chill", 0xFF4A2535),
+    MoodCard("Tập trung", "Lo-Fi chill study beats", 0xFF233746),
+    MoodCard("Party", "Vinahouse hip hop quẩy", 0xFF43301D),
 )
 
 @Immutable

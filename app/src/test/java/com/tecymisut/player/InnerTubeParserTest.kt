@@ -3,6 +3,7 @@ package com.tecymisut.player
 import com.tecymisut.player.data.InnerTubeClient
 import com.tecymisut.player.data.LibraryStore
 import com.tecymisut.player.data.LyricsClient
+import com.tecymisut.player.data.SupabaseSync
 import com.tecymisut.player.model.GENRE_QUERIES
 import com.tecymisut.player.model.ListenEvent
 import com.tecymisut.player.model.RecapPeriod
@@ -164,5 +165,38 @@ class InnerTubeParserTest {
         assertTrue(newWave.contains("Hoo") && newWave.contains("Eren"))
         assertTrue(cloudRap.contains("Lil Liem") && cloudRap.contains("Kiddi"))
         assertTrue(cloudRap.contains("Eren") && cloudRap.contains("Hoo"))
+    }
+
+    @Test
+    fun supabasePkce_andCloudBackupImport_workTogether() {
+        val verifier = SupabaseSync.generateCodeVerifier()
+        assertEquals(64, verifier.length)
+        val challenge = SupabaseSync.computeCodeChallenge(verifier)
+        assertTrue(challenge.length in 40..50 && !challenge.contains("="))
+        val authUrl = SupabaseSync.buildGoogleAuthorizeUrl(challenge)
+        assertTrue(authUrl.contains("provider=google"))
+        assertTrue(authUrl.contains("code_challenge_method=S256"))
+
+        // Giả lập bản backup từ app zyx cũ + nhánh native mới trên Supabase
+        val cloudJson = JSONObject(
+            """
+            {
+              "v": 1,
+              "tracks": [["vid1", "em đi đi (Remix)", "BIG WIND, Lil Liem", null, 173, "https://img/1"]],
+              "liked": [["vid1", 1700000000000]],
+              "history": [["vid1", 1700000100000, "home", "", "", null, 170]],
+              "native": {
+                "profile": { "name": "Cal", "selectedGenres": ["New Wave", "Cloud Rap"], "onboardingDone": true, "uiStyle": "LIQUID_GLASS" },
+                "liked": [{ "id": "vid2", "title": "Track 2", "artist": "Kiddi", "durationSec": 180, "source": "YOUTUBE" }]
+              }
+            }
+            """.trimIndent()
+        )
+        val restored = LibraryStore.parseCloudBackup(cloudJson)
+        assertEquals(2, restored.liked.size)
+        assertTrue(restored.liked.any { it.id == "vid1" } && restored.liked.any { it.id == "vid2" })
+        assertEquals(1, restored.listenEvents.size)
+        assertTrue(restored.listenEvents.first().completed)
+        assertEquals(listOf("New Wave", "Cloud Rap"), restored.profile.selectedGenres)
     }
 }
