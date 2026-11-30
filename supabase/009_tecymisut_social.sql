@@ -112,7 +112,7 @@ create table if not exists public.shared_music (
   sender_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
   sender_name text not null,
   receiver_id uuid not null references auth.users (id) on delete cascade,
-  item_kind text not null check (item_kind in ('track', 'playlist', 'collection')),
+  item_kind text not null check (char_length(item_kind) between 1 and 40),
   title text not null,
   subtitle text not null default '',
   note text not null default '',
