@@ -7,6 +7,7 @@ import android.net.Uri
 import androidx.compose.ui.graphics.Color
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
@@ -97,6 +98,9 @@ class PlayerController(
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            _uiState.value.currentTrack?.let { t ->
+                if (t.source == TrackSource.YOUTUBE) InnerTubeClient.invalidateCachedStream(t.id)
+            }
             _uiState.update {
                 it.copy(
                     isBuffering = false,
@@ -163,7 +167,8 @@ class PlayerController(
     fun togglePlayPause() {
         val c = controller
         val cur = _uiState.value.currentTrack ?: return
-        if (c == null || c.mediaItemCount == 0) {
+        if (c == null || c.mediaItemCount == 0 || _uiState.value.error != null) {
+            _uiState.update { it.copy(isBuffering = true, error = null) }
             startLoading(cur)
             return
         }
@@ -247,10 +252,12 @@ class PlayerController(
                 return@launch
             }
             try {
+                var isHls = false
                 val mediaUri = when (track.source) {
                     TrackSource.LOCAL -> Uri.parse(track.localUri ?: error("Thiếu đường dẫn tệp nhạc"))
                     TrackSource.YOUTUBE -> {
                         val stream = InnerTubeClient.resolveStream(track.id)
+                        isHls = stream.isHls
                         StreamHeaderRegistry.register(stream.url, stream.userAgent)
                         Uri.parse(stream.url)
                     }
@@ -262,16 +269,21 @@ class PlayerController(
                         track.highResThumb(544)?.let { setArtworkUri(Uri.parse(it)) }
                     }
                     .build()
-                val item = MediaItem.Builder()
+                val itemBuilder = MediaItem.Builder()
                     .setMediaId(track.id)
                     .setUri(mediaUri)
                     .setMediaMetadata(metadata)
-                    .build()
+                if (isHls) {
+                    itemBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
+                }
 
-                c.setMediaItem(item)
+                c.setMediaItem(itemBuilder.build())
                 c.prepare()
                 c.play()
             } catch (e: Exception) {
+                if (track.source == TrackSource.YOUTUBE) {
+                    InnerTubeClient.invalidateCachedStream(track.id)
+                }
                 _uiState.update {
                     it.copy(
                         isBuffering = false,

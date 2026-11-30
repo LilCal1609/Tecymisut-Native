@@ -11,6 +11,14 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import org.schabi.newpipe.extractor.NewPipe
+import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.extractor.downloader.Downloader
+import org.schabi.newpipe.extractor.downloader.Request as NpRequest
+import org.schabi.newpipe.extractor.downloader.Response as NpResponse
+import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
+import org.schabi.newpipe.extractor.stream.DeliveryMethod
+import org.schabi.newpipe.extractor.stream.StreamInfo
 import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -20,90 +28,79 @@ data class ResolvedStream(
     val url: String,
     val userAgent: String,
     val mimeType: String,
-    val clientName: String,
+    val isHls: Boolean = false,
 )
 
 /**
- * Pure OkHttp + org.json YouTube Music InnerTube client:
- * - Không cần JS engine hay WebView.
- * - Dùng WEB_REMIX cho Home/Search và chuỗi fallback IOS/ANDROID_VR + kiểm tra HTTP Range cho link nhạc.
+ * YouTube Music data client:
+ * - Home & Search: gọi thẳng InnerTube WEB_REMIX bằng OkHttp (siêu nhanh, không cần JS engine).
+ * - Lấy link phát nhạc: dùng NewPipeExtractor v0.27.1 (giải mã signature + tham số n, chống lỗi HTTP 403 giữa bài).
  */
 object InnerTubeClient {
+    const val DEFAULT_USER_AGENT =
+        "Mozilla/5.0 (Windows NT 10.0; rv:128.0) Gecko/20100101 Firefox/128.0"
+
     private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
     private const val STREAM_TTL_MS = 2L * 60L * 60L * 1000L
 
     private data class CachedStream(val stream: ResolvedStream, val atMs: Long)
 
-    private data class PlayerClientSpec(
-        val id: String,
-        val clientName: String,
-        val clientVersion: String,
-        val userAgent: String,
-        val extra: Map<String, Any>,
-    )
-
-    // IOS 20.10.4 đứng đầu vì trả trực tiếp link audio HTTP 206 không cần giải mã chữ ký JS
-    private val PLAYER_CLIENTS = listOf(
-        PlayerClientSpec(
-            id = "IOS_20",
-            clientName = "IOS",
-            clientVersion = "20.10.4",
-            userAgent = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
-            extra = mapOf(
-                "deviceMake" to "Apple",
-                "deviceModel" to "iPhone16,2",
-                "osName" to "iPhone",
-                "osVersion" to "18.3.2.22D82",
-            ),
-        ),
-        PlayerClientSpec(
-            id = "IOS_19",
-            clientName = "IOS",
-            clientVersion = "19.45.4",
-            userAgent = "com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X;)",
-            extra = mapOf(
-                "deviceMake" to "Apple",
-                "deviceModel" to "iPhone16,2",
-                "osName" to "iPhone",
-                "osVersion" to "18.1.0.22B83",
-            ),
-        ),
-        PlayerClientSpec(
-            id = "ANDROID_VR",
-            clientName = "ANDROID_VR",
-            clientVersion = "1.65.10",
-            userAgent = "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
-            extra = mapOf(
-                "deviceMake" to "Oculus",
-                "deviceModel" to "Quest 3",
-                "osName" to "Android",
-                "osVersion" to "12L",
-                "androidSdkVersion" to 32,
-            ),
-        ),
-        PlayerClientSpec(
-            id = "ANDROID",
-            clientName = "ANDROID",
-            clientVersion = "20.10.38",
-            userAgent = "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip",
-            extra = mapOf(
-                "osName" to "Android",
-                "osVersion" to "14",
-                "androidSdkVersion" to 34,
-            ),
-        ),
-    )
-
     val httpClient: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(8, TimeUnit.SECONDS)
-        .readTimeout(12, TimeUnit.SECONDS)
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
         .followRedirects(true)
         .build()
 
     private val streamCache = ConcurrentHashMap<String, CachedStream>()
 
     @Volatile
-    private var preferredClientId: String? = null
+    private var newPipeInitialized = false
+
+    private object OkHttpDownloader : Downloader() {
+        override fun execute(request: NpRequest): NpResponse {
+            val method = request.httpMethod()
+            val url = request.url()
+            val data = request.dataToSend()
+
+            val body = when {
+                data != null -> data.toRequestBody(null)
+                method.equals("POST", ignoreCase = true) || method.equals("PUT", ignoreCase = true) ->
+                    ByteArray(0).toRequestBody(null)
+                else -> null
+            }
+
+            val reqBuilder = Request.Builder().url(url).method(method, body)
+            var hasUa = false
+            request.headers().forEach { (key, values) ->
+                if (key.equals("User-Agent", ignoreCase = true)) hasUa = true
+                reqBuilder.removeHeader(key)
+                values.forEach { v -> reqBuilder.addHeader(key, v) }
+            }
+            if (!hasUa) {
+                reqBuilder.header("User-Agent", DEFAULT_USER_AGENT)
+            }
+
+            httpClient.newCall(reqBuilder.build()).execute().use { resp ->
+                if (resp.code == 429) {
+                    throw ReCaptchaException("reCaptcha Challenge requested", url)
+                }
+                return NpResponse(
+                    resp.code,
+                    resp.message,
+                    resp.headers.toMultimap(),
+                    resp.body?.string(),
+                    resp.request.url.toString(),
+                )
+            }
+        }
+    }
+
+    @Synchronized
+    private fun ensureNewPipe() {
+        if (newPipeInitialized) return
+        NewPipe.init(OkHttpDownloader)
+        newPipeInitialized = true
+    }
 
     private fun webRemixContext(): JSONObject {
         val locale = Locale.getDefault()
@@ -127,7 +124,7 @@ object InnerTubeClient {
             url = "https://music.youtube.com/youtubei/v1/browse?prettyPrint=false",
             body = body,
             headers = mapOf(
-                "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/133.0.0.0 Safari/537.36",
+                "User-Agent" to DEFAULT_USER_AGENT,
                 "Origin" to "https://music.youtube.com",
                 "Referer" to "https://music.youtube.com/",
             )
@@ -147,7 +144,7 @@ object InnerTubeClient {
             url = "https://music.youtube.com/youtubei/v1/search?prettyPrint=false",
             body = body,
             headers = mapOf(
-                "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/133.0.0.0 Safari/537.36",
+                "User-Agent" to DEFAULT_USER_AGENT,
                 "Origin" to "https://music.youtube.com",
                 "Referer" to "https://music.youtube.com/",
             )
@@ -163,7 +160,7 @@ object InnerTubeClient {
             url = "https://music.youtube.com/youtubei/v1/search?prettyPrint=false",
             body = fallbackBody,
             headers = mapOf(
-                "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/133.0.0.0 Safari/537.36",
+                "User-Agent" to DEFAULT_USER_AGENT,
                 "Origin" to "https://music.youtube.com",
             )
         )
@@ -176,103 +173,53 @@ object InnerTubeClient {
             if (now - cached.atMs < STREAM_TTL_MS) return@withContext cached.stream
         }
 
-        val ordered = preferredClientId?.let { pref ->
-            PLAYER_CLIENTS.sortedByDescending { it.id == pref }
-        } ?: PLAYER_CLIENTS
+        ensureNewPipe()
+        val info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$videoId")
 
-        var lastError: String = "Không lấy được luồng phát"
-        for (spec in ordered) {
-            try {
-                val stream = fetchStreamWithClient(videoId, spec) ?: continue
-                if (probeStream(stream.url, stream.userAgent)) {
-                    preferredClientId = spec.id
-                    streamCache[videoId] = CachedStream(stream, now)
-                    return@withContext stream
-                }
-                lastError = "${spec.id}: bị từ chối phát (HTTP 403/404)"
-            } catch (e: Exception) {
-                lastError = "${spec.id}: ${e.message ?: "lỗi mạng"}"
+        // 1. Ưu tiên luồng chỉ âm thanh HTTP trực tiếp (nhẹ nhất, bitrate cao nhất)
+        val bestAudio = info.audioStreams
+            .filter { it.isUrl && it.content.isNotBlank() && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
+            .maxByOrNull { s ->
+                val mime = s.format?.mimeType.orEmpty()
+                val bonus = if (mime.contains("mp4", true) || mime.contains("m4a", true)) 25_000 else 0
+                s.averageBitrate * 1000 + bonus
             }
+
+        val resolved = when {
+            bestAudio != null -> ResolvedStream(
+                url = bestAudio.content,
+                userAgent = DEFAULT_USER_AGENT,
+                mimeType = bestAudio.format?.mimeType ?: "audio/mp4",
+                isHls = false,
+            )
+            // 2. Dự phòng: luồng MP4 gộp (vd itag=18)
+            info.videoStreams.any { it.isUrl && it.content.isNotBlank() && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP } -> {
+                val bestMuxed = info.videoStreams
+                    .filter { it.isUrl && it.content.isNotBlank() && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
+                    .minByOrNull { it.height.takeIf { h -> h > 0 } ?: 720 }!!
+                ResolvedStream(
+                    url = bestMuxed.content,
+                    userAgent = DEFAULT_USER_AGENT,
+                    mimeType = bestMuxed.format?.mimeType ?: "video/mp4",
+                    isHls = false,
+                )
+            }
+            // 3. Dự phòng HLS (ExoPlayer phát bằng media3-exoplayer-hls)
+            !info.hlsUrl.isNullOrBlank() -> ResolvedStream(
+                url = info.hlsUrl,
+                userAgent = DEFAULT_USER_AGENT,
+                mimeType = "application/x-mpegURL",
+                isHls = true,
+            )
+            else -> throw IOException("Không tìm thấy luồng phát khả dụng cho bài này")
         }
-        throw IOException(lastError)
+
+        streamCache[videoId] = CachedStream(resolved, now)
+        resolved
     }
 
-    private fun fetchStreamWithClient(videoId: String, spec: PlayerClientSpec): ResolvedStream? {
-        val clientJson = JSONObject()
-            .put("clientName", spec.clientName)
-            .put("clientVersion", spec.clientVersion)
-            .put("hl", Locale.getDefault().language.ifBlank { "vi" })
-            .put("gl", Locale.getDefault().country.ifBlank { "VN" })
-        spec.extra.forEach { (k, v) -> clientJson.put(k, v) }
-
-        val body = JSONObject()
-            .put("context", JSONObject().put("client", clientJson))
-            .put("videoId", videoId)
-            .put("contentCheckOk", true)
-            .put("racyCheckOk", true)
-
-        val json = postJson(
-            url = "https://youtubei.googleapis.com/youtubei/v1/player?prettyPrint=false",
-            body = body,
-            headers = mapOf("User-Agent" to spec.userAgent)
-        )
-        val status = json.optJSONObject("playabilityStatus")?.optString("status").orEmpty()
-        if (status != "OK") return null
-
-        val streamingData = json.optJSONObject("streamingData") ?: return null
-        val best = pickBestAudioFormat(streamingData.optJSONArray("adaptiveFormats"))
-            ?: pickBestAudioFormat(streamingData.optJSONArray("formats"), allowMuxed = true)
-            ?: return null
-
-        return ResolvedStream(
-            url = best.first,
-            userAgent = spec.userAgent,
-            mimeType = best.second,
-            clientName = spec.id,
-        )
-    }
-
-    private fun pickBestAudioFormat(arr: JSONArray?, allowMuxed: Boolean = false): Pair<String, String>? {
-        if (arr == null) return null
-        var bestUrl: String? = null
-        var bestMime = ""
-        var bestScore = -1
-
-        for (i in 0 until arr.length()) {
-            val f = arr.optJSONObject(i) ?: continue
-            val url = f.optString("url")
-            if (url.isBlank()) continue
-            val mime = f.optString("mimeType")
-            val isAudio = mime.startsWith("audio/")
-            if (!isAudio && !allowMuxed) continue
-
-            val bitrate = f.optInt("bitrate", 0)
-            // Ưu tiên audio/mp4 (m4a) hoặc audio/webm (opus) bitrate cao
-            val codecBonus = when {
-                mime.contains("opus", ignoreCase = true) -> 30_000
-                mime.contains("mp4a", ignoreCase = true) -> 20_000
-                else -> 0
-            }
-            val score = (if (isAudio) 1_000_000 else 0) + bitrate + codecBonus
-            if (score > bestScore) {
-                bestScore = score
-                bestUrl = url
-                bestMime = mime
-            }
-        }
-        return bestUrl?.let { it to bestMime }
-    }
-
-    private fun probeStream(url: String, userAgent: String): Boolean {
-        val req = Request.Builder()
-            .url(url)
-            .header("User-Agent", userAgent)
-            .header("Range", "bytes=0-1023")
-            .get()
-            .build()
-        return httpClient.newCall(req).execute().use { resp ->
-            resp.code == 200 || resp.code == 206
-        }
+    fun invalidateCachedStream(videoId: String) {
+        streamCache.remove(videoId)
     }
 
     private fun postJson(url: String, body: JSONObject, headers: Map<String, String>): JSONObject {
@@ -381,7 +328,13 @@ object InnerTubeClient {
         val parts = extractMetaParts(metaRuns)
         val duration = parts.lastOrNull()?.let(::parseDurationText) ?: 0
         val artist = parts
-            .filterNot { parseDurationText(it) != null || it.contains("lượt phát", true) || it.contains("plays", true) || it.equals("Bài hát", true) || it.equals("Song", true) }
+            .filterNot {
+                parseDurationText(it) != null ||
+                    it.contains("lượt phát", true) ||
+                    it.contains("plays", true) ||
+                    it.equals("Bài hát", true) ||
+                    it.equals("Song", true)
+            }
             .take(2)
             .joinToString(", ")
             .ifBlank { "YouTube Music" }

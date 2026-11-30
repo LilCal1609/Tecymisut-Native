@@ -37,6 +37,7 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        isCoreLibraryDesugaringEnabled = true
     }
 
     kotlinOptions {
@@ -74,11 +75,16 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
 
-    // Media3 ExoPlayer + MediaSession (chạy nền + màn hình khoá + điều khiển tai nghe)
+    // Media3 ExoPlayer + MediaSession + HLS (chạy nền + màn hình khoá + điều khiển tai nghe)
     val media3 = "1.5.1"
     implementation("androidx.media3:media3-exoplayer:$media3")
+    implementation("androidx.media3:media3-exoplayer-hls:$media3")
     implementation("androidx.media3:media3-session:$media3")
     implementation("androidx.media3:media3-datasource-okhttp:$media3")
+
+    // Giải mã luồng YouTube chuẩn (signature + n-param + chống lỗi 403)
+    implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1")
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.4")
 
     // Tải ảnh siêu nhẹ + trích màu chủ đạo ảnh bìa
     implementation("io.coil-kt:coil-compose:2.7.0")

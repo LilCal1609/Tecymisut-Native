@@ -1,5 +1,9 @@
-# Giữ nguyên các lớp cần cho Media3 / OkHttp / Coroutines khi R8 thu gọn
+# Giữ nguyên các lớp cần cho Media3 / OkHttp / Coroutines / NewPipeExtractor (Rhino JS) khi R8 thu gọn
 -keepattributes *Annotation*
+-keep class org.mozilla.javascript.** { *; }
+-keep class org.schabi.newpipe.extractor.** { *; }
+-dontwarn org.mozilla.javascript.**
+-dontwarn org.mozilla.classfile.**
 -dontwarn okhttp3.**
 -dontwarn okio.**
 -dontwarn javax.annotation.**

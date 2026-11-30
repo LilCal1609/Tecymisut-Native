@@ -313,10 +313,11 @@ fun FullPlayerSheet(
         modifier = Modifier
             .fillMaxSize()
             .offset { IntOffset(0, dragOffsetY.roundToInt().coerceAtLeast(0)) }
+            .background(OledColors.Bg)
             .background(
                 Brush.verticalGradient(
-                    0f to tint.copy(alpha = 0.72f),
-                    0.52f to Color(0xFF0A0A0D),
+                    0f to tint.copy(alpha = 0.68f),
+                    0.50f to Color(0xFF0A0A0D),
                     1f to OledColors.Bg,
                 )
             )

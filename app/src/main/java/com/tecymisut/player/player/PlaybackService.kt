@@ -23,15 +23,13 @@ import java.util.concurrent.ConcurrentHashMap
  */
 object StreamHeaderRegistry {
     private val map = ConcurrentHashMap<String, String>()
-    private const val DEFAULT_UA =
-        "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
 
     fun register(url: String, userAgent: String) {
         if (map.size > 64) map.clear()
         map[url] = userAgent
     }
 
-    fun userAgentFor(url: String): String = map[url] ?: DEFAULT_UA
+    fun userAgentFor(url: String): String = map[url] ?: InnerTubeClient.DEFAULT_USER_AGENT
 }
 
 @OptIn(UnstableApi::class)
