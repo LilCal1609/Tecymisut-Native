@@ -1,8 +1,11 @@
 package com.tecymisut.player.ui
 
+import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -12,6 +15,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -56,7 +60,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -67,10 +70,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -85,11 +91,13 @@ import coil.request.ImageRequest
 import com.tecymisut.player.data.LyricsClient
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.TrackSource
+import com.tecymisut.player.model.UiStyle
 import com.tecymisut.player.model.formatDuration
 import com.tecymisut.player.player.LyricsUiState
 import com.tecymisut.player.player.PlaybackProgress
 import com.tecymisut.player.player.PlaybackUiState
 import com.tecymisut.player.player.RepeatMode
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @Composable
@@ -215,8 +223,9 @@ fun MiniPlayerBar(
     modifier: Modifier = Modifier,
 ) {
     val track = playback.currentTrack ?: return
+    val isGlass = LocalUiStyle.current == UiStyle.LIQUID_GLASS
     val bgTint by animateColorAsState(
-        targetValue = playback.accentTint.copy(alpha = 0.34f),
+        targetValue = playback.accentTint.copy(alpha = if (isGlass) 0.26f else 0.34f),
         animationSpec = tween(420),
         label = "miniTint",
     )
@@ -224,77 +233,74 @@ fun MiniPlayerBar(
         (progress.positionMs.toFloat() / progress.durationMs.toFloat()).coerceIn(0f, 1f)
     } else 0f
 
-    Surface(
+    Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .glassSurface(cornerRadius = 18.dp, elevated = true, tint = playback.accentTint, showBorderInDefault = false)
+            .background(if (isGlass) Color.Transparent else bgTint)
             .clickable(onClick = onOpenFull),
-        color = Color(0xFF141418),
-        shape = RoundedCornerShape(16.dp),
     ) {
-        Column(modifier = Modifier.background(bgTint)) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CoverArt(url = track.highResThumb(160), size = 44.dp, cornerRadius = 9.dp)
-                Spacer(Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = track.title,
-                        color = OledColors.TextPrimary,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = track.artist,
-                        color = OledColors.TextSecondary,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (playback.isBuffering) {
-                    CircularProgressIndicator(
-                        color = OledColors.TextPrimary,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier
-                            .padding(horizontal = 10.dp)
-                            .size(20.dp),
-                    )
-                } else {
-                    IconButton(onClick = onTogglePlay, modifier = Modifier.size(40.dp)) {
-                        Icon(
-                            imageVector = if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = "Phát / Tạm dừng",
-                            tint = OledColors.TextPrimary,
-                            modifier = Modifier.size(26.dp),
-                        )
-                    }
-                }
-                IconButton(onClick = onNext, modifier = Modifier.size(38.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CoverArt(url = track.highResThumb(160), size = 44.dp, cornerRadius = 10.dp)
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = track.title,
+                    color = OledColors.TextPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = track.artist,
+                    color = OledColors.TextSecondary,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (playback.isBuffering) {
+                CircularProgressIndicator(
+                    color = OledColors.TextPrimary,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier
+                        .padding(horizontal = 10.dp)
+                        .size(20.dp),
+                )
+            } else {
+                IconButton(onClick = onTogglePlay, modifier = Modifier.size(40.dp)) {
                     Icon(
-                        imageVector = Icons.Rounded.SkipNext,
-                        contentDescription = "Bài kế",
+                        imageVector = if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = "Phát / Tạm dừng",
                         tint = OledColors.TextPrimary,
-                        modifier = Modifier.size(24.dp),
+                        modifier = Modifier.size(26.dp),
                     )
                 }
             }
-            LinearProgressIndicator(
-                progress = { frac },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(2.dp),
-                color = OledColors.TextPrimary.copy(alpha = 0.85f),
-                trackColor = Color.White.copy(alpha = 0.10f),
-            )
+            IconButton(onClick = onNext, modifier = Modifier.size(38.dp)) {
+                Icon(
+                    imageVector = Icons.Rounded.SkipNext,
+                    contentDescription = "Bài kế",
+                    tint = OledColors.TextPrimary,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
         }
+        LinearProgressIndicator(
+            progress = { frac },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(2.dp),
+            color = OledColors.TextPrimary.copy(alpha = 0.85f),
+            trackColor = Color.White.copy(alpha = 0.10f),
+        )
     }
 }
 
@@ -319,10 +325,16 @@ fun FullPlayerSheet(
     onSelectQueueIndex: (Int) -> Unit,
 ) {
     val track = playback.currentTrack ?: return
+    val isGlass = LocalUiStyle.current == UiStyle.LIQUID_GLASS
     val isLiked = track.id in likedIds
     val playCount = playCountOf(track.id)
     var mode by remember { mutableStateOf(PlayerMode.COVER) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
+
+    // Bấm Back khi đang ở Lời bài hát / Hàng đợi sẽ quay lại Ảnh bìa trước
+    BackHandler(enabled = mode != PlayerMode.COVER) {
+        mode = PlayerMode.COVER
+    }
 
     val tint by animateColorAsState(
         targetValue = playback.accentTint,
@@ -335,6 +347,29 @@ fun FullPlayerSheet(
         label = "coverScale",
     )
 
+    // Nền phủ màu ảnh bìa toàn màn cho chế độ Lời bài hát (đúng kiểu Mochy / Apple Music)
+    val lyricsTopBg = remember(tint) { lerp(Color(0xFF0A1613), tint, 0.72f) }
+    val lyricsMidBg = remember(tint) { lerp(Color(0xFF091411), tint, 0.56f) }
+    val lyricsBotBg = remember(tint) { lerp(Color(0xFF060E0C), tint, 0.34f) }
+
+    val bgBrush = when {
+        mode == PlayerMode.LYRICS -> Brush.verticalGradient(
+            0f to lyricsTopBg,
+            0.52f to lyricsMidBg,
+            1f to lyricsBotBg,
+        )
+        isGlass -> Brush.verticalGradient(
+            0f to tint.copy(alpha = 0.80f),
+            0.55f to lerp(Color(0xFF0B1017), tint, 0.28f),
+            1f to Color(0xFF05080D),
+        )
+        else -> Brush.verticalGradient(
+            0f to tint.copy(alpha = 0.68f),
+            0.50f to Color(0xFF0A0A0D),
+            1f to OledColors.Bg,
+        )
+    }
+
     var scrubbing by remember { mutableStateOf(false) }
     var scrubMs by remember { mutableFloatStateOf(0f) }
     val durationMs = progress.durationMs.coerceAtLeast(1L)
@@ -345,13 +380,7 @@ fun FullPlayerSheet(
             .fillMaxSize()
             .offset { IntOffset(0, dragOffsetY.roundToInt().coerceAtLeast(0)) }
             .background(OledColors.Bg)
-            .background(
-                Brush.verticalGradient(
-                    0f to tint.copy(alpha = 0.68f),
-                    0.50f to Color(0xFF0A0A0D),
-                    1f to OledColors.Bg,
-                )
-            )
+            .background(bgBrush)
             .pointerInput(mode) {
                 if (mode != PlayerMode.COVER) return@pointerInput
                 detectVerticalDragGestures(
@@ -368,315 +397,420 @@ fun FullPlayerSheet(
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 22.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            // Thanh trên cùng: Thu xuống | Chuyển Ảnh bìa ↔ Lời bài hát | Hàng đợi
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                IconButton(onClick = onDismiss) {
-                    Icon(
-                        Icons.Rounded.KeyboardArrowDown,
-                        contentDescription = "Thu nhỏ",
-                        tint = OledColors.TextPrimary,
-                        modifier = Modifier.size(30.dp),
-                    )
-                }
-
-                // Viên thuốc bật/tắt Lời bài hát
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(
-                            if (mode == PlayerMode.LYRICS) OledColors.Accent else Color.White.copy(alpha = 0.12f)
-                        )
-                        .clickable {
-                            mode = if (mode == PlayerMode.LYRICS) PlayerMode.COVER else PlayerMode.LYRICS
-                        }
-                        .padding(horizontal = 14.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        Icons.Rounded.Lyrics,
-                        contentDescription = "Lời bài hát",
-                        tint = if (mode == PlayerMode.LYRICS) Color.Black else OledColors.TextPrimary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = if (mode == PlayerMode.LYRICS) "Ảnh bìa" else "Lời bài hát",
-                        color = if (mode == PlayerMode.LYRICS) Color.Black else OledColors.TextPrimary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-
-                IconButton(onClick = {
-                    mode = if (mode == PlayerMode.QUEUE) PlayerMode.COVER else PlayerMode.QUEUE
-                }) {
-                    Icon(
-                        Icons.Rounded.QueueMusic,
-                        contentDescription = "Hàng đợi",
-                        tint = if (mode == PlayerMode.QUEUE) OledColors.Accent else OledColors.TextPrimary,
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
-            }
-
-            // Vùng sân khấu giữa: chuyển mượt giữa Ảnh bìa ↔ Lời đồng bộ ↔ Hàng đợi
-            AnimatedContent(
-                targetState = mode,
-                transitionSpec = {
-                    (fadeIn(tween(220)) + scaleIn(initialScale = 0.96f, animationSpec = tween(220))) togetherWith
-                        (fadeOut(tween(160)) + scaleOut(targetScale = 0.96f, animationSpec = tween(160)))
-                },
-                label = "playerStage",
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            ) { stage ->
-                when (stage) {
-                    PlayerMode.COVER -> {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(0.88f)
-                                    .aspectRatio(1f)
-                                    .graphicsLayer {
-                                        scaleX = coverScale
-                                        scaleY = coverScale
-                                    }
-                                    .clip(RoundedCornerShape(22.dp))
-                                    .background(OledColors.SurfaceElevated),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                val artUrl = track.highResThumb(600)
-                                Icon(
-                                    Icons.Rounded.MusicNote,
-                                    contentDescription = null,
-                                    tint = OledColors.TextSecondary.copy(alpha = 0.5f),
-                                    modifier = Modifier.size(72.dp),
+        AnimatedContent(
+            targetState = mode == PlayerMode.LYRICS,
+            transitionSpec = {
+                (fadeIn(tween(240)) + scaleIn(initialScale = 0.97f, animationSpec = tween(240))) togetherWith
+                    (fadeOut(tween(180)) + scaleOut(targetScale = 0.97f, animationSpec = tween(180)))
+            },
+            label = "lyricsFullscreenSwap",
+            modifier = Modifier.fillMaxSize(),
+        ) { isLyricsFull ->
+            if (isLyricsFull) {
+                // Giao diện Lời bài hát toàn màn hình: thanh kéo + ảnh bìa nhỏ + tên bài + nền loang màu + lời mờ chiều sâu
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .pointerInput(Unit) {
+                                var pulled = 0f
+                                detectVerticalDragGestures(
+                                    onDragEnd = {
+                                        if (pulled > 90f) mode = PlayerMode.COVER
+                                        pulled = 0f
+                                    },
+                                    onDragCancel = { pulled = 0f },
+                                    onVerticalDrag = { _, dragAmount ->
+                                        if (dragAmount > 0f) pulled += dragAmount
+                                    },
                                 )
-                                if (!artUrl.isNullOrBlank()) {
-                                    AsyncImage(
-                                        model = ImageRequest.Builder(LocalContext.current)
-                                            .data(artUrl)
-                                            .crossfade(180)
-                                            .build(),
-                                        contentDescription = track.title,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                }
+                            }
+                            .clickable { mode = PlayerMode.COVER }
+                            .padding(horizontal = 24.dp, vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        // Thanh grabber mảnh ở giữa trên cùng
+                        Box(
+                            modifier = Modifier
+                                .width(44.dp)
+                                .height(4.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.30f))
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CoverArt(url = track.highResThumb(200), size = 54.dp, cornerRadius = 11.dp)
+                            Spacer(Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = track.title,
+                                    color = Color.White,
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = track.artist,
+                                    color = Color.White.copy(alpha = 0.72f),
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            IconButton(onClick = onTogglePlay, modifier = Modifier.size(38.dp)) {
+                                Icon(
+                                    imageVector = if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                    contentDescription = "Phát / Tạm dừng",
+                                    tint = Color.White.copy(alpha = 0.85f),
+                                    modifier = Modifier.size(24.dp),
+                                )
                             }
                         }
                     }
 
-                    PlayerMode.LYRICS -> {
+                    // Vùng lời bài hát toàn màn hình với viền mờ trên/dưới
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    ) {
                         SyncedLyricsPanel(
                             lyricsState = lyricsState,
                             positionMs = progress.positionMs,
                             onSeek = onSeek,
                         )
+                        // Màn mờ trên cùng để lời cuộn biến mất êm dịu
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(34.dp)
+                                .align(Alignment.TopCenter)
+                                .background(Brush.verticalGradient(listOf(lyricsTopBg, Color.Transparent)))
+                        )
+                        // Màn mờ đáy màn hình
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(72.dp)
+                                .align(Alignment.BottomCenter)
+                                .background(Brush.verticalGradient(listOf(Color.Transparent, lyricsBotBg)))
+                        )
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    // Thanh trên cùng: Thu xuống | Chuyển Ảnh bìa ↔ Lời bài hát | Hàng đợi
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        IconButton(onClick = onDismiss) {
+                            Icon(
+                                Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = "Thu nhỏ",
+                                tint = OledColors.TextPrimary,
+                                modifier = Modifier.size(30.dp),
+                            )
+                        }
+
+                        // Viên thuốc mở Lời bài hát toàn màn
+                        val lyricsPillMod = if (isGlass) {
+                            Modifier.glassSurface(cornerRadius = 20.dp, elevated = true, tint = tint)
+                        } else {
+                            Modifier
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(Color.White.copy(alpha = 0.12f))
+                        }
+                        Row(
+                            modifier = lyricsPillMod
+                                .clickable { mode = PlayerMode.LYRICS }
+                                .padding(horizontal = 14.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                Icons.Rounded.Lyrics,
+                                contentDescription = "Lời bài hát",
+                                tint = OledColors.TextPrimary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "Lời bài hát",
+                                color = OledColors.TextPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+
+                        IconButton(onClick = {
+                            mode = if (mode == PlayerMode.QUEUE) PlayerMode.COVER else PlayerMode.QUEUE
+                        }) {
+                            Icon(
+                                Icons.Rounded.QueueMusic,
+                                contentDescription = "Hàng đợi",
+                                tint = if (mode == PlayerMode.QUEUE) OledColors.Accent else OledColors.TextPrimary,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
                     }
 
-                    PlayerMode.QUEUE -> {
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            Text(
-                                text = "Hàng đợi (${playback.queue.size})",
-                                color = OledColors.TextPrimary,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(vertical = 8.dp),
-                            )
-                            LazyColumn(
-                                modifier = Modifier.weight(1f),
-                                contentPadding = PaddingValues(bottom = 12.dp),
+                    // Vùng sân khấu giữa: chuyển mượt giữa Ảnh bìa ↔ Hàng đợi
+                    AnimatedContent(
+                        targetState = mode,
+                        transitionSpec = {
+                            (fadeIn(tween(220)) + scaleIn(initialScale = 0.96f, animationSpec = tween(220))) togetherWith
+                                (fadeOut(tween(160)) + scaleOut(targetScale = 0.96f, animationSpec = tween(160)))
+                        },
+                        label = "playerStage",
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    ) { stage ->
+                        if (stage == PlayerMode.QUEUE) {
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                Text(
+                                    text = "Hàng đợi (${playback.queue.size})",
+                                    color = OledColors.TextPrimary,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(vertical = 8.dp),
+                                )
+                                LazyColumn(
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(bottom = 12.dp),
+                                ) {
+                                    itemsIndexed(playback.queue, key = { i, t -> "${t.id}:$i" }) { index, item ->
+                                        TrackRow(
+                                            track = item,
+                                            isActive = index == playback.currentIndex,
+                                            isLiked = item.id in likedIds,
+                                            playCount = playCountOf(item.id),
+                                            onClick = {
+                                                onSelectQueueIndex(index)
+                                                mode = PlayerMode.COVER
+                                            },
+                                            onToggleLike = { onToggleLike(item) },
+                                            onDislike = { onDislike(item) },
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center,
                             ) {
-                                itemsIndexed(playback.queue, key = { i, t -> "${t.id}:$i" }) { index, item ->
-                                    TrackRow(
-                                        track = item,
-                                        isActive = index == playback.currentIndex,
-                                        isLiked = item.id in likedIds,
-                                        playCount = playCountOf(item.id),
-                                        onClick = {
-                                            onSelectQueueIndex(index)
-                                            mode = PlayerMode.COVER
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.88f)
+                                        .aspectRatio(1f)
+                                        .graphicsLayer {
+                                            scaleX = coverScale
+                                            scaleY = coverScale
+                                        }
+                                        .clip(RoundedCornerShape(22.dp))
+                                        .background(OledColors.SurfaceElevated)
+                                        .let { m ->
+                                            if (isGlass) m.border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(22.dp)) else m
                                         },
-                                        onToggleLike = { onToggleLike(item) },
-                                        onDislike = { onDislike(item) },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    val artUrl = track.highResThumb(600)
+                                    Icon(
+                                        Icons.Rounded.MusicNote,
+                                        contentDescription = null,
+                                        tint = OledColors.TextSecondary.copy(alpha = 0.5f),
+                                        modifier = Modifier.size(72.dp),
                                     )
+                                    if (!artUrl.isNullOrBlank()) {
+                                        AsyncImage(
+                                            model = ImageRequest.Builder(LocalContext.current)
+                                                .data(artUrl)
+                                                .crossfade(180)
+                                                .build(),
+                                            contentDescription = track.title,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
-                }
-            }
 
-            // Tên bài + nghệ sĩ + số lần nghe + nút Không thích / Thích
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = track.title,
-                        color = OledColors.TextPrimary,
-                        fontSize = 21.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.height(3.dp))
-                    val countPart = if (playCount > 0) " · $playCount lượt nghe" else ""
-                    Text(
-                        text = "${track.artist}$countPart",
-                        color = OledColors.TextSecondary,
-                        fontSize = 14.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                IconButton(onClick = { onDislike(track) }) {
-                    Icon(
-                        imageVector = Icons.Rounded.ThumbDownOffAlt,
-                        contentDescription = "Không thích bài này",
-                        tint = OledColors.TextSecondary,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-                IconButton(onClick = { onToggleLike(track) }) {
-                    Icon(
-                        imageVector = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                        contentDescription = "Yêu thích",
-                        tint = if (isLiked) OledColors.Accent else OledColors.TextPrimary,
-                        modifier = Modifier.size(25.dp),
-                    )
-                }
-            }
+                    // Tên bài + nghệ sĩ + số lần nghe trọn bài + nút Không thích / Thích
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = track.title,
+                                color = OledColors.TextPrimary,
+                                fontSize = 21.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            val countPart = if (playCount > 0) " · $playCount lượt nghe" else ""
+                            Text(
+                                text = "${track.artist}$countPart",
+                                color = OledColors.TextSecondary,
+                                fontSize = 14.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        IconButton(onClick = { onDislike(track) }) {
+                            Icon(
+                                imageVector = Icons.Rounded.ThumbDownOffAlt,
+                                contentDescription = "Không thích bài này",
+                                tint = OledColors.TextSecondary,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                        IconButton(onClick = { onToggleLike(track) }) {
+                            Icon(
+                                imageVector = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                contentDescription = "Yêu thích",
+                                tint = if (isLiked) OledColors.Accent else OledColors.TextPrimary,
+                                modifier = Modifier.size(25.dp),
+                            )
+                        }
+                    }
 
-            if (playback.error != null) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = playback.error,
-                    color = Color(0xFFFF7A7A),
-                    fontSize = 12.sp,
-                    maxLines = 2,
-                )
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            // Thanh tua thời gian
-            Slider(
-                value = displayPosMs.toFloat().coerceIn(0f, durationMs.toFloat()),
-                onValueChange = {
-                    scrubbing = true
-                    scrubMs = it
-                },
-                onValueChangeFinished = {
-                    onSeek(scrubMs.toLong())
-                    scrubbing = false
-                },
-                valueRange = 0f..durationMs.toFloat(),
-                colors = SliderDefaults.colors(
-                    thumbColor = OledColors.TextPrimary,
-                    activeTrackColor = OledColors.TextPrimary,
-                    inactiveTrackColor = Color.White.copy(alpha = 0.22f),
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = formatDuration((displayPosMs / 1000L).toInt()),
-                    color = OledColors.TextSecondary,
-                    fontSize = 12.sp,
-                )
-                Text(
-                    text = formatDuration((durationMs / 1000L).toInt()),
-                    color = OledColors.TextSecondary,
-                    fontSize = 12.sp,
-                )
-            }
-
-            Spacer(Modifier.height(10.dp))
-
-            // Hàng điều khiển phát nhạc
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 20.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                IconButton(onClick = onToggleShuffle) {
-                    Icon(
-                        Icons.Rounded.Shuffle,
-                        contentDescription = "Trộn bài",
-                        tint = if (playback.shuffle) OledColors.Accent else OledColors.TextSecondary,
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
-                IconButton(onClick = onPrev, modifier = Modifier.size(52.dp)) {
-                    Icon(
-                        Icons.Rounded.SkipPrevious,
-                        contentDescription = "Bài trước",
-                        tint = OledColors.TextPrimary,
-                        modifier = Modifier.size(36.dp),
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(66.dp)
-                        .clip(CircleShape)
-                        .background(OledColors.TextPrimary)
-                        .clickable(onClick = onTogglePlay),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (playback.isBuffering) {
-                        CircularProgressIndicator(
-                            color = Color.Black,
-                            strokeWidth = 2.8.dp,
-                            modifier = Modifier.size(26.dp),
-                        )
-                    } else {
-                        Icon(
-                            imageVector = if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = "Phát / Tạm dừng",
-                            tint = Color.Black,
-                            modifier = Modifier.size(36.dp),
+                    if (playback.error != null) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = playback.error,
+                            color = Color(0xFFFF7A7A),
+                            fontSize = 12.sp,
+                            maxLines = 2,
                         )
                     }
-                }
-                IconButton(onClick = onNext, modifier = Modifier.size(52.dp)) {
-                    Icon(
-                        Icons.Rounded.SkipNext,
-                        contentDescription = "Bài sau",
-                        tint = OledColors.TextPrimary,
-                        modifier = Modifier.size(36.dp),
+
+                    Spacer(Modifier.height(8.dp))
+
+                    // Thanh tua thời gian
+                    Slider(
+                        value = displayPosMs.toFloat().coerceIn(0f, durationMs.toFloat()),
+                        onValueChange = {
+                            scrubbing = true
+                            scrubMs = it
+                        },
+                        onValueChangeFinished = {
+                            onSeek(scrubMs.toLong())
+                            scrubbing = false
+                        },
+                        valueRange = 0f..durationMs.toFloat(),
+                        colors = SliderDefaults.colors(
+                            thumbColor = OledColors.TextPrimary,
+                            activeTrackColor = OledColors.TextPrimary,
+                            inactiveTrackColor = Color.White.copy(alpha = 0.22f),
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                }
-                IconButton(onClick = onCycleRepeat) {
-                    Icon(
-                        imageVector = if (playback.repeatMode == RepeatMode.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-                        contentDescription = "Lặp lại",
-                        tint = if (playback.repeatMode != RepeatMode.OFF) OledColors.Accent else OledColors.TextSecondary,
-                        modifier = Modifier.size(24.dp),
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = formatDuration((displayPosMs / 1000L).toInt()),
+                            color = OledColors.TextSecondary,
+                            fontSize = 12.sp,
+                        )
+                        Text(
+                            text = formatDuration((durationMs / 1000L).toInt()),
+                            color = OledColors.TextSecondary,
+                            fontSize = 12.sp,
+                        )
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    // Hàng điều khiển phát nhạc
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        IconButton(onClick = onToggleShuffle) {
+                            Icon(
+                                Icons.Rounded.Shuffle,
+                                contentDescription = "Trộn bài",
+                                tint = if (playback.shuffle) OledColors.Accent else OledColors.TextSecondary,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
+                        IconButton(onClick = onPrev, modifier = Modifier.size(52.dp)) {
+                            Icon(
+                                Icons.Rounded.SkipPrevious,
+                                contentDescription = "Bài trước",
+                                tint = OledColors.TextPrimary,
+                                modifier = Modifier.size(36.dp),
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(66.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (isGlass) Color.White.copy(alpha = 0.90f) else OledColors.TextPrimary
+                                )
+                                .let { m ->
+                                    if (isGlass) m.border(1.5.dp, Color.White, CircleShape) else m
+                                }
+                                .clickable(onClick = onTogglePlay),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (playback.isBuffering) {
+                                CircularProgressIndicator(
+                                    color = Color.Black,
+                                    strokeWidth = 2.8.dp,
+                                    modifier = Modifier.size(26.dp),
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                    contentDescription = "Phát / Tạm dừng",
+                                    tint = Color.Black,
+                                    modifier = Modifier.size(36.dp),
+                                )
+                            }
+                        }
+                        IconButton(onClick = onNext, modifier = Modifier.size(52.dp)) {
+                            Icon(
+                                Icons.Rounded.SkipNext,
+                                contentDescription = "Bài sau",
+                                tint = OledColors.TextPrimary,
+                                modifier = Modifier.size(36.dp),
+                            )
+                        }
+                        IconButton(onClick = onCycleRepeat) {
+                            Icon(
+                                imageVector = if (playback.repeatMode == RepeatMode.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                                contentDescription = "Lặp lại",
+                                tint = if (playback.repeatMode != RepeatMode.OFF) OledColors.Accent else OledColors.TextSecondary,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -691,7 +825,7 @@ private fun SyncedLyricsPanel(
 ) {
     if (lyricsState.loading) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(color = OledColors.Accent, strokeWidth = 2.5.dp)
+            CircularProgressIndicator(color = Color.White, strokeWidth = 2.5.dp)
         }
         return
     }
@@ -700,7 +834,7 @@ private fun SyncedLyricsPanel(
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(
                 text = "Chưa tìm thấy lời cho bài hát này",
-                color = OledColors.TextSecondary,
+                color = Color.White.copy(alpha = 0.65f),
                 fontSize = 15.sp,
             )
         }
@@ -711,56 +845,82 @@ private fun SyncedLyricsPanel(
         if (data.synced) LyricsClient.activeLineIndex(data.lines, positionMs) else -1
     }
     val listState = rememberLazyListState()
+    val supportsHardwareBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
     LaunchedEffect(activeIdx) {
         if (activeIdx >= 0) {
-            listState.animateScrollToItem(index = (activeIdx - 2).coerceAtLeast(0))
+            // Giữ 1 dòng quá khứ mờ ngay trên câu đang hát (đúng bố cục Apple Music / Mochy)
+            listState.animateScrollToItem(index = (activeIdx - 1).coerceAtLeast(0))
         }
     }
 
     LazyColumn(
         state = listState,
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(vertical = 8.dp),
-        contentPadding = PaddingValues(vertical = 48.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 26.dp, bottom = 120.dp),
+        verticalArrangement = Arrangement.spacedBy(22.dp),
     ) {
         itemsIndexed(data.lines, key = { i, l -> "${l.timeMs}:$i" }) { index, line ->
-            val isActive = index == activeIdx || !data.synced
-            val targetColor = when {
-                !data.synced -> OledColors.TextPrimary.copy(alpha = 0.88f)
-                isActive -> OledColors.TextPrimary
-                kotlin.math.abs(index - activeIdx) == 1 -> Color.White.copy(alpha = 0.48f)
-                else -> Color.White.copy(alpha = 0.26f)
+            val isActive = !data.synced || index == activeIdx
+            val isPast = data.synced && activeIdx >= 0 && index < activeIdx
+            val dist = if (activeIdx >= 0) abs(index - activeIdx) else 0
+
+            val targetAlpha = when {
+                !data.synced -> 0.90f
+                isActive -> 1f
+                isPast && dist == 1 -> 0.16f
+                isPast -> 0.10f
+                dist == 1 -> 0.36f
+                dist == 2 -> 0.24f
+                else -> 0.17f
             }
-            val color by animateColorAsState(
-                targetValue = targetColor,
-                animationSpec = tween(220),
-                label = "lyricColor",
+            val targetBlur = when {
+                !data.synced || !supportsHardwareBlur -> 0.dp
+                isActive -> 0.dp
+                isPast && dist == 1 -> 2.5.dp
+                isPast -> 4.dp
+                dist == 1 -> 1.8.dp
+                dist == 2 -> 3.2.dp
+                else -> 4.5.dp
+            }
+
+            val textColor by animateColorAsState(
+                targetValue = Color.White.copy(alpha = targetAlpha),
+                animationSpec = tween(260),
+                label = "lyricAlpha",
+            )
+            val blurDp by animateDpAsState(
+                targetValue = targetBlur,
+                animationSpec = tween(260),
+                label = "lyricBlur",
             )
             val scale by animateFloatAsState(
-                targetValue = if (data.synced && isActive) 1.04f else 1f,
-                animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
+                targetValue = if (data.synced && isActive) 1.03f else 1f,
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
                 label = "lyricScale",
             )
+
             Text(
                 text = line.text,
-                color = color,
-                fontSize = if (data.synced && isActive) 24.sp else 20.sp,
-                lineHeight = if (data.synced && isActive) 32.sp else 28.sp,
-                fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.SemiBold,
+                color = textColor,
+                fontSize = if (data.synced && isActive) 25.sp else 23.sp,
+                lineHeight = if (data.synced && isActive) 34.sp else 31.sp,
+                fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Bold,
                 modifier = Modifier
                     .fillMaxWidth()
                     .graphicsLayer {
                         scaleX = scale
                         scaleY = scale
                     }
-                    .clip(RoundedCornerShape(10.dp))
+                    .let { m ->
+                        if (supportsHardwareBlur && blurDp > 0.dp) {
+                            m.blur(radius = blurDp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
+                        } else m
+                    }
                     .let { m ->
                         if (data.synced && line.timeMs >= 0L) m.clickable { onSeek(line.timeMs) } else m
                     }
-                    .padding(vertical = 4.dp),
+                    .padding(vertical = 2.dp),
             )
         }
     }

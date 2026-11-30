@@ -72,10 +72,11 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.tecymisut.player.data.LibrarySnapshot
 import com.tecymisut.player.data.LibraryStore
-import com.tecymisut.player.model.GENRE_OPTIONS
+import com.tecymisut.player.model.GENRE_LIST
 import com.tecymisut.player.model.RecapPeriod
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.TrackSource
+import com.tecymisut.player.model.UiStyle
 import com.tecymisut.player.model.formatListenTotal
 import java.io.File
 import java.util.Calendar
@@ -222,7 +223,7 @@ fun GenreOnboardingScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    GENRE_OPTIONS.forEach { (genre, _) ->
+                    GENRE_LIST.forEach { genre ->
                         val selected = genre in picked
                         val bg by animateColorAsState(
                             targetValue = if (selected) OledColors.Accent else OledColors.SurfaceElevated,
@@ -299,11 +300,13 @@ fun ProfileScreen(
     library: LibrarySnapshot,
     onPickAvatar: () -> Unit,
     onRename: (String) -> Unit,
+    onChangeUiStyle: (UiStyle) -> Unit,
     onEditGenres: () -> Unit,
     onOpenRecap: () -> Unit,
     onRestoreDisliked: (Track) -> Unit,
 ) {
     val profile = library.profile
+    val isGlass = LocalUiStyle.current == UiStyle.LIQUID_GLASS
     var showRenameDialog by remember { mutableStateOf(false) }
     var draftName by remember(profile.name) { mutableStateOf(profile.name) }
 
@@ -352,12 +355,10 @@ fun ProfileScreen(
 
         // Thẻ hồ sơ cá nhân + đổi avatar
         item(key = "card_profile") {
-            Surface(
-                color = OledColors.Surface,
-                shape = RoundedCornerShape(20.dp),
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, OledColors.Divider, RoundedCornerShape(20.dp)),
+                    .glassSurface(cornerRadius = 20.dp),
             ) {
                 Row(
                     modifier = Modifier.padding(16.dp),
@@ -398,12 +399,14 @@ fun ProfileScreen(
             }
         }
 
-        // Thẻ tổng thời gian nghe + mở Recap (kiểu Mochy)
+        // Thẻ tổng thời gian nghe + mở Recap
         item(key = "card_stats") {
-            Surface(
-                color = Color.Transparent,
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier
+            val statsCardMod = if (isGlass) {
+                Modifier
+                    .fillMaxWidth()
+                    .glassSurface(cornerRadius = 20.dp, elevated = true, tint = OledColors.Accent)
+            } else {
+                Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(20.dp))
                     .background(
@@ -412,7 +415,9 @@ fun ProfileScreen(
                         )
                     )
                     .border(1.dp, OledColors.Accent.copy(alpha = 0.25f), RoundedCornerShape(20.dp))
-                    .clickable(onClick = onOpenRecap),
+            }
+            Box(
+                modifier = statsCardMod.clickable(onClick = onOpenRecap),
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
                     Row(
@@ -428,7 +433,7 @@ fun ProfileScreen(
                                 fontWeight = FontWeight.ExtraBold,
                             )
                             Text(
-                                text = "Tổng thời gian nghe · ${library.listenEvents.size} lượt phát",
+                                text = "Tổng thời gian nghe · ${library.totalCompletedPlays} lượt nghe trọn bài",
                                 color = OledColors.TextSecondary,
                                 fontSize = 13.sp,
                             )
@@ -445,7 +450,7 @@ fun ProfileScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .background(Color.White.copy(alpha = 0.08f))
+                            .background(Color.White.copy(alpha = if (isGlass) 0.12f else 0.08f))
                             .padding(horizontal = 14.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
@@ -462,14 +467,92 @@ fun ProfileScreen(
             }
         }
 
-        // Gu thể loại yêu thích
-        item(key = "card_genres") {
-            Surface(
-                color = OledColors.Surface,
-                shape = RoundedCornerShape(20.dp),
+        // Chế độ giao diện: Mặc định (OLED) ↔ Liquid Glass
+        item(key = "card_ui_style") {
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, OledColors.Divider, RoundedCornerShape(20.dp)),
+                    .glassSurface(cornerRadius = 20.dp)
+                    .padding(16.dp),
+            ) {
+                Text(
+                    text = "Chế độ giao diện",
+                    color = OledColors.TextPrimary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    UiStyle.entries.forEach { style ->
+                        val selected = profile.uiStyle == style
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(
+                                    when {
+                                        style == UiStyle.LIQUID_GLASS -> Brush.linearGradient(
+                                            listOf(
+                                                Color.White.copy(alpha = 0.22f),
+                                                Color(0xFF1E3A34).copy(alpha = 0.55f),
+                                                Color.White.copy(alpha = 0.06f),
+                                            )
+                                        )
+                                        else -> Brush.linearGradient(
+                                            listOf(Color(0xFF0A0A0D), Color(0xFF15151C))
+                                        )
+                                    }
+                                )
+                                .border(
+                                    width = if (selected) 1.5.dp else 1.dp,
+                                    color = if (selected) OledColors.Accent else Color.White.copy(alpha = 0.14f),
+                                    shape = RoundedCornerShape(16.dp),
+                                )
+                                .clickable { onChangeUiStyle(style) }
+                                .padding(12.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = style.label,
+                                    color = if (selected) OledColors.Accent else OledColors.TextPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                )
+                                if (selected) {
+                                    Icon(
+                                        Icons.Rounded.Check,
+                                        contentDescription = null,
+                                        tint = OledColors.Accent,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = style.desc,
+                                color = OledColors.TextSecondary,
+                                fontSize = 11.sp,
+                                lineHeight = 15.sp,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Gu thể loại yêu thích
+        item(key = "card_genres") {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .glassSurface(cornerRadius = 20.dp),
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(
@@ -484,7 +567,7 @@ fun ProfileScreen(
                     }
                     if (profile.selectedGenres.isEmpty()) {
                         Text(
-                            text = "Chưa chọn thể loại nào. Bấm 'Đổi gu' để chọn V-Pop, Hip-Hop, Cloud Rap...",
+                            text = "Chưa chọn thể loại nào. Bấm 'Đổi gu' để chọn V-Pop, New Wave, Cloud Rap...",
                             color = OledColors.TextSecondary,
                             fontSize = 13.sp,
                         )
@@ -501,7 +584,7 @@ fun ProfileScreen(
                                     fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(16.dp))
-                                        .background(OledColors.SurfaceElevated)
+                                        .background(if (isGlass) Color.White.copy(alpha = 0.12f) else OledColors.SurfaceElevated)
                                         .padding(horizontal = 12.dp, vertical = 6.dp),
                                 )
                             }
@@ -538,10 +621,10 @@ fun ProfileScreen(
             }
         } else {
             items(library.disliked, key = { "dis:${it.id}" }) { track ->
-                Surface(
-                    color = OledColors.Surface,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth(),
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .glassSurface(cornerRadius = 14.dp, showBorderInDefault = false),
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -618,8 +701,7 @@ fun RecapScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 6.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(OledColors.SurfaceElevated)
+                    .glassSurface(cornerRadius = 14.dp, elevated = true, showBorderInDefault = false)
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -650,13 +732,13 @@ fun RecapScreen(
                 label = "recapContent",
                 modifier = Modifier.weight(1f),
             ) { data ->
-                if (data.totalPlays == 0) {
+                if (data.totalPlays == 0 && data.totalSeconds == 0) {
                     Box(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = "Nghe vài bài hát để hiện thống kê $subtitle nhé!",
+                            text = "Nghe trọn bài hát để hiện thống kê $subtitle nhé!",
                             color = OledColors.TextSecondary,
                             fontSize = 14.sp,
                         )
@@ -668,12 +750,10 @@ fun RecapScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         item(key = "hero") {
-                            Surface(
-                                color = OledColors.Surface,
-                                shape = RoundedCornerShape(20.dp),
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .border(1.dp, OledColors.Divider, RoundedCornerShape(20.dp)),
+                                    .glassSurface(cornerRadius = 20.dp),
                             ) {
                                 Column(modifier = Modifier.padding(18.dp)) {
                                     Text("TỔNG THỜI GIAN NGHE", color = OledColors.TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
@@ -681,7 +761,7 @@ fun RecapScreen(
                                     Text(formatListenTotal(data.totalSeconds), color = OledColors.Accent, fontSize = 36.sp, fontWeight = FontWeight.ExtraBold)
                                     Spacer(Modifier.height(14.dp))
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        MiniStat("Lượt phát", "${data.totalPlays}")
+                                        MiniStat("Lượt trọn bài", "${data.totalPlays}")
                                         MiniStat("Bài hát", "${data.uniqueTracks}")
                                         MiniStat("Nghệ sĩ", "${data.uniqueArtists}")
                                     }
@@ -689,49 +769,50 @@ fun RecapScreen(
                             }
                         }
 
-                        item(key = "top_tracks_h") {
-                            Text("Nghe nhiều nhất", color = OledColors.TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
-                        }
+                        if (data.topTracks.isNotEmpty()) {
+                            item(key = "top_tracks_h") {
+                                Text("Nghe nhiều nhất", color = OledColors.TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+                            }
 
-                        itemsIndexed(data.topTracks, key = { _, s -> "rt:${s.trackId}" }) { idx, stat ->
-                            Surface(
-                                color = OledColors.Surface,
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        val isLocal = stat.trackId.startsWith("local:")
-                                        onPlayTrack(
-                                            Track(
-                                                id = stat.trackId,
-                                                title = stat.title,
-                                                artist = stat.artist,
-                                                thumbUrl = stat.thumbUrl,
-                                                source = if (isLocal) TrackSource.LOCAL else TrackSource.YOUTUBE,
+                            itemsIndexed(data.topTracks, key = { _, s -> "rt:${s.trackId}" }) { idx, stat ->
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .glassSurface(cornerRadius = 14.dp, showBorderInDefault = false)
+                                        .clickable {
+                                            val isLocal = stat.trackId.startsWith("local:")
+                                            onPlayTrack(
+                                                Track(
+                                                    id = stat.trackId,
+                                                    title = stat.title,
+                                                    artist = stat.artist,
+                                                    thumbUrl = stat.thumbUrl,
+                                                    source = if (isLocal) TrackSource.LOCAL else TrackSource.YOUTUBE,
+                                                )
                                             )
-                                        )
-                                    },
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
+                                        },
                                 ) {
-                                    Text(
-                                        text = "#${idx + 1}",
-                                        color = if (idx < 3) OledColors.Accent else OledColors.TextSecondary,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        modifier = Modifier.width(30.dp),
-                                    )
-                                    CoverArt(url = stat.thumbUrl, size = 46.dp, cornerRadius = 8.dp)
-                                    Spacer(Modifier.width(12.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(stat.title, color = OledColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(stat.artist, color = OledColors.TextSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                    Column(horizontalAlignment = Alignment.End) {
-                                        Text("${stat.playCount} lượt", color = OledColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                        Text(formatListenTotal(stat.totalSec), color = OledColors.TextSecondary, fontSize = 11.sp)
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = "#${idx + 1}",
+                                            color = if (idx < 3) OledColors.Accent else OledColors.TextSecondary,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            modifier = Modifier.width(30.dp),
+                                        )
+                                        CoverArt(url = stat.thumbUrl, size = 46.dp, cornerRadius = 8.dp)
+                                        Spacer(Modifier.width(12.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(stat.title, color = OledColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(stat.artist, color = OledColors.TextSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                        Column(horizontalAlignment = Alignment.End) {
+                                            Text("${stat.playCount} lượt", color = OledColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                            Text(formatListenTotal(stat.totalSec), color = OledColors.TextSecondary, fontSize = 11.sp)
+                                        }
                                     }
                                 }
                             }
@@ -742,10 +823,10 @@ fun RecapScreen(
                                 Text("Top nghệ sĩ", color = OledColors.TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
                             }
                             itemsIndexed(data.topArtists, key = { _, a -> "ra:${a.artist}" }) { idx, art ->
-                                Surface(
-                                    color = OledColors.Surface,
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier.fillMaxWidth(),
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .glassSurface(cornerRadius = 14.dp, showBorderInDefault = false),
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),

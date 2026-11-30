@@ -90,8 +90,10 @@ class PlayerController(
 
     // Theo dõi thời gian nghe thật của bài đang phát để ghi vào thống kê / Recap
     private var trackedSong: Track? = null
+    private var trackedDurationMs: Long = 0L
     private var accumulatedListenMs: Long = 0L
     private var playingSinceMs: Long = 0L
+    private var completedCurrentRun: Boolean = false
 
     private val listener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -114,7 +116,7 @@ class PlayerController(
                     prefetchNextTrack()
                 }
                 Player.STATE_ENDED -> {
-                    flushListenSession()
+                    flushListenSession(endedNaturally = true)
                     _uiState.update { it.copy(isBuffering = false) }
                     handleTrackEnded()
                 }
@@ -171,8 +173,10 @@ class PlayerController(
 
     private fun activateTrack(track: Track, queue: List<Track>, index: Int) {
         trackedSong = track
+        trackedDurationMs = track.durationSec * 1000L
         accumulatedListenMs = 0L
         playingSinceMs = 0L
+        completedCurrentRun = false
 
         _uiState.update {
             it.copy(
@@ -288,6 +292,7 @@ class PlayerController(
             RepeatMode.ONE -> {
                 trackedSong = st.currentTrack
                 accumulatedListenMs = 0L
+                completedCurrentRun = false
                 controller?.seekTo(0L)
                 controller?.play()
             }
@@ -306,13 +311,20 @@ class PlayerController(
         }
     }
 
-    private fun flushListenSession() {
+    private fun flushListenSession(endedNaturally: Boolean = false) {
         accumulateElapsed()
         val song = trackedSong
         val secs = (accumulatedListenMs / 1000L).toInt()
         accumulatedListenMs = 0L
-        if (song != null && secs >= 5) {
-            libraryStore.recordListen(song, secs)
+        if (song == null) return
+        val durSec = (trackedDurationMs / 1000L).toInt().takeIf { it > 0 } ?: song.durationSec
+        val completed = !completedCurrentRun && (
+            (endedNaturally && (durSec < 15 || secs >= (durSec * 0.5).toInt())) ||
+                (durSec >= 15 && secs >= (durSec * 0.85).toInt())
+            )
+        if (completed) completedCurrentRun = true
+        if (completed || secs >= 5) {
+            libraryStore.recordListen(song, secs, completed)
         }
     }
 
@@ -444,6 +456,7 @@ class PlayerController(
         val c = controller ?: return
         val pos = c.currentPosition.coerceAtLeast(0L)
         val dur = c.duration.takeIf { it > 0L } ?: ((_uiState.value.currentTrack?.durationSec ?: 0) * 1000L)
+        if (dur > 0L) trackedDurationMs = dur
         _progress.value = PlaybackProgress(positionMs = pos, durationMs = dur)
     }
 

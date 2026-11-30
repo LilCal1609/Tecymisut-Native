@@ -3,6 +3,7 @@ package com.tecymisut.player
 import com.tecymisut.player.data.InnerTubeClient
 import com.tecymisut.player.data.LibraryStore
 import com.tecymisut.player.data.LyricsClient
+import com.tecymisut.player.model.GENRE_QUERIES
 import com.tecymisut.player.model.ListenEvent
 import com.tecymisut.player.model.RecapPeriod
 import com.tecymisut.player.model.Track
@@ -12,6 +13,7 @@ import com.tecymisut.player.model.formatListenTotal
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Calendar
 
@@ -121,32 +123,46 @@ class InnerTubeParserTest {
     }
 
     @Test
-    fun buildRecap_filtersByMonthAndYearAndRanksCorrectly() {
+    fun buildRecap_countsOnlyCompletedPlaysWhileSummingAllListenTime() {
         val now = Calendar.getInstance().apply { set(2026, Calendar.NOVEMBER, 30, 12, 0, 0) }.timeInMillis
         val sameMonth = Calendar.getInstance().apply { set(2026, Calendar.NOVEMBER, 10, 10, 0, 0) }.timeInMillis
         val prevMonth = Calendar.getInstance().apply { set(2026, Calendar.OCTOBER, 5, 10, 0, 0) }.timeInMillis
         val prevYear = Calendar.getInstance().apply { set(2025, Calendar.NOVEMBER, 5, 10, 0, 0) }.timeInMillis
 
         val events = listOf(
-            ListenEvent("a", "Bài A", "Ca Sĩ 1", null, sameMonth, 180),
-            ListenEvent("a", "Bài A", "Ca Sĩ 1", null, now, 200),
-            ListenEvent("b", "Bài B", "Ca Sĩ 2", null, prevMonth, 300),
-            ListenEvent("c", "Bài C", "Ca Sĩ 3", null, prevYear, 400),
+            ListenEvent("a", "Bài A", "Ca Sĩ 1", null, sameMonth, 180, completed = true),
+            ListenEvent("a", "Bài A", "Ca Sĩ 1", null, now, 200, completed = true),
+            // Nghe dở 40 giây rồi chuyển bài: vẫn cộng thời gian nhưng KHÔNG tăng lượt nghe
+            ListenEvent("a", "Bài A", "Ca Sĩ 1", null, now, 40, completed = false),
+            ListenEvent("d", "Bài Dở", "Ca Sĩ 4", null, now, 35, completed = false),
+            ListenEvent("b", "Bài B", "Ca Sĩ 2", null, prevMonth, 300, completed = true),
+            ListenEvent("c", "Bài C", "Ca Sĩ 3", null, prevYear, 400, completed = true),
         )
 
         val monthRecap = LibraryStore.buildRecap(events, RecapPeriod.MONTH, now)
         assertEquals(2, monthRecap.totalPlays)
-        assertEquals(380, monthRecap.totalSeconds)
+        assertEquals(455, monthRecap.totalSeconds)
+        assertEquals(1, monthRecap.uniqueTracks)
         assertEquals("a", monthRecap.topTracks.first().trackId)
         assertEquals(2, monthRecap.topTracks.first().playCount)
 
         val yearRecap = LibraryStore.buildRecap(events, RecapPeriod.YEAR, now)
         assertEquals(3, yearRecap.totalPlays)
-        assertEquals(680, yearRecap.totalSeconds)
+        assertEquals(755, yearRecap.totalSeconds)
         assertEquals(2, yearRecap.uniqueArtists)
 
         val allRecap = LibraryStore.buildRecap(events, RecapPeriod.ALL, now)
         assertEquals(4, allRecap.totalPlays)
-        assertEquals(1080, allRecap.totalSeconds)
+        assertEquals(1155, allRecap.totalSeconds)
+    }
+
+    @Test
+    fun vietnameseGenres_targetUndergroundArtists() {
+        val newWave = GENRE_QUERIES["New Wave"].orEmpty().joinToString(" ")
+        val cloudRap = GENRE_QUERIES["Cloud Rap"].orEmpty().joinToString(" ")
+        assertTrue(newWave.contains("Kiddi") && newWave.contains("Lil Liem"))
+        assertTrue(newWave.contains("Hoo") && newWave.contains("Eren"))
+        assertTrue(cloudRap.contains("Lil Liem") && cloudRap.contains("Kiddi"))
+        assertTrue(cloudRap.contains("Eren") && cloudRap.contains("Hoo"))
     }
 }

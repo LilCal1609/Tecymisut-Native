@@ -7,6 +7,11 @@ enum class TrackSource {
     LOCAL,
 }
 
+enum class UiStyle(val label: String, val desc: String) {
+    DEFAULT("Mặc định (OLED)", "Nền đen thuần OLED tối giản, tiết kiệm pin"),
+    LIQUID_GLASS("Liquid Glass", "Thẻ kính trong suốt, viền bắt sáng & nền loang màu"),
+}
+
 @Immutable
 data class Track(
     val id: String,
@@ -52,6 +57,7 @@ data class UserProfile(
     val avatarPath: String? = null,
     val selectedGenres: List<String> = emptyList(),
     val onboardingDone: Boolean = false,
+    val uiStyle: UiStyle = UiStyle.DEFAULT,
 )
 
 @Immutable
@@ -62,6 +68,7 @@ data class ListenEvent(
     val thumbUrl: String?,
     val timestampMs: Long,
     val listenedSec: Int,
+    val completed: Boolean = false,
 )
 
 @Immutable
@@ -97,22 +104,25 @@ enum class RecapPeriod(val label: String) {
     ALL("Tất cả"),
 }
 
-val GENRE_OPTIONS: List<Pair<String, String>> = listOf(
-    "V-Pop" to "V-Pop hit mới nhất",
-    "Hip-Hop" to "Vietnamese hip hop rap",
-    "K-Pop" to "K-Pop top songs",
-    "New Wave" to "New Wave synthpop",
-    "Cloud Rap" to "Cloud Rap melodic rap",
-    "R&B" to "R&B chill",
-    "Indie" to "Indie Việt chill",
-    "US-UK" to "US UK Pop hits",
-    "Lo-Fi" to "Lo-Fi hip hop beats",
-    "Ballad" to "Ballad Việt buồn",
-    "EDM" to "EDM Vinahouse remix",
-    "J-Pop" to "J-Pop anime hits",
-    "Phonk" to "Phonk drift",
-    "Rock" to "Alternative Rock",
+// Danh sách thể loại kèm các cụm tìm kiếm nhắm đúng cộng đồng nghe nhạc Việt Nam
+val GENRE_QUERIES: Map<String, List<String>> = mapOf(
+    "V-Pop" to listOf("V-Pop hit mới nhất"),
+    "Hip-Hop" to listOf("Rap Việt underground hip hop", "MCK Obito Wxrdie"),
+    "K-Pop" to listOf("K-Pop top songs"),
+    "New Wave" to listOf("Kiddi Lil Liem", "Hoo Eren nhạc", "BIG WIND Lil Liem"),
+    "Cloud Rap" to listOf("Lil Liem Kiddi cloud rap", "Eren Hoo Dangrangto", "cloud rap việt"),
+    "R&B" to listOf("R&B Việt chill"),
+    "Indie" to listOf("Indie Việt chill"),
+    "US-UK" to listOf("US UK Pop hits"),
+    "Lo-Fi" to listOf("Lo-Fi Việt chill beats"),
+    "Ballad" to listOf("Ballad Việt buồn"),
+    "EDM" to listOf("EDM Vinahouse remix"),
+    "J-Pop" to listOf("J-Pop anime hits"),
+    "Phonk" to listOf("Phonk drift"),
+    "Rock" to listOf("Rock Việt alternative"),
 )
+
+val GENRE_LIST: List<String> = GENRE_QUERIES.keys.toList()
 
 fun formatDuration(seconds: Int): String {
     val safe = seconds.coerceAtLeast(0)
