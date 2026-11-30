@@ -1,9 +1,13 @@
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashSet;
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
+use tokio::sync::oneshot;
+
+static OAUTH_CANCEL: OnceLock<Mutex<Option<oneshot::Sender<()>>>> = OnceLock::new();
 
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -165,20 +169,45 @@ fn parse_duration(s: &str) -> Option<i32> {
 /// Mở trình duyệt đăng nhập Google và lắng nghe 1 lượt callback cục bộ 127.0.0.1:43821 để nhận mã PKCE
 #[tauri::command]
 async fn start_google_oauth(auth_url: String) -> Result<String, String> {
+    // Huỷ phiên lắng nghe cũ (nếu người dùng bấm lại) để giải phóng cổng 43821 ngay lập tức
+    let slot = OAUTH_CANCEL.get_or_init(|| Mutex::new(None));
+    if let Ok(mut guard) = slot.lock() {
+        if let Some(prev) = guard.take() {
+            let _ = prev.send(());
+        }
+    }
+    tokio::time::sleep(Duration::from_millis(80)).await;
+
     let listener = TcpListener::bind("127.0.0.1:43821")
         .await
         .map_err(|e| format!("Không mở được cổng callback cục bộ: {e}"))?;
 
+    let (cancel_tx, mut cancel_rx) = oneshot::channel::<()>();
+    if let Ok(mut guard) = slot.lock() {
+        *guard = Some(cancel_tx);
+    }
+
+    // Dùng rundll32 url.dll,FileProtocolHandler để Windows KHÔNG cắt mất dấu '&' trong URL OAuth
     #[cfg(target_os = "windows")]
     {
-        std::process::Command::new("cmd")
-            .args(["/C", "start", "", &auth_url])
+        std::process::Command::new("rundll32")
+            .args(["url.dll,FileProtocolHandler", &auth_url])
             .spawn()
             .map_err(|e| format!("Không mở được trình duyệt: {e}"))?;
     }
 
-    let (mut socket, _) = tokio::time::timeout(Duration::from_secs(180), listener.accept())
-        .await
+    let accept_res = tokio::select! {
+        _ = &mut cancel_rx => {
+            return Err("Đã huỷ phiên đăng nhập trước đó".to_string());
+        }
+        res = tokio::time::timeout(Duration::from_secs(180), listener.accept()) => res,
+    };
+
+    if let Ok(mut guard) = slot.lock() {
+        *guard = None;
+    }
+
+    let (mut socket, _) = accept_res
         .map_err(|_| "Hết thời gian chờ đăng nhập Google".to_string())?
         .map_err(|e| e.to_string())?;
 
@@ -187,15 +216,20 @@ async fn start_google_oauth(auth_url: String) -> Result<String, String> {
     let req_str = String::from_utf8_lossy(&buf[..n]);
     let first_line = req_str.lines().next().unwrap_or("");
     let path = first_line.split_whitespace().nth(1).unwrap_or("");
-    let code = path
-        .split('?')
-        .nth(1)
-        .and_then(|q| {
-            q.split('&')
-                .find_map(|kv| kv.strip_prefix("code=").map(|v| v.to_string()))
-        });
+    let query = path.split('?').nth(1).unwrap_or("");
 
-    let html = "<!doctype html><html><meta charset='utf-8'><body style='background:#080b0e;color:#fff;font-family:sans-serif;text-align:center;padding:60px'><h2>Đăng nhập thành công!</h2><p>Bạn có thể đóng tab này và quay lại ứng dụng Tecymisut.</p></body></html>";
+    let code = query
+        .split('&')
+        .find_map(|kv| kv.strip_prefix("code=").map(|v| v.to_string()));
+    let err_msg = query
+        .split('&')
+        .find_map(|kv| kv.strip_prefix("error_description=").or_else(|| kv.strip_prefix("error=")).map(|v| v.replace('+', " ")));
+
+    let html = if code.is_some() {
+        "<!doctype html><html><meta charset='utf-8'><body style='background:#080b0e;color:#fff;font-family:sans-serif;text-align:center;padding:60px'><h2 style='color:#2ee6a6'>Đăng nhập thành công!</h2><p>Bạn có thể đóng tab này và quay lại ứng dụng Tecymisut.</p></body></html>"
+    } else {
+        "<!doctype html><html><meta charset='utf-8'><body style='background:#080b0e;color:#fff;font-family:sans-serif;text-align:center;padding:60px'><h2 style='color:#ff7a7a'>Đăng nhập chưa hoàn tất</h2><p>Hãy quay lại Tecymisut và thử lại.</p></body></html>"
+    };
     let resp = format!(
         "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
         html.len(),
@@ -203,7 +237,13 @@ async fn start_google_oauth(auth_url: String) -> Result<String, String> {
     );
     let _ = socket.write_all(resp.as_bytes()).await;
 
-    code.ok_or_else(|| "Không nhận được mã xác thực từ Google".to_string())
+    if let Some(c) = code {
+        Ok(c)
+    } else if let Some(e) = err_msg {
+        Err(format!("Google trả về lỗi: {e}"))
+    } else {
+        Err("Không nhận được mã xác thực từ Google (hãy kiểm tra Redirect URL http://127.0.0.1:43821/auth-callback trên Supabase)".to_string())
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
