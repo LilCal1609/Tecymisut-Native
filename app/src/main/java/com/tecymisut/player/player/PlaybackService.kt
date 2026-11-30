@@ -124,8 +124,10 @@ class PlaybackService : MediaSessionService() {
         mediaSession = MediaSession.Builder(this, player)
             .setSessionActivity(sessionActivity)
             .setCallback(callback)
-            .setCustomLayout(buildCustomButtons(isLiked = false, repeatMode = RepeatMode.OFF))
             .build()
+            .also { s ->
+                s.setCustomLayout(buildCustomButtons(isLiked = false, repeatMode = RepeatMode.OFF))
+            }
 
         NotificationActionBridge.onUpdateCustomLayout = { liked, repeat ->
             mediaSession?.setCustomLayout(buildCustomButtons(liked, repeat))
@@ -133,14 +135,18 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun buildCustomButtons(isLiked: Boolean, repeatMode: RepeatMode): List<CommandButton> {
-        val likeBtn = CommandButton.Builder()
+        val likeBtn = CommandButton.Builder(
+            if (isLiked) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED
+        )
             .setDisplayName(if (isLiked) "Bỏ thích" else "Yêu thích")
-            .setIconResId(if (isLiked) R.drawable.ic_notif_heart_filled else R.drawable.ic_notif_heart_outline)
+            .setCustomIconResId(if (isLiked) R.drawable.ic_notif_heart_filled else R.drawable.ic_notif_heart_outline)
             .setSessionCommand(SessionCommand(NotificationActionBridge.ACTION_TOGGLE_LIKE, Bundle.EMPTY))
             .build()
-        val repeatBtn = CommandButton.Builder()
+        val repeatBtn = CommandButton.Builder(
+            if (repeatMode == RepeatMode.ONE) CommandButton.ICON_REPEAT_ONE else CommandButton.ICON_REPEAT_ALL
+        )
             .setDisplayName("Lặp lại")
-            .setIconResId(if (repeatMode == RepeatMode.ONE) R.drawable.ic_notif_repeat_one else R.drawable.ic_notif_repeat)
+            .setCustomIconResId(if (repeatMode == RepeatMode.ONE) R.drawable.ic_notif_repeat_one else R.drawable.ic_notif_repeat)
             .setSessionCommand(SessionCommand(NotificationActionBridge.ACTION_CYCLE_REPEAT, Bundle.EMPTY))
             .build()
         return listOf(likeBtn, repeatBtn)
