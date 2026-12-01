@@ -1005,7 +1005,7 @@ fun FullPlayerSheet(
                                         .size(34.dp)
                                         .clip(CircleShape)
                                         .background(Color(0x99121A26))
-                                        .border(1.dp, OledColors.Accent.copy(alpha = 0.72f), CircleShape)
+                                        .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
                                         .clickable {
                                             bumpZen()
                                             exportAspect = ExportAspect.LANDSCAPE_16_9
@@ -1017,7 +1017,7 @@ fun FullPlayerSheet(
                                         },
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Icon(Icons.Rounded.Download, contentDescription = "Lưu MXH 1080p", tint = OledColors.Accent, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Rounded.Download, contentDescription = "Lưu Đĩa & Lyrics", tint = Color.White, modifier = Modifier.size(18.dp))
                                 }
                                 Box(
                                     modifier = Modifier
@@ -1370,7 +1370,11 @@ fun FullPlayerSheet(
                                     .size(40.dp)
                                     .clip(CircleShape)
                                     .background(Color(0xA6121A26))
-                                    .border(1.dp, OledColors.Accent.copy(alpha = 0.72f), CircleShape)
+                                    .border(
+                                        1.dp,
+                                        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.40f), Color.White.copy(alpha = 0.10f))),
+                                        CircleShape,
+                                    )
                                     .clickable {
                                         exportAspect = ExportAspect.PORTRAIT_9_16
                                         exportStartSec = (progress.positionMs / 1000L).toInt()
@@ -1383,8 +1387,8 @@ fun FullPlayerSheet(
                             ) {
                                 Icon(
                                     Icons.Rounded.Download,
-                                    contentDescription = "Lưu MXH 1080p",
-                                    tint = OledColors.Accent,
+                                    contentDescription = "Lưu Đĩa & Lyrics",
+                                    tint = Color.White,
                                     modifier = Modifier.size(19.dp),
                                 )
                             }
@@ -1601,14 +1605,6 @@ fun FullPlayerSheet(
                         }
                         SmallPlayerPill(icon = Icons.Rounded.PlaylistAdd, label = "Playlist", tint = Color.White) {
                             onAddToPlaylist(track)
-                        }
-                        SmallPlayerPill(icon = Icons.Rounded.Download, label = "Lưu MXH", tint = OledColors.Accent) {
-                            exportAspect = ExportAspect.PORTRAIT_9_16
-                            exportStartSec = (progress.positionMs / 1000L).toInt()
-                            exportPreviewPosMs = progress.positionMs
-                            exportPreviewPlaying = false
-                            exportStatus = null
-                            showExportDialog = true
                         }
                     }
 

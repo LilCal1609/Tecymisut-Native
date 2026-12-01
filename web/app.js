@@ -2345,7 +2345,7 @@ function renderPlayerSheet(isLiked) {
           <button class="pill-btn sm" id="lyr-plus" title="Tới lời 100ms">+100ms</button>
           <button class="pill-btn sm ${sleepActive ? 'primary' : ''}" id="sheet-sleep">${ico('moon', 14)}<span>Hẹn giờ</span></button>
           <button class="pill-btn sm" id="sheet-queue">${ico('queue', 14)}<span>Hàng đợi</span></button>
-          <button class="pill-btn primary sm" id="sheet-export" title="Cắt & Lưu video 1080p hoặc ảnh PNG Đĩa & Lyrics">${ico('download', 14)}<span>Lưu MXH</span></button>
+          <button class="icon-btn" id="sheet-export" aria-label="Tải Đĩa & Lyrics" title="Tải Đĩa & Lyrics (1080p)">${ico('download', 18)}</button>
         </div>
       </div>
 
