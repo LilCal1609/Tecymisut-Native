@@ -400,6 +400,7 @@ class PlayerController(
                     playAtIndex(matchingNext)
                 } else {
                     // Tự động tìm & phát bài tiếp theo cùng gu (nhạc Việt → nhạc Việt) thay vì đứng im tạm dừng!
+                    NotificationActionBridge.isTransitioningTrack = true
                     autoplayJob?.cancel()
                     autoplayJob = scope.launch {
                         val recentIds = libraryStore.state.value.recent.take(15).mapTo(HashSet()) { it.id }
@@ -411,6 +412,8 @@ class PlayerController(
                             activateTrack(firstNew, mergedQueue, idx)
                         } else if (remaining.isNotEmpty()) {
                             playAtIndex(remaining.first())
+                        } else {
+                            NotificationActionBridge.isTransitioningTrack = false
                         }
                     }
                 }
@@ -450,8 +453,10 @@ class PlayerController(
 
     private fun startLoading(track: Track) {
         loadJob?.cancel()
+        NotificationActionBridge.isTransitioningTrack = true
         loadJob = scope.launch {
             val c = ensureController() ?: run {
+                NotificationActionBridge.isTransitioningTrack = false
                 _uiState.update { it.copy(isBuffering = false, error = "Không kết nối được trình phát nền") }
                 return@launch
             }
@@ -504,6 +509,8 @@ class PlayerController(
                         error = e.message ?: "Lỗi tải bài hát",
                     )
                 }
+            } finally {
+                NotificationActionBridge.isTransitioningTrack = false
             }
         }
     }

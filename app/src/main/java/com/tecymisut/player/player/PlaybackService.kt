@@ -55,6 +55,7 @@ object NotificationActionBridge {
     const val VIVO_SUPPORT_ACTION = "com.vivo.musicwidgetmix.support.service"
 
     @Volatile var systemDynamicIslandEnabled: Boolean = true
+    @Volatile var isTransitioningTrack: Boolean = false
     @Volatile var onToggleLike: (() -> Unit)? = null
     @Volatile var onCycleRepeat: (() -> Unit)? = null
     @Volatile var onNext: (() -> Unit)? = null
@@ -269,6 +270,16 @@ class PlaybackService : MediaSessionService() {
             .setSessionCommand(SessionCommand(NotificationActionBridge.ACTION_CYCLE_REPEAT, Bundle.EMPTY))
             .build()
         return listOf(likeBtn, repeatBtn)
+    }
+
+    override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
+        // Giữ foreground liên tục lúc chuyển bài ở nền để Android 14–16 không báo ForegroundServiceStartNotAllowedException
+        val keepForeground = startInForegroundRequired || NotificationActionBridge.isTransitioningTrack
+        try {
+            super.onUpdateNotification(session, keepForeground)
+        } catch (_: Exception) {
+            runCatching { super.onUpdateNotification(session, false) }
+        }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession

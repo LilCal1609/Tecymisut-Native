@@ -652,8 +652,8 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Dynamic Island hệ thống (Atomic Island / Live Alerts)", color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                                Text("Hiện trình phát trên đảo động hệ thống (OriginOS Atomic Island, HyperOS, ColorOS, One UI, Android 16+)", color = OledColors.TextSecondary, fontSize = 11.sp)
+                                Text("Dynamic Island hệ thống (Đảo Origin / Live Alerts)", color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Gửi tín hiệu đảo động hệ thống (Android 16+, HyperOS, ColorOS, One UI). Lưu ý: trên OriginOS 6, Đảo Origin chỉ hỗ trợ danh sách app đối tác sẵn của Vivo (Music, Spotify); thanh thông báo 5 nút vẫn chạy đầy đủ.", color = OledColors.TextSecondary, fontSize = 11.sp)
                             }
                             Spacer(Modifier.width(8.dp))
                             Switch(
@@ -664,27 +664,24 @@ fun SettingsScreen(
                         }
                         TextButton(
                             onClick = {
-                                val openedOriginOs = runCatching {
-                                    val originIntent = Intent("vivo.settings.MUSIC_WIDGET_ANIM_SETTINGS")
-                                    settingsCtx.startActivity(originIntent)
-                                    true
-                                }.getOrDefault(false)
-                                if (!openedOriginOs) {
-                                    runCatching {
-                                        val i = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                                                putExtra(Settings.EXTRA_APP_PACKAGE, settingsCtx.packageName)
-                                            }
-                                        } else {
-                                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${settingsCtx.packageName}"))
+                                val candidates = listOf(
+                                    Intent("com.vivo.musicwidgetmix.WidgetAppEdit"),
+                                    Intent("com.vivo.systemui.statusbar.notification.settings.StatusbarSettingActivity"),
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                            putExtra(Settings.EXTRA_APP_PACKAGE, settingsCtx.packageName)
                                         }
-                                        settingsCtx.startActivity(i)
-                                    }
+                                    } else {
+                                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${settingsCtx.packageName}"))
+                                    },
+                                )
+                                for (intent in candidates) {
+                                    if (runCatching { settingsCtx.startActivity(intent); true }.getOrDefault(false)) break
                                 }
                             },
                             contentPadding = PaddingValues(0.dp),
                         ) {
-                            Text("Mở cài đặt Thông báo / Đảo nguyên tử của máy →", color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("Mở cài đặt Trình phát Origin / Đảo Origin của máy →", color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
 
                         Row(
