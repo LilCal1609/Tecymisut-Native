@@ -1,10 +1,51 @@
 // Tecymisut Windows Desktop (Tauri v2) + Web / iOS PWA
-// Đồng bộ tính năng với Android v1.0.28 + chung tài khoản Google & Supabase library_backups
+// Thiết kế chuẩn UI/UX Pro Max: 100% Vector SVG Icons (không emoji), Liquid Glass Obsidian,
+// đồng bộ đầy đủ tính năng Android v1.0.28 + tự tải & cài đè cập nhật 1 chạm.
 
 const SUPABASE_URL = 'https://ykekybcmliysyvqfyytx.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_WsvPSq1B93IpX_wMdnXKyA_ZiQ2vkqT';
 const IS_TAURI = Boolean(window.__TAURI_INTERNALS__ || window.__TAURI__);
 const tauriInvoke = () => window.__TAURI_INTERNALS__?.invoke || window.__TAURI__?.core?.invoke;
+
+// ---- Unified Lucide-Style Crisp SVG Icon Library (Zero Emoji!) ----
+const SVG_PATHS = {
+  home: '<path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  library: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+  sliders: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M2 14h4M10 8h4M18 16h4"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 5-6 8-6s6.5 2 8 6"/>',
+  play: '<polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/>',
+  pause: '<rect x="6" y="4" width="4" height="16" rx="1" fill="currentColor" stroke="none"/><rect x="14" y="4" width="4" height="16" rx="1" fill="currentColor" stroke="none"/>',
+  prev: '<polygon points="19 20 9 12 19 4 19 20" fill="currentColor" stroke="none"/><line x1="5" y1="5" x2="5" y2="19" stroke-width="2.2"/>',
+  next: '<polygon points="5 4 15 12 5 20 5 4" fill="currentColor" stroke="none"/><line x1="19" y1="5" x2="19" y2="19" stroke-width="2.2"/>',
+  shuffle: '<path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/>',
+  repeat: '<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
+  repeat1: '<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/><path d="M11 10h1v4"/>',
+  heart: '<path d="M19.5 12.5 12 20l-7.5-7.5A5 5 0 0 1 12 5.6a5 5 0 0 1 7.5 6.9Z"/>',
+  heartFill: '<path d="M19.5 12.5 12 20l-7.5-7.5A5 5 0 0 1 12 5.6a5 5 0 0 1 7.5 6.9Z" fill="currentColor"/>',
+  thumbsDown: '<path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  disc: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/>',
+  sparkles: '<path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9Z"/>',
+  queue: '<path d="M4 6h16M4 12h10M4 18h10"/><polygon points="18 12 22 15 18 18" fill="currentColor" stroke="none"/>',
+  moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  volume: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a9 9 0 0 1 0 14"/>',
+  volumeMute: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="m22 9-6 6M16 9l6 6"/>',
+  refresh: '<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>',
+  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
+  upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>',
+  swap: '<path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/>',
+  chevronDown: '<path d="m6 9 6 6 6-6"/>',
+  close: '<path d="M18 6 6 18M6 6l12 12"/>',
+  edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+  lyrics: '<path d="M4 7h12M4 12h16M4 17h9"/>',
+};
+
+function ico(name, size = 18) {
+  const path = SVG_PATHS[name] || SVG_PATHS.music;
+  return `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+}
 
 // Bộ 14 thể loại đồng bộ 1:1 với Android Track.kt
 const GENRE_QUERIES = {
@@ -24,29 +65,19 @@ const GENRE_QUERIES = {
   'Rock': ['Rock Việt alternative', 'Bức Tường Ngọt Cá Hồi Hoang', 'alternative rock hits'],
 };
 
-// Đề xuất mặc định lần đầu mở app (đồng bộ 1:1 với Android v1.0.28)
 const DEFAULT_YOUTH_SECTIONS = [
-  {
-    title: 'Thịnh hành · Rap & Nhạc trẻ Việt',
-    queries: ['MCK B Ray Obito Wxrdie', 'tlinh Low G HIEUTHUHAI Wren Evans'],
-  },
-  {
-    title: 'New Wave · Underground Việt',
-    queries: ['Lil Liem Kiddi Dangrangto', 'Hoo Eren BIG WIND Lil Liem'],
-  },
-  {
-    title: 'V-Pop & R&B nghe mãi không chán',
-    queries: ['Sơn Tùng SOOBIN V-Pop hit mới nhất', 'R&B Việt chill VSTRA Grey D Vũ'],
-  },
+  { title: 'Thịnh hành · Rap & Nhạc trẻ Việt', queries: ['MCK B Ray Obito Wxrdie', 'tlinh Low G HIEUTHUHAI Wren Evans'] },
+  { title: 'New Wave · Underground Việt', queries: ['Lil Liem Kiddi Dangrangto', 'Hoo Eren BIG WIND Lil Liem'] },
+  { title: 'V-Pop & R&B nghe mãi không chán', queries: ['Sơn Tùng SOOBIN V-Pop hit mới nhất', 'R&B Việt chill VSTRA Grey D Vũ'] },
 ];
 
 const MOODS = [
-  { title: 'Đêm muộn', query: 'Lil Liem Kiddi chill đêm khuya', color: '#1D2D44' },
-  { title: 'Buồn', query: 'nhạc Việt buồn chill ballad', color: '#3A2338' },
-  { title: 'Gaming', query: 'Phonk EDM gaming bass', color: '#1E3A34' },
-  { title: 'Lãng mạn', query: 'R&B Việt tình yêu chill', color: '#4A2535' },
-  { title: 'Tập trung', query: 'Lo-Fi chill study beats', color: '#233746' },
-  { title: 'Party', query: 'Vinahouse hip hop quẩy', color: '#43301D' },
+  { title: 'Đêm muộn', query: 'Lil Liem Kiddi chill đêm khuya', color: '#1B283A' },
+  { title: 'Buồn', query: 'nhạc Việt buồn chill ballad', color: '#322036' },
+  { title: 'Gaming', query: 'Phonk EDM gaming bass', color: '#1A3430' },
+  { title: 'Lãng mạn', query: 'R&B Việt tình yêu chill', color: '#3F2230' },
+  { title: 'Tập trung', query: 'Lo-Fi chill study beats', color: '#1F3140' },
+  { title: 'Party', query: 'Vinahouse hip hop quẩy', color: '#3B2B1C' },
 ];
 
 const EQ_FREQS = [60, 230, 910, 3600, 14000];
@@ -63,19 +94,15 @@ const PIPED_INSTANCES = ['https://api.piped.private.coffee'];
 
 // ---- Helpers bảo mật (SHA-256 + PKCE S256) ----
 const safeKey = (k) => String(k || 'guest').replace(/[^a-zA-Z0-9_-]/g, '_');
-
 async function sha256B64Url(str) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
-  return btoa(String.fromCharCode(...new Uint8Array(buf)))
-    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
-
 async function hashPin(pin, salt) {
   let s = `${salt}:${pin}:tecymisut`;
   for (let i = 0; i < 400; i++) s = await sha256B64Url(s);
   return s;
 }
-
 function genRandom(len = 64) {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~';
   const arr = new Uint8Array(len);
@@ -103,7 +130,7 @@ const ui = {
   genrePickerOpen: false,
   dislikedOpen: false,
   playerOpen: false,
-  lyricsMode: false, // Trên mobile <820px chuyển qua lại Đĩa / Lyrics; trên desktop >=820px luôn Split View!
+  lyricsMode: false,
   zenHidden: false,
   queueOpen: false,
   searchQuery: '',
@@ -115,7 +142,12 @@ const ui = {
   syncStatus: 'idle',
   authError: '',
   authBusy: false,
+  myBuildNum: null,
   desktopUpdate: null,
+  updateModalOpen: false,
+  updateChecking: false,
+  updateInstalling: false,
+  updateMsg: '',
   toast: '',
 };
 
@@ -127,8 +159,9 @@ const player = {
   posMs: 0,
   durMs: 0,
   volume: Number(localStorage.getItem('tecymisut_vol') ?? 85),
+  prevVolume: 85,
   shuffle: false,
-  repeat: 'OFF', // OFF | ALL | ONE
+  repeat: 'OFF',
   sleepUntilMs: 0,
   sleepEndOfTrack: false,
   lyrics: null,
@@ -148,7 +181,7 @@ let suggestTimer = null;
 const localAudio = document.getElementById('local-audio');
 const localFilesMap = new Map();
 
-// Web Audio API EQ chain cho nhạc trên máy (Audio Lab)
+// Web Audio API EQ chain cho nhạc trên máy
 let audioCtx = null;
 let eqFilters = [];
 let bassShelf = null;
@@ -173,10 +206,7 @@ function ensureWebAudioEq() {
     let node = src;
     node.connect(bassShelf);
     node = bassShelf;
-    for (const flt of eqFilters) {
-      node.connect(flt);
-      node = flt;
-    }
+    for (const flt of eqFilters) { node.connect(flt); node = flt; }
     node.connect(audioCtx.destination);
     applyAudioLabSettings();
   } catch {}
@@ -187,9 +217,7 @@ function applyAudioLabSettings() {
   const on = Boolean(p.eqEnabled);
   const bands = Array.isArray(p.eqBands) && p.eqBands.length === 5 ? p.eqBands : [0, 0, 0, 0, 0];
   if (bassShelf) bassShelf.gain.value = on ? (Number(p.bassBoost || 0) / 100) * 10 : 0;
-  eqFilters.forEach((flt, idx) => {
-    flt.gain.value = on ? Number(bands[idx] || 0) : 0;
-  });
+  eqFilters.forEach((flt, idx) => { flt.gain.value = on ? Number(bands[idx] || 0) : 0; });
   const spd = Number(p.playbackSpeed || 1.0);
   localAudio.playbackRate = spd;
   if (ytReady && ytPlayer?.setPlaybackRate) {
@@ -209,13 +237,11 @@ function showToast(msg) {
   }, 2400);
 }
 
-// ---- Lưu trữ tách riêng theo từng tài khoản ----
+// ---- Lưu trữ tách riêng theo tài khoản ----
 function loadAuth() {
   try { return JSON.parse(localStorage.getItem('tecymisut_auth_v1') || '{}'); } catch { return {}; }
 }
-function saveAuth() {
-  localStorage.setItem('tecymisut_auth_v1', JSON.stringify(authState));
-}
+function saveAuth() { localStorage.setItem('tecymisut_auth_v1', JSON.stringify(authState)); }
 function defaultProfile() {
   return {
     name: 'user',
@@ -224,28 +250,19 @@ function defaultProfile() {
     onboardingDone: true,
     uiStyle: 'LIQUID_GLASS',
     vinylMode: true,
-    landscapePlayerStyle: 'STANDARD', // STANDARD | MINIMAL_ZEN
+    landscapePlayerStyle: 'STANDARD',
     landscapeLyricsOnLeft: false,
     lyricOffsetMs: 0,
     eqEnabled: true,
     eqPreset: 'flat',
     eqBands: [0, 0, 0, 0, 0],
     bassBoost: 0,
-    virtualizer: 0,
     playbackSpeed: 1.0,
     joinedAtMs: Date.now(),
   };
 }
 function defaultLibrary() {
-  return {
-    liked: [],
-    disliked: [],
-    recent: [],
-    playlists: [],
-    searchHistory: [],
-    listenEvents: [],
-    profile: defaultProfile(),
-  };
+  return { liked: [], disliked: [], recent: [], playlists: [], searchHistory: [], listenEvents: [], profile: defaultProfile() };
 }
 function loadLibrary(key) {
   try {
@@ -258,9 +275,7 @@ function loadLibrary(key) {
       playlists: Array.isArray(parsed.playlists) ? parsed.playlists : [],
       profile: { ...defaultProfile(), ...(parsed.profile || {}) },
     };
-  } catch {
-    return defaultLibrary();
-  }
+  } catch { return defaultLibrary(); }
 }
 function saveLibrary(triggerCloud = true) {
   localStorage.setItem(`tecymisut_lib_${safeKey(accountKey)}`, JSON.stringify(library));
@@ -269,7 +284,7 @@ function saveLibrary(triggerCloud = true) {
   if (triggerCloud && authState.session && cloudPulled) scheduleCloudUpload();
 }
 
-// ---- PIN bảo vệ tài khoản ----
+// ---- PIN bảo vệ ----
 function pinStoreKey(k) { return `tecymisut_pin_${safeKey(k)}`; }
 function hasPin(k) { return Boolean(localStorage.getItem(pinStoreKey(k))); }
 async function setAccountPin(pin) {
@@ -283,34 +298,26 @@ async function verifyAccountPin(pin) {
   if (!rec) return { ok: true };
   if (rec.until > Date.now()) return { ok: false, msg: `Thử lại sau ${Math.ceil((rec.until - Date.now()) / 1000)}s` };
   const h = await hashPin(pin, rec.salt);
-  if (h === rec.hash) {
-    rec.fails = 0; rec.until = 0;
-    localStorage.setItem(pinStoreKey(accountKey), JSON.stringify(rec));
-    return { ok: true };
-  }
+  if (h === rec.hash) { rec.fails = 0; rec.until = 0; localStorage.setItem(pinStoreKey(accountKey), JSON.stringify(rec)); return { ok: true }; }
   rec.fails = (rec.fails || 0) + 1;
   if (rec.fails >= 5) { rec.fails = 0; rec.until = Date.now() + 30000; }
   localStorage.setItem(pinStoreKey(accountKey), JSON.stringify(rec));
   return { ok: false, msg: rec.until > Date.now() ? 'Khoá tạm 30 giây' : `Sai PIN (còn ${5 - rec.fails} lần)` };
 }
 
-// ---- Supabase Google PKCE + Tự đồng bộ library_backups ----
+// ---- Supabase Google PKCE + Cloud Sync ----
 async function startGoogleLogin() {
   ui.authBusy = true; ui.authError = ''; render();
   try {
     const verifier = genRandom(64);
     const challenge = await sha256B64Url(verifier);
     sessionStorage.setItem('tecymisut_pkce_verifier', verifier);
-    const redirect = IS_TAURI
-      ? 'http://127.0.0.1:43821/auth-callback'
-      : `${window.location.origin}${window.location.pathname}`;
+    const redirect = IS_TAURI ? 'http://127.0.0.1:43821/auth-callback' : `${window.location.origin}${window.location.pathname}`;
     const url = `${SUPABASE_URL}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirect)}&code_challenge=${challenge}&code_challenge_method=S256`;
     if (IS_TAURI) {
       const code = await tauriInvoke()('start_google_oauth', { authUrl: url });
       await exchangeCode(code, verifier);
-    } else {
-      window.location.href = url;
-    }
+    } else { window.location.href = url; }
   } catch (e) {
     ui.authBusy = false;
     ui.authError = String(e?.message || e || 'Không đăng nhập được Google');
@@ -331,26 +338,21 @@ async function exchangeCode(code, verifier) {
   authState = {
     guest: false,
     session: {
-      userId: u.id,
-      email: u.email || '',
+      userId: u.id, email: u.email || '',
       displayName: meta.full_name || meta.name || (u.email || '').split('@')[0] || 'user',
       avatarUrl: meta.avatar_url || meta.picture || null,
-      accessToken: data.access_token,
-      refreshToken: data.refresh_token,
+      accessToken: data.access_token, refreshToken: data.refresh_token,
       expiresAtSec: data.expires_at || Math.floor(Date.now() / 1000) + 3500,
     },
   };
   saveAuth();
   accountKey = authState.session.userId;
   library = loadLibrary(accountKey);
-  if ((library.profile.name === 'user' || library.profile.name === 'Cal') && authState.session.displayName) {
-    library.profile.name = authState.session.displayName;
-  }
+  if ((library.profile.name === 'user' || library.profile.name === 'Cal') && authState.session.displayName) library.profile.name = authState.session.displayName;
   if (!library.profile.avatarPath && authState.session.avatarUrl) library.profile.avatarPath = authState.session.avatarUrl;
   unlocked = !hasPin(accountKey);
   ui.authBusy = false;
-  saveLibrary(false);
-  render();
+  saveLibrary(false); render();
   await pullAndSyncCloud();
   loadHomeFeed();
 }
@@ -364,9 +366,7 @@ async function ensureToken() {
     headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
     body: JSON.stringify({ refresh_token: s.refreshToken }),
   });
-  if (res.status === 400 || res.status === 401 || res.status === 403) {
-    signOut(false); return null;
-  }
+  if (res.status === 400 || res.status === 401 || res.status === 403) { signOut(false); return null; }
   const data = await res.json();
   if (res.ok && data.access_token) {
     s.accessToken = data.access_token;
@@ -387,16 +387,11 @@ async function pullAndSyncCloud() {
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const rows = await res.json();
-    if (rows?.[0]?.data) {
-      serverRootCache = rows[0].data;
-      mergeCloudBackup(rows[0].data);
-    }
+    if (rows?.[0]?.data) { serverRootCache = rows[0].data; mergeCloudBackup(rows[0].data); }
     cloudPulled = true;
     await uploadCloudBackup();
     ui.syncStatus = 'synced';
-  } catch {
-    ui.syncStatus = 'error';
-  }
+  } catch { ui.syncStatus = 'error'; }
   render();
 }
 
@@ -413,7 +408,6 @@ function mergeCloudBackup(root) {
     const secs = r[6] ?? Math.max(t.durationSec || 180, 180);
     return { trackId: t.id, title: t.title, artist: t.artist, thumbUrl: t.thumbUrl, timestampMs: r[1] || 0, listenedSec: secs, completed: true };
   }).filter(Boolean);
-
   const uniqBy = (arr, fn) => { const s = new Set(); return arr.filter((x) => { const k = fn(x); if (!k || s.has(k)) return false; s.add(k); return true; }); };
   const disliked = uniqBy([...(library.disliked || []), ...(nat.disliked || [])], (t) => t.id);
   const disSet = new Set(disliked.map((t) => t.id));
@@ -443,19 +437,13 @@ function scheduleCloudUpload() {
   clearTimeout(uploadTimer);
   uploadTimer = setTimeout(() => uploadCloudBackup().catch(() => {}), 10000);
 }
-
 async function uploadCloudBackup() {
   const s = await ensureToken();
   if (!s || !cloudPulled) return;
   const merged = { ...serverRootCache, native: library };
   const res = await fetch(`${SUPABASE_URL}/rest/v1/library_backups?on_conflict=user_id`, {
     method: 'POST',
-    headers: {
-      apikey: SUPABASE_KEY,
-      Authorization: `Bearer ${s.accessToken}`,
-      'Content-Type': 'application/json',
-      Prefer: 'resolution=merge-duplicates,return=minimal',
-    },
+    headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${s.accessToken}`, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
     body: JSON.stringify({ data: merged, updated_at: new Date().toISOString() }),
   });
   if (res.ok) serverRootCache = merged;
@@ -467,21 +455,17 @@ async function signOut(globalAll = false) {
   saveAuth();
   accountKey = 'guest';
   library = loadLibrary('guest');
-  cloudPulled = false;
-  serverRootCache = {};
+  cloudPulled = false; serverRootCache = {};
   unlocked = !hasPin('guest');
-  saveLibrary(false);
-  render();
-  loadHomeFeed();
+  saveLibrary(false); render(); loadHomeFeed();
   if (old) {
     fetch(`${SUPABASE_URL}/auth/v1/logout?scope=${globalAll ? 'global' : 'local'}`, {
-      method: 'POST',
-      headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${old.accessToken}` },
+      method: 'POST', headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${old.accessToken}` },
     }).catch(() => {});
   }
 }
 
-// ---- Tìm kiếm & Gợi ý YouTube Music (Tauri Rust native hoặc Piped) ----
+// ---- Tìm kiếm & Gợi ý YouTube Music ----
 async function searchSongs(query) {
   if (IS_TAURI) {
     try {
@@ -507,14 +491,11 @@ async function searchSongs(query) {
 
 async function fetchSuggestions(query) {
   const q = query.trim();
-  if (!q) return [];
-  if (IS_TAURI) {
-    try {
-      const list = await tauriInvoke()('yt_suggest', { query: q });
-      if (Array.isArray(list)) return list;
-    } catch {}
-  }
-  return [];
+  if (!q || !IS_TAURI) return [];
+  try {
+    const list = await tauriInvoke()('yt_suggest', { query: q });
+    return Array.isArray(list) ? list : [];
+  } catch { return []; }
 }
 
 function mergeInterleaved(batches, limit = 18) {
@@ -538,12 +519,8 @@ async function loadHomeFeed() {
   ui.homeLoading = true; render();
   const picked = library.profile.selectedGenres || [];
   const specs = picked.length
-    ? picked.map((g) => ({
-        title: `Đề xuất · ${g}`,
-        queries: (GENRE_QUERIES[g] || [`${g} nhạc Việt`, `${g} hits`]).slice(0, 2),
-      }))
+    ? picked.map((g) => ({ title: `Đề xuất · ${g}`, queries: (GENRE_QUERIES[g] || [`${g} nhạc Việt`, `${g} hits`]).slice(0, 2) }))
     : DEFAULT_YOUTH_SECTIONS;
-
   const built = await Promise.all(specs.map(async (sec) => {
     const batches = await Promise.all(sec.queries.map((q) => searchSongs(q).catch(() => [])));
     const tracks = mergeInterleaved(batches, 18);
@@ -554,7 +531,7 @@ async function loadHomeFeed() {
   render();
 }
 
-// ---- Trình phát nhạc (YouTube IFrame + Local Audio) ----
+// ---- Trình phát nhạc ----
 window.onYouTubeIframeAPIReady = () => {
   ytPlayer = new YT.Player('yt-host', {
     height: '1', width: '1',
@@ -564,21 +541,14 @@ window.onYouTubeIframeAPIReady = () => {
         ytReady = true;
         ytPlayer.setVolume?.(player.volume);
         applyAudioLabSettings();
-        if (pendingVideoId && ytPlayer?.loadVideoById) {
-          ytPlayer.loadVideoById(pendingVideoId);
-          pendingVideoId = null;
-        }
+        if (pendingVideoId && ytPlayer?.loadVideoById) { ytPlayer.loadVideoById(pendingVideoId); pendingVideoId = null; }
       },
       onStateChange: (e) => {
         if (e.data === YT.PlayerState.PLAYING) {
-          player.playing = true; player.lastTick = performance.now();
-          applyAudioLabSettings();
-          renderMiniAndControls();
+          player.playing = true; player.lastTick = performance.now(); applyAudioLabSettings(); renderMiniAndControls();
         } else if (e.data === YT.PlayerState.PAUSED) {
           flushTick(); player.playing = false; renderMiniAndControls();
-        } else if (e.data === YT.PlayerState.ENDED) {
-          onTrackEnded();
-        }
+        } else if (e.data === YT.PlayerState.ENDED) { onTrackEnded(); }
       },
     },
   });
@@ -596,11 +566,8 @@ localAudio.addEventListener('pause', () => { flushTick(); player.playing = false
 function onTrackEnded() {
   flushListenSession(true);
   if (player.sleepEndOfTrack) {
-    player.sleepEndOfTrack = false;
-    player.playing = false;
-    showToast('Đã dừng phát theo hẹn giờ hết bài');
-    render();
-    return;
+    player.sleepEndOfTrack = false; player.playing = false;
+    showToast('Đã dừng phát theo hẹn giờ hết bài'); render(); return;
   }
   if (player.repeat === 'ONE' && player.track) {
     seekToMs(0);
@@ -612,10 +579,7 @@ function onTrackEnded() {
 }
 
 function flushTick() {
-  if (player.lastTick > 0) {
-    player.listenMs += Math.min(2000, performance.now() - player.lastTick);
-    player.lastTick = 0;
-  }
+  if (player.lastTick > 0) { player.listenMs += Math.min(2000, performance.now() - player.lastTick); player.lastTick = 0; }
 }
 
 function flushListenSession(endedNaturally = false) {
@@ -631,10 +595,7 @@ function flushListenSession(endedNaturally = false) {
   );
   if (completed) player.completedRun = true;
   if (completed || secs >= 5) {
-    library.listenEvents.unshift({
-      trackId: t.id, title: t.title, artist: t.artist, thumbUrl: t.thumbUrl,
-      timestampMs: Date.now(), listenedSec: secs, completed,
-    });
+    library.listenEvents.unshift({ trackId: t.id, title: t.title, artist: t.artist, thumbUrl: t.thumbUrl, timestampMs: Date.now(), listenedSec: secs, completed });
     library.listenEvents = library.listenEvents.slice(0, 5000);
     saveLibrary(true);
   }
@@ -668,20 +629,15 @@ function playTrack(track, list = [track]) {
       pendingVideoId = null;
       ytPlayer.setVolume?.(player.volume);
       ytPlayer.loadVideoById(track.id);
-    } else {
-      pendingVideoId = track.id;
-    }
+    } else { pendingVideoId = track.id; }
   }
   render();
 }
 
 function togglePlay() {
   if (!player.track) return;
-  if (player.track.source === 'LOCAL') {
-    if (localAudio.paused) localAudio.play(); else localAudio.pause();
-  } else if (ytReady && ytPlayer) {
-    if (player.playing) ytPlayer.pauseVideo(); else ytPlayer.playVideo();
-  }
+  if (player.track.source === 'LOCAL') { if (localAudio.paused) localAudio.play(); else localAudio.pause(); }
+  else if (ytReady && ytPlayer) { if (player.playing) ytPlayer.pauseVideo(); else ytPlayer.playVideo(); }
 }
 
 function nextTrack(auto = false) {
@@ -702,8 +658,7 @@ function nextTrack(auto = false) {
 function prevTrack() {
   if (!player.queue.length) return;
   if (player.posMs > 3500) { seekToMs(0); return; }
-  const idx = (player.index - 1 + player.queue.length) % player.queue.length;
-  playTrack(player.queue[idx], player.queue);
+  playTrack(player.queue[(player.index - 1 + player.queue.length) % player.queue.length], player.queue);
 }
 
 function seekToMs(ms) {
@@ -715,37 +670,31 @@ function seekToMs(ms) {
 
 function setVolume(vol) {
   player.volume = Math.max(0, Math.min(100, Math.round(vol)));
+  if (player.volume > 0) player.prevVolume = player.volume;
   localStorage.setItem('tecymisut_vol', String(player.volume));
   localAudio.volume = player.volume / 100;
   if (ytReady && ytPlayer?.setVolume) ytPlayer.setVolume(player.volume);
   const vEl = document.getElementById('desk-vol');
-  if (vEl && Number(vEl.value) !== player.volume) vEl.value = player.volume;
+  if (vEl) {
+    if (Number(vEl.value) !== player.volume) vEl.value = player.volume;
+    vEl.style.setProperty('--pct', `${player.volume}%`);
+  }
+  const mBtn = document.getElementById('desk-mute');
+  if (mBtn) mBtn.innerHTML = ico(player.volume === 0 ? 'volumeMute' : 'volume', 17);
 }
 
 function setSleepTimer(minutes) {
   player.sleepEndOfTrack = false;
-  if (minutes === 0) {
-    player.sleepUntilMs = 0;
-    showToast('Đã tắt hẹn giờ ngủ');
-  } else if (minutes === -1) {
-    player.sleepUntilMs = 0;
-    player.sleepEndOfTrack = true;
-    showToast('Sẽ dừng sau khi hết bài này');
-  } else {
-    player.sleepUntilMs = Date.now() + minutes * 60000;
-    showToast(`Hẹn giờ tắt sau ${minutes} phút`);
-  }
+  if (minutes === 0) { player.sleepUntilMs = 0; showToast('Đã tắt hẹn giờ ngủ'); }
+  else if (minutes === -1) { player.sleepUntilMs = 0; player.sleepEndOfTrack = true; showToast('Sẽ dừng sau khi hết bài này'); }
+  else { player.sleepUntilMs = Date.now() + minutes * 60000; showToast(`Hẹn giờ tắt sau ${minutes} phút`); }
   render();
 }
 
-// ---- Zen Mode Auto-Hide (sau 3.2s không thao tác, đồng bộ Android v1.0.26) ----
 function resetZenTimer() {
   clearTimeout(zenIdleTimer);
   const sheet = document.getElementById('player-sheet');
-  if (ui.zenHidden) {
-    ui.zenHidden = false;
-    sheet?.classList.remove('zen-hidden');
-  }
+  if (ui.zenHidden) { ui.zenHidden = false; sheet?.classList.remove('zen-hidden'); }
   if (ui.playerOpen && library.profile.landscapePlayerStyle === 'MINIMAL_ZEN') {
     zenIdleTimer = setTimeout(() => {
       if (ui.playerOpen && library.profile.landscapePlayerStyle === 'MINIMAL_ZEN' && !ui.queueOpen) {
@@ -756,7 +705,7 @@ function resetZenTimer() {
   }
 }
 
-// ---- LRCLIB Synced Lyrics + 60-120fps Karaoke Sweep ----
+// ---- LRCLIB Synced Lyrics ----
 async function fetchLyrics(track) {
   player.lyrics = null; player.lyricsLoading = true; render();
   try {
@@ -765,14 +714,10 @@ async function fetchLyrics(track) {
     const arr = await res.json();
     const best = arr.find((x) => x.syncedLyrics) || arr.find((x) => x.plainLyrics);
     if (player.track?.id !== track.id) return;
-    if (best?.syncedLyrics) {
-      player.lyrics = { synced: true, lines: parseLrc(best.syncedLyrics) };
-    } else if (best?.plainLyrics) {
-      player.lyrics = { synced: false, lines: best.plainLyrics.split('\n').filter(Boolean).map((t) => ({ timeMs: -1, text: t })) };
-    }
+    if (best?.syncedLyrics) player.lyrics = { synced: true, lines: parseLrc(best.syncedLyrics) };
+    else if (best?.plainLyrics) player.lyrics = { synced: false, lines: best.plainLyrics.split('\n').filter(Boolean).map((t) => ({ timeMs: -1, text: t })) };
   } catch {}
-  player.lyricsLoading = false;
-  render();
+  player.lyricsLoading = false; render();
 }
 
 function parseLrc(raw) {
@@ -781,14 +726,13 @@ function parseLrc(raw) {
     const text = line.replace(/\[\d+:\d+(?:\.\d+)?\]/g, '').trim();
     if (!text) continue;
     for (const m of line.matchAll(/\[(\d+):(\d+)(?:\.(\d+))?\]/g)) {
-      const ms = Number(m[1]) * 60000 + Number(m[2]) * 1000 + Number((m[3] || '0').padEnd(3, '0').slice(0, 3));
-      out.push({ timeMs: ms, text });
+      out.push({ timeMs: Number(m[1]) * 60000 + Number(m[2]) * 1000 + Number((m[3] || '0').padEnd(3, '0').slice(0, 3)), text });
     }
   }
   return out.sort((a, b) => a.timeMs - b.timeMs);
 }
 
-// Vòng lặp 60fps cập nhật thanh tiến trình, Sleep Timer & Karaoke Lyrics
+// ---- Vòng lặp 60fps cập nhật thanh tiến trình + fill gradient + Karaoke ----
 function animationLoop() {
   if (player.sleepUntilMs > 0 && Date.now() >= player.sleepUntilMs) {
     player.sleepUntilMs = 0;
@@ -809,17 +753,16 @@ function animationLoop() {
       if (d > 0) player.durMs = d * 1000;
     }
 
+    const pct = player.durMs > 0 ? Math.min(100, (player.posMs / player.durMs) * 100) : 0;
     const bar = document.getElementById('mini-progress');
-    if (bar && player.durMs > 0) bar.style.width = `${Math.min(100, (player.posMs / player.durMs) * 100)}%`;
+    if (bar) bar.style.width = `${pct}%`;
 
-    for (const [seekId, curId, durId] of [
-      ['full-seek', 'full-cur', 'full-dur'],
-      ['desk-seek', 'desk-cur', 'desk-dur'],
-    ]) {
+    for (const [seekId, curId, durId] of [['full-seek', 'full-cur', 'full-dur'], ['desk-seek', 'desk-cur', 'desk-dur']]) {
       const seek = document.getElementById(seekId);
       if (seek && player.durMs > 0 && document.activeElement !== seek) {
         seek.max = Math.floor(player.durMs);
         seek.value = Math.floor(player.posMs);
+        seek.style.setProperty('--pct', `${pct.toFixed(2)}%`);
       }
       const curEl = document.getElementById(curId);
       if (curEl) curEl.textContent = fmtDur(player.posMs / 1000);
@@ -828,15 +771,13 @@ function animationLoop() {
     }
 
     if (ui.playerOpen && player.lyrics?.synced) {
-      const offset = Number(library.profile.lyricOffsetMs || 0);
-      updateKaraokeDom(player.posMs + offset);
+      updateKaraokeDom(player.posMs + Number(library.profile.lyricOffsetMs || 0));
     }
   }
   requestAnimationFrame(animationLoop);
 }
 requestAnimationFrame(animationLoop);
 
-// Cập nhật đồng hồ số trong Thư viện mỗi giây (không re-render DOM)
 setInterval(() => {
   const hm = document.getElementById('lib-clock-hm');
   const sec = document.getElementById('lib-clock-s');
@@ -869,12 +810,8 @@ function updateKaraokeDom(posMs) {
       if (idx !== active) el.querySelectorAll('.lyric-word').forEach((w) => { w.style.color = ''; });
     });
     const target = nodes[active];
-    if (target) {
-      const top = Math.max(0, target.offsetTop - stage.clientHeight * 0.36);
-      smoothScrollTo(stage, top, 620);
-    }
+    if (target) smoothScrollTo(stage, Math.max(0, target.offsetTop - stage.clientHeight * 0.36), 620);
   }
-
   if (active >= 0) {
     const lineEl = stage.querySelectorAll('.lyric-line')[active];
     if (!lineEl) return;
@@ -885,9 +822,7 @@ function updateKaraokeDom(posMs) {
     const words = lineEl.querySelectorAll('.lyric-word');
     const total = Math.max(1, words.length);
     words.forEach((w, idx) => {
-      const s = idx / total;
-      const e = (idx + 1) / total;
-      const lit = Math.max(0, Math.min(1, (prog - s) / Math.max(0.08, e - s)));
+      const lit = Math.max(0, Math.min(1, (prog - idx / total) / Math.max(0.08, 1 / total)));
       w.style.color = `rgba(255,255,255,${(0.30 + 0.70 * lit).toFixed(2)})`;
     });
   }
@@ -909,10 +844,7 @@ function smoothScrollTo(el, targetTop, durationMs) {
 }
 
 // ---- Tiện ích ----
-const fmtDur = (sec) => {
-  const s = Math.max(0, Math.floor(sec || 0));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-};
+const fmtDur = (sec) => { const s = Math.max(0, Math.floor(sec || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const fmtTotal = (sec) => {
   const s = Math.max(0, Math.floor(sec || 0));
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
@@ -920,10 +852,7 @@ const fmtTotal = (sec) => {
 };
 const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const playCountOf = (id) => (library.listenEvents || []).filter((e) => e.completed && e.trackId === id).length;
-const greetingText = () => {
-  const h = new Date().getHours();
-  return h < 12 ? 'Chào buổi sáng' : h < 18 ? 'Chào buổi chiều' : 'Chào buổi tối';
-};
+const greetingText = () => { const h = new Date().getHours(); return h < 12 ? 'Chào buổi sáng' : h < 18 ? 'Chào buổi chiều' : 'Chào buổi tối'; };
 
 function toggleLike(t) {
   const has = library.liked.some((x) => x.id === t.id);
@@ -944,10 +873,7 @@ function addTrackToPlaylist(track) {
     const name = prompt('Tạo danh sách phát đầu tiên của bạn:', 'Nhạc yêu thích');
     if (!name?.trim()) return;
     library.playlists.unshift({ id: `pl_${Date.now()}`, name: name.trim(), tracks: [track] });
-    saveLibrary(true);
-    showToast(`Đã tạo & thêm vào "${name.trim()}"`);
-    render();
-    return;
+    saveLibrary(true); showToast(`Đã thêm vào "${name.trim()}"`); render(); return;
   }
   const listTxt = library.playlists.map((p, i) => `${i + 1}. ${p.name} (${p.tracks.length})`).join('\n');
   const pick = prompt(`Chọn số thứ tự danh sách phát (hoặc nhập tên mới):\n${listTxt}`, '1');
@@ -956,12 +882,10 @@ function addTrackToPlaylist(track) {
   if (Number.isInteger(idx) && idx >= 0 && idx < library.playlists.length) {
     const pl = library.playlists[idx];
     if (!pl.tracks.some((x) => x.id === track.id)) pl.tracks.push(track);
-    saveLibrary(true);
-    showToast(`Đã thêm vào "${pl.name}"`);
+    saveLibrary(true); showToast(`Đã thêm vào "${pl.name}"`);
   } else {
     library.playlists.unshift({ id: `pl_${Date.now()}`, name: pick.trim(), tracks: [track] });
-    saveLibrary(true);
-    showToast(`Đã tạo danh sách "${pick.trim()}"`);
+    saveLibrary(true); showToast(`Đã tạo danh sách "${pick.trim()}"`);
   }
   render();
 }
@@ -982,11 +906,7 @@ function buildRecap(period) {
     byTrack.set(e.trackId, cur);
   }
   const top = [...byTrack.values()].filter((x) => x.playCount > 0).sort((a, b) => b.playCount - a.playCount || b.totalSec - a.totalSec);
-  return {
-    totalSec: events.reduce((a, b) => a + (b.listenedSec || 0), 0),
-    totalPlays: events.filter((e) => e.completed).length,
-    top: top.slice(0, 10),
-  };
+  return { totalSec: events.reduce((a, b) => a + (b.listenedSec || 0), 0), totalPlays: events.filter((e) => e.completed).length, top: top.slice(0, 10) };
 }
 
 function collectArtists() {
@@ -1001,15 +921,89 @@ function collectArtists() {
   return [...map.entries()].sort((a, b) => b[1].length - a[1].length);
 }
 
+// ---- Cập nhật Windows 1 chạm (Kiểm tra + Tải trực tiếp + Khởi chạy NSIS & tự thoát app) ----
+async function checkWindowsUpdate(manual = false) {
+  if (ui.updateChecking) return;
+  ui.updateChecking = true;
+  if (manual) { ui.updateMsg = 'Đang kiểm tra bản mới trên GitHub...'; render(); }
+  try {
+    if (IS_TAURI && ui.myBuildNum == null) {
+      ui.myBuildNum = Number(await tauriInvoke()('get_build_number')) || 0;
+    }
+    const myBuild = ui.myBuildNum ?? 0;
+    const r = await fetch('https://api.github.com/repos/LilCal1609/Tecymisut-Native/releases?per_page=20');
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const rels = await r.json();
+    let bestNum = 0;
+    let bestRel = null;
+    for (const x of rels || []) {
+      const m = /^windows-build-(\d+)$/.exec(x.tag_name || '');
+      if (!m) continue;
+      const num = Number(m[1]);
+      const exe = (x.assets || []).find((a) => (a.name || '').endsWith('.exe'));
+      if (num > bestNum && exe?.browser_download_url) {
+        bestNum = num;
+        bestRel = {
+          tag: x.tag_name,
+          num,
+          sizeMb: (exe.size / (1024 * 1024)).toFixed(2),
+          url: exe.browser_download_url,
+        };
+      }
+    }
+    if (bestRel && (bestNum > myBuild || myBuild === 999)) {
+      ui.desktopUpdate = bestRel;
+      ui.updateMsg = `Đã có bản mới ${bestRel.tag} (${bestRel.sizeMb} MB)`;
+      const today = new Date().toISOString().slice(0, 10);
+      if (manual || (IS_TAURI && localStorage.getItem('tecymisut_win_upd_hide') !== today && bestNum > myBuild)) {
+        ui.updateModalOpen = true;
+      }
+    } else if (manual) {
+      ui.updateMsg = bestRel
+        ? `Bạn đang dùng bản mới nhất (windows-build-${myBuild || bestRel.num}).`
+        : 'Chưa tìm thấy bản phát hành mới.';
+      showToast(ui.updateMsg);
+    }
+  } catch (e) {
+    if (manual) ui.updateMsg = `Không kiểm tra được cập nhật: ${e?.message || e}`;
+  } finally {
+    ui.updateChecking = false;
+    render();
+  }
+}
+
+async function runWindowsUpdateInstall() {
+  const upd = ui.desktopUpdate;
+  if (!upd?.url || ui.updateInstalling) return;
+  ui.updateInstalling = true;
+  ui.updateMsg = `Đang tải ${upd.tag} (${upd.sizeMb} MB) và mở bộ cài...`;
+  render();
+  try {
+    if (IS_TAURI) {
+      await tauriInvoke()('download_and_install_update', { url: upd.url });
+      ui.updateMsg = 'Đã mở trình cài đặt — ứng dụng sẽ tự đóng để cập nhật...';
+    } else {
+      window.open(upd.url, '_blank');
+      ui.updateInstalling = false;
+      ui.updateModalOpen = false;
+    }
+  } catch (e) {
+    ui.updateInstalling = false;
+    ui.updateMsg = `Cài tự động lỗi (${String(e)}). Đang mở trình duyệt để tải thủ công...`;
+    if (IS_TAURI) tauriInvoke()?.('open_url', { url: upd.url }).catch(() => {});
+  }
+  render();
+}
+
 // ---- Render UI ----
 function renderMiniAndControls() {
-  for (const id of ['mini-play', 'full-play', 'desk-play']) {
+  const iconHtml = ico(player.playing ? 'pause' : 'play', 18);
+  const bigHtml = ico(player.playing ? 'pause' : 'play', 22);
+  for (const [id, html] of [['mini-play', iconHtml], ['desk-play', iconHtml], ['full-play', bigHtml]]) {
     const btn = document.getElementById(id);
-    if (btn) btn.textContent = player.playing ? '❚❚' : '▶';
+    if (btn) btn.innerHTML = html;
   }
-  document.querySelectorAll('.vinyl-wrap, .mini-vinyl').forEach((el) => {
-    el.classList.toggle('spinning', player.playing);
-  });
+  document.querySelectorAll('.vinyl-wrap, .mini-vinyl').forEach((el) => el.classList.toggle('spinning', player.playing));
 }
 
 function render() {
@@ -1021,18 +1015,19 @@ function render() {
       <div class="gate">
         <div></div>
         <div>
+          <img src="./icon.png" alt="Tecymisut" width="84" height="84" style="margin-bottom:14px;filter:drop-shadow(0 10px 24px rgba(0,0,0,0.5))" />
           <div style="font-size:12px;font-weight:800;letter-spacing:2.4px;color:var(--accent)">TECYMISUT</div>
-          <h1 style="font-size:32px;margin:10px 0">Nghe nhạc siêu mượt,<br/>đồng bộ mọi thiết bị</h1>
+          <h1 style="font-size:32px;letter-spacing:-0.02em;margin:10px 0">Nghe nhạc siêu mượt,<br/>đồng bộ mọi thiết bị</h1>
           <p style="color:var(--muted);font-size:14px;max-width:380px;margin:0 auto">
-            Đăng nhập Google để tự tải bài thích, danh sách phát, lịch sử nghe & Recap từ Supabase trên Android, iOS và Windows.
+            Đăng nhập Google để đồng bộ bài thích, danh sách phát, lịch sử nghe & Recap giữa Android và Windows.
           </p>
         </div>
         <div style="width:100%;max-width:360px">
-          ${ui.authError ? `<div style="color:#ff7a7a;font-size:13px;margin-bottom:10px">${esc(ui.authError)}</div>` : ''}
-          <button class="pill-btn" id="btn-gg" style="width:100%;justify-content:center;padding:15px;background:#fff;color:#000;font-size:15px">
-            ${ui.authBusy ? 'Đang kết nối Google...' : 'G · Tiếp tục với Google'}
+          ${ui.authError ? `<div style="color:#fca5a5;font-size:13px;margin-bottom:10px">${esc(ui.authError)}</div>` : ''}
+          <button class="pill-btn" id="btn-gg" style="width:100%;padding:14px;background:#fff;color:#08090c;font-size:14.5px;font-weight:700">
+            ${ui.authBusy ? 'Đang kết nối Google...' : 'Tiếp tục với Google'}
           </button>
-          <button class="icon-btn" id="btn-guest" style="width:100%;margin-top:10px;font-size:13px;color:var(--muted)">Dùng không cần tài khoản</button>
+          <button class="pill-btn" id="btn-guest" style="width:100%;margin-top:10px;background:transparent;border-color:var(--border);color:var(--muted)">Dùng không cần tài khoản</button>
         </div>
       </div>`;
     document.getElementById('btn-gg').onclick = startGoogleLogin;
@@ -1047,12 +1042,12 @@ function render() {
           <div style="font-size:20px;font-weight:800">Mở khoá ${esc(library.profile.name)}</div>
           <div style="color:var(--muted);font-size:13px;margin-top:4px">Nhập mã PIN bảo vệ tài khoản (4–6 số)</div>
           <div class="pin-dots">${Array.from({ length: 6 }, (_, i) => `<div class="pin-dot ${i < pinBuffer.length ? 'on' : ''}"></div>`).join('')}</div>
-          <div style="color:#ff7a7a;font-size:13px;min-height:18px">${esc(pinError)}</div>
+          <div style="color:#fca5a5;font-size:13px;min-height:18px">${esc(pinError)}</div>
         </div>
         <div class="pin-pad">
           ${['1','2','3','4','5','6','7','8','9','OK','0','⌫'].map((k) => `<button class="pin-key" data-k="${k}">${k}</button>`).join('')}
         </div>
-        <button class="icon-btn" id="btn-lock-out" style="width:auto;font-size:13px;color:var(--muted)">Đổi tài khoản / Đăng xuất</button>
+        <button class="pill-btn sm" id="btn-lock-out">Đổi tài khoản / Đăng xuất</button>
       </div>`;
     root.querySelectorAll('.pin-key').forEach((b) => {
       b.onclick = async () => {
@@ -1080,27 +1075,31 @@ function render() {
     const top6 = buildRecap('all').top.slice(0, 6);
     mainHtml = `
       <div class="hero" id="hero-card">
-        ${hero?.thumbUrl ? `<img class="bg" src="${esc(hero.thumbUrl)}" />` : ''}
+        ${hero?.thumbUrl ? `<img class="bg" src="${esc(hero.thumbUrl)}" alt="" />` : ''}
         <div class="shade"></div>
         <div class="row between">
           <div>
-            <div style="font-size:24px;font-weight:800">${greetingText()}</div>
-            <div style="font-size:13px;color:rgba(255,255,255,0.72)">Xin chào, ${esc(library.profile.name)} · ${IS_TAURI ? 'Tecymisut Windows' : 'Tecymisut Web'}</div>
+            <div style="font-size:24px;font-weight:800;letter-spacing:-0.02em">${greetingText()}</div>
+            <div class="track-sub">Xin chào, ${esc(library.profile.name)} · ${IS_TAURI ? 'Tecymisut Windows' : 'Tecymisut Web'}</div>
           </div>
           <div class="row">
-            <button class="icon-btn" id="btn-refresh-home" title="Làm mới đề xuất">↻</button>
-            <div class="avatar" id="open-prof" style="width:40px;height:40px;cursor:pointer">
-              ${library.profile.avatarPath ? `<img src="${esc(library.profile.avatarPath)}"/>` : esc((library.profile.name || 'T')[0].toUpperCase())}
+            <button class="icon-btn" id="btn-refresh-home" aria-label="Làm mới đề xuất" title="Làm mới đề xuất">${ico('refresh', 18)}</button>
+            <div class="avatar" id="open-prof" style="width:40px;height:40px;cursor:pointer" title="Hồ sơ">
+              ${library.profile.avatarPath ? `<img src="${esc(library.profile.avatarPath)}" alt="${esc(library.profile.name)}"/>` : esc((library.profile.name || 'T')[0].toUpperCase())}
             </div>
           </div>
         </div>
         ${hero ? `
-          <div style="margin-top:26px">
-            <div style="font-size:12px;font-weight:800;color:var(--accent);text-transform:uppercase;letter-spacing:0.06em">${player.track ? 'Đang phát' : 'Đề xuất cho bạn'}</div>
-            <div style="font-size:22px;font-weight:800;margin:4px 0 12px" class="trunc">${esc(hero.title)} — ${esc(hero.artist)}</div>
-            <div class="row">
-              <button class="pill-btn primary" id="hero-play">${player.track && player.playing ? '❚❚ Tạm dừng' : '▶ Phát ngay'}</button>
-              ${player.track ? `<button class="pill-btn" id="hero-split">💿 Đĩa & Lyrics</button>` : ''}
+          <div class="hero-body">
+            ${hero.thumbUrl ? `<div class="hero-thumb"><img src="${esc(hero.thumbUrl)}" alt="${esc(hero.title)}" /></div>` : ''}
+            <div class="grow">
+              <div style="font-size:11.5px;font-weight:800;color:var(--accent);text-transform:uppercase;letter-spacing:0.08em">${player.track ? 'Đang phát' : 'Đề xuất cho bạn'}</div>
+              <div style="font-size:22px;font-weight:800;letter-spacing:-0.02em;margin:4px 0 4px" class="trunc">${esc(hero.title)}</div>
+              <div class="track-sub trunc" style="margin-bottom:14px">${esc(hero.artist)}</div>
+              <div class="row wrap">
+                <button class="pill-btn primary" id="hero-play">${ico(player.track && player.playing ? 'pause' : 'play', 15)}<span>${player.track && player.playing ? 'Tạm dừng' : 'Phát ngay'}</span></button>
+                ${player.track ? `<button class="pill-btn" id="hero-split">${ico('disc', 16)}<span>Đĩa & Lyrics</span></button>` : ''}
+              </div>
             </div>
           </div>` : ''}
       </div>
@@ -1110,14 +1109,14 @@ function render() {
         <div class="h-scroll">
           ${library.liked.length ? `
             <div class="q-card" id="play-liked-card">
-              <div class="q-art liked">♥</div>
-              <div class="trunc" style="font-weight:700;font-size:13px">Đã thích</div>
+              <div class="q-art liked">${ico('heartFill', 36)}<div class="art-play">${ico('play', 24)}</div></div>
+              <div class="trunc" style="font-weight:700;font-size:13.5px">Đã thích</div>
               <div class="track-sub">${library.liked.length} bài hát</div>
             </div>` : ''}
           ${(library.recent || []).slice(0, 14).map((t, i) => `
             <div class="q-card" data-rec="${i}">
-              <div class="q-art">${t.thumbUrl ? `<img src="${esc(t.thumbUrl)}"/>` : '♪'}</div>
-              <div class="trunc" style="font-weight:700;font-size:13px;color:${t.id === player.track?.id ? 'var(--accent)' : '#fff'}">${esc(t.title)}</div>
+              <div class="q-art">${t.thumbUrl ? `<img src="${esc(t.thumbUrl)}" alt="${esc(t.title)}"/>` : ico('music', 28)}<div class="art-play">${ico('play', 24)}</div></div>
+              <div class="trunc" style="font-weight:700;font-size:13.5px;color:${t.id === player.track?.id ? 'var(--accent)' : 'var(--text)'}">${esc(t.title)}</div>
               <div class="track-sub trunc">${esc(t.artist)}</div>
             </div>`).join('')}
         </div>` : ''}
@@ -1127,20 +1126,20 @@ function render() {
         <div class="track-grid">
           ${top6.map((s, i) => `
             <div class="track-row" data-top="${i}">
-              <div style="width:22px;font-weight:800;color:${i < 3 ? 'var(--accent)' : 'var(--muted)'}">${i + 1}</div>
-              <div class="track-art">${s.thumbUrl ? `<img src="${esc(s.thumbUrl)}"/>` : '♪'}</div>
+              <div style="width:22px;font-weight:800;color:${i < 3 ? 'var(--accent)' : 'var(--muted)'};font-variant-numeric:tabular-nums">${i + 1}</div>
+              <div class="track-art">${s.thumbUrl ? `<img src="${esc(s.thumbUrl)}" alt=""/>` : ico('music', 18)}<div class="art-play">${ico('play', 16)}</div></div>
               <div class="grow"><div class="track-title trunc">${esc(s.title)}</div><div class="track-sub trunc">${esc(s.artist)} · ${s.playCount} lượt</div></div>
             </div>`).join('')}
         </div>` : ''}
 
-      ${ui.homeLoading && !ui.homeSections.length ? `<div style="color:var(--muted);padding:20px 0">Đang tải đề xuất MCK, B Ray, Lil Liem, Obito...</div>` : ''}
+      ${ui.homeLoading && !ui.homeSections.length ? `<div class="track-sub" style="padding:24px 0">Đang tải đề xuất MCK, B Ray, Lil Liem, Obito...</div>` : ''}
       ${ui.homeSections.map((sec, sIdx) => {
         const list = sec.tracks.filter((t) => !disSet.has(t.id));
         if (!list.length) return '';
         return `
           <div class="sec-title">
             <span>${esc(sec.title)}</span>
-            <button class="pill-btn sm" data-playsec="${sIdx}">▶ Phát tất cả</button>
+            <button class="pill-btn sm" data-playsec="${sIdx}">${ico('play', 13)}<span>Phát tất cả</span></button>
           </div>
           <div class="track-grid">
             ${list.map((t, i) => trackRowHtml(t, likedSet.has(t.id), `sec:${sIdx}`, i)).join('')}
@@ -1149,22 +1148,23 @@ function render() {
     `;
   } else if (ui.tab === 'search') {
     mainHtml = `
-      <h2 style="margin:0 0 12px">Tìm kiếm</h2>
+      <h2 class="page-title" style="margin-bottom:14px">Tìm kiếm</h2>
       <div class="search-wrap">
-        <form id="search-form" class="row">
-          <input class="search-input grow" id="search-box" autocomplete="off" value="${esc(ui.searchQuery)}" placeholder="Tìm bài hát, MCK, B Ray, Lil Liem, nghệ sĩ..." />
-          ${ui.searchQuery ? `<button type="button" class="pill-btn" id="search-clear">✕</button>` : ''}
+        <form id="search-form" class="search-field">
+          <span style="color:var(--muted)">${ico('search', 18)}</span>
+          <input class="search-input" id="search-box" autocomplete="off" value="${esc(ui.searchQuery)}" placeholder="Tìm bài hát, MCK, B Ray, Lil Liem, nghệ sĩ..." />
+          ${ui.searchQuery ? `<button type="button" class="icon-btn" id="search-clear" aria-label="Xoá từ khoá">${ico('close', 16)}</button>` : ''}
         </form>
         <div id="suggest-container">${renderSuggestionsHtml()}</div>
       </div>
 
       ${!ui.searchResults.length && (library.searchHistory || []).length ? `
-        <div class="row wrap" style="margin-top:12px">
+        <div class="row wrap" style="margin-top:14px">
           <span class="track-sub">Gần đây:</span>
           ${library.searchHistory.slice(0, 8).map((q) => `<button class="pill-btn sm" data-shist="${esc(q)}">${esc(q)}</button>`).join('')}
         </div>` : ''}
 
-      ${ui.searchLoading ? `<div style="color:var(--muted);padding:18px 0">Đang tìm kiếm...</div>` : ''}
+      ${ui.searchLoading ? `<div class="track-sub" style="padding:18px 0">Đang tìm kiếm...</div>` : ''}
       ${ui.searchResults.length ? `
         <div class="sec-title"><span>Kết quả (${ui.searchResults.length})</span></div>
         <div class="track-grid">
@@ -1173,11 +1173,11 @@ function render() {
       ` : `
         <div class="sec-title"><span>Tâm trạng và khoảnh khắc</span></div>
         <div class="mood-grid">
-          ${MOODS.map((m, i) => `<div class="mood-tile" data-mood="${i}" style="background:linear-gradient(135deg,${m.color},#0d1016)">${esc(m.title)}</div>`).join('')}
+          ${MOODS.map((m, i) => `<div class="mood-tile" data-mood="${i}" style="background:linear-gradient(135deg,${m.color},#101218)"><span>${esc(m.title)}</span><span style="opacity:0.45">${ico('music', 18)}</span></div>`).join('')}
         </div>
         <div class="sec-title"><span>Dòng nhạc</span></div>
         <div class="mood-grid">
-          ${Object.keys(GENRE_QUERIES).map((g) => `<div class="mood-tile" data-genre="${esc(g)}" style="background:linear-gradient(135deg,#1d352e,#141722)">${esc(g)}</div>`).join('')}
+          ${Object.keys(GENRE_QUERIES).map((g) => `<div class="mood-tile" data-genre="${esc(g)}" style="background:linear-gradient(135deg,#172d28,#11131a)"><span>${esc(g)}</span><span style="opacity:0.45">${ico('disc', 18)}</span></div>`).join('')}
         </div>
       `}
     `;
@@ -1191,10 +1191,9 @@ function render() {
     let bodyHtml = '';
     if (ui.libFilter === 'artists') {
       if (ui.selectedArtist) {
-        const found = artists.find(([n]) => n === ui.selectedArtist);
-        const list = found ? found[1] : [];
+        const list = artists.find(([n]) => n === ui.selectedArtist)?.[1] || [];
         bodyHtml = `
-          <div class="row between" style="margin-bottom:10px">
+          <div class="row between" style="margin-bottom:12px">
             <button class="pill-btn sm" id="art-back">← Tất cả nghệ sĩ</button>
             <div style="font-weight:800">${esc(ui.selectedArtist)} (${list.length})</div>
           </div>
@@ -1203,7 +1202,7 @@ function render() {
         bodyHtml = artists.length
           ? `<div class="mood-grid">${artists.map(([name, tracks]) => `
               <div class="card" style="cursor:pointer" data-artist="${esc(name)}">
-                <div style="font-weight:800" class="trunc">${esc(name)}</div>
+                <div style="font-weight:700" class="trunc">${esc(name)}</div>
                 <div class="track-sub">${tracks.length} bài hát</div>
               </div>`).join('')}</div>`
           : `<div class="track-sub" style="padding:18px 0">Nghe hoặc thích bài hát để gom theo nghệ sĩ.</div>`;
@@ -1212,24 +1211,24 @@ function render() {
       const sel = library.playlists.find((p) => p.id === ui.selectedPlaylistId);
       if (sel) {
         bodyHtml = `
-          <div class="row between" style="margin-bottom:10px">
+          <div class="row between" style="margin-bottom:12px">
             <button class="pill-btn sm" id="pl-back">← Danh sách phát</button>
             <div class="row">
               <strong>${esc(sel.name)} (${sel.tracks.length})</strong>
-              ${sel.tracks.length ? `<button class="pill-btn primary sm" id="pl-play-all">▶ Phát</button>` : ''}
+              ${sel.tracks.length ? `<button class="pill-btn primary sm" id="pl-play-all">${ico('play', 13)}<span>Phát</span></button>` : ''}
               <button class="pill-btn danger sm" id="pl-del">Xoá</button>
             </div>
           </div>
-          <div class="track-grid">${sel.tracks.length ? sel.tracks.map((t, i) => trackRowHtml(t, likedSet.has(t.id), 'playlist', i)).join('') : '<div class="track-sub">Danh sách trống — bấm nút + trên bất kỳ bài nào để thêm.</div>'}</div>`;
+          <div class="track-grid">${sel.tracks.length ? sel.tracks.map((t, i) => trackRowHtml(t, likedSet.has(t.id), 'playlist', i)).join('') : '<div class="track-sub">Danh sách trống — bấm nút + trên bài hát để thêm.</div>'}</div>`;
       } else {
         bodyHtml = `
-          <div class="row between" style="margin-bottom:10px">
+          <div class="row between" style="margin-bottom:12px">
             <span class="track-sub">${library.playlists.length} danh sách phát</span>
-            <button class="pill-btn primary sm" id="pl-new">+ Tạo danh sách mới</button>
+            <button class="pill-btn primary sm" id="pl-new">${ico('plus', 15)}<span>Tạo danh sách mới</span></button>
           </div>
           ${library.playlists.length ? `<div class="mood-grid">${library.playlists.map((p) => `
             <div class="card" style="cursor:pointer" data-pl="${esc(p.id)}">
-              <div style="font-weight:800" class="trunc">${esc(p.name)}</div>
+              <div style="font-weight:700" class="trunc">${esc(p.name)}</div>
               <div class="track-sub">${p.tracks.length} bài hát</div>
             </div>`).join('')}</div>` : '<div class="track-sub" style="padding:12px 0">Chưa có danh sách phát nào.</div>'}`;
       }
@@ -1237,17 +1236,17 @@ function render() {
       const list = ui.libFilter === 'liked' ? library.liked : ui.libFilter === 'recent' ? library.recent : localList;
       bodyHtml = list.length
         ? `<div class="track-grid">${list.map((t, i) => trackRowHtml(t, likedSet.has(t.id), 'lib', i)).join('')}</div>`
-        : `<div style="color:var(--muted);padding:20px 0">Chưa có bài hát nào trong mục này.</div>`;
+        : `<div class="track-sub" style="padding:20px 0">Chưa có bài hát nào trong mục này.</div>`;
     }
 
     mainHtml = `
-      <div class="row between" style="margin-bottom:14px">
+      <div class="row between" style="margin-bottom:16px">
         <div>
-          <h2 style="margin:0">Thư viện</h2>
+          <h2 class="page-title">Thư viện</h2>
           <div class="track-sub">${library.liked.length} yêu thích · ${artists.length} nghệ sĩ · ${library.playlists.length} danh sách phát</div>
         </div>
         <div class="row">
-          <label class="pill-btn"><span>+ Mở nhạc máy</span><input type="file" id="pick-local" accept="audio/*" multiple hidden /></label>
+          <label class="pill-btn">${ico('plus', 15)}<span>Mở nhạc máy</span><input type="file" id="pick-local" accept="audio/*" multiple hidden /></label>
           <div class="clock-pill">
             <div id="lib-clock-hm" style="font-size:18px;font-weight:800;line-height:1.1">${hm}</div>
             <div id="lib-clock-s" style="font-size:11px;color:var(--accent);font-weight:700">${ss}</div>
@@ -1266,47 +1265,46 @@ function render() {
     const p = library.profile;
     const bands = Array.isArray(p.eqBands) && p.eqBands.length === 5 ? p.eqBands : [0, 0, 0, 0, 0];
     mainHtml = `
-      <div class="row between" style="margin-bottom:14px">
+      <div class="row between" style="margin-bottom:16px">
         <div>
-          <h2 style="margin:0">Audio Lab · EQ & Bass</h2>
+          <h2 class="page-title">Audio Lab · EQ & Bass</h2>
           <div class="track-sub">Chỉnh tần số 5 băng tần, tăng Bass & tốc độ phát</div>
         </div>
-        <button class="pill-btn ${p.eqEnabled ? 'primary' : ''}" id="eq-toggle">${p.eqEnabled ? 'Đang bật EQ' : 'Đang tắt EQ'}</button>
+        <button class="pill-btn ${p.eqEnabled ? 'primary' : ''}" id="eq-toggle">${ico('sliders', 15)}<span>${p.eqEnabled ? 'Đang bật EQ' : 'Đang tắt EQ'}</span></button>
       </div>
-
-      <div class="card" style="margin-bottom:12px">
-        <div style="font-weight:800;margin-bottom:10px">Preset nhanh</div>
+      <div class="card" style="margin-bottom:14px">
+        <div style="font-weight:700;margin-bottom:10px">Preset nhanh</div>
         <div class="row wrap">
-          ${Object.entries(EQ_PRESETS).map(([k, v]) => `
-            <button class="pill-btn ${p.eqPreset === k ? 'primary' : ''}" data-eqpre="${k}">${v.name}</button>`).join('')}
+          ${Object.entries(EQ_PRESETS).map(([k, v]) => `<button class="pill-btn ${p.eqPreset === k ? 'primary' : ''}" data-eqpre="${k}">${v.name}</button>`).join('')}
         </div>
       </div>
-
-      <div class="settings-grid" style="margin-bottom:12px">
+      <div class="settings-grid" style="margin-bottom:14px">
         <div class="card">
           <div class="row between"><span style="font-weight:700">Tăng trầm (Bass Boost)</span><span style="color:var(--accent);font-weight:800" id="lbl-bass">${p.bassBoost || 0}%</span></div>
-          <input type="range" class="seek" id="eq-bass" min="0" max="100" value="${p.bassBoost || 0}" style="margin-top:10px" />
+          <input type="range" class="seek" id="eq-bass" min="0" max="100" value="${p.bassBoost || 0}" style="--pct:${p.bassBoost || 0}%;margin-top:12px" />
         </div>
         <div class="card">
           <div class="row between"><span style="font-weight:700">Tốc độ phát nhạc</span><span style="color:var(--accent);font-weight:800">${p.playbackSpeed || 1}x</span></div>
-          <div class="row wrap" style="margin-top:10px">
+          <div class="row wrap" style="margin-top:12px">
             ${[0.75, 1.0, 1.15, 1.25, 1.5].map((s) => `<button class="pill-btn sm ${Number(p.playbackSpeed || 1) === s ? 'primary' : ''}" data-spd="${s}">${s}x</button>`).join('')}
           </div>
         </div>
       </div>
-
       <div class="card">
-        <div style="font-weight:800;margin-bottom:4px">Bộ cân bằng tần số 5 băng tần (dB)</div>
+        <div style="font-weight:700;margin-bottom:4px">Bộ cân bằng tần số 5 băng tần (dB)</div>
         <div class="track-sub">Tác dụng trực tiếp qua Web Audio API cho nhạc trên máy (tốc độ phát áp dụng cho cả YouTube & nhạc máy).</div>
         <div class="eq-grid">
-          ${EQ_LABELS.map((lb, idx) => `
-            <div class="eq-band">
-              <div class="row between" style="margin-bottom:8px">
-                <span style="font-size:13px;font-weight:700">${lb}</span>
-                <span style="font-size:12px;color:var(--accent);font-weight:800" id="lbl-b${idx}">${bands[idx] > 0 ? '+' : ''}${bands[idx]} dB</span>
-              </div>
-              <input type="range" class="seek" data-eqband="${idx}" min="-12" max="12" step="1" value="${bands[idx]}" />
-            </div>`).join('')}
+          ${EQ_LABELS.map((lb, idx) => {
+            const pct = ((Number(bands[idx]) + 12) / 24) * 100;
+            return `
+              <div class="eq-band">
+                <div class="row between" style="margin-bottom:10px">
+                  <span style="font-size:13px;font-weight:600">${lb}</span>
+                  <span style="font-size:12px;color:var(--accent);font-weight:800" id="lbl-b${idx}">${bands[idx] > 0 ? '+' : ''}${bands[idx]} dB</span>
+                </div>
+                <input type="range" class="seek" data-eqband="${idx}" min="-12" max="12" step="1" value="${bands[idx]}" style="--pct:${pct}%" />
+              </div>`;
+          }).join('')}
         </div>
       </div>
     `;
@@ -1317,16 +1315,16 @@ function render() {
     const pinOn = hasPin(accountKey);
     const p = library.profile;
     mainHtml = `
-      <h2 style="margin:0 0 14px">Hồ sơ & Cài đặt</h2>
+      <h2 class="page-title" style="margin-bottom:16px">Hồ sơ & Cài đặt</h2>
       <div class="settings-grid">
         <div class="card">
-          <div class="track-sub" style="letter-spacing:1.2px;font-weight:700">HỒ SƠ USR#${esc((authState.session?.userId || 'LOCAL').replace(/-/g, '').slice(0, 10).toUpperCase())}</div>
+          <div class="track-sub" style="letter-spacing:1.2px;font-weight:700;font-size:11px">HỒ SƠ USR#${esc((authState.session?.userId || 'LOCAL').replace(/-/g, '').slice(0, 10).toUpperCase())}</div>
           <div class="row" style="margin-top:12px">
-            <div class="avatar" style="width:64px;height:64px;font-size:24px">${p.avatarPath ? `<img src="${esc(p.avatarPath)}"/>` : esc((p.name || 'T')[0].toUpperCase())}</div>
+            <div class="avatar" style="width:62px;height:62px;font-size:22px">${p.avatarPath ? `<img src="${esc(p.avatarPath)}" alt=""/>` : esc((p.name || 'T')[0].toUpperCase())}</div>
             <div class="grow">
               <div class="row">
-                <span style="font-size:20px;font-weight:800" class="trunc">${esc(p.name)}</span>
-                <button class="pill-btn sm" id="btn-rename">✎ Đổi tên</button>
+                <span style="font-size:19px;font-weight:800" class="trunc">${esc(p.name)}</span>
+                <button class="pill-btn sm" id="btn-rename">${ico('edit', 13)}<span>Đổi tên</span></button>
               </div>
               <div class="track-sub">${esc(authState.session?.email || 'Chế độ cục bộ')}</div>
             </div>
@@ -1336,10 +1334,10 @@ function render() {
         <div class="card">
           <div class="row between">
             <div>
-              <div style="font-size:30px;font-weight:800;color:var(--accent)">${fmtTotal(totalSec)}</div>
+              <div style="font-size:28px;font-weight:800;color:var(--accent);font-variant-numeric:tabular-nums">${fmtTotal(totalSec)}</div>
               <div class="track-sub">Tổng thời gian nghe · ${totalDone} lượt trọn bài</div>
             </div>
-            <button class="pill-btn" id="btn-recap">${ui.recapOpen ? 'Ẩn Recap' : 'Xem Recap'}</button>
+            <button class="pill-btn sm" id="btn-recap">${ui.recapOpen ? 'Ẩn Recap' : 'Xem Recap'}</button>
           </div>
           ${ui.recapOpen ? `
             <div class="row wrap" style="margin-top:12px">
@@ -1351,16 +1349,16 @@ function render() {
         </div>
 
         <div class="card">
-          <div style="font-weight:800;margin-bottom:8px">Chế độ giao diện</div>
+          <div style="font-weight:700;margin-bottom:8px">Chế độ giao diện</div>
           <div class="row wrap" style="margin-bottom:14px">
-            <button class="pill-btn ${p.uiStyle !== 'LIQUID_GLASS' ? 'primary' : ''}" id="ui-oled">Mặc định (OLED)</button>
-            <button class="pill-btn ${p.uiStyle === 'LIQUID_GLASS' ? 'primary' : ''}" id="ui-glass">Liquid Glass</button>
+            <button class="pill-btn sm ${p.uiStyle !== 'LIQUID_GLASS' ? 'primary' : ''}" id="ui-oled">Mặc định (OLED)</button>
+            <button class="pill-btn sm ${p.uiStyle === 'LIQUID_GLASS' ? 'primary' : ''}" id="ui-glass">Liquid Glass</button>
           </div>
-          <div style="font-weight:800;margin-bottom:8px">Chế độ Đĩa nhạc & Lyrics (giống Android v1.0.27)</div>
-          <div class="row wrap" style="margin-bottom:10px">
-            <button class="pill-btn sm ${p.vinylMode ? 'primary' : ''}" id="set-vinyl">${p.vinylMode ? '💿 Đĩa xoay: Bật' : '🖼 Đĩa xoay: Tắt'}</button>
-            <button class="pill-btn sm ${p.landscapePlayerStyle !== 'MINIMAL_ZEN' ? 'primary' : ''}" id="set-std">Kiểu Tiêu chuẩn</button>
-            <button class="pill-btn sm ${p.landscapePlayerStyle === 'MINIMAL_ZEN' ? 'primary' : ''}" id="set-zen">Kiểu Tối giản Zen (tự ẩn nút)</button>
+          <div style="font-weight:700;margin-bottom:8px">Đĩa nhạc & Lyrics (Split View)</div>
+          <div class="row wrap" style="margin-bottom:8px">
+            <button class="pill-btn sm ${p.vinylMode ? 'primary' : ''}" id="set-vinyl">${ico('disc', 14)}<span>${p.vinylMode ? 'Đĩa xoay: Bật' : 'Đĩa xoay: Tắt'}</span></button>
+            <button class="pill-btn sm ${p.landscapePlayerStyle !== 'MINIMAL_ZEN' ? 'primary' : ''}" id="set-std">Tiêu chuẩn</button>
+            <button class="pill-btn sm ${p.landscapePlayerStyle === 'MINIMAL_ZEN' ? 'primary' : ''}" id="set-zen">${ico('sparkles', 14)}<span>Tối giản Zen</span></button>
           </div>
           <div class="row wrap">
             <button class="pill-btn sm ${!p.landscapeLyricsOnLeft ? 'primary' : ''}" id="set-pos-r">Đĩa Trái · Lyrics Phải</button>
@@ -1370,7 +1368,19 @@ function render() {
 
         <div class="card">
           <div class="row between" style="margin-bottom:8px">
-            <div style="font-weight:800">Gu nhạc yêu thích</div>
+            <div style="font-weight:700">Cập nhật ứng dụng Windows</div>
+            <span class="badge">${ui.myBuildNum && ui.myBuildNum !== 999 ? `build-${ui.myBuildNum}` : 'Desktop'}</span>
+          </div>
+          <div class="track-sub" style="margin-bottom:12px">${esc(ui.updateMsg || (ui.desktopUpdate ? `Có bản mới ${ui.desktopUpdate.tag} (${ui.desktopUpdate.sizeMb} MB) sẵn sàng cài đè.` : 'Bấm kiểm tra để tải và tự cài đặt phiên bản mới nhất.'))}</div>
+          <div class="row wrap">
+            <button class="pill-btn sm" id="btn-check-upd" ${ui.updateChecking ? 'disabled' : ''}>${ico('refresh', 14)}<span>${ui.updateChecking ? 'Đang kiểm tra...' : 'Kiểm tra cập nhật'}</span></button>
+            ${ui.desktopUpdate ? `<button class="pill-btn primary sm" id="btn-install-upd" ${ui.updateInstalling ? 'disabled' : ''}>${ico('download', 14)}<span>${ui.updateInstalling ? 'Đang tải & cài...' : `Cập nhật ${ui.desktopUpdate.tag}`}</span></button>` : ''}
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="row between" style="margin-bottom:8px">
+            <div style="font-weight:700">Gu nhạc yêu thích</div>
             <button class="pill-btn sm" id="btn-toggle-genres">${ui.genrePickerOpen ? 'Đóng' : 'Đổi gu'}</button>
           </div>
           <div class="track-sub" style="margin-bottom:10px">
@@ -1378,34 +1388,25 @@ function render() {
           </div>
           ${ui.genrePickerOpen ? `
             <div class="row wrap">
-              ${Object.keys(GENRE_QUERIES).map((g) => {
-                const on = (p.selectedGenres || []).includes(g);
-                return `<button class="pill-btn sm ${on ? 'primary' : ''}" data-pickg="${esc(g)}">${esc(g)}</button>`;
-              }).join('')}
+              ${Object.keys(GENRE_QUERIES).map((g) => `<button class="pill-btn sm ${(p.selectedGenres || []).includes(g) ? 'primary' : ''}" data-pickg="${esc(g)}">${esc(g)}</button>`).join('')}
               ${(p.selectedGenres || []).length ? `<button class="pill-btn danger sm" id="btn-clear-genres">Về mặc định</button>` : ''}
             </div>` : ''}
         </div>
 
         <div class="card">
-          <div style="font-weight:800;margin-bottom:6px">Tài khoản & Bảo mật đa người dùng</div>
-          <div class="track-sub" style="margin-bottom:10px">Đồng bộ Supabase: ${ui.syncStatus === 'synced' ? 'Đã đồng bộ' : ui.syncStatus === 'syncing' ? 'Đang đồng bộ...' : 'Sẵn sàng'}</div>
+          <div style="font-weight:700;margin-bottom:6px">Tài khoản, Sao lưu & Bảo mật</div>
+          <div class="track-sub" style="margin-bottom:10px">Supabase Cloud: ${ui.syncStatus === 'synced' ? 'Đã đồng bộ' : ui.syncStatus === 'syncing' ? 'Đang đồng bộ...' : 'Sẵn sàng'}</div>
           <div class="row wrap">
             ${authState.session
               ? `<button class="pill-btn sm" id="btn-sync">Đồng bộ ngay</button><button class="pill-btn sm" id="btn-out">Đăng xuất</button><button class="pill-btn danger sm" id="btn-out-all">Đăng xuất mọi máy</button>`
               : `<button class="pill-btn primary sm" id="btn-prof-gg">Đăng nhập Google</button>`}
             <button class="pill-btn sm" id="btn-pin-toggle">${pinOn ? 'Tắt khoá PIN' : 'Bật khoá PIN'}</button>
-          </div>
-        </div>
-
-        <div class="card">
-          <div style="font-weight:800;margin-bottom:8px">Sao lưu & Nhạc đã ẩn</div>
-          <div class="row wrap">
-            <button class="pill-btn sm" id="btn-export">⬇ Xuất sao lưu JSON</button>
-            <label class="pill-btn sm"><span>⬆ Khôi phục JSON</span><input type="file" id="inp-import" accept="application/json" hidden /></label>
-            <button class="pill-btn sm" id="btn-disliked">Nhạc đã ẩn (${(library.disliked || []).length})</button>
+            <button class="pill-btn sm" id="btn-export">${ico('download', 14)}<span>Xuất JSON</span></button>
+            <label class="pill-btn sm">${ico('upload', 14)}<span>Khôi phục</span><input type="file" id="inp-import" accept="application/json" hidden /></label>
+            <button class="pill-btn sm" id="btn-disliked">Đã ẩn (${(library.disliked || []).length})</button>
           </div>
           ${ui.dislikedOpen ? `
-            <div style="margin-top:10px;max-height:180px;overflow-y:auto">
+            <div style="margin-top:10px;max-height:160px;overflow-y:auto">
               ${(library.disliked || []).length ? library.disliked.map((t, i) => `
                 <div class="row between" style="padding:5px 0">
                   <span class="trunc" style="font-size:13px">${esc(t.title)} — ${esc(t.artist)}</span>
@@ -1418,38 +1419,42 @@ function render() {
   }
 
   const navItems = [
-    ['home', '⌂', 'Trang chủ'],
-    ['search', '⌕', 'Tìm kiếm'],
-    ['library', '♫', 'Thư viện'],
-    ['audiolab', 'ıll', 'Audio Lab'],
-    ['profile', '☺', 'Hồ sơ & Cài đặt'],
+    ['home', 'home', 'Trang chủ'],
+    ['search', 'search', 'Tìm kiếm'],
+    ['library', 'library', 'Thư viện'],
+    ['audiolab', 'sliders', 'Audio Lab'],
+    ['profile', 'user', 'Hồ sơ & Cài đặt'],
   ];
 
   root.innerHTML = `
     <div class="app-body">
       <aside class="sidebar">
         <div class="brand-row">
-          <div class="brand-logo">❄</div>
+          <div class="brand-logo"><img src="./icon.png" alt="Tecymisut" /></div>
           <div>
-            <div style="font-weight:900;font-size:16px;letter-spacing:0.04em">TECYMISUT</div>
+            <div style="font-weight:800;font-size:15.5px;letter-spacing:0.04em">TECYMISUT</div>
             <div style="font-size:11px;color:var(--accent);font-weight:700">Liquid Glass Desktop</div>
           </div>
         </div>
         ${navItems.map(([k, ic, lb]) => `
           <button class="side-btn ${ui.tab === k ? 'active' : ''}" data-tab="${k}">
-            <span class="ic">${ic}</span><span>${lb}</span>
+            ${ico(ic, 18)}<span>${lb}</span>
           </button>`).join('')}
         ${library.playlists.length ? `
           <div class="side-section-label">Danh sách phát</div>
           ${library.playlists.slice(0, 6).map((pl) => `
             <button class="side-btn" data-sidepl="${esc(pl.id)}">
-              <span class="ic">♪</span><span class="trunc">${esc(pl.name)}</span>
+              ${ico('music', 16)}<span class="trunc">${esc(pl.name)}</span>
             </button>`).join('')}` : ''}
         <div class="side-footer">
+          ${ui.desktopUpdate ? `
+            <button class="upd-chip" id="side-upd-btn">
+              ${ico('download', 15)}<span class="trunc">Cập nhật ${esc(ui.desktopUpdate.tag)}</span>
+            </button>` : ''}
           <button class="side-btn" data-tab="profile">
-            <div class="avatar" style="width:28px;height:28px;font-size:12px">${library.profile.avatarPath ? `<img src="${esc(library.profile.avatarPath)}"/>` : esc((library.profile.name || 'T')[0].toUpperCase())}</div>
+            <div class="avatar" style="width:28px;height:28px;font-size:12px">${library.profile.avatarPath ? `<img src="${esc(library.profile.avatarPath)}" alt=""/>` : esc((library.profile.name || 'T')[0].toUpperCase())}</div>
             <div class="grow trunc">
-              <div style="font-size:13px;color:#fff" class="trunc">${esc(library.profile.name)}</div>
+              <div style="font-size:13px;color:var(--text)" class="trunc">${esc(library.profile.name)}</div>
               <div style="font-size:11px;color:var(--muted)">${authState.session ? 'Cloud Sync' : 'Cục bộ'}</div>
             </div>
           </button>
@@ -1464,35 +1469,42 @@ function render() {
       ${player.track ? `
         <div class="mini-player" id="mini-open">
           <div class="row" style="padding:8px 10px">
-            <div class="track-art" style="width:42px;height:42px">${player.track.thumbUrl ? `<img src="${esc(player.track.thumbUrl)}"/>` : '♪'}</div>
+            <div class="track-art" style="width:42px;height:42px">${player.track.thumbUrl ? `<img src="${esc(player.track.thumbUrl)}" alt=""/>` : ico('music', 18)}</div>
             <div class="grow"><div class="track-title trunc" style="font-size:14px">${esc(player.track.title)}</div><div class="track-sub trunc">${esc(player.track.artist)}</div></div>
-            <button class="icon-btn" id="mini-play">${player.playing ? '❚❚' : '▶'}</button>
-            <button class="icon-btn" id="mini-next">⏭</button>
+            <button class="icon-btn" id="mini-play" aria-label="Phát hoặc tạm dừng">${ico(player.playing ? 'pause' : 'play', 18)}</button>
+            <button class="icon-btn" id="mini-next" aria-label="Bài tiếp theo">${ico('next', 18)}</button>
           </div>
           <div class="mini-bar"><div id="mini-progress" style="width:${player.durMs ? (player.posMs / player.durMs) * 100 : 0}%"></div></div>
         </div>` : ''}
       <nav class="bottom-nav">
-        ${navItems.slice(0, 4).concat([['profile', '☺', 'Hồ sơ']]).filter((_, i) => i !== 3).map(([k, ic, lb]) =>
-          `<button class="nav-item ${ui.tab === k ? 'active' : ''}" data-tab="${k}"><span style="font-size:18px">${ic}</span><span>${lb}</span></button>`).join('')}
+        ${[['home','home','Trang chủ'],['search','search','Tìm kiếm'],['library','library','Thư viện'],['profile','user','Hồ sơ']].map(([k, ic, lb]) =>
+          `<button class="nav-item ${ui.tab === k ? 'active' : ''}" data-tab="${k}">${ico(ic, 19)}<span>${lb}</span></button>`).join('')}
       </nav>
     </div>
 
-    ${ui.desktopUpdate ? `
-      <div style="position:fixed;inset:0;z-index:70;background:rgba(0,0,0,0.68);display:flex;align-items:center;justify-content:center;padding:20px">
-        <div class="card" style="max-width:400px;width:100%;background:#181b22">
-          <div style="font-size:18px;font-weight:800">Có bản cập nhật mới (${esc(ui.desktopUpdate.tag)})</div>
-          <p class="track-sub" style="margin:8px 0 14px;line-height:1.5">Tải bản cài đặt Windows mới nhất và cài đè trực tiếp không mất dữ liệu.</p>
+    ${ui.updateModalOpen && ui.desktopUpdate ? `
+      <div class="modal-backdrop" id="upd-backdrop">
+        <div class="modal-card">
+          <div class="row" style="margin-bottom:10px">
+            <div style="color:var(--accent)">${ico('download', 22)}</div>
+            <div style="font-size:18px;font-weight:800">Có bản cập nhật mới (${esc(ui.desktopUpdate.tag)})</div>
+          </div>
+          <p class="track-sub" style="margin:0 0 14px;line-height:1.55">
+            ${esc(ui.updateMsg || `Dung lượng ${ui.desktopUpdate.sizeMb} MB · Tự động tải về và mở bộ cài đè trực tiếp không mất dữ liệu.`)}
+          </p>
           <div class="row wrap" style="justify-content:flex-end">
-            <button class="pill-btn sm" id="upd-today">Ẩn hôm nay</button>
-            <button class="pill-btn sm" id="upd-later">Để sau</button>
-            <button class="pill-btn primary sm" id="upd-go">Tải cập nhật</button>
+            <button class="pill-btn sm" id="upd-today" ${ui.updateInstalling ? 'disabled' : ''}>Ẩn hôm nay</button>
+            <button class="pill-btn sm" id="upd-later" ${ui.updateInstalling ? 'disabled' : ''}>Để sau</button>
+            <button class="pill-btn primary sm" id="upd-go" ${ui.updateInstalling ? 'disabled' : ''}>
+              ${ico('download', 14)}<span>${ui.updateInstalling ? 'Đang tải & cài...' : 'Cập nhật ngay'}</span>
+            </button>
           </div>
         </div>
       </div>` : ''}
 
     ${ui.playerOpen && player.track ? renderPlayerSheet(likedSet.has(player.track.id)) : ''}
     ${ui.queueOpen ? renderQueueDrawer() : ''}
-    <div id="toast-box" style="display:${ui.toast ? 'block' : 'none'};position:fixed;left:50%;bottom:100px;transform:translateX(-50%);z-index:90;background:rgba(20,24,32,0.94);border:1px solid rgba(255,255,255,0.2);padding:10px 18px;border-radius:999px;font-size:13px;font-weight:700;backdrop-filter:blur(14px)">${esc(ui.toast)}</div>
+    <div id="toast-box" style="display:${ui.toast ? 'block' : 'none'};position:fixed;left:50%;bottom:100px;transform:translateX(-50%);z-index:90;background:rgba(18,21,28,0.95);border:1px solid rgba(255,255,255,0.18);padding:10px 18px;border-radius:999px;font-size:13px;font-weight:600;backdrop-filter:blur(14px);box-shadow:0 10px 30px rgba(0,0,0,0.45)">${esc(ui.toast)}</div>
   `;
 
   bindEvents(disSet);
@@ -1502,49 +1514,49 @@ function render() {
 function renderSuggestionsHtml() {
   if (!ui.searchSuggestions.length) return '';
   return `<div class="suggest-box">${ui.searchSuggestions.map((s) => `
-    <div class="suggest-item" data-sug="${esc(s)}"><span>⌕</span><span class="trunc">${esc(s)}</span></div>`).join('')}</div>`;
+    <div class="suggest-item" data-sug="${esc(s)}"><span style="color:var(--muted)">${ico('search', 15)}</span><span class="trunc">${esc(s)}</span></div>`).join('')}</div>`;
 }
 
 function renderDesktopBar(likedSet) {
   const t = player.track;
   const isLiked = t ? likedSet.has(t.id) : false;
-  const repLabel = player.repeat === 'ONE' ? '🔂' : '🔁';
+  const pct = player.durMs > 0 ? Math.min(100, (player.posMs / player.durMs) * 100) : 0;
   return `
     <footer class="desk-player">
       <div class="desk-left">
         ${t ? `
           <div class="${library.profile.vinylMode ? `mini-vinyl ${player.playing ? 'spinning' : ''}` : 'track-art'}" id="desk-open" style="cursor:pointer" title="Mở Đĩa & Lyrics">
-            ${t.thumbUrl ? `<img src="${esc(t.thumbUrl)}"/>` : '♪'}
+            ${t.thumbUrl ? `<img src="${esc(t.thumbUrl)}" alt=""/>` : ico('music', 18)}
           </div>
           <div class="grow" id="desk-open-txt" style="cursor:pointer">
             <div class="track-title trunc">${esc(t.title)}</div>
             <div class="track-sub trunc">${esc(t.artist)}</div>
           </div>
-          <button class="icon-btn" id="desk-like" style="color:${isLiked ? 'var(--accent)' : 'var(--muted)'}" title="Yêu thích">${isLiked ? '♥' : '♡'}</button>
+          <button class="icon-btn ${isLiked ? 'liked' : ''}" id="desk-like" aria-label="Yêu thích" title="Yêu thích">${ico(isLiked ? 'heartFill' : 'heart', 18)}</button>
         ` : `<div class="track-sub">Chọn một bài hát để bắt đầu nghe nhạc...</div>`}
       </div>
 
       <div class="desk-center">
-        <div class="row" style="gap:8px">
-          <button class="icon-btn ${player.shuffle ? 'on' : ''}" id="desk-shuf" title="Trộn bài">🔀</button>
-          <button class="icon-btn" id="desk-prev" title="Bài trước">⏮</button>
-          <button class="pill-btn primary" id="desk-play" style="width:40px;height:40px;padding:0;justify-content:center;font-size:16px">${player.playing ? '❚❚' : '▶'}</button>
-          <button class="icon-btn" id="desk-next" title="Bài tiếp">⏭</button>
-          <button class="icon-btn ${player.repeat !== 'OFF' ? 'on' : ''}" id="desk-rep" title="Lặp: ${player.repeat}">${repLabel}</button>
+        <div class="row" style="gap:10px">
+          <button class="icon-btn ${player.shuffle ? 'on' : ''}" id="desk-shuf" aria-label="Trộn bài" title="Trộn bài">${ico('shuffle', 16)}</button>
+          <button class="icon-btn" id="desk-prev" aria-label="Bài trước" title="Bài trước">${ico('prev', 18)}</button>
+          <button class="play-circle" id="desk-play" aria-label="Phát hoặc tạm dừng">${ico(player.playing ? 'pause' : 'play', 18)}</button>
+          <button class="icon-btn" id="desk-next" aria-label="Bài tiếp" title="Bài tiếp">${ico('next', 18)}</button>
+          <button class="icon-btn ${player.repeat !== 'OFF' ? 'on' : ''}" id="desk-rep" aria-label="Lặp lại" title="Lặp: ${player.repeat}">${ico(player.repeat === 'ONE' ? 'repeat1' : 'repeat', 16)}</button>
         </div>
         <div class="desk-seek-row">
           <span class="desk-time" id="desk-cur">${fmtDur(player.posMs / 1000)}</span>
-          <input type="range" class="seek" id="desk-seek" min="0" max="${Math.floor(player.durMs || 1000)}" value="${Math.floor(player.posMs)}" />
+          <input type="range" class="seek" id="desk-seek" min="0" max="${Math.floor(player.durMs || 1000)}" value="${Math.floor(player.posMs)}" style="--pct:${pct.toFixed(2)}%" aria-label="Tiến độ bài hát" />
           <span class="desk-time" id="desk-dur" style="text-align:right">${fmtDur((player.durMs || 0) / 1000)}</span>
         </div>
       </div>
 
       <div class="desk-right">
-        <button class="icon-btn ${ui.playerOpen ? 'on' : ''}" id="desk-lyrics" title="Mở Đĩa xoay & Lyrics">💿</button>
-        <button class="icon-btn ${ui.queueOpen ? 'on' : ''}" id="desk-queue" title="Hàng đợi (${player.queue.length})">☰</button>
+        <button class="icon-btn ${ui.playerOpen ? 'on' : ''}" id="desk-lyrics" aria-label="Đĩa xoay và lời bài hát" title="Mở Đĩa xoay & Lyrics">${ico('disc', 18)}</button>
+        <button class="icon-btn ${ui.queueOpen ? 'on' : ''}" id="desk-queue" aria-label="Hàng đợi" title="Hàng đợi (${player.queue.length})">${ico('queue', 18)}</button>
         <button class="pill-btn sm" id="desk-spd" title="Tốc độ phát">${library.profile.playbackSpeed || 1}x</button>
-        <span style="font-size:14px;color:var(--muted)">🔊</span>
-        <input type="range" class="vol" id="desk-vol" min="0" max="100" value="${player.volume}" title="Âm lượng" />
+        <button class="icon-btn" id="desk-mute" aria-label="Tắt hoặc bật âm thanh" title="Âm lượng">${ico(player.volume === 0 ? 'volumeMute' : 'volume', 17)}</button>
+        <input type="range" class="vol" id="desk-vol" min="0" max="100" value="${player.volume}" style="--pct:${player.volume}%" aria-label="Âm lượng" />
       </div>
     </footer>`;
 }
@@ -1554,14 +1566,19 @@ function trackRowHtml(t, liked, src, idx) {
   const active = t.id === player.track?.id;
   return `
     <div class="track-row ${active ? 'playing-row' : ''}" data-src="${src}" data-idx="${idx}">
-      <div class="track-art">${t.thumbUrl ? `<img src="${esc(t.thumbUrl)}"/>` : '♪'}</div>
+      <div class="track-art">
+        ${t.thumbUrl ? `<img src="${esc(t.thumbUrl)}" alt=""/>` : ico('music', 18)}
+        <div class="art-play">${ico(active && player.playing ? 'pause' : 'play', 16)}</div>
+      </div>
       <div class="grow">
         <div class="track-title trunc ${active ? 'active' : ''}">${esc(t.title)}</div>
         <div class="track-sub trunc">${esc(t.artist)}${t.durationSec ? ` · ${fmtDur(t.durationSec)}` : ''}${c ? ` · ${c} lượt` : ''}</div>
       </div>
-      <button class="icon-btn" data-addpl="${src}:${idx}" title="Thêm vào danh sách phát">+</button>
-      <button class="icon-btn" data-dis="${src}:${idx}" title="Không thích">👎</button>
-      <button class="icon-btn" data-like="${src}:${idx}" style="color:${liked ? 'var(--accent)' : 'var(--muted)'}" title="Yêu thích">${liked ? '♥' : '♡'}</button>
+      <div class="track-actions">
+        <button class="icon-btn" data-addpl="${src}:${idx}" aria-label="Thêm vào danh sách phát" title="Thêm vào danh sách phát">${ico('plus', 16)}</button>
+        <button class="icon-btn" data-dis="${src}:${idx}" aria-label="Không thích" title="Không thích">${ico('thumbsDown', 15)}</button>
+        <button class="icon-btn ${liked ? 'liked' : ''}" data-like="${src}:${idx}" aria-label="Yêu thích" title="Yêu thích">${ico(liked ? 'heartFill' : 'heart', 16)}</button>
+      </div>
     </div>`;
 }
 
@@ -1574,27 +1591,28 @@ function renderPlayerSheet(isLiked) {
   const showLyrics = isWide || ui.lyricsMode;
   const offset = Number(p.lyricOffsetMs || 0);
   const sleepActive = player.sleepUntilMs > 0 || player.sleepEndOfTrack;
+  const pct = player.durMs > 0 ? Math.min(100, (player.posMs / player.durMs) * 100) : 0;
 
   return `
     <div class="sheet ${ui.zenHidden ? 'zen-hidden' : ''}" id="player-sheet">
       <div class="row between sheet-chrome" style="margin-bottom:8px;flex-wrap:wrap;gap:8px">
         <div class="row">
-          <button class="icon-btn" id="sheet-close" title="Thu nhỏ (Esc)">⌄</button>
+          <button class="icon-btn" id="sheet-close" aria-label="Thu nhỏ" title="Thu nhỏ (Esc)">${ico('chevronDown', 22)}</button>
           <div>
-            <div style="font-weight:800;font-size:15px" class="trunc">${esc(t.title)}</div>
+            <div style="font-weight:700;font-size:15px" class="trunc">${esc(t.title)}</div>
             <div class="track-sub trunc">${esc(t.artist)}</div>
           </div>
         </div>
         <div class="row wrap">
-          ${!isWide ? `<button class="pill-btn sm" id="toggle-lyrics">${ui.lyricsMode ? '💿 Đĩa nhạc' : '📝 Lời bài hát'}</button>` : ''}
-          ${isWide ? `<button class="pill-btn sm" id="sheet-swap" title="Đổi vị trí Đĩa & Lyrics">⇄ Đổi vị trí</button>` : ''}
-          <button class="pill-btn sm ${p.vinylMode ? 'primary' : ''}" id="sheet-vinyl">💿 Đĩa xoay</button>
-          <button class="pill-btn sm ${p.landscapePlayerStyle === 'MINIMAL_ZEN' ? 'primary' : ''}" id="sheet-zen">✦ Zen</button>
+          ${!isWide ? `<button class="pill-btn sm" id="toggle-lyrics">${ico(ui.lyricsMode ? 'disc' : 'lyrics', 15)}<span>${ui.lyricsMode ? 'Đĩa nhạc' : 'Lời bài hát'}</span></button>` : ''}
+          ${isWide ? `<button class="pill-btn sm" id="sheet-swap" title="Đổi vị trí Đĩa & Lyrics">${ico('swap', 14)}<span>Đổi vị trí</span></button>` : ''}
+          <button class="pill-btn sm ${p.vinylMode ? 'primary' : ''}" id="sheet-vinyl">${ico('disc', 14)}<span>Đĩa xoay</span></button>
+          <button class="pill-btn sm ${p.landscapePlayerStyle === 'MINIMAL_ZEN' ? 'primary' : ''}" id="sheet-zen">${ico('sparkles', 14)}<span>Zen</span></button>
           <button class="pill-btn sm" id="lyr-minus" title="Lùi lời 100ms">-100ms</button>
           <span class="badge">${offset >= 0 ? `+${offset}` : offset}ms</span>
           <button class="pill-btn sm" id="lyr-plus" title="Tới lời 100ms">+100ms</button>
-          <button class="pill-btn sm ${sleepActive ? 'primary' : ''}" id="sheet-sleep">🌙 Hẹn giờ</button>
-          <button class="pill-btn sm" id="sheet-queue">☰ Hàng đợi</button>
+          <button class="pill-btn sm ${sleepActive ? 'primary' : ''}" id="sheet-sleep">${ico('moon', 14)}<span>Hẹn giờ</span></button>
+          <button class="pill-btn sm" id="sheet-queue">${ico('queue', 14)}<span>Hàng đợi</span></button>
         </div>
       </div>
 
@@ -1603,10 +1621,9 @@ function renderPlayerSheet(isLiked) {
           <div class="vinyl-pane">
             ${p.vinylMode ? `
               <div class="vinyl-wrap ${player.playing ? 'spinning' : ''}">
-                <div class="vinyl-art">${t.thumbUrl ? `<img src="${esc(t.thumbUrl)}"/>` : ''}</div>
+                <div class="vinyl-art">${t.thumbUrl ? `<img src="${esc(t.thumbUrl)}" alt="${esc(t.title)}"/>` : ''}</div>
                 <div class="vinyl-hole"></div>
-              </div>` : `
-              <div class="cover-big">${t.thumbUrl ? `<img src="${esc(t.thumbUrl)}"/>` : ''}</div>`}
+              </div>` : `<div class="cover-big">${t.thumbUrl ? `<img src="${esc(t.thumbUrl)}" alt="${esc(t.title)}"/>` : ''}</div>`}
           </div>` : ''}
 
         ${showLyrics ? `
@@ -1625,22 +1642,22 @@ function renderPlayerSheet(isLiked) {
       </div>
 
       <div class="sheet-controls sheet-chrome">
-        <div class="row between" style="margin-bottom:4px">
-          <span class="track-sub" id="full-cur">${fmtDur(player.posMs / 1000)}</span>
+        <div class="row between" style="margin-bottom:6px">
+          <span class="track-sub" id="full-cur" style="font-variant-numeric:tabular-nums">${fmtDur(player.posMs / 1000)}</span>
           <div class="row">
-            <button class="icon-btn" id="full-addpl" title="Thêm vào danh sách">+</button>
-            <button class="icon-btn" id="full-dis" title="Không thích">👎</button>
-            <button class="icon-btn" id="full-like" style="color:${isLiked ? 'var(--accent)' : '#fff'}" title="Yêu thích">${isLiked ? '♥' : '♡'}</button>
+            <button class="icon-btn" id="full-addpl" aria-label="Thêm vào danh sách" title="Thêm vào danh sách">${ico('plus', 17)}</button>
+            <button class="icon-btn" id="full-dis" aria-label="Không thích" title="Không thích">${ico('thumbsDown', 16)}</button>
+            <button class="icon-btn ${isLiked ? 'liked' : ''}" id="full-like" aria-label="Yêu thích" title="Yêu thích">${ico(isLiked ? 'heartFill' : 'heart', 18)}</button>
           </div>
-          <span class="track-sub" id="full-dur">${fmtDur((player.durMs || 0) / 1000)}</span>
+          <span class="track-sub" id="full-dur" style="font-variant-numeric:tabular-nums">${fmtDur((player.durMs || 0) / 1000)}</span>
         </div>
-        <input type="range" class="seek" id="full-seek" min="0" max="${Math.floor(player.durMs || 1000)}" value="${Math.floor(player.posMs)}" />
-        <div class="row" style="justify-content:center;gap:18px;margin-top:10px">
-          <button class="icon-btn ${player.shuffle ? 'on' : ''}" id="full-shuf" title="Trộn bài">🔀</button>
-          <button class="icon-btn" id="full-prev" style="font-size:24px">⏮</button>
-          <button class="pill-btn" id="full-play" style="width:56px;height:56px;padding:0;justify-content:center;background:#fff;color:#000;font-size:20px">${player.playing ? '❚❚' : '▶'}</button>
-          <button class="icon-btn" id="full-next" style="font-size:24px">⏭</button>
-          <button class="icon-btn ${player.repeat !== 'OFF' ? 'on' : ''}" id="full-rep" title="Lặp lại">${player.repeat === 'ONE' ? '🔂' : '🔁'}</button>
+        <input type="range" class="seek" id="full-seek" min="0" max="${Math.floor(player.durMs || 1000)}" value="${Math.floor(player.posMs)}" style="--pct:${pct.toFixed(2)}%" aria-label="Tiến độ phát" />
+        <div class="row" style="justify-content:center;gap:20px;margin-top:12px">
+          <button class="icon-btn ${player.shuffle ? 'on' : ''}" id="full-shuf" aria-label="Trộn bài" title="Trộn bài">${ico('shuffle', 18)}</button>
+          <button class="icon-btn" id="full-prev" aria-label="Bài trước">${ico('prev', 22)}</button>
+          <button class="play-circle lg" id="full-play" aria-label="Phát hoặc tạm dừng">${ico(player.playing ? 'pause' : 'play', 22)}</button>
+          <button class="icon-btn" id="full-next" aria-label="Bài tiếp">${ico('next', 22)}</button>
+          <button class="icon-btn ${player.repeat !== 'OFF' ? 'on' : ''}" id="full-rep" aria-label="Lặp lại" title="Lặp lại">${ico(player.repeat === 'ONE' ? 'repeat1' : 'repeat', 18)}</button>
         </div>
       </div>
     </div>`;
@@ -1651,14 +1668,14 @@ function renderQueueDrawer() {
     <div class="queue-backdrop" id="q-backdrop">
       <div class="queue-drawer" id="q-drawer">
         <div class="row between">
-          <div style="font-size:17px;font-weight:800">Hàng đợi (${player.queue.length})</div>
-          <button class="icon-btn" id="q-close">✕</button>
+          <div style="font-size:16px;font-weight:800">Hàng đợi (${player.queue.length})</div>
+          <button class="icon-btn" id="q-close" aria-label="Đóng hàng đợi">${ico('close', 18)}</button>
         </div>
         <div class="queue-list">
           ${player.queue.length ? player.queue.map((t, i) => `
             <div class="track-row ${i === player.index ? 'playing-row' : ''}" data-qidx="${i}">
-              <div style="width:22px;font-size:12px;color:${i === player.index ? 'var(--accent)' : 'var(--muted)'};font-weight:800">${i === player.index ? '▶' : i + 1}</div>
-              <div class="track-art" style="width:40px;height:40px;flex:0 0 40px">${t.thumbUrl ? `<img src="${esc(t.thumbUrl)}"/>` : '♪'}</div>
+              <div style="width:22px;font-size:12px;color:${i === player.index ? 'var(--accent)' : 'var(--muted)'};font-weight:800;font-variant-numeric:tabular-nums">${i === player.index ? ico('play', 12) : i + 1}</div>
+              <div class="track-art" style="width:40px;height:40px;flex:0 0 40px">${t.thumbUrl ? `<img src="${esc(t.thumbUrl)}" alt=""/>` : ico('music', 15)}</div>
               <div class="grow">
                 <div class="track-title trunc ${i === player.index ? 'active' : ''}" style="font-size:13.5px">${esc(t.title)}</div>
                 <div class="track-sub trunc">${esc(t.artist)}</div>
@@ -1674,12 +1691,10 @@ function bindEvents(disSet) {
   document.querySelectorAll('[data-sidepl]').forEach((b) => {
     b.onclick = () => { ui.tab = 'library'; ui.libFilter = 'playlists'; ui.selectedPlaylistId = b.dataset.sidepl; render(); };
   });
+  document.getElementById('side-upd-btn')?.addEventListener('click', () => { ui.updateModalOpen = true; render(); });
 
   const srcList = (src) => {
-    if (src.startsWith('sec:')) {
-      const sec = ui.homeSections[Number(src.split(':')[1])];
-      return (sec?.tracks || []).filter((t) => !disSet.has(t.id));
-    }
+    if (src.startsWith('sec:')) { const sec = ui.homeSections[Number(src.split(':')[1])]; return (sec?.tracks || []).filter((t) => !disSet.has(t.id)); }
     if (src === 'search') return ui.searchResults.filter((t) => !disSet.has(t.id));
     if (src === 'artist') return collectArtists().find(([n]) => n === ui.selectedArtist)?.[1] || [];
     if (src === 'playlist') return library.playlists.find((p) => p.id === ui.selectedPlaylistId)?.tracks || [];
@@ -1687,37 +1702,16 @@ function bindEvents(disSet) {
     if (ui.libFilter === 'recent') return library.recent;
     return [...localFilesMap.keys()].map((id) => library.recent.find((x) => x.id === id) || { id, title: id.replace('local:', ''), artist: 'Trên máy', source: 'LOCAL' });
   };
+  const parseSrcIdx = (val) => { const pos = val.lastIndexOf(':'); return [val.slice(0, pos), Number(val.slice(pos + 1))]; };
 
   document.querySelectorAll('.track-row[data-src]').forEach((el) => {
-    el.onclick = (e) => {
-      if (e.target.closest('button')) return;
-      const list = srcList(el.dataset.src);
-      const t = list[Number(el.dataset.idx)];
-      if (t) playTrack(t, list);
-    };
+    el.onclick = (e) => { if (e.target.closest('button')) return; const list = srcList(el.dataset.src); const t = list[Number(el.dataset.idx)]; if (t) playTrack(t, list); };
   });
-  const parseSrcIdx = (val) => {
-    const pos = val.lastIndexOf(':');
-    return [val.slice(0, pos), Number(val.slice(pos + 1))];
-  };
-  document.querySelectorAll('[data-like]').forEach((b) => {
-    b.onclick = (e) => { e.stopPropagation(); const [s, i] = parseSrcIdx(b.dataset.like); const t = srcList(s)[i]; if (t) toggleLike(t); };
-  });
-  document.querySelectorAll('[data-dis]').forEach((b) => {
-    b.onclick = (e) => { e.stopPropagation(); const [s, i] = parseSrcIdx(b.dataset.dis); const t = srcList(s)[i]; if (t) dislikeTrack(t); };
-  });
-  document.querySelectorAll('[data-addpl]').forEach((b) => {
-    b.onclick = (e) => { e.stopPropagation(); const [s, i] = parseSrcIdx(b.dataset.addpl); const t = srcList(s)[i]; if (t) addTrackToPlaylist(t); };
-  });
-  document.querySelectorAll('[data-playsec]').forEach((b) => {
-    b.onclick = () => {
-      const list = srcList(`sec:${b.dataset.playsec}`);
-      if (list.length) playTrack(list[0], list);
-    };
-  });
-  document.querySelectorAll('[data-rec]').forEach((el) => {
-    el.onclick = () => playTrack(library.recent[Number(el.dataset.rec)], library.recent);
-  });
+  document.querySelectorAll('[data-like]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const [s, i] = parseSrcIdx(b.dataset.like); const t = srcList(s)[i]; if (t) toggleLike(t); }; });
+  document.querySelectorAll('[data-dis]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const [s, i] = parseSrcIdx(b.dataset.dis); const t = srcList(s)[i]; if (t) dislikeTrack(t); }; });
+  document.querySelectorAll('[data-addpl]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const [s, i] = parseSrcIdx(b.dataset.addpl); const t = srcList(s)[i]; if (t) addTrackToPlaylist(t); }; });
+  document.querySelectorAll('[data-playsec]').forEach((b) => { b.onclick = () => { const list = srcList(`sec:${b.dataset.playsec}`); if (list.length) playTrack(list[0], list); }; });
+  document.querySelectorAll('[data-rec]').forEach((el) => { el.onclick = () => playTrack(library.recent[Number(el.dataset.rec)], library.recent); });
   document.querySelectorAll('[data-top]').forEach((el) => {
     const s = buildRecap('all').top[Number(el.dataset.top)];
     el.onclick = () => s && playTrack({ id: s.trackId, title: s.title, artist: s.artist, thumbUrl: s.thumbUrl, source: 'YOUTUBE' });
@@ -1728,19 +1722,15 @@ function bindEvents(disSet) {
   document.getElementById('hero-play')?.addEventListener('click', (e) => {
     e.stopPropagation();
     if (player.track) togglePlay();
-    else {
-      const list = srcList('sec:0');
-      if (list[0]) playTrack(list[0], list);
-    }
+    else { const list = srcList('sec:0'); if (list[0]) playTrack(list[0], list); }
   });
   document.getElementById('hero-split')?.addEventListener('click', (e) => { e.stopPropagation(); ui.playerOpen = true; render(); });
   document.getElementById('hero-card')?.addEventListener('click', () => { if (player.track) { ui.playerOpen = true; render(); } });
 
-  // Search + Realtime Suggestions
+  // Search + Autocomplete
   const runSearch = async (q) => {
     const clean = q.trim();
-    ui.searchQuery = clean;
-    ui.searchSuggestions = [];
+    ui.searchQuery = clean; ui.searchSuggestions = [];
     if (!clean) { ui.searchResults = []; render(); return; }
     library.searchHistory = [clean, ...(library.searchHistory || []).filter((x) => x.toLowerCase() !== clean.toLowerCase())].slice(0, 12);
     saveLibrary(false);
@@ -1748,47 +1738,27 @@ function bindEvents(disSet) {
     ui.searchResults = await searchSongs(clean);
     ui.searchLoading = false; render();
   };
-  document.getElementById('search-form')?.addEventListener('submit', (e) => {
-    e.preventDefault();
-    runSearch(document.getElementById('search-box').value);
-  });
-  document.getElementById('search-clear')?.addEventListener('click', () => {
-    ui.searchQuery = ''; ui.searchResults = []; ui.searchSuggestions = []; render();
-  });
+  document.getElementById('search-form')?.addEventListener('submit', (e) => { e.preventDefault(); runSearch(document.getElementById('search-box').value); });
+  document.getElementById('search-clear')?.addEventListener('click', () => { ui.searchQuery = ''; ui.searchResults = []; ui.searchSuggestions = []; render(); });
   document.getElementById('search-box')?.addEventListener('input', (e) => {
-    const val = e.target.value;
-    ui.searchQuery = val;
+    const val = e.target.value; ui.searchQuery = val;
     clearTimeout(suggestTimer);
-    if (!val.trim()) {
-      ui.searchSuggestions = [];
-      const box = document.getElementById('suggest-container');
-      if (box) box.innerHTML = '';
-      return;
-    }
+    if (!val.trim()) { ui.searchSuggestions = []; const box = document.getElementById('suggest-container'); if (box) box.innerHTML = ''; return; }
     suggestTimer = setTimeout(async () => {
       const list = await fetchSuggestions(val);
       if (ui.searchQuery !== val) return;
       ui.searchSuggestions = list;
       const box = document.getElementById('suggest-container');
-      if (box) {
-        box.innerHTML = renderSuggestionsHtml();
-        box.querySelectorAll('[data-sug]').forEach((el) => { el.onclick = () => runSearch(el.dataset.sug); });
-      }
+      if (box) { box.innerHTML = renderSuggestionsHtml(); box.querySelectorAll('[data-sug]').forEach((el) => { el.onclick = () => runSearch(el.dataset.sug); }); }
     }, 240);
   });
   document.querySelectorAll('[data-sug]').forEach((el) => { el.onclick = () => runSearch(el.dataset.sug); });
   document.querySelectorAll('[data-shist]').forEach((el) => { el.onclick = () => runSearch(el.dataset.shist); });
-  document.querySelectorAll('[data-mood]').forEach((el) => {
-    el.onclick = () => { const m = MOODS[Number(el.dataset.mood)]; runSearch(m.query); };
-  });
-  document.querySelectorAll('[data-genre]').forEach((el) => {
-    el.onclick = () => { const g = el.dataset.genre; runSearch(GENRE_QUERIES[g][0]); };
-  });
+  document.querySelectorAll('[data-mood]').forEach((el) => { el.onclick = () => runSearch(MOODS[Number(el.dataset.mood)].query); });
+  document.querySelectorAll('[data-genre]').forEach((el) => { el.onclick = () => runSearch(GENRE_QUERIES[el.dataset.genre][0]); });
 
-  // Library events
-  document.querySelectorAll('[data-lf]').forEach((el) => {
-    el.onclick = () => { ui.libFilter = el.dataset.lf; ui.selectedArtist = null; ui.selectedPlaylistId = null; render(); };
-  });
+  // Library
+  document.querySelectorAll('[data-lf]').forEach((el) => { el.onclick = () => { ui.libFilter = el.dataset.lf; ui.selectedArtist = null; ui.selectedPlaylistId = null; render(); }; });
   document.querySelectorAll('[data-artist]').forEach((el) => { el.onclick = () => { ui.selectedArtist = el.dataset.artist; render(); }; });
   document.getElementById('art-back')?.addEventListener('click', () => { ui.selectedArtist = null; render(); });
   document.querySelectorAll('[data-pl]').forEach((el) => { el.onclick = () => { ui.selectedPlaylistId = el.dataset.pl; render(); }; });
@@ -1807,12 +1777,10 @@ function bindEvents(disSet) {
     const pl = library.playlists.find((p) => p.id === ui.selectedPlaylistId);
     if (!pl || !confirm(`Xoá danh sách "${pl.name}"?`)) return;
     library.playlists = library.playlists.filter((p) => p.id !== pl.id);
-    ui.selectedPlaylistId = null;
-    saveLibrary(true); render();
+    ui.selectedPlaylistId = null; saveLibrary(true); render();
   });
   document.getElementById('pick-local')?.addEventListener('change', (e) => {
-    const files = [...(e.target.files || [])];
-    const tracks = files.map((f) => {
+    const tracks = [...(e.target.files || [])].map((f) => {
       const id = `local:${f.name}`;
       localFilesMap.set(id, URL.createObjectURL(f));
       return { id, title: f.name.replace(/\.[^.]+$/, ''), artist: 'Trên máy', durationSec: 0, thumbUrl: null, source: 'LOCAL' };
@@ -1820,23 +1788,19 @@ function bindEvents(disSet) {
     if (tracks.length) playTrack(tracks[0], tracks);
   });
 
-  // Audio Lab events
-  document.getElementById('eq-toggle')?.addEventListener('click', () => {
-    library.profile.eqEnabled = !library.profile.eqEnabled; saveLibrary(true); render();
-  });
+  // Audio Lab
+  document.getElementById('eq-toggle')?.addEventListener('click', () => { library.profile.eqEnabled = !library.profile.eqEnabled; saveLibrary(true); render(); });
   document.querySelectorAll('[data-eqpre]').forEach((b) => {
     b.onclick = () => {
       const pre = EQ_PRESETS[b.dataset.eqpre];
       if (!pre) return;
-      library.profile.eqPreset = b.dataset.eqpre;
-      library.profile.eqBands = [...pre.bands];
-      library.profile.bassBoost = pre.bass;
-      library.profile.eqEnabled = true;
+      library.profile.eqPreset = b.dataset.eqpre; library.profile.eqBands = [...pre.bands]; library.profile.bassBoost = pre.bass; library.profile.eqEnabled = true;
       saveLibrary(true); render();
     };
   });
   document.getElementById('eq-bass')?.addEventListener('input', (e) => {
     library.profile.bassBoost = Number(e.target.value);
+    e.target.style.setProperty('--pct', `${library.profile.bassBoost}%`);
     const lb = document.getElementById('lbl-bass');
     if (lb) lb.textContent = `${library.profile.bassBoost}%`;
     applyAudioLabSettings();
@@ -1846,23 +1810,18 @@ function bindEvents(disSet) {
     const idx = Number(inp.dataset.eqband);
     inp.addEventListener('input', (e) => {
       const val = Number(e.target.value);
-      library.profile.eqBands[idx] = val;
-      library.profile.eqPreset = 'custom';
+      library.profile.eqBands[idx] = val; library.profile.eqPreset = 'custom';
+      e.target.style.setProperty('--pct', `${((val + 12) / 24) * 100}%`);
       const lb = document.getElementById(`lbl-b${idx}`);
       if (lb) lb.textContent = `${val > 0 ? '+' : ''}${val} dB`;
       applyAudioLabSettings();
     });
     inp.addEventListener('change', () => saveLibrary(true));
   });
-  document.querySelectorAll('[data-spd]').forEach((b) => {
-    b.onclick = () => { library.profile.playbackSpeed = Number(b.dataset.spd); saveLibrary(true); render(); };
-  });
+  document.querySelectorAll('[data-spd]').forEach((b) => { b.onclick = () => { library.profile.playbackSpeed = Number(b.dataset.spd); saveLibrary(true); render(); }; });
 
-  // Profile & Settings events
-  document.getElementById('btn-rename')?.addEventListener('click', () => {
-    const n = prompt('Nhập tên hiển thị mới:', library.profile.name);
-    if (n?.trim()) { library.profile.name = n.trim(); saveLibrary(true); render(); }
-  });
+  // Settings & Updater
+  document.getElementById('btn-rename')?.addEventListener('click', () => { const n = prompt('Nhập tên hiển thị mới:', library.profile.name); if (n?.trim()) { library.profile.name = n.trim(); saveLibrary(true); render(); } });
   document.getElementById('ui-oled')?.addEventListener('click', () => { library.profile.uiStyle = 'DEFAULT'; saveLibrary(true); render(); });
   document.getElementById('ui-glass')?.addEventListener('click', () => { library.profile.uiStyle = 'LIQUID_GLASS'; saveLibrary(true); render(); });
   document.getElementById('set-vinyl')?.addEventListener('click', () => { library.profile.vinylMode = !library.profile.vinylMode; saveLibrary(true); render(); });
@@ -1870,19 +1829,17 @@ function bindEvents(disSet) {
   document.getElementById('set-zen')?.addEventListener('click', () => { library.profile.landscapePlayerStyle = 'MINIMAL_ZEN'; saveLibrary(true); render(); });
   document.getElementById('set-pos-r')?.addEventListener('click', () => { library.profile.landscapeLyricsOnLeft = false; saveLibrary(true); render(); });
   document.getElementById('set-pos-l')?.addEventListener('click', () => { library.profile.landscapeLyricsOnLeft = true; saveLibrary(true); render(); });
+  document.getElementById('btn-check-upd')?.addEventListener('click', () => checkWindowsUpdate(true));
+  document.getElementById('btn-install-upd')?.addEventListener('click', runWindowsUpdateInstall);
   document.getElementById('btn-toggle-genres')?.addEventListener('click', () => { ui.genrePickerOpen = !ui.genrePickerOpen; render(); });
   document.querySelectorAll('[data-pickg]').forEach((b) => {
     b.onclick = () => {
-      const g = b.dataset.pickg;
       const cur = new Set(library.profile.selectedGenres || []);
-      if (cur.has(g)) cur.delete(g); else cur.add(g);
-      library.profile.selectedGenres = [...cur];
-      saveLibrary(true); render(); loadHomeFeed();
+      if (cur.has(b.dataset.pickg)) cur.delete(b.dataset.pickg); else cur.add(b.dataset.pickg);
+      library.profile.selectedGenres = [...cur]; saveLibrary(true); render(); loadHomeFeed();
     };
   });
-  document.getElementById('btn-clear-genres')?.addEventListener('click', () => {
-    library.profile.selectedGenres = []; saveLibrary(true); render(); loadHomeFeed();
-  });
+  document.getElementById('btn-clear-genres')?.addEventListener('click', () => { library.profile.selectedGenres = []; saveLibrary(true); render(); loadHomeFeed(); });
   document.getElementById('btn-recap')?.addEventListener('click', () => { ui.recapOpen = !ui.recapOpen; render(); });
   document.querySelectorAll('[data-rp]').forEach((b) => { b.onclick = () => { ui.recapPeriod = b.dataset.rp; render(); }; });
   document.getElementById('btn-sync')?.addEventListener('click', () => pullAndSyncCloud());
@@ -1890,13 +1847,10 @@ function bindEvents(disSet) {
   document.getElementById('btn-out-all')?.addEventListener('click', () => { if (confirm('Đăng xuất tất cả thiết bị?')) signOut(true); });
   document.getElementById('btn-prof-gg')?.addEventListener('click', startGoogleLogin);
   document.getElementById('btn-disliked')?.addEventListener('click', () => { ui.dislikedOpen = !ui.dislikedOpen; render(); });
-  document.querySelectorAll('[data-undis]').forEach((b) => {
-    b.onclick = () => { library.disliked.splice(Number(b.dataset.undis), 1); saveLibrary(true); render(); };
-  });
+  document.querySelectorAll('[data-undis]').forEach((b) => { b.onclick = () => { library.disliked.splice(Number(b.dataset.undis), 1); saveLibrary(true); render(); }; });
   document.getElementById('btn-export')?.addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify(library, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(library, null, 2)], { type: 'application/json' }));
     a.download = `tecymisut-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
   });
@@ -1922,7 +1876,7 @@ function bindEvents(disSet) {
     }
   });
 
-  // Desktop Player Bar & Mobile Mini Player
+  // Desktop Player Bar & Full Sheet
   const openSheet = () => { if (player.track) { ui.playerOpen = true; render(); } };
   const cycleRepeat = () => {
     player.repeat = player.repeat === 'OFF' ? 'ALL' : player.repeat === 'ALL' ? 'ONE' : 'OFF';
@@ -1940,6 +1894,7 @@ function bindEvents(disSet) {
   document.getElementById('desk-rep')?.addEventListener('click', cycleRepeat);
   document.getElementById('desk-seek')?.addEventListener('change', (e) => seekToMs(Number(e.target.value)));
   document.getElementById('desk-vol')?.addEventListener('input', (e) => setVolume(Number(e.target.value)));
+  document.getElementById('desk-mute')?.addEventListener('click', () => setVolume(player.volume > 0 ? 0 : (player.prevVolume || 80)));
   document.getElementById('desk-queue')?.addEventListener('click', () => { ui.queueOpen = !ui.queueOpen; render(); });
   document.getElementById('desk-spd')?.addEventListener('click', () => {
     const spds = [0.75, 1.0, 1.15, 1.25, 1.5];
@@ -1951,12 +1906,8 @@ function bindEvents(disSet) {
   document.getElementById('mini-play')?.addEventListener('click', (e) => { e.stopPropagation(); togglePlay(); });
   document.getElementById('mini-next')?.addEventListener('click', (e) => { e.stopPropagation(); nextTrack(false); });
 
-  // Full Split Player Sheet
   const sheetEl = document.getElementById('player-sheet');
-  if (sheetEl) {
-    sheetEl.addEventListener('mousemove', resetZenTimer);
-    sheetEl.addEventListener('click', resetZenTimer);
-  }
+  if (sheetEl) { sheetEl.addEventListener('mousemove', resetZenTimer); sheetEl.addEventListener('click', resetZenTimer); }
   document.getElementById('sheet-close')?.addEventListener('click', () => { ui.playerOpen = false; ui.zenHidden = false; clearTimeout(zenIdleTimer); render(); });
   document.getElementById('toggle-lyrics')?.addEventListener('click', () => { ui.lyricsMode = !ui.lyricsMode; render(); });
   document.getElementById('sheet-swap')?.addEventListener('click', () => { library.profile.landscapeLyricsOnLeft = !library.profile.landscapeLyricsOnLeft; saveLibrary(true); render(); });
@@ -1967,19 +1918,11 @@ function bindEvents(disSet) {
     showToast(library.profile.landscapePlayerStyle === 'MINIMAL_ZEN' ? 'Zen Mode: tự ẩn nút sau 3s' : 'Chế độ tiêu chuẩn');
     render();
   });
-  document.getElementById('lyr-minus')?.addEventListener('click', () => {
-    library.profile.lyricOffsetMs = Math.max(-2000, Number(library.profile.lyricOffsetMs || 0) - 100);
-    saveLibrary(true); render();
-  });
-  document.getElementById('lyr-plus')?.addEventListener('click', () => {
-    library.profile.lyricOffsetMs = Math.min(2000, Number(library.profile.lyricOffsetMs || 0) + 100);
-    saveLibrary(true); render();
-  });
+  document.getElementById('lyr-minus')?.addEventListener('click', () => { library.profile.lyricOffsetMs = Math.max(-2000, Number(library.profile.lyricOffsetMs || 0) - 100); saveLibrary(true); render(); });
+  document.getElementById('lyr-plus')?.addEventListener('click', () => { library.profile.lyricOffsetMs = Math.min(2000, Number(library.profile.lyricOffsetMs || 0) + 100); saveLibrary(true); render(); });
   document.getElementById('sheet-sleep')?.addEventListener('click', () => {
     const pick = prompt('Hẹn giờ tắt nhạc:\n0 = Tắt hẹn giờ\n-1 = Hết bài này\nHoặc nhập số phút (15, 30, 45, 60):', '30');
-    if (pick === null) return;
-    const n = Number(pick.trim());
-    if (!Number.isNaN(n)) setSleepTimer(n);
+    if (pick !== null && !Number.isNaN(Number(pick.trim()))) setSleepTimer(Number(pick.trim()));
   });
   document.getElementById('sheet-queue')?.addEventListener('click', () => { ui.queueOpen = true; render(); });
   document.getElementById('full-play')?.addEventListener('click', (e) => { e.stopPropagation(); togglePlay(); });
@@ -1991,32 +1934,23 @@ function bindEvents(disSet) {
   document.getElementById('full-dis')?.addEventListener('click', () => player.track && dislikeTrack(player.track));
   document.getElementById('full-addpl')?.addEventListener('click', () => player.track && addTrackToPlaylist(player.track));
   document.getElementById('full-seek')?.addEventListener('change', (e) => seekToMs(Number(e.target.value)));
-  document.querySelectorAll('.lyric-line[data-seek]').forEach((el) => {
-    el.onclick = () => { const ms = Number(el.dataset.seek); if (ms >= 0) seekToMs(ms); };
-  });
+  document.querySelectorAll('.lyric-line[data-seek]').forEach((el) => { el.onclick = () => { const ms = Number(el.dataset.seek); if (ms >= 0) seekToMs(ms); }; });
 
-  // Queue drawer events
+  // Queue drawer
   document.getElementById('q-backdrop')?.addEventListener('click', (e) => { if (e.target.id === 'q-backdrop') { ui.queueOpen = false; render(); } });
   document.getElementById('q-close')?.addEventListener('click', () => { ui.queueOpen = false; render(); });
-  document.querySelectorAll('[data-qidx]').forEach((el) => {
-    el.onclick = () => { const t = player.queue[Number(el.dataset.qidx)]; if (t) playTrack(t, player.queue); };
-  });
+  document.querySelectorAll('[data-qidx]').forEach((el) => { el.onclick = () => { const t = player.queue[Number(el.dataset.qidx)]; if (t) playTrack(t, player.queue); }; });
 
-  // Update popup events
-  document.getElementById('upd-go')?.addEventListener('click', () => {
-    const url = ui.desktopUpdate?.url;
-    if (!url) return;
-    if (IS_TAURI) tauriInvoke()?.('open_url', { url }).catch(() => {});
-    else window.open(url, '_blank');
-  });
-  document.getElementById('upd-later')?.addEventListener('click', () => { ui.desktopUpdate = null; render(); });
+  // Update modal
+  document.getElementById('upd-go')?.addEventListener('click', runWindowsUpdateInstall);
+  document.getElementById('upd-later')?.addEventListener('click', () => { ui.updateModalOpen = false; render(); });
   document.getElementById('upd-today')?.addEventListener('click', () => {
     localStorage.setItem('tecymisut_win_upd_hide', new Date().toISOString().slice(0, 10));
-    ui.desktopUpdate = null; render();
+    ui.updateModalOpen = false; render();
   });
 }
 
-// ---- Phím tắt bàn phím Desktop ----
+// ---- Phím tắt Desktop ----
 window.addEventListener('keydown', (e) => {
   if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
   if (e.code === 'Space' && player.track) { e.preventDefault(); togglePlay(); }
@@ -2026,11 +1960,11 @@ window.addEventListener('keydown', (e) => {
   else if (e.code === 'ArrowDown') { e.preventDefault(); setVolume(player.volume - 5); }
   else if (e.code === 'Escape') {
     if (ui.queueOpen) { ui.queueOpen = false; render(); }
+    else if (ui.updateModalOpen && !ui.updateInstalling) { ui.updateModalOpen = false; render(); }
     else if (ui.playerOpen) { ui.playerOpen = false; ui.zenHidden = false; render(); }
   }
 });
 
-// Tự thích ứng mượt khi kéo resize cửa sổ ngang <-> hẹp
 let resizeTimer = null;
 window.addEventListener('resize', () => {
   if (!ui.playerOpen) return;
@@ -2038,39 +1972,12 @@ window.addEventListener('resize', () => {
   resizeTimer = setTimeout(() => render(), 140);
 });
 
-async function checkWindowsUpdateOnStart() {
-  if (!IS_TAURI) return;
-  const today = new Date().toISOString().slice(0, 10);
-  if (localStorage.getItem('tecymisut_win_upd_hide') === today) return;
-  try {
-    const myBuild = Number(await tauriInvoke()?.('get_build_number')) || 999;
-    const r = await fetch('https://api.github.com/repos/LilCal1609/Tecymisut-Native/releases?per_page=15');
-    const rels = await r.json();
-    let bestNum = 0;
-    let bestRel = null;
-    for (const x of rels || []) {
-      const m = /^windows-build-(\d+)$/.exec(x.tag_name || '');
-      if (!m) continue;
-      const num = Number(m[1]);
-      const exe = (x.assets || []).find((a) => (a.name || '').endsWith('.exe'));
-      if (num > bestNum && exe?.browser_download_url) {
-        bestNum = num;
-        bestRel = { tag: x.tag_name, url: exe.browser_download_url };
-      }
-    }
-    if (bestRel && bestNum > myBuild) {
-      ui.desktopUpdate = bestRel;
-      render();
-    }
-  } catch {}
-}
-
 // ---- Khởi động ----
 async function boot() {
   if ('serviceWorker' in navigator && !IS_TAURI) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
-  checkWindowsUpdateOnStart();
+  checkWindowsUpdate(false);
   const params = new URLSearchParams(window.location.search);
   const code = params.get('code');
   const verifier = sessionStorage.getItem('tecymisut_pkce_verifier');

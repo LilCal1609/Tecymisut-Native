@@ -379,6 +379,61 @@ fn open_url(url: String) -> Result<(), String> {
     Ok(())
 }
 
+/// Tải trực tiếp bộ cài Windows (.exe) từ GitHub Releases về thư mục tạm, khởi chạy cài đè và tự đóng app
+#[tauri::command]
+async fn download_and_install_update(app: tauri::AppHandle, url: String) -> Result<(), String> {
+    if !url.starts_with("https://github.com/LilCal1609/Tecymisut-Native/releases/download/")
+        || !url.ends_with(".exe")
+    {
+        return Err("Liên kết cập nhật không hợp lệ".to_string());
+    }
+
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(180))
+        .build()
+        .map_err(|e| format!("Lỗi mạng: {e}"))?;
+
+    let resp = client
+        .get(&url)
+        .header("User-Agent", "Tecymisut-Desktop")
+        .send()
+        .await
+        .map_err(|e| format!("Không tải được bản cập nhật: {e}"))?;
+
+    if !resp.status().is_success() {
+        return Err(format!("Máy chủ trả về lỗi HTTP {}", resp.status()));
+    }
+
+    let bytes = resp
+        .bytes()
+        .await
+        .map_err(|e| format!("Lỗi đọc dữ liệu tải về: {e}"))?;
+
+    if bytes.len() < 200_000 {
+        return Err("Tệp cài đặt tải về bị thiếu dung lượng, hãy thử lại".to_string());
+    }
+
+    let installer_path = std::env::temp_dir().join("Tecymisut-Windows-Setup-Update.exe");
+    std::fs::write(&installer_path, &bytes)
+        .map_err(|e| format!("Không lưu được tệp cài đặt: {e}"))?;
+
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new(&installer_path)
+            .spawn()
+            .map_err(|e| format!("Không mở được trình cài đặt: {e}"))?;
+    }
+
+    // Đóng app hiện tại sau 350ms để bộ cài NSIS ghi đè sạch sẽ không bị khoá tệp
+    let app_handle = app.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(350)).await;
+        app_handle.exit(0);
+    });
+
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -387,7 +442,8 @@ pub fn run() {
             yt_suggest,
             start_google_oauth,
             get_build_number,
-            open_url
+            open_url,
+            download_and_install_update
         ])
         .run(tauri::generate_context!())
         .expect("Lỗi khởi chạy Tecymisut Desktop");
