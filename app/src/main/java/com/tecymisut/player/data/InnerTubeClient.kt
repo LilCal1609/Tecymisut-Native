@@ -5,6 +5,9 @@ import com.tecymisut.player.model.HomeSection
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.TrackSource
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -117,7 +120,43 @@ object InnerTubeClient {
         )
     }
 
+    /** Cụm đề xuất mặc định cho người dùng mới mở app lần đầu (nhạc trẻ & Rap Việt: MCK, B Ray, Lil Liem, Kiddi, tlinh, Obito...). */
+    val DEFAULT_YOUTH_SECTIONS: List<Pair<String, List<String>>> = listOf(
+        "Thịnh hành · Rap & Nhạc trẻ Việt" to listOf(
+            "MCK B Ray Obito Wxrdie",
+            "tlinh Low G HIEUTHUHAI Wren Evans",
+        ),
+        "New Wave · Underground Việt" to listOf(
+            "Lil Liem Kiddi Dangrangto",
+            "Hoo Eren BIG WIND Lil Liem",
+        ),
+        "V-Pop & R&B nghe mãi không chán" to listOf(
+            "Sơn Tùng SOOBIN V-Pop hit mới nhất",
+            "R&B Việt chill VSTRA Grey D Vũ",
+        ),
+    )
+
     suspend fun loadHomeFeed(): List<HomeSection> = withContext(Dispatchers.IO) {
+        val youthSections = coroutineScope {
+            DEFAULT_YOUTH_SECTIONS.map { (title, queries) ->
+                async {
+                    val batches = queries.map { q ->
+                        async { runCatching { searchSongs(q, extended = false) }.getOrDefault(emptyList()) }
+                    }.awaitAll()
+                    val merged = buildList {
+                        val maxLen = batches.maxOfOrNull { it.size } ?: 0
+                        for (i in 0 until maxLen) {
+                            for (b in batches) {
+                                if (i < b.size) add(b[i])
+                            }
+                        }
+                    }.distinctBy { it.id }.take(18)
+                    if (merged.isNotEmpty()) HomeSection(title = title, tracks = merged) else null
+                }
+            }.awaitAll().filterNotNull()
+        }
+        if (youthSections.isNotEmpty()) return@withContext youthSections
+
         val body = JSONObject()
             .put("context", webRemixContext())
             .put("browseId", "FEmusic_home")

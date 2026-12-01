@@ -316,6 +316,8 @@ class InnerTubeParserTest {
             InnerTubeClient.parseYtMusicSuggestions(ytMusicSugJson),
         )
         assertTrue(GENRE_QUERIES.values.all { it.size >= 3 })
+        val defaultFeedText = InnerTubeClient.DEFAULT_YOUTH_SECTIONS.flatMap { it.second }.joinToString(" ")
+        assertTrue(defaultFeedText.contains("MCK") && defaultFeedText.contains("B Ray") && defaultFeedText.contains("Lil Liem"))
 
         assertTrue(PlatformImporter.isValidPlatformUrl(MusicPlatform.YOUTUBE_MUSIC, "https://music.youtube.com/playlist?list=PL1234567890abcdef"))
         assertEquals("PL1234567890abcdef", PlatformImporter.extractYouTubePlaylistId("https://music.youtube.com/playlist?list=PL1234567890abcdef&si=xyz"))
