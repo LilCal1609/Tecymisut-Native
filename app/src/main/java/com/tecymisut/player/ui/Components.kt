@@ -1,5 +1,8 @@
 package com.tecymisut.player.ui
 
+import android.app.Activity
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -26,11 +29,14 @@ import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -61,6 +67,7 @@ import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
@@ -79,6 +86,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -100,6 +108,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -367,6 +376,30 @@ fun FullPlayerSheet(
     val str = LocalStrings.current
     val isLiked = track.id in likedIds
     val playCount = playCountOf(track.id)
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val hostActivity = LocalContext.current as? Activity
+    var forcedLandscape by remember { mutableStateOf(false) }
+
+    DisposableEffect(hostActivity) {
+        onDispose {
+            if (forcedLandscape) {
+                hostActivity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
+        }
+    }
+
+    val toggleLandscape: () -> Unit = {
+        val act = hostActivity
+        if (act != null) {
+            if (isLandscape) {
+                forcedLandscape = false
+                act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            } else {
+                forcedLandscape = true
+                act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            }
+        }
+    }
 
     var mode by remember { mutableStateOf(PlayerMode.COVER) }
     var toolsOpen by remember { mutableStateOf(false) }
@@ -513,7 +546,213 @@ fun FullPlayerSheet(
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        AnimatedContent(
+        if (isLandscape) {
+            // Chế độ xoay ngang: bên trái Đĩa nhạc xoay + điều khiển, bên phải Lời bài hát chạy mượt!
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .displayCutoutPadding()
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // Cột trái: Thanh điều hướng nhỏ + Đĩa nhạc xoay Vinyl + Thông tin bài + Thanh tua & Nút phát
+                Column(
+                    modifier = Modifier
+                        .weight(0.45f)
+                        .fillMaxHeight(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
+                            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Thu nhỏ", tint = OledColors.TextPrimary, modifier = Modifier.size(26.dp))
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0x99121A26))
+                                    .border(1.dp, OledColors.Accent.copy(alpha = 0.65f), CircleShape)
+                                    .clickable(onClick = toggleLandscape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Rounded.ScreenRotation, contentDescription = "Xoay dọc", tint = OledColors.Accent, modifier = Modifier.size(18.dp))
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0x99121A26))
+                                    .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+                                    .clickable { toolsOpen = !toolsOpen },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Rounded.Tune, contentDescription = str.tools, tint = if (toolsOpen) OledColors.Accent else Color.White, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val discSize = minOf(maxWidth, maxHeight) * 0.92f
+                        VinylDiscStage(
+                            artUrl = track.highResThumb(600),
+                            isPlaying = playback.isPlaying,
+                            accent = tint,
+                            modifier = Modifier.size(discSize),
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = track.title,
+                                color = OledColors.TextPrimary,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = track.artist,
+                                color = OledColors.Accent.copy(alpha = 0.92f),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.clickable { onOpenArtist(track.artist) },
+                            )
+                        }
+                        IconButton(onClick = { onToggleLike(track) }, modifier = Modifier.size(34.dp)) {
+                            Icon(
+                                imageVector = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                contentDescription = "Yêu thích",
+                                tint = if (isLiked) OledColors.Accent else OledColors.TextPrimary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+
+                    Slider(
+                        value = displayPosMs.toFloat().coerceIn(0f, durationMs.toFloat()),
+                        onValueChange = {
+                            scrubbing = true
+                            scrubMs = it
+                        },
+                        onValueChangeFinished = {
+                            onSeek(scrubMs.toLong())
+                            scrubbing = false
+                        },
+                        valueRange = 0f..durationMs.toFloat(),
+                        colors = SliderDefaults.colors(
+                            thumbColor = OledColors.TextPrimary,
+                            activeTrackColor = OledColors.TextPrimary,
+                            inactiveTrackColor = Color.White.copy(alpha = 0.22f),
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(28.dp),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(formatDuration((displayPosMs / 1000L).toInt()), color = OledColors.TextSecondary, fontSize = 10.sp)
+                        Text(formatDuration((durationMs / 1000L).toInt()), color = OledColors.TextSecondary, fontSize = 10.sp)
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        IconButton(onClick = onToggleShuffle, modifier = Modifier.size(34.dp)) {
+                            Icon(Icons.Rounded.Shuffle, contentDescription = "Shuffle", tint = if (playback.shuffle) OledColors.Accent else OledColors.TextSecondary, modifier = Modifier.size(19.dp))
+                        }
+                        IconButton(onClick = onPrev, modifier = Modifier.size(40.dp)) {
+                            Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = OledColors.TextPrimary, modifier = Modifier.size(28.dp))
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(46.dp)
+                                .clip(CircleShape)
+                                .background(if (isGlass) Color.White.copy(alpha = 0.92f) else OledColors.TextPrimary)
+                                .clickable(onClick = onTogglePlay),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (playback.isBuffering) {
+                                CircularProgressIndicator(color = Color.Black, strokeWidth = 2.4.dp, modifier = Modifier.size(20.dp))
+                            } else {
+                                Icon(
+                                    imageVector = if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                    contentDescription = "Play/Pause",
+                                    tint = Color.Black,
+                                    modifier = Modifier.size(26.dp),
+                                )
+                            }
+                        }
+                        IconButton(onClick = onNext, modifier = Modifier.size(40.dp)) {
+                            Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = OledColors.TextPrimary, modifier = Modifier.size(28.dp))
+                        }
+                        IconButton(onClick = onCycleRepeat, modifier = Modifier.size(34.dp)) {
+                            Icon(
+                                imageVector = if (playback.repeatMode == RepeatMode.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                                contentDescription = "Repeat",
+                                tint = if (playback.repeatMode != RepeatMode.OFF) OledColors.Accent else OledColors.TextSecondary,
+                                modifier = Modifier.size(19.dp),
+                            )
+                        }
+                    }
+                }
+
+                // Cột phải: Lời bài hát chạy đồng bộ mượt toàn chiều cao
+                Box(
+                    modifier = Modifier
+                        .weight(0.55f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(Color.Black.copy(alpha = 0.22f))
+                        .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(24.dp)),
+                ) {
+                    SyncedLyricsPanel(
+                        lyricsState = lyricsState,
+                        positionMs = progress.positionMs,
+                        lyricsOffsetMs = lyricsOffsetMs,
+                        isPlaying = playback.isPlaying,
+                        onSeek = onSeek,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(28.dp)
+                            .align(Alignment.TopCenter)
+                            .background(Brush.verticalGradient(listOf(lyricsTopBg.copy(alpha = 0.85f), Color.Transparent)))
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .align(Alignment.BottomCenter)
+                            .background(Brush.verticalGradient(listOf(Color.Transparent, lyricsBotBg.copy(alpha = 0.90f))))
+                    )
+                }
+            }
+        } else AnimatedContent(
             targetState = mode == PlayerMode.LYRICS,
             transitionSpec = {
                 if (lowSpec) fadeIn(tween(150)) togetherWith fadeOut(tween(120))
@@ -644,26 +883,48 @@ fun FullPlayerSheet(
                             Text(str.lyrics, color = OledColors.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
 
-                        // Nút mở ổ Công cụ Liquid Glass (gom Đĩa nhạc + Hẹn giờ + Hàng đợi + Chỉnh ±ms)
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xA6121A26))
-                                .border(
-                                    1.dp,
-                                    Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.44f), Color.White.copy(alpha = 0.12f))),
-                                    CircleShape,
+                        // Nhóm nút phải: Xoay ngang (Đĩa + Lời) & Ổ Công cụ Liquid Glass
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xA6121A26))
+                                    .border(
+                                        1.dp,
+                                        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.40f), Color.White.copy(alpha = 0.10f))),
+                                        CircleShape,
+                                    )
+                                    .clickable(onClick = toggleLandscape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.Rounded.ScreenRotation,
+                                    contentDescription = "Xoay ngang",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(19.dp),
                                 )
-                                .clickable { toolsOpen = !toolsOpen },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                Icons.Rounded.Tune,
-                                contentDescription = str.tools,
-                                tint = if (toolsOpen || vinylMode || playback.sleepTimerEndMs != null || mode == PlayerMode.QUEUE) OledColors.Accent else Color.White,
-                                modifier = Modifier.size(21.dp),
-                            )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xA6121A26))
+                                    .border(
+                                        1.dp,
+                                        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.44f), Color.White.copy(alpha = 0.12f))),
+                                        CircleShape,
+                                    )
+                                    .clickable { toolsOpen = !toolsOpen },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Tune,
+                                    contentDescription = str.tools,
+                                    tint = if (toolsOpen || vinylMode || playback.sleepTimerEndMs != null || mode == PlayerMode.QUEUE) OledColors.Accent else Color.White,
+                                    modifier = Modifier.size(21.dp),
+                                )
+                            }
                         }
                     }
 
@@ -984,6 +1245,14 @@ fun FullPlayerSheet(
                     showOffsetDialog = true
                 }
                 LiquidToolItem(
+                    icon = Icons.Rounded.ScreenRotation,
+                    label = if (isLandscape) "Xoay về dọc" else "Xoay ngang (Đĩa + Lời)",
+                    active = isLandscape,
+                ) {
+                    toolsOpen = false
+                    toggleLandscape()
+                }
+                LiquidToolItem(
                     icon = Icons.Rounded.Equalizer,
                     label = "Audio Lab · EQ & Bass",
                     active = false,
@@ -1052,6 +1321,9 @@ private fun VinylDiscStage(
     artUrl: String?,
     isPlaying: Boolean,
     accent: Color,
+    modifier: Modifier = Modifier
+        .fillMaxWidth(0.84f)
+        .aspectRatio(1f),
 ) {
     var angle by remember { mutableFloatStateOf(0f) }
     val lowSpec = LocalLowSpecMode.current
@@ -1069,9 +1341,7 @@ private fun VinylDiscStage(
     }
 
     Box(
-        modifier = Modifier
-            .fillMaxWidth(0.84f)
-            .aspectRatio(1f)
+        modifier = modifier
             .graphicsLayer { rotationZ = angle },
         contentAlignment = Alignment.Center,
     ) {
