@@ -434,6 +434,151 @@ async fn download_and_install_update(app: tauri::AppHandle, url: String) -> Resu
     Ok(())
 }
 
+const B64_ALPHA: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+fn b64_encode(input: &[u8]) -> String {
+    let mut out = String::with_capacity((input.len() + 2) / 3 * 4);
+    for chunk in input.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(B64_ALPHA[((n >> 18) & 63) as usize] as char);
+        out.push(B64_ALPHA[((n >> 12) & 63) as usize] as char);
+        out.push(if chunk.len() > 1 { B64_ALPHA[((n >> 6) & 63) as usize] as char } else { '=' });
+        out.push(if chunk.len() > 2 { B64_ALPHA[(n & 63) as usize] as char } else { '=' });
+    }
+    out
+}
+
+fn b64_val(c: u8) -> Option<u8> {
+    match c {
+        b'A'..=b'Z' => Some(c - b'A'),
+        b'a'..=b'z' => Some(c - b'a' + 26),
+        b'0'..=b'9' => Some(c - b'0' + 52),
+        b'+' => Some(62),
+        b'/' => Some(63),
+        _ => None,
+    }
+}
+
+fn b64_decode(input: &str) -> Result<Vec<u8>, String> {
+    let bytes: Vec<u8> = input.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
+    if bytes.len() % 4 != 0 {
+        return Err("Dữ liệu base64 không hợp lệ".to_string());
+    }
+    let mut out = Vec::with_capacity(bytes.len() / 4 * 3);
+    for chunk in bytes.chunks(4) {
+        let a = b64_val(chunk[0]).ok_or_else(|| "Ký tự base64 không hợp lệ".to_string())? as u32;
+        let b = b64_val(chunk[1]).ok_or_else(|| "Ký tự base64 không hợp lệ".to_string())? as u32;
+        let c_pad = chunk[2] == b'=';
+        let d_pad = chunk[3] == b'=';
+        let c = if c_pad { 0 } else { b64_val(chunk[2]).ok_or_else(|| "Ký tự base64 không hợp lệ".to_string())? as u32 };
+        let d = if d_pad { 0 } else { b64_val(chunk[3]).ok_or_else(|| "Ký tự base64 không hợp lệ".to_string())? as u32 };
+        let n = (a << 18) | (b << 12) | (c << 6) | d;
+        out.push(((n >> 16) & 0xFF) as u8);
+        if !c_pad {
+            out.push(((n >> 8) & 0xFF) as u8);
+        }
+        if !d_pad {
+            out.push((n & 0xFF) as u8);
+        }
+    }
+    Ok(out)
+}
+
+fn sanitize_export_name(raw: &str) -> String {
+    let mut cleaned: String = raw
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '-' { c } else { '_' })
+        .collect();
+    while cleaned.contains("..") {
+        cleaned = cleaned.replace("..", ".");
+    }
+    let trimmed = cleaned.trim_start_matches('.');
+    if trimmed.is_empty() {
+        "tecymisut_export.png".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+/// Tải ảnh bìa bài hát từ Rust về dạng data URL để Canvas xuất 1080p không bao giờ bị lỗi CORS taint
+#[tauri::command]
+async fn fetch_image_data_url(url: String) -> Result<String, String> {
+    if !url.starts_with("https://") {
+        return Err("Chỉ hỗ trợ ảnh https://".to_string());
+    }
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let resp = client
+        .get(&url)
+        .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        return Err(format!("HTTP {}", resp.status()));
+    }
+    let mime = resp
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.split(';').next())
+        .unwrap_or("image/jpeg")
+        .to_string();
+    let bytes = resp.bytes().await.map_err(|e| e.to_string())?;
+    Ok(format!("data:{mime};base64,{}", b64_encode(&bytes)))
+}
+
+/// Lưu từng mảnh video/ảnh xuất chất lượng cao vào %USERPROFILE%\Videos\Tecymisut và mở thư mục khi hoàn tất
+#[tauri::command]
+fn write_export_chunk(filename: String, chunk_b64: String, reset: bool, reveal: bool) -> Result<String, String> {
+    use std::io::Write;
+    let safe = sanitize_export_name(&filename);
+    let lower = safe.to_lowercase();
+    if !(lower.ends_with(".png") || lower.ends_with(".mp4") || lower.ends_with(".webm")) {
+        return Err("Định dạng xuất không hỗ trợ".to_string());
+    }
+    let base = std::env::var("USERPROFILE")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| std::env::temp_dir());
+    let dir = base.join("Videos").join("Tecymisut");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Không tạo được thư mục lưu: {e}"))?;
+    let path = dir.join(&safe);
+
+    let data = if chunk_b64.is_empty() { Vec::new() } else { b64_decode(&chunk_b64)? };
+    let mut file = if reset {
+        std::fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(true)
+            .open(&path)
+    } else {
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+    }
+    .map_err(|e| format!("Không mở được tệp xuất: {e}"))?;
+
+    if !data.is_empty() {
+        file.write_all(&data).map_err(|e| format!("Lỗi ghi tệp xuất: {e}"))?;
+    }
+
+    if reveal {
+        #[cfg(target_os = "windows")]
+        {
+            let arg = format!("/select,{}", path.display());
+            let _ = std::process::Command::new("explorer").arg(arg).spawn();
+        }
+    }
+
+    Ok(path.to_string_lossy().to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -443,7 +588,9 @@ pub fn run() {
             start_google_oauth,
             get_build_number,
             open_url,
-            download_and_install_update
+            download_and_install_update,
+            fetch_image_data_url,
+            write_export_chunk
         ])
         .run(tauri::generate_context!())
         .expect("Lỗi khởi chạy Tecymisut Desktop");
@@ -470,5 +617,14 @@ mod tests {
         let mut seen = HashSet::new();
         collect_suggestions(&sample, &mut out, &mut seen);
         assert_eq!(out, vec!["dangrangto", "mck xa xôi"]);
+    }
+
+    #[test]
+    fn base64_roundtrip_and_safe_filename() {
+        let raw = b"Tecymisut 1080p export test \x00\xff\x7f!";
+        let enc = b64_encode(raw);
+        assert_eq!(b64_decode(&enc).unwrap(), raw);
+        assert_eq!(sanitize_export_name("../../evil name!.mp4"), "_._evil_name_.mp4");
+        assert_eq!(sanitize_export_name("May_Obito_1080p.mp4"), "May_Obito_1080p.mp4");
     }
 }

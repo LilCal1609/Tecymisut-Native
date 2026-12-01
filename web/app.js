@@ -40,6 +40,8 @@ const SVG_PATHS = {
   edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
   music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
   lyrics: '<path d="M4 7h12M4 12h16M4 17h9"/>',
+  video: '<rect x="2" y="6" width="14" height="12" rx="2"/><path d="m16 10 6-3v10l-6-3Z"/>',
+  camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3Z"/><circle cx="12" cy="13" r="3.5"/>',
 };
 
 function ico(name, size = 18) {
@@ -148,6 +150,11 @@ const ui = {
   updateChecking: false,
   updateInstalling: false,
   updateMsg: '',
+  exportModalOpen: false,
+  exportRatio: '9:16', // '9:16' (1080x1920 TikTok/Reels) | '16:9' (1920x1080 Full HD)
+  exportRecording: false,
+  exportBusy: false,
+  exportStartMs: 0,
   toast: '',
 };
 
@@ -1043,6 +1050,390 @@ function collectArtists() {
   return [...map.entries()].sort((a, b) => b[1].length - a[1].length);
 }
 
+// ---- Xuất Video Full HD 1080p 60fps & Ảnh PNG Đĩa nhạc + Lyrics (Không cần quay màn hình!) ----
+let exportRecorder = null;
+let exportChunks = [];
+let exportRafId = 0;
+let exportCanvas = null;
+let exportCoverImg = null;
+let exportCoverUrl = '';
+let exportSmoothIdx = -1;
+let exportAngle = 0;
+let exportLastFrameMs = 0;
+
+async function loadExportCoverImg(url) {
+  if (!url) return null;
+  if (exportCoverImg && exportCoverUrl === url) return exportCoverImg;
+  let src = url;
+  if (IS_TAURI && url.startsWith('https://')) {
+    try {
+      src = await tauriInvoke()('fetch_image_data_url', { url });
+    } catch {}
+  }
+  return new Promise((resolve) => {
+    const img = new Image();
+    if (!src.startsWith('data:')) img.crossOrigin = 'anonymous';
+    img.onload = () => { exportCoverImg = img; exportCoverUrl = url; resolve(img); };
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+function wrapCanvasText(ctx, text, maxW) {
+  const words = String(text || '').split(/\s+/).filter(Boolean);
+  const lines = [];
+  let cur = '';
+  for (const w of words) {
+    const test = cur ? `${cur} ${w}` : w;
+    if (ctx.measureText(test).width > maxW && cur) {
+      lines.push(cur);
+      cur = w;
+    } else {
+      cur = test;
+    }
+  }
+  if (cur) lines.push(cur);
+  return lines.length ? lines : [''];
+}
+
+function drawExportFrame(ctx, W, H, coverImg, dtSec) {
+  const t = player.track;
+  if (!t) return;
+  const isPort = H > W;
+  const p = library.profile;
+  if (player.playing) exportAngle = (exportAngle + dtSec * ((Math.PI * 2) / 14)) % (Math.PI * 2);
+
+  // 1. Nền Liquid Glass xám đen mịn Full HD (không có thanh trạng thái hay viền cắt)
+  const bg = ctx.createRadialGradient(W * 0.35, H * 0.30, 40, W * 0.5, H * 0.5, Math.max(W, H) * 0.85);
+  bg.addColorStop(0, '#1c2430');
+  bg.addColorStop(0.55, '#0d1016');
+  bg.addColorStop(1, '#07080b');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Ánh kính mờ nhẹ theo ảnh bìa ở hậu cảnh
+  if (coverImg) {
+    ctx.save();
+    ctx.globalAlpha = 0.16;
+    ctx.filter = 'blur(90px) saturate(140%)';
+    const sc = Math.max(W / coverImg.width, H / coverImg.height) * 1.15;
+    const dw = coverImg.width * sc;
+    const dh = coverImg.height * sc;
+    ctx.drawImage(coverImg, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    ctx.restore();
+  }
+
+  // 2. Vị trí Đĩa nhạc & Lyrics (tôn trọng cài đặt Trái/Phải khi xuất 16:9 Ngang!)
+  let vx, vy, vr, lx, lyTop, lyBot, lMaxW;
+  if (isPort) {
+    vx = W * 0.5; vy = H * 0.31; vr = 268;
+    lx = W * 0.5; lyTop = H * 0.56; lyBot = H * 0.90; lMaxW = W - 130;
+  } else {
+    const lyrLeft = Boolean(p.landscapeLyricsOnLeft);
+    vx = lyrLeft ? W * 0.72 : W * 0.28;
+    vy = H * 0.48;
+    vr = 292;
+    lx = lyrLeft ? W * 0.28 : W * 0.72;
+    lyTop = H * 0.12; lyBot = H * 0.88; lMaxW = W * 0.43;
+  }
+
+  // 3. Vẽ Đĩa Vinyl xoay Full HD sắc nét
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.68)';
+  ctx.shadowBlur = 70;
+  ctx.shadowOffsetY = 24;
+  ctx.beginPath();
+  ctx.arc(vx, vy, vr, 0, Math.PI * 2);
+  ctx.fillStyle = '#11141a';
+  ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  ctx.translate(vx, vy);
+  ctx.rotate(exportAngle);
+
+  // Rãnh đĩa đồng tâm chân thực
+  ctx.beginPath();
+  ctx.arc(0, 0, vr, 0, Math.PI * 2);
+  ctx.fillStyle = '#11141a';
+  ctx.fill();
+  for (let rr = vr * 0.62; rr < vr - 4; rr += 8) {
+    ctx.beginPath();
+    ctx.arc(0, 0, rr, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255,255,255,0.045)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+  // Ánh phản chiếu kim loại
+  const sheen = ctx.createLinearGradient(-vr, -vr, vr, vr);
+  sheen.addColorStop(0, 'rgba(255,255,255,0.08)');
+  sheen.addColorStop(0.45, 'rgba(255,255,255,0)');
+  sheen.addColorStop(0.55, 'rgba(255,255,255,0)');
+  sheen.addColorStop(1, 'rgba(255,255,255,0.07)');
+  ctx.beginPath();
+  ctx.arc(0, 0, vr, 0, Math.PI * 2);
+  ctx.fillStyle = sheen;
+  ctx.fill();
+
+  // Ảnh bìa tròn ở giữa đĩa
+  const cr = vr * 0.56;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(0, 0, cr, 0, Math.PI * 2);
+  ctx.clip();
+  if (coverImg) {
+    const s = Math.max((cr * 2) / coverImg.width, (cr * 2) / coverImg.height);
+    ctx.drawImage(coverImg, -(coverImg.width * s) / 2, -(coverImg.height * s) / 2, coverImg.width * s, coverImg.height * s);
+  } else {
+    ctx.fillStyle = '#1b2029';
+    ctx.fillRect(-cr, -cr, cr * 2, cr * 2);
+  }
+  ctx.restore();
+
+  // Viền nhãn & lỗ trục đĩa
+  ctx.beginPath();
+  ctx.arc(0, 0, cr, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(255,255,255,0.24)';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(0, 0, vr * 0.10, 0, Math.PI * 2);
+  ctx.fillStyle = '#08090c';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(0, 0, vr - 1, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.restore();
+
+  // Tên bài & Nghệ sĩ tinh gọn dưới đĩa
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const metaY = isPort ? (vy + vr + 72) : (vy + vr + 64);
+  ctx.font = `800 ${isPort ? 36 : 30}px "Segoe UI Variable", "Segoe UI", sans-serif`;
+  ctx.fillStyle = 'rgba(244, 246, 250, 0.94)';
+  const titleShow = t.title.length > 36 ? `${t.title.slice(0, 35)}…` : t.title;
+  ctx.fillText(titleShow, vx, metaY);
+  ctx.font = `600 ${isPort ? 24 : 20}px "Segoe UI Variable", "Segoe UI", sans-serif`;
+  ctx.fillStyle = 'rgba(154, 162, 180, 0.85)';
+  const artShow = t.artist.length > 42 ? `${t.artist.slice(0, 41)}…` : t.artist;
+  ctx.fillText(artShow, vx, metaY + (isPort ? 44 : 36));
+  ctx.restore();
+
+  // 4. Vẽ Lời bài hát Karaoke đồng bộ phát sáng mượt
+  const lines = player.lyrics?.lines || [];
+  const offset = Number(p.lyricOffsetMs || 0);
+  const posMs = player.posMs + offset;
+  let active = 0;
+  if (player.lyrics?.synced && lines.length) {
+    active = -1;
+    for (let i = 0; i < lines.length; i++) {
+      if (lines[i].timeMs <= posMs) active = i; else break;
+    }
+    if (active < 0) active = 0;
+  }
+  if (exportSmoothIdx < 0) exportSmoothIdx = active;
+  else exportSmoothIdx += (active - exportSmoothIdx) * Math.min(1, dtSec * 8.5);
+
+  const lyrCenterY = (lyTop + lyBot) / 2;
+  const lineGap = isPort ? 112 : 108;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(lx - lMaxW / 2 - 40, lyTop, lMaxW + 80, lyBot - lyTop);
+  ctx.clip();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  if (!lines.length) {
+    ctx.font = '700 32px "Segoe UI Variable", "Segoe UI", sans-serif';
+    ctx.fillStyle = 'rgba(154, 162, 180, 0.55)';
+    ctx.fillText('Chưa có lời bài hát', lx, lyrCenterY);
+  } else {
+    for (let i = Math.max(0, active - 4); i <= Math.min(lines.length - 1, active + 4); i++) {
+      const dist = i - exportSmoothIdx;
+      const y = lyrCenterY + dist * lineGap;
+      if (y < lyTop - 80 || y > lyBot + 80) continue;
+      const isAct = i === active;
+      const alpha = isAct ? 1 : Math.max(0.14, 0.42 - Math.abs(dist) * 0.10);
+      const fSize = isAct ? (isPort ? 48 : 50) : (isPort ? 34 : 35);
+      ctx.font = `${isAct ? 800 : 700} ${fSize}px "Segoe UI Variable", "Segoe UI", sans-serif`;
+      const wrapped = wrapCanvasText(ctx, lines[i].text, lMaxW).slice(0, 2);
+      const lh = fSize * 1.24;
+      const startY = y - ((wrapped.length - 1) * lh) / 2;
+      ctx.save();
+      if (isAct) {
+        ctx.shadowColor = 'rgba(255, 255, 255, 0.34)';
+        ctx.shadowBlur = 24;
+      }
+      ctx.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(2)})`;
+      wrapped.forEach((wl, wi) => ctx.fillText(wl, lx, startY + wi * lh));
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+}
+
+function uint8ToBase64(bytes) {
+  let bin = '';
+  const step = 0x8000;
+  for (let i = 0; i < bytes.length; i += step) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + step));
+  }
+  return btoa(bin);
+}
+
+async function saveBlobExport(blob, filename) {
+  if (IS_TAURI) {
+    const buf = new Uint8Array(await blob.arrayBuffer());
+    const chunkSize = 384 * 1024; // bội số của 3 để base64 sạch không pad thừa giữa chừng
+    let savedPath = '';
+    for (let off = 0; off < buf.length; off += chunkSize) {
+      const slice = buf.subarray(off, Math.min(buf.length, off + chunkSize));
+      const isFirst = off === 0;
+      const isLast = off + chunkSize >= buf.length;
+      savedPath = await tauriInvoke()('write_export_chunk', {
+        filename,
+        chunkB64: uint8ToBase64(slice),
+        reset: isFirst,
+        reveal: isLast,
+      });
+    }
+    return savedPath;
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  return filename;
+}
+
+function makeExportFilename(ext) {
+  const slug = String(player.track?.title || 'Tecymisut')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 32) || 'Tecymisut';
+  const ratioTag = ui.exportRatio === '9:16' ? '9x16' : '16x9';
+  return `Tecymisut_${slug}_${ratioTag}_${Date.now().toString().slice(-5)}.${ext}`;
+}
+
+async function exportSnapshotPng() {
+  if (!player.track || ui.exportBusy) return;
+  ui.exportBusy = true; render();
+  try {
+    const W = ui.exportRatio === '9:16' ? 1080 : 1920;
+    const H = ui.exportRatio === '9:16' ? 1920 : 1080;
+    const canvas = document.createElement('canvas');
+    canvas.width = W; canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    const cover = await loadExportCoverImg(player.track.thumbUrl);
+    exportSmoothIdx = -1;
+    drawExportFrame(ctx, W, H, cover, 0);
+    const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
+    const path = await saveBlobExport(blob, makeExportFilename('png'));
+    ui.exportModalOpen = false;
+    showToast(`Đã lưu ảnh 1080p: ${IS_TAURI ? 'Videos\\Tecymisut' : path}`);
+  } catch (e) {
+    showToast(`Lỗi lưu ảnh: ${e?.message || e}`);
+  } finally {
+    ui.exportBusy = false; render();
+  }
+}
+
+async function startVideoExport() {
+  if (!player.track || ui.exportRecording || ui.exportBusy) return;
+  if (typeof MediaRecorder === 'undefined') {
+    showToast('Trình duyệt này không hỗ trợ quay video Canvas');
+    return;
+  }
+  ui.exportBusy = true; render();
+  try {
+    const W = ui.exportRatio === '9:16' ? 1080 : 1920;
+    const H = ui.exportRatio === '9:16' ? 1920 : 1080;
+    exportCanvas = document.createElement('canvas');
+    exportCanvas.width = W; exportCanvas.height = H;
+    const ctx = exportCanvas.getContext('2d');
+    const cover = await loadExportCoverImg(player.track.thumbUrl);
+    exportSmoothIdx = -1;
+    exportLastFrameMs = performance.now();
+    drawExportFrame(ctx, W, H, cover, 0);
+
+    const stream = exportCanvas.captureStream(60);
+    if (player.track.source === 'LOCAL' && typeof localAudio.captureStream === 'function') {
+      try {
+        localAudio.captureStream().getAudioTracks().forEach((tr) => stream.addTrack(tr));
+      } catch {}
+    }
+
+    const candidates = [
+      { mime: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', ext: 'mp4' },
+      { mime: 'video/mp4;codecs=avc1', ext: 'mp4' },
+      { mime: 'video/mp4', ext: 'mp4' },
+      { mime: 'video/webm;codecs=vp9,opus', ext: 'webm' },
+      { mime: 'video/webm;codecs=vp9', ext: 'webm' },
+      { mime: 'video/webm', ext: 'webm' },
+    ];
+    const picked = candidates.find((c) => MediaRecorder.isTypeSupported(c.mime)) || { mime: '', ext: 'webm' };
+    exportChunks = [];
+    exportRecorder = new MediaRecorder(stream, {
+      ...(picked.mime ? { mimeType: picked.mime } : {}),
+      videoBitsPerSecond: 10_000_000,
+    });
+    exportRecorder.ondataavailable = (ev) => { if (ev.data?.size) exportChunks.push(ev.data); };
+    exportRecorder.onstop = async () => {
+      cancelAnimationFrame(exportRafId);
+      const blob = new Blob(exportChunks, { type: picked.mime || 'video/webm' });
+      exportChunks = [];
+      ui.exportBusy = true; render();
+      try {
+        await saveBlobExport(blob, makeExportFilename(picked.ext));
+        showToast(IS_TAURI ? 'Đã lưu video 1080p 60fps vào Videos\\Tecymisut!' : 'Đã tải xuống video 1080p 60fps!');
+      } catch (e) {
+        showToast(`Lỗi lưu video: ${e?.message || e}`);
+      } finally {
+        ui.exportBusy = false; ui.exportRecording = false; render();
+      }
+    };
+
+    const tick = (now) => {
+      if (!ui.exportRecording) return;
+      const dt = Math.min(0.1, Math.max(0, (now - exportLastFrameMs) / 1000));
+      exportLastFrameMs = now;
+      drawExportFrame(ctx, W, H, cover, dt);
+      const lbl = document.getElementById('rec-time');
+      if (lbl) lbl.textContent = fmtDur((Date.now() - ui.exportStartMs) / 1000);
+      exportRafId = requestAnimationFrame(tick);
+    };
+
+    ui.exportBusy = false;
+    ui.exportModalOpen = false;
+    ui.exportRecording = true;
+    ui.exportStartMs = Date.now();
+    exportRecorder.start(400);
+    exportRafId = requestAnimationFrame(tick);
+    showToast(`Đang xuất 1080p 60fps (${ui.exportRatio}) — bấm nút đỏ để dừng & lưu`);
+    render();
+  } catch (e) {
+    ui.exportBusy = false; ui.exportRecording = false;
+    showToast(`Không khởi tạo được quay video: ${e?.message || e}`);
+    render();
+  }
+}
+
+function stopVideoExport() {
+  if (!ui.exportRecording || !exportRecorder) return;
+  ui.exportRecording = false;
+  cancelAnimationFrame(exportRafId);
+  try { exportRecorder.stop(); } catch {}
+}
+
 // ---- Cập nhật Windows 1 chạm (Kiểm tra + Tải trực tiếp + Khởi chạy NSIS & tự thoát app) ----
 async function checkWindowsUpdate(manual = false) {
   if (ui.updateChecking) return;
@@ -1641,6 +2032,37 @@ function render() {
 
     ${ui.playerOpen && player.track ? renderPlayerSheet(likedSet.has(player.track.id)) : ''}
     ${ui.queueOpen ? renderQueueDrawer() : ''}
+    ${ui.exportModalOpen && player.track ? `
+      <div class="modal-backdrop" id="exp-backdrop">
+        <div class="modal-card">
+          <div class="row between" style="margin-bottom:10px">
+            <div class="row">
+              <div style="color:var(--accent)">${ico('video', 20)}</div>
+              <div style="font-size:17px;font-weight:800">Lưu Đĩa nhạc & Lyrics (Full HD)</div>
+            </div>
+            <button class="icon-btn" id="exp-close" aria-label="Đóng">${ico('close', 17)}</button>
+          </div>
+          <p class="track-sub" style="margin:0 0 14px;line-height:1.5">
+            Xuất trực tiếp 1080p 60fps không giảm độ phân giải, sạch toàn bộ thanh công cụ — đăng thẳng lên TikTok, Reels, Facebook.
+          </p>
+          <div class="row wrap" style="margin-bottom:14px">
+            <button class="pill-btn sm ${ui.exportRatio === '9:16' ? 'primary' : ''}" data-eratio="9:16">Dọc 9:16 · TikTok / Reels (1080×1920)</button>
+            <button class="pill-btn sm ${ui.exportRatio === '16:9' ? 'primary' : ''}" data-eratio="16:9">Ngang 16:9 · Full HD (1920×1080)</button>
+          </div>
+          <div class="row wrap" style="margin-bottom:12px">
+            <button class="pill-btn primary grow" id="exp-vid" ${ui.exportBusy ? 'disabled' : ''}>${ico('video', 15)}<span>${ui.exportBusy ? 'Đang xử lý...' : 'Quay Video 1080p 60fps'}</span></button>
+            <button class="pill-btn grow" id="exp-png" ${ui.exportBusy ? 'disabled' : ''}>${ico('camera', 15)}<span>Lưu Ảnh PNG 1080p</span></button>
+          </div>
+          <div class="track-sub" style="font-size:11.5px;opacity:0.8">
+            Lưu thẳng vào <code>Videos\\Tecymisut</code>. Nhạc trên máy kèm sẵn âm thanh; nhạc YouTube xuất video 60fps sắc nét để ghép nhạc gốc trên MXH.
+          </div>
+        </div>
+      </div>` : ''}
+    ${ui.exportRecording ? `
+      <button class="rec-pill" id="rec-stop-btn" title="Bấm để dừng và lưu video 1080p">
+        <span class="rec-dot"></span>
+        <span>REC <span id="rec-time">${fmtDur((Date.now() - ui.exportStartMs) / 1000)}</span> · Dừng & Lưu</span>
+      </button>` : ''}
     <div id="toast-box" style="display:${ui.toast ? 'block' : 'none'};position:fixed;left:50%;bottom:100px;transform:translateX(-50%);z-index:90;background:rgba(18,21,28,0.95);border:1px solid rgba(255,255,255,0.18);padding:10px 18px;border-radius:999px;font-size:13px;font-weight:600;backdrop-filter:blur(14px);box-shadow:0 10px 30px rgba(0,0,0,0.45)">${esc(ui.toast)}</div>
   `;
 
@@ -1765,6 +2187,7 @@ function renderPlayerSheet(isLiked) {
           ${isWide ? `<button class="pill-btn sm" id="sheet-swap" title="Đổi vị trí Đĩa & Lyrics">${ico('swap', 14)}<span>Đổi vị trí</span></button>` : ''}
           <button class="pill-btn sm ${p.vinylMode ? 'primary' : ''}" id="sheet-vinyl">${ico('disc', 14)}<span>Đĩa xoay</span></button>
           <button class="pill-btn sm" id="sheet-zen" title="Ẩn nhanh thanh công cụ ngay">${ico('sparkles', 14)}<span>Ẩn công cụ</span></button>
+          <button class="pill-btn sm" id="sheet-export" title="Lưu video 1080p hoặc ảnh PNG Đĩa & Lyrics">${ico('video', 14)}<span>Lưu MXH</span></button>
           <button class="pill-btn sm" id="lyr-minus" title="Lùi lời 100ms">-100ms</button>
           <span class="badge">${offset >= 0 ? `+${offset}` : offset}ms</span>
           <button class="pill-btn sm" id="lyr-plus" title="Tới lời 100ms">+100ms</button>
@@ -2107,6 +2530,16 @@ function bindEvents(disSet) {
     if (pick !== null && !Number.isNaN(Number(pick.trim()))) setSleepTimer(Number(pick.trim()));
   });
   document.getElementById('sheet-queue')?.addEventListener('click', () => { ui.queueOpen = true; render(); });
+  document.getElementById('sheet-export')?.addEventListener('click', () => {
+    if (ui.exportRecording) { stopVideoExport(); return; }
+    ui.exportModalOpen = true; render();
+  });
+  document.getElementById('exp-close')?.addEventListener('click', () => { ui.exportModalOpen = false; render(); });
+  document.getElementById('exp-backdrop')?.addEventListener('click', (e) => { if (e.target.id === 'exp-backdrop') { ui.exportModalOpen = false; render(); } });
+  document.querySelectorAll('[data-eratio]').forEach((b) => { b.onclick = () => { ui.exportRatio = b.dataset.eratio; render(); }; });
+  document.getElementById('exp-png')?.addEventListener('click', exportSnapshotPng);
+  document.getElementById('exp-vid')?.addEventListener('click', startVideoExport);
+  document.getElementById('rec-stop-btn')?.addEventListener('click', stopVideoExport);
   document.getElementById('full-play')?.addEventListener('click', (e) => { e.stopPropagation(); togglePlay(); });
   document.getElementById('full-prev')?.addEventListener('click', prevTrack);
   document.getElementById('full-next')?.addEventListener('click', () => nextTrack(false));

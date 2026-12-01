@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -55,6 +56,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -94,6 +96,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -125,6 +128,8 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.tecymisut.player.data.LyricsClient
+import com.tecymisut.player.data.ExportAspect
+import com.tecymisut.player.data.VinylLyricsExporter
 import com.tecymisut.player.model.LandscapePlayerStyle
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.TrackSource
@@ -135,6 +140,7 @@ import com.tecymisut.player.player.PlaybackProgress
 import com.tecymisut.player.player.PlaybackUiState
 import com.tecymisut.player.player.RepeatMode
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -414,6 +420,14 @@ fun FullPlayerSheet(
     var toolsOpen by remember { mutableStateOf(false) }
     var showSleepDialog by remember { mutableStateOf(false) }
     var showOffsetDialog by remember { mutableStateOf(false) }
+    var showExportDialog by remember { mutableStateOf(false) }
+    var exportAspect by remember { mutableStateOf(ExportAspect.PORTRAIT_9_16) }
+    var exportDurationSec by remember { mutableIntStateOf(15) }
+    var exporting by remember { mutableStateOf(false) }
+    var exportProgress by remember { mutableFloatStateOf(0f) }
+    var exportStatus by remember { mutableStateOf<String?>(null) }
+    val exportScope = rememberCoroutineScope()
+    val appCtx = LocalContext.current.applicationContext
     var rawDragY by remember { mutableFloatStateOf(0f) }
     var isDragging by remember { mutableStateOf(false) }
 
@@ -422,6 +436,167 @@ fun FullPlayerSheet(
         animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
         label = "dragSnap",
     )
+
+    if (showExportDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!exporting) showExportDialog = false },
+            containerColor = OledColors.SurfaceElevated,
+            title = {
+                Text(
+                    "Lưu Đĩa & Lyrics (1080p)",
+                    color = OledColors.TextPrimary,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Xuất trực tiếp Full HD 60fps sạch thanh pin & nút bấm vào Album (không cần quay màn hình).",
+                        color = OledColors.TextSecondary,
+                        fontSize = 13.sp,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ExportAspect.entries.forEach { asp ->
+                            val picked = exportAspect == asp
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (picked) OledColors.Accent.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.06f))
+                                    .border(1.dp, if (picked) OledColors.Accent else Color.White.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
+                                    .clickable(enabled = !exporting) { exportAspect = asp }
+                                    .padding(vertical = 9.dp, horizontal = 8.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    if (asp == ExportAspect.PORTRAIT_9_16) "Dọc 9:16 (TikTok)" else "Ngang 16:9 (Full HD)",
+                                    color = if (picked) OledColors.Accent else Color.White,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(15, 30).forEach { sec ->
+                            val picked = exportDurationSec == sec
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (picked) OledColors.Accent.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.06f))
+                                    .border(1.dp, if (picked) OledColors.Accent else Color.White.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
+                                    .clickable(enabled = !exporting) { exportDurationSec = sec }
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text("Video $sec giây (60fps)", color = if (picked) OledColors.Accent else Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                    if (exporting) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            LinearProgressIndicator(
+                                progress = { exportProgress.coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(99.dp)),
+                                color = OledColors.Accent,
+                                trackColor = Color.White.copy(alpha = 0.14f),
+                            )
+                            Text(
+                                exportStatus ?: "Đang xuất Full HD... ${(exportProgress * 100).toInt()}%",
+                                color = OledColors.Accent,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    } else if (exportStatus != null) {
+                        Text(exportStatus!!, color = OledColors.Accent, fontSize = 12.sp)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(99.dp))
+                                .background(if (exporting) OledColors.Accent.copy(alpha = 0.4f) else OledColors.Accent)
+                                .clickable(enabled = !exporting) {
+                                    exporting = true
+                                    exportProgress = 0f
+                                    exportStatus = "Đang render MP4 1080p 60fps..."
+                                    val snapPos = progress.positionMs
+                                    exportScope.launch {
+                                        val res = VinylLyricsExporter.exportVideoMp4(
+                                            context = appCtx,
+                                            track = track,
+                                            lyrics = lyricsState.data,
+                                            startPosMs = snapPos,
+                                            offsetMs = lyricsOffsetMs,
+                                            durationSec = exportDurationSec,
+                                            aspect = exportAspect,
+                                            lyricsOnLeft = landscapeLyricsOnLeft,
+                                            onProgress = { p ->
+                                                exportProgress = p
+                                                exportStatus = "Đang render MP4 1080p 60fps... ${(p * 100).toInt()}%"
+                                            },
+                                        )
+                                        exporting = false
+                                        res.onSuccess { path ->
+                                            exportStatus = "Đã lưu vào Album: $path"
+                                            Toast.makeText(appCtx, "Đã lưu video 1080p 60fps vào Album!", Toast.LENGTH_LONG).show()
+                                        }.onFailure { err ->
+                                            exportStatus = "Lỗi xuất video: ${err.message}"
+                                        }
+                                    }
+                                }
+                                .padding(vertical = 11.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("Xuất Video MP4", color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(99.dp))
+                                .background(Color.White.copy(alpha = 0.12f))
+                                .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(99.dp))
+                                .clickable(enabled = !exporting) {
+                                    exporting = true
+                                    exportProgress = 0.5f
+                                    exportStatus = "Đang lưu ảnh PNG 1080p..."
+                                    val snapPos = progress.positionMs
+                                    exportScope.launch {
+                                        val res = VinylLyricsExporter.exportSnapshotPng(
+                                            context = appCtx,
+                                            track = track,
+                                            lyrics = lyricsState.data,
+                                            positionMs = snapPos,
+                                            offsetMs = lyricsOffsetMs,
+                                            aspect = exportAspect,
+                                            lyricsOnLeft = landscapeLyricsOnLeft,
+                                        )
+                                        exporting = false
+                                        res.onSuccess { path ->
+                                            exportStatus = "Đã lưu ảnh vào Album: $path"
+                                            Toast.makeText(appCtx, "Đã lưu ảnh 1080p vào Album!", Toast.LENGTH_LONG).show()
+                                        }.onFailure { err ->
+                                            exportStatus = "Lỗi lưu ảnh: ${err.message}"
+                                        }
+                                    }
+                                }
+                                .padding(vertical = 11.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("Lưu Ảnh PNG", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !exporting, onClick = { showExportDialog = false }) {
+                    Text("Đóng", color = OledColors.TextSecondary)
+                }
+            },
+        )
+    }
 
     if (showSleepDialog) {
         AlertDialog(
@@ -590,6 +765,22 @@ fun FullPlayerSheet(
                                 Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Thu nhỏ", tint = OledColors.TextPrimary, modifier = Modifier.size(26.dp))
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0x99121A26))
+                                        .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+                                        .clickable {
+                                            bumpZen()
+                                            exportAspect = ExportAspect.LANDSCAPE_16_9
+                                            exportStatus = null
+                                            showExportDialog = true
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(Icons.Rounded.Download, contentDescription = "Lưu MXH 1080p", tint = Color.White, modifier = Modifier.size(18.dp))
+                                }
                                 Box(
                                     modifier = Modifier
                                         .size(34.dp)
@@ -1150,6 +1341,11 @@ fun FullPlayerSheet(
                         SmallPlayerPill(icon = Icons.Rounded.PlaylistAdd, label = "Playlist", tint = Color.White) {
                             onAddToPlaylist(track)
                         }
+                        SmallPlayerPill(icon = Icons.Rounded.Download, label = "Lưu MXH", tint = OledColors.Accent) {
+                            exportAspect = ExportAspect.PORTRAIT_9_16
+                            exportStatus = null
+                            showExportDialog = true
+                        }
                     }
 
                     if (playback.error != null) {
@@ -1302,6 +1498,16 @@ fun FullPlayerSheet(
                 ) {
                     toolsOpen = false
                     toggleLandscape()
+                }
+                LiquidToolItem(
+                    icon = Icons.Rounded.Download,
+                    label = "Lưu Đĩa & Lyrics (1080p)",
+                    active = false,
+                ) {
+                    toolsOpen = false
+                    exportAspect = if (isLandscape) ExportAspect.LANDSCAPE_16_9 else ExportAspect.PORTRAIT_9_16
+                    exportStatus = null
+                    showExportDialog = true
                 }
                 LiquidToolItem(
                     icon = Icons.Rounded.Equalizer,

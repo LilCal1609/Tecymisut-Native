@@ -319,6 +319,14 @@ class InnerTubeParserTest {
         val defaultFeedText = InnerTubeClient.DEFAULT_YOUTH_SECTIONS.flatMap { it.second }.joinToString(" ")
         assertTrue(defaultFeedText.contains("MCK") && defaultFeedText.contains("B Ray") && defaultFeedText.contains("Lil Liem"))
 
+        val sampleLyrics = listOf(
+            com.tecymisut.player.model.LyricLine(1000L, "Line 1"),
+            com.tecymisut.player.model.LyricLine(4000L, "Line 2"),
+            com.tecymisut.player.model.LyricLine(8000L, "Line 3"),
+        )
+        assertEquals(1, com.tecymisut.player.data.VinylLyricsExporter.activeLyricIndex(sampleLyrics, 5200L))
+        assertTrue(com.tecymisut.player.data.VinylLyricsExporter.safeExportFileName("Xa Xôi (feat. Obito)", "9x16", "mp4").startsWith("Tecymisut_Xa_Xoi_feat_Obito_9x16_"))
+
         assertTrue(PlatformImporter.isValidPlatformUrl(MusicPlatform.YOUTUBE_MUSIC, "https://music.youtube.com/playlist?list=PL1234567890abcdef"))
         assertEquals("PL1234567890abcdef", PlatformImporter.extractYouTubePlaylistId("https://music.youtube.com/playlist?list=PL1234567890abcdef&si=xyz"))
         assertTrue(PlatformImporter.isValidPlatformUrl(MusicPlatform.SPOTIFY, "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M"))
