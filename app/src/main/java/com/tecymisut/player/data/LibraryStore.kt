@@ -202,8 +202,23 @@ class LibraryStore(private val context: Context) {
 
     fun saveLinkedCollection(collection: LinkedCollection) {
         val cur = _state.value
-        val nextCols = listOf(collection) + cur.linkedCollections.filterNot { it.platform == collection.platform }
-        val nextPlats = (cur.profile.linkedPlatforms + collection.platform).distinct()
+        val key = collection.sourceUrl.trim().lowercase()
+        // Giữ nguyên tất cả các album/playlist đã liên kết trước đó, chỉ cập nhật nếu trùng đúng URL
+        val nextCols = listOf(collection) + cur.linkedCollections.filterNot { it.sourceUrl.trim().lowercase() == key }
+        val nextPlats = nextCols.map { it.platform }.distinct()
+        commit(
+            cur.copy(
+                linkedCollections = nextCols,
+                profile = cur.profile.copy(linkedPlatforms = nextPlats),
+            )
+        )
+    }
+
+    fun removeLinkedCollection(sourceUrl: String) {
+        val cur = _state.value
+        val key = sourceUrl.trim().lowercase()
+        val nextCols = cur.linkedCollections.filterNot { it.sourceUrl.trim().lowercase() == key }
+        val nextPlats = nextCols.map { it.platform }.distinct()
         commit(
             cur.copy(
                 linkedCollections = nextCols,
@@ -214,10 +229,11 @@ class LibraryStore(private val context: Context) {
 
     fun unlinkPlatform(platformName: String) {
         val cur = _state.value
+        val nextCols = cur.linkedCollections.filterNot { it.platform == platformName }
         commit(
             cur.copy(
-                linkedCollections = cur.linkedCollections.filterNot { it.platform == platformName },
-                profile = cur.profile.copy(linkedPlatforms = cur.profile.linkedPlatforms - platformName),
+                linkedCollections = nextCols,
+                profile = cur.profile.copy(linkedPlatforms = nextCols.map { it.platform }.distinct()),
             )
         )
     }
@@ -348,7 +364,7 @@ class LibraryStore(private val context: Context) {
         val mergedJoined = listOf(lp.joinedAtMs, cp.joinedAtMs).filter { it > 0L }.minOrNull() ?: System.currentTimeMillis()
 
         val mergedPlaylists = (cur.playlists + cloud.playlists).distinctBy { it.id }
-        val mergedLinked = (cur.linkedCollections + cloud.linkedCollections).distinctBy { it.platform }
+        val mergedLinked = (cur.linkedCollections + cloud.linkedCollections).distinctBy { it.sourceUrl.trim().lowercase() }
         val next = LibrarySnapshot(
             liked = mergedLiked.filterNot { it.id in dislikedSet },
             disliked = mergedDisliked,

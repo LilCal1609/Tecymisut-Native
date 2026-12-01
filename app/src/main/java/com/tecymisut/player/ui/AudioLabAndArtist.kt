@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -33,11 +34,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Link
@@ -652,21 +655,22 @@ fun ArtistDetailScreen(
 
 /**
  * Hộp thoại Liên kết nền tảng thật (YouTube Music / Spotify / SoundCloud / Tidal):
- * Mở app/web gốc để sao chép link Playlist/Tuyển tập rồi dán vào đây để kéo danh sách bài hát thật!
+ * Cho phép thêm NHIỀU Playlist / Album cùng lúc mà không ghi đè cái cũ, và xoá từng mục riêng lẻ.
  */
 @Composable
 fun LinkPlatformDialog(
     platform: MusicPlatform,
-    existing: LinkedCollection?,
+    existingList: List<LinkedCollection>,
     onLinked: (LinkedCollection) -> Unit,
-    onUnlink: (String) -> Unit,
+    onRemove: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var urlInput by remember(existing?.sourceUrl) { mutableStateOf(existing?.sourceUrl.orEmpty()) }
+    var urlInput by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+    var successMsg by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
@@ -681,7 +685,7 @@ fun LinkPlatformDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "Mở ${platform.label}, sao chép đường link Playlist / Album / Hồ sơ công khai của bạn rồi dán vào đây để nhập Tuyển tập thật.",
+                    "Dán link Playlist hoặc Album công khai từ ${platform.label} — bạn có thể thêm nhiều album/playlist cùng lúc mà không mất cái cũ.",
                     color = OledColors.TextSecondary,
                     fontSize = 13.sp,
                 )
@@ -705,22 +709,51 @@ fun LinkPlatformDialog(
                     onValueChange = {
                         urlInput = it
                         errorMsg = null
+                        successMsg = null
                     },
                     singleLine = true,
-                    placeholder = { Text("Dán link ${platform.label} (https://...)", fontSize = 13.sp) },
+                    placeholder = { Text("Dán link album / playlist mới (https://...)", fontSize = 13.sp) },
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                if (existing != null) {
-                    Text(
-                        "Đang liên kết: ${existing.title} (${existing.tracks.size} bài hát)",
-                        color = OledColors.Accent,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                if (!successMsg.isNullOrBlank()) {
+                    Text(successMsg!!, color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
                 if (!errorMsg.isNullOrBlank()) {
                     Text(errorMsg!!, color = Color(0xFFFF7A7A), fontSize = 12.sp)
+                }
+
+                if (existingList.isNotEmpty()) {
+                    Text("Đã liên kết (${existingList.size}):", color = OledColors.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 160.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        existingList.forEach { col ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color.White.copy(alpha = 0.06f))
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(col.title, color = OledColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${col.tracks.size} bài hát", color = OledColors.Accent, fontSize = 11.sp)
+                                }
+                                IconButton(
+                                    onClick = { onRemove(col.sourceUrl) },
+                                    modifier = Modifier.size(30.dp),
+                                ) {
+                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Xoá mục này", tint = Color(0xFFFF7A7A), modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                    }
                 }
             }
         },
@@ -731,11 +764,13 @@ fun LinkPlatformDialog(
                     scope.launch {
                         busy = true
                         errorMsg = null
+                        successMsg = null
                         val res = PlatformImporter.importFromUrl(platform, urlInput)
                         busy = false
                         res.onSuccess { col ->
                             onLinked(col)
-                            onDismiss()
+                            urlInput = ""
+                            successMsg = "Đã thêm '${col.title}' (${col.tracks.size} bài)!"
                         }.onFailure {
                             errorMsg = it.message ?: "Liên kết thất bại"
                         }
@@ -748,24 +783,12 @@ fun LinkPlatformDialog(
                     CircularProgressIndicator(color = Color.Black, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                 }
-                Text(if (busy) "Đang đồng bộ..." else "Liên kết & Nhập", fontWeight = FontWeight.ExtraBold)
+                Text(if (busy) "Đang thêm..." else "Thêm vào Tuyển tập", fontWeight = FontWeight.ExtraBold)
             }
         },
         dismissButton = {
-            Row {
-                if (existing != null && !busy) {
-                    TextButton(onClick = {
-                        onUnlink(platform.name)
-                        onDismiss()
-                    }) {
-                        Icon(Icons.Rounded.LinkOff, contentDescription = null, tint = Color(0xFFFF7A7A), modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Huỷ liên kết", color = Color(0xFFFF7A7A))
-                    }
-                }
-                if (!busy) {
-                    TextButton(onClick = onDismiss) { Text("Đóng", color = OledColors.TextSecondary) }
-                }
+            if (!busy) {
+                TextButton(onClick = onDismiss) { Text("Xong", color = OledColors.TextSecondary) }
             }
         },
     )

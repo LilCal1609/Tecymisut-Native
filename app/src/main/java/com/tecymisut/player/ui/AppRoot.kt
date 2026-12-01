@@ -520,13 +520,13 @@ fun AppRoot(
         LocalLowSpecMode provides lowSpec,
         LocalStrings provides strings,
     ) {
-        // Hộp thoại Liên kết nền tảng nhạc thật (YouTube Music / Spotify / SoundCloud / Tidal)
+        // Hộp thoại Liên kết nền tảng nhạc thật (thêm nhiều Album / Playlist cùng lúc)
         linkingPlatform?.let { plat ->
             LinkPlatformDialog(
                 platform = plat,
-                existing = library.linkedCollections.firstOrNull { it.platform == plat.name },
+                existingList = library.linkedCollections.filter { it.platform == plat.name },
                 onLinked = { col -> libraryStore.saveLinkedCollection(col) },
-                onUnlink = { p -> libraryStore.unlinkPlatform(p) },
+                onRemove = { url -> libraryStore.removeLinkedCollection(url) },
                 onDismiss = { linkingPlatform = null },
             )
         }
@@ -724,24 +724,6 @@ fun AppRoot(
                 }
             }
 
-            // Dynamic Island nổi phía trên màn hình (bật/tắt trong Cài đặt)
-            AnimatedVisibility(
-                visible = library.profile.dynamicIslandEnabled && playback.currentTrack != null && !playerExpanded,
-                enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { -it },
-                exit = fadeOut(tween(140)) + slideOutVertically(tween(180)) { -it },
-                modifier = Modifier.align(Alignment.TopCenter),
-            ) {
-                DynamicIslandPill(
-                    playback = playback,
-                    progress = progress,
-                    artStyle = library.profile.notifArtStyle,
-                    onTogglePlay = { playerController.togglePlayPause() },
-                    onPrev = { playerController.previous() },
-                    onNext = { playerController.next() },
-                    onOpenFull = { playerExpanded = true },
-                )
-            }
-
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -784,7 +766,10 @@ fun AppRoot(
                         libraryStore.updateNotifArtStyle(style)
                         playerController.refreshNotificationArtwork()
                     },
-                    onToggleDynamicIsland = { libraryStore.updateDynamicIslandEnabled(it) },
+                    onToggleDynamicIsland = { enabled ->
+                        libraryStore.updateDynamicIslandEnabled(enabled)
+                        playerController.updateSystemDynamicIsland(enabled)
+                    },
                     onOpenLinkPlatform = { plat -> linkingPlatform = plat },
                     onOpenAudioLab = { audioLabOpen = true },
                     onRestoreDisliked = { libraryStore.toggleDislike(it) },
@@ -1284,23 +1269,31 @@ private fun HomeScreen(
             }
         }
 
-        // Tuyển tập bài hát THẬT — CHỈ xuất hiện khi đã liên kết & nhập playlist từ YouTube Music / Spotify / SoundCloud / Tidal
-        if (linkedTracks.isNotEmpty()) {
+        // Tuyển tập bài hát THẬT — hiện riêng từng Album / Playlist đã liên kết (có thể thêm nhiều mục)
+        if (linkedCollections.isNotEmpty()) {
             item(key = "linked_collections_head") {
-                SectionHeader("${str.collections} (${linkedCollections.joinToString(" · ") { it.title }})")
+                SectionHeader("${str.collections} (${linkedCollections.size})")
             }
             item(key = "linked_collections_row") {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    items(linkedTracks, key = { "col:${it.id}" }) { track ->
-                        QuickCard(
-                            track = track,
-                            isActive = track.id == activeTrackId,
-                            playCount = playCountOf(track.id),
-                            onClick = { onPlay(track, linkedTracks, QueueOrigin.PLAYLIST) },
-                        )
+                    items(linkedCollections, key = { "col_card:${it.sourceUrl}" }) { col ->
+                        val cover = col.tracks.firstOrNull()?.highResThumb(260)
+                        Column(
+                            modifier = Modifier
+                                .width(132.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable(enabled = col.tracks.isNotEmpty()) {
+                                    onPlay(col.tracks.first(), col.tracks, QueueOrigin.ALBUM)
+                                },
+                        ) {
+                            CoverArt(url = cover, size = 132.dp, cornerRadius = 14.dp)
+                            Spacer(Modifier.height(6.dp))
+                            Text(col.title, color = OledColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${col.tracks.size} bài hát", color = OledColors.Accent, fontSize = 11.sp, maxLines = 1)
+                        }
                     }
                 }
                 Spacer(Modifier.height(10.dp))
@@ -2112,28 +2105,54 @@ private fun LibraryScreen(
             }
 
             LibraryFilter.COLLECTIONS -> {
-                val colTracks = remember(library.linkedCollections) {
-                    library.linkedCollections.flatMap { it.tracks }.distinctBy { it.id }
+                var selectedColUrl by remember(library.linkedCollections) { mutableStateOf<String?>(null) }
+                val activeCol = library.linkedCollections.firstOrNull { it.sourceUrl == selectedColUrl }
+                val colTracks = remember(library.linkedCollections, activeCol) {
+                    activeCol?.tracks ?: library.linkedCollections.flatMap { it.tracks }.distinctBy { it.id }
                 }
-                val titles = remember(library.linkedCollections) {
-                    library.linkedCollections.joinToString(" · ") { it.title }
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    item(key = "col_all") {
+                        FilterChip(
+                            selected = activeCol == null,
+                            onClick = { selectedColUrl = null },
+                            label = { Text("Tất cả (${library.linkedCollections.size})", fontSize = 12.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = OledColors.Accent,
+                                selectedLabelColor = Color.Black,
+                                containerColor = OledColors.SurfaceElevated,
+                                labelColor = OledColors.TextPrimary,
+                            ),
+                            border = null,
+                        )
+                    }
+                    items(library.linkedCollections, key = { "col_chip:${it.sourceUrl}" }) { col ->
+                        val sel = col.sourceUrl == selectedColUrl
+                        FilterChip(
+                            selected = sel,
+                            onClick = { selectedColUrl = col.sourceUrl },
+                            label = { Text("${col.title} (${col.tracks.size})", fontSize = 12.sp, maxLines = 1) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = OledColors.Accent,
+                                selectedLabelColor = Color.Black,
+                                containerColor = OledColors.SurfaceElevated,
+                                labelColor = OledColors.TextPrimary,
+                            ),
+                            border = null,
+                        )
+                    }
                 }
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = titles.ifBlank { "Tuyển tập đã liên kết" },
-                        color = OledColors.Accent,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
+                    val heading = activeCol?.title ?: "Tất cả tuyển tập (${colTracks.size} bài)"
+                    Text(heading, color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     if (colTracks.isNotEmpty()) {
-                        TextButton(onClick = { onSharePlaylist("tuyển tập", titles.ifBlank { "Tuyển tập" }, "${colTracks.size} bài", colTracks) }) {
+                        TextButton(onClick = { onSharePlaylist("tuyển tập", heading, "${colTracks.size} bài", colTracks) }) {
                             Text("Chia sẻ", color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                     }
@@ -2145,7 +2164,7 @@ private fun LibraryScreen(
                             isActive = track.id == activeTrackId,
                             isLiked = track.id in library.likedIds,
                             playCount = library.playCountOf(track.id),
-                            onClick = { onPlay(track, colTracks, QueueOrigin.PLAYLIST) },
+                            onClick = { onPlay(track, colTracks, QueueOrigin.ALBUM) },
                             onToggleLike = { onToggleLike(track) },
                             onDislike = { onDislike(track) },
                         )

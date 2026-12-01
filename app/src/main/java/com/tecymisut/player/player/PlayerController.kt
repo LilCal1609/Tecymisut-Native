@@ -155,6 +155,7 @@ class PlayerController(
     }
 
     init {
+        NotificationActionBridge.systemDynamicIslandEnabled = libraryStore.state.value.profile.dynamicIslandEnabled
         scope.launch { ensureController() }
         NotificationActionBridge.onToggleLike = {
             scope.launch {
@@ -179,6 +180,11 @@ class PlayerController(
         AudioLabEngine.apply(lab)
         val speed = if (lab.enabled) lab.playbackSpeed.coerceIn(0.5f, 2.0f) else 1.0f
         controller?.setPlaybackSpeed(speed)
+    }
+
+    fun updateSystemDynamicIsland(enabled: Boolean) {
+        NotificationActionBridge.systemDynamicIslandEnabled = enabled
+        refreshNotificationArtwork()
     }
 
     fun refreshNotificationArtwork() {
@@ -502,7 +508,10 @@ class PlayerController(
         val artUrl = track.highResThumb(544)
         val builder = MediaMetadata.Builder()
             .setTitle(track.title)
+            .setDisplayTitle(track.title)
             .setArtist(track.artist)
+            .setSubtitle(track.artist)
+            .setAlbumTitle("Tecymisut")
         if (artStyle == NotifArtStyle.VINYL_DISC) {
             val vinylPng = renderVinylNotificationPng(artUrl)
             if (vinylPng != null) {

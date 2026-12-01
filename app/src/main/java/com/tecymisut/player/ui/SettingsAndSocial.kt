@@ -1,7 +1,10 @@
 package com.tecymisut.player.ui
 
+import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.OpenableColumns
+import android.provider.Settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -642,14 +645,15 @@ fun SettingsScreen(
                             }
                         }
 
+                        val settingsCtx = LocalContext.current
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Hiện trên Dynamic Island", color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                                Text("Viên thuốc nổi phía trên màn hình để chuyển bài & xem đĩa xoay nhanh", color = OledColors.TextSecondary, fontSize = 11.sp)
+                                Text("Dynamic Island hệ thống (Live Alerts / Now Bar)", color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Hiện trình phát trên đảo động của các dòng điện thoại đời mới (HyperOS, ColorOS, One UI, Android 16+)", color = OledColors.TextSecondary, fontSize = 11.sp)
                             }
                             Spacer(Modifier.width(8.dp))
                             Switch(
@@ -657,6 +661,23 @@ fun SettingsScreen(
                                 onCheckedChange = onToggleDynamicIsland,
                                 colors = SwitchDefaults.colors(checkedTrackColor = OledColors.Accent),
                             )
+                        }
+                        TextButton(
+                            onClick = {
+                                runCatching {
+                                    val i = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                            putExtra(Settings.EXTRA_APP_PACKAGE, settingsCtx.packageName)
+                                        }
+                                    } else {
+                                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${settingsCtx.packageName}"))
+                                    }
+                                    settingsCtx.startActivity(i)
+                                }
+                            },
+                            contentPadding = PaddingValues(0.dp),
+                        ) {
+                            Text("Mở cài đặt Thông báo / Đảo động hệ thống của máy →", color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
 
                         Row(
@@ -696,14 +717,14 @@ fun SettingsScreen(
                             Spacer(Modifier.width(8.dp))
                             Text(str.linkedPlatforms, color = OledColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                         }
-                        Text("Bấm vào từng nền tảng để mở app/web và nhập link Playlist / Tuyển tập thật.", color = OledColors.TextSecondary, fontSize = 12.sp)
+                        Text("Bấm vào từng nền tảng để thêm nhiều Album / Playlist cùng lúc mà không mất cái cũ.", color = OledColors.TextSecondary, fontSize = 12.sp)
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             MusicPlatform.entries.forEach { plat ->
-                                val col = library.linkedCollections.firstOrNull { it.platform == plat.name }
-                                val linked = col != null
+                                val cols = library.linkedCollections.filter { it.platform == plat.name }
+                                val linked = cols.isNotEmpty()
                                 Row(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(14.dp))
@@ -721,7 +742,7 @@ fun SettingsScreen(
                                         Icon(Icons.Rounded.Check, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(15.dp))
                                         Spacer(Modifier.width(4.dp))
                                     }
-                                    val label = if (col != null) "${plat.label} (${col.tracks.size})" else plat.label
+                                    val label = if (linked) "${plat.label} (${cols.size} mục)" else plat.label
                                     Text(
                                         text = label,
                                         color = if (linked) OledColors.Accent else OledColors.TextPrimary,

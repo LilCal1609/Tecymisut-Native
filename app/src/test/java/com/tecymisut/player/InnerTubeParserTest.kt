@@ -2,6 +2,7 @@ package com.tecymisut.player
 
 import com.tecymisut.player.data.AppUpdater
 import com.tecymisut.player.data.InnerTubeClient
+import com.tecymisut.player.data.LibrarySnapshot
 import com.tecymisut.player.data.LibraryStore
 import com.tecymisut.player.data.LyricsClient
 import com.tecymisut.player.data.PlatformImporter
@@ -9,6 +10,7 @@ import com.tecymisut.player.data.SecurityManager
 import com.tecymisut.player.data.SocialClient
 import com.tecymisut.player.data.SupabaseSync
 import com.tecymisut.player.model.GENRE_QUERIES
+import com.tecymisut.player.model.LinkedCollection
 import com.tecymisut.player.model.ListenEvent
 import com.tecymisut.player.model.MusicPlatform
 import com.tecymisut.player.model.RecapPeriod
@@ -292,5 +294,16 @@ class InnerTubeParserTest {
 
         val guest = LibraryStore.generateGuestName()
         assertTrue(Regex("^user\\d{8}$").matches(guest))
+
+        // Hỗ trợ lưu nhiều album/playlist trên cùng 1 nền tảng không ghi đè nhau
+        val snap = LibrarySnapshot(
+            linkedCollections = listOf(
+                LinkedCollection("SPOTIFY", "Album A", "https://open.spotify.com/album/1", listOf(Track("t1", "Song 1", "A"))),
+                LinkedCollection("SPOTIFY", "Album B", "https://open.spotify.com/album/2", listOf(Track("t2", "Song 2", "B"))),
+            )
+        )
+        val decoded = LibraryStore.decodeSnapshot(LibraryStore.encodeSnapshot(snap))
+        assertEquals(2, decoded.linkedCollections.size)
+        assertEquals(listOf("Album A", "Album B"), decoded.linkedCollections.map { it.title })
     }
 }

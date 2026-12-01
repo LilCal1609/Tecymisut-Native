@@ -1,5 +1,6 @@
 package com.tecymisut.player.player
 
+import android.app.Notification
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Bundle
@@ -14,10 +15,12 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
+import androidx.media3.session.MediaNotification
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
+import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.tecymisut.player.MainActivity
@@ -42,12 +45,13 @@ object StreamHeaderRegistry {
 }
 
 /**
- * Cầu nối gọn nhẹ giữa thanh thông báo hệ thống (Heart + Repeat) và PlayerController.
+ * Cầu nối gọn nhẹ giữa thanh thông báo hệ thống / Dynamic Island hệ thống và PlayerController.
  */
 object NotificationActionBridge {
     const val ACTION_TOGGLE_LIKE = "com.tecymisut.ACTION_TOGGLE_LIKE"
     const val ACTION_CYCLE_REPEAT = "com.tecymisut.ACTION_CYCLE_REPEAT"
 
+    @Volatile var systemDynamicIslandEnabled: Boolean = true
     @Volatile var onToggleLike: (() -> Unit)? = null
     @Volatile var onCycleRepeat: (() -> Unit)? = null
     @Volatile var onUpdateCustomLayout: ((isLiked: Boolean, repeatMode: RepeatMode) -> Unit)? = null
@@ -60,13 +64,54 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
 
-        // Đăng ký MediaNotificationProvider với icon sắc nét để thanh thông báo luôn hiển thị khi thu nhỏ/thoát app
-        val notifProvider = DefaultMediaNotificationProvider.Builder(this)
+        // Bọc DefaultMediaNotificationProvider để gắn cờ Promoted Ongoing / Live Alerts cho Dynamic Island hệ thống
+        // (ColorOS Live Alerts / Fluid Cloud, HyperOS HyperIsland, One UI Now Bar, Android 16 Live Updates)
+        val delegateProvider = DefaultMediaNotificationProvider.Builder(this)
             .build()
             .apply {
                 setSmallIcon(R.drawable.ic_notif_music)
             }
-        setMediaNotificationProvider(notifProvider)
+
+        val islandAwareProvider = object : MediaNotification.Provider {
+            override fun createNotification(
+                mediaSession: MediaSession,
+                customLayout: ImmutableList<CommandButton>,
+                actionFactory: MediaNotification.ActionFactory,
+                onNotificationChangedCallback: MediaNotification.Provider.Callback,
+            ): MediaNotification {
+                val base = delegateProvider.createNotification(
+                    mediaSession,
+                    customLayout,
+                    actionFactory,
+                    onNotificationChangedCallback,
+                )
+                val notif = base.notification
+                notif.visibility = Notification.VISIBILITY_PUBLIC
+                notif.category = Notification.CATEGORY_TRANSPORT
+                val extras = notif.extras ?: Bundle().also { notif.extras = it }
+                if (NotificationActionBridge.systemDynamicIslandEnabled) {
+                    val title = mediaSession.player.mediaMetadata.title?.toString()?.trim().orEmpty()
+                    extras.putBoolean("android.requestPromotedOngoing", true)
+                    if (title.isNotEmpty()) {
+                        extras.putString("android.shortCriticalText", title.take(18))
+                    }
+                    if (mediaSession.player.isPlaying) {
+                        notif.flags = notif.flags or Notification.FLAG_ONGOING_EVENT
+                    }
+                } else {
+                    extras.putBoolean("android.requestPromotedOngoing", false)
+                    extras.remove("android.shortCriticalText")
+                }
+                return base
+            }
+
+            override fun handleCustomCommand(
+                session: MediaSession,
+                action: String,
+                extras: Bundle,
+            ): Boolean = delegateProvider.handleCustomCommand(session, action, extras)
+        }
+        setMediaNotificationProvider(islandAwareProvider)
 
         val dynamicCallFactory = Call.Factory { request: Request ->
             val ua = StreamHeaderRegistry.userAgentFor(request.url.toString())
