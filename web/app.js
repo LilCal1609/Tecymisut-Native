@@ -691,23 +691,28 @@ function setSleepTimer(minutes) {
   render();
 }
 
+let controlsHovered = false;
+let zenSuppressUntil = 0;
+
 function resetZenTimer() {
+  if (Date.now() < zenSuppressUntil) return;
   clearTimeout(zenIdleTimer);
   const sheet = document.getElementById('player-sheet');
   if (ui.zenHidden) { ui.zenHidden = false; sheet?.classList.remove('zen-hidden'); }
-  if (ui.playerOpen && library.profile.landscapePlayerStyle === 'MINIMAL_ZEN') {
+  if (ui.playerOpen && !controlsHovered && !ui.queueOpen) {
     zenIdleTimer = setTimeout(() => {
-      if (ui.playerOpen && library.profile.landscapePlayerStyle === 'MINIMAL_ZEN' && !ui.queueOpen) {
+      if (ui.playerOpen && !controlsHovered && !ui.queueOpen) {
         ui.zenHidden = true;
         document.getElementById('player-sheet')?.classList.add('zen-hidden');
       }
-    }, 3200);
+    }, 3000);
   }
 }
 
 // ---- LRCLIB Synced Lyrics ----
 async function fetchLyrics(track) {
-  player.lyrics = null; player.lyricsLoading = true; render();
+  player.lyrics = null; player.lyricsLoading = true;
+  if (ui.playerOpen) render();
   try {
     const clean = track.title.replace(/\(.*?\)|\[.*?\]/g, '').trim();
     const res = await fetch(`https://lrclib.net/api/search?q=${encodeURIComponent(`${clean} ${track.artist}`)}`);
@@ -717,7 +722,8 @@ async function fetchLyrics(track) {
     if (best?.syncedLyrics) player.lyrics = { synced: true, lines: parseLrc(best.syncedLyrics) };
     else if (best?.plainLyrics) player.lyrics = { synced: false, lines: best.plainLyrics.split('\n').filter(Boolean).map((t) => ({ timeMs: -1, text: t })) };
   } catch {}
-  player.lyricsLoading = false; render();
+  player.lyricsLoading = false;
+  if (ui.playerOpen) render();
 }
 
 function parseLrc(raw) {
@@ -1006,9 +1012,20 @@ function renderMiniAndControls() {
   document.querySelectorAll('.vinyl-wrap, .mini-vinyl').forEach((el) => el.classList.toggle('spinning', player.playing));
 }
 
+let lastRenderedTab = null;
+
 function render() {
   document.body.classList.toggle('glass', library.profile?.uiStyle === 'LIQUID_GLASS');
   const root = document.getElementById('app');
+
+  // Lưu vị trí cuộn hiện tại để chọn bài / thích bài KHÔNG bao giờ bị giựt lên đầu trang
+  const sameTab = ui.tab === lastRenderedTab;
+  const prevMainScroll = sameTab ? (document.querySelector('.main-scroll')?.scrollTop || 0) : 0;
+  const hadRecentStrip = sameTab && Boolean(document.querySelector('.h-scroll'));
+  const prevSideScroll = document.querySelector('.sidebar')?.scrollTop || 0;
+  const prevQueueScroll = document.querySelector('.queue-list')?.scrollTop || 0;
+  const prevHScroll = sameTab ? (document.querySelector('.h-scroll')?.scrollLeft || 0) : 0;
+  const prevLyrScroll = document.getElementById('lyrics-stage')?.scrollTop || 0;
 
   if (!authState.session && !authState.guest) {
     root.innerHTML = `
@@ -1507,6 +1524,22 @@ function render() {
     <div id="toast-box" style="display:${ui.toast ? 'block' : 'none'};position:fixed;left:50%;bottom:100px;transform:translateX(-50%);z-index:90;background:rgba(18,21,28,0.95);border:1px solid rgba(255,255,255,0.18);padding:10px 18px;border-radius:999px;font-size:13px;font-weight:600;backdrop-filter:blur(14px);box-shadow:0 10px 30px rgba(0,0,0,0.45)">${esc(ui.toast)}</div>
   `;
 
+  lastRenderedTab = ui.tab;
+  const mainEl = document.querySelector('.main-scroll');
+  if (mainEl && prevMainScroll > 0) {
+    const newRecentStrip = document.querySelector('.h-scroll');
+    const addedH = !hadRecentStrip && newRecentStrip ? (newRecentStrip.offsetHeight + 56) : 0;
+    mainEl.scrollTop = prevMainScroll + addedH;
+  }
+  const sideEl = document.querySelector('.sidebar');
+  if (sideEl && prevSideScroll > 0) sideEl.scrollTop = prevSideScroll;
+  const qEl = document.querySelector('.queue-list');
+  if (qEl && prevQueueScroll > 0) qEl.scrollTop = prevQueueScroll;
+  const hEl = document.querySelector('.h-scroll');
+  if (hEl && prevHScroll > 0) hEl.scrollLeft = prevHScroll;
+  const lyrEl = document.getElementById('lyrics-stage');
+  if (lyrEl && prevLyrScroll > 0) lyrEl.scrollTop = prevLyrScroll;
+
   bindEvents(disSet);
   if (ui.playerOpen) resetZenTimer();
 }
@@ -1595,7 +1628,7 @@ function renderPlayerSheet(isLiked) {
 
   return `
     <div class="sheet ${ui.zenHidden ? 'zen-hidden' : ''}" id="player-sheet">
-      <div class="row between sheet-chrome" style="margin-bottom:8px;flex-wrap:wrap;gap:8px">
+      <div class="row between sheet-top sheet-chrome" style="flex-wrap:wrap;gap:8px">
         <div class="row">
           <button class="icon-btn" id="sheet-close" aria-label="Thu nhỏ" title="Thu nhỏ (Esc)">${ico('chevronDown', 22)}</button>
           <div>
@@ -1607,7 +1640,7 @@ function renderPlayerSheet(isLiked) {
           ${!isWide ? `<button class="pill-btn sm" id="toggle-lyrics">${ico(ui.lyricsMode ? 'disc' : 'lyrics', 15)}<span>${ui.lyricsMode ? 'Đĩa nhạc' : 'Lời bài hát'}</span></button>` : ''}
           ${isWide ? `<button class="pill-btn sm" id="sheet-swap" title="Đổi vị trí Đĩa & Lyrics">${ico('swap', 14)}<span>Đổi vị trí</span></button>` : ''}
           <button class="pill-btn sm ${p.vinylMode ? 'primary' : ''}" id="sheet-vinyl">${ico('disc', 14)}<span>Đĩa xoay</span></button>
-          <button class="pill-btn sm ${p.landscapePlayerStyle === 'MINIMAL_ZEN' ? 'primary' : ''}" id="sheet-zen">${ico('sparkles', 14)}<span>Zen</span></button>
+          <button class="pill-btn sm" id="sheet-zen" title="Ẩn nhanh thanh công cụ ngay">${ico('sparkles', 14)}<span>Ẩn công cụ</span></button>
           <button class="pill-btn sm" id="lyr-minus" title="Lùi lời 100ms">-100ms</button>
           <span class="badge">${offset >= 0 ? `+${offset}` : offset}ms</span>
           <button class="pill-btn sm" id="lyr-plus" title="Tới lời 100ms">+100ms</button>
@@ -1907,16 +1940,25 @@ function bindEvents(disSet) {
   document.getElementById('mini-next')?.addEventListener('click', (e) => { e.stopPropagation(); nextTrack(false); });
 
   const sheetEl = document.getElementById('player-sheet');
-  if (sheetEl) { sheetEl.addEventListener('mousemove', resetZenTimer); sheetEl.addEventListener('click', resetZenTimer); }
-  document.getElementById('sheet-close')?.addEventListener('click', () => { ui.playerOpen = false; ui.zenHidden = false; clearTimeout(zenIdleTimer); render(); });
+  if (sheetEl) {
+    sheetEl.addEventListener('mousemove', resetZenTimer);
+    sheetEl.addEventListener('mousedown', resetZenTimer);
+    sheetEl.querySelectorAll('.sheet-top, .sheet-controls').forEach((bar) => {
+      bar.addEventListener('mouseenter', () => { controlsHovered = true; clearTimeout(zenIdleTimer); });
+      bar.addEventListener('mouseleave', () => { controlsHovered = false; resetZenTimer(); });
+    });
+  }
+  document.getElementById('sheet-close')?.addEventListener('click', () => { controlsHovered = false; ui.playerOpen = false; ui.zenHidden = false; clearTimeout(zenIdleTimer); render(); });
   document.getElementById('toggle-lyrics')?.addEventListener('click', () => { ui.lyricsMode = !ui.lyricsMode; render(); });
   document.getElementById('sheet-swap')?.addEventListener('click', () => { library.profile.landscapeLyricsOnLeft = !library.profile.landscapeLyricsOnLeft; saveLibrary(true); render(); });
   document.getElementById('sheet-vinyl')?.addEventListener('click', () => { library.profile.vinylMode = !library.profile.vinylMode; saveLibrary(true); render(); });
-  document.getElementById('sheet-zen')?.addEventListener('click', () => {
-    library.profile.landscapePlayerStyle = library.profile.landscapePlayerStyle === 'MINIMAL_ZEN' ? 'STANDARD' : 'MINIMAL_ZEN';
-    saveLibrary(true);
-    showToast(library.profile.landscapePlayerStyle === 'MINIMAL_ZEN' ? 'Zen Mode: tự ẩn nút sau 3s' : 'Chế độ tiêu chuẩn');
-    render();
+  document.getElementById('sheet-zen')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    controlsHovered = false;
+    zenSuppressUntil = Date.now() + 600;
+    clearTimeout(zenIdleTimer);
+    ui.zenHidden = true;
+    document.getElementById('player-sheet')?.classList.add('zen-hidden');
   });
   document.getElementById('lyr-minus')?.addEventListener('click', () => { library.profile.lyricOffsetMs = Math.max(-2000, Number(library.profile.lyricOffsetMs || 0) - 100); saveLibrary(true); render(); });
   document.getElementById('lyr-plus')?.addEventListener('click', () => { library.profile.lyricOffsetMs = Math.min(2000, Number(library.profile.lyricOffsetMs || 0) + 100); saveLibrary(true); render(); });
