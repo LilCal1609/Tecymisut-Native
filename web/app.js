@@ -531,47 +531,113 @@ async function loadHomeFeed() {
   render();
 }
 
-// ---- Trình phát nhạc ----
+let ytAutoplayTimer = null;
+let lastEndedKey = '';
+let lastEndedAt = 0;
+let consecutiveErrors = 0;
+let lastBgPos = -1;
+let stuckEndTicks = 0;
+let sheetJustOpened = false;
+let trackSlideDir = '';
+const TAB_ORDER = ['home', 'search', 'library', 'audiolab', 'profile'];
+
+// ---- Trình phát nhạc (Chuyển bài bền bỉ cả khi chạy nền & lỗi embed) ----
 window.onYouTubeIframeAPIReady = () => {
   ytPlayer = new YT.Player('yt-host', {
     height: '1', width: '1',
-    playerVars: { autoplay: 1, playsinline: 1, controls: 0 },
+    playerVars: { autoplay: 1, playsinline: 1, controls: 0, rel: 0 },
     events: {
       onReady: () => {
         ytReady = true;
         ytPlayer.setVolume?.(player.volume);
         applyAudioLabSettings();
-        if (pendingVideoId && ytPlayer?.loadVideoById) { ytPlayer.loadVideoById(pendingVideoId); pendingVideoId = null; }
+        if (pendingVideoId && ytPlayer?.loadVideoById) {
+          const vid = pendingVideoId;
+          pendingVideoId = null;
+          ytPlayer.loadVideoById(vid);
+        }
       },
       onStateChange: (e) => {
         if (e.data === YT.PlayerState.PLAYING) {
+          consecutiveErrors = 0;
+          stuckEndTicks = 0;
           player.playing = true; player.lastTick = performance.now(); applyAudioLabSettings(); renderMiniAndControls();
         } else if (e.data === YT.PlayerState.PAUSED) {
           flushTick(); player.playing = false; renderMiniAndControls();
-        } else if (e.data === YT.PlayerState.ENDED) { onTrackEnded(); }
+        } else if (e.data === YT.PlayerState.ENDED) {
+          // Tách ra khỏi synchronous callback của YouTube IFrame để loadVideoById bài kế không bị kẹt autoplay
+          setTimeout(() => onTrackEnded(), 60);
+        }
+      },
+      onError: () => {
+        if (!player.track || player.track.source === 'LOCAL') return;
+        consecutiveErrors += 1;
+        if (consecutiveErrors <= 3) {
+          showToast('Bài này không phát được, đang chuyển bài kế...');
+          setTimeout(() => nextTrack(true), 450);
+        } else {
+          player.playing = false;
+          renderMiniAndControls();
+          showToast('Không thể phát luồng nhạc — hãy kiểm tra kết nối mạng');
+        }
       },
     },
   });
 };
+
+// Watchdog chạy nền mỗi 1s (hoạt động kể cả khi cửa sổ Windows bị thu nhỏ làm rAF tạm ngưng)
+setInterval(() => {
+  if (!player.track || player.track.source === 'LOCAL' || !ytReady || !ytPlayer?.getPlayerState) return;
+  try {
+    const st = ytPlayer.getPlayerState();
+    const cur = ytPlayer.getCurrentTime?.() || 0;
+    const dur = ytPlayer.getDuration?.() || 0;
+    if (st === 0) {
+      onTrackEnded();
+      return;
+    }
+    if (dur > 5 && cur >= dur - 0.65 && (st === 1 || st === 2 || st === 3)) {
+      if (Math.abs(cur - lastBgPos) < 0.08) stuckEndTicks += 1;
+      else stuckEndTicks = 0;
+      lastBgPos = cur;
+      if (stuckEndTicks >= 2) {
+        stuckEndTicks = 0;
+        onTrackEnded();
+      }
+    } else {
+      lastBgPos = cur;
+      stuckEndTicks = 0;
+    }
+  } catch {}
+}, 1000);
 
 localAudio.volume = Math.max(0, Math.min(1, player.volume / 100));
 localAudio.addEventListener('ended', () => onTrackEnded());
 localAudio.addEventListener('play', () => {
   ensureWebAudioEq();
   if (audioCtx?.state === 'suspended') audioCtx.resume().catch(() => {});
+  consecutiveErrors = 0;
   player.playing = true; player.lastTick = performance.now(); renderMiniAndControls();
 });
 localAudio.addEventListener('pause', () => { flushTick(); player.playing = false; renderMiniAndControls(); });
 
 function onTrackEnded() {
+  const t = player.track;
+  if (!t) return;
+  const now = Date.now();
+  const key = `${t.id}:${player.index}`;
+  if (key === lastEndedKey && now - lastEndedAt < 2500) return;
+  lastEndedKey = key;
+  lastEndedAt = now;
+
   flushListenSession(true);
   if (player.sleepEndOfTrack) {
     player.sleepEndOfTrack = false; player.playing = false;
     showToast('Đã dừng phát theo hẹn giờ hết bài'); render(); return;
   }
-  if (player.repeat === 'ONE' && player.track) {
+  if (player.repeat === 'ONE') {
     seekToMs(0);
-    if (player.track.source === 'LOCAL') localAudio.play().catch(() => {});
+    if (t.source === 'LOCAL') localAudio.play().catch(() => {});
     else ytPlayer?.playVideo?.();
     return;
   }
@@ -601,10 +667,31 @@ function flushListenSession(endedNaturally = false) {
   }
 }
 
-function playTrack(track, list = [track]) {
-  flushListenSession(false);
+function buildFallbackQueue(currentTrack) {
   const dis = new Set((library.disliked || []).map((x) => x.id));
-  const queue = list.filter((x) => x.id === track.id || !dis.has(x.id));
+  const pool = [
+    ...ui.homeSections.flatMap((s) => s.tracks || []),
+    ...(library.liked || []),
+    ...(library.recent || []),
+  ];
+  const seen = new Set(currentTrack ? [currentTrack.id] : []);
+  const extras = [];
+  for (const x of pool) {
+    if (x?.id && !seen.has(x.id) && !dis.has(x.id)) {
+      seen.add(x.id);
+      extras.push(x);
+    }
+  }
+  return currentTrack ? [currentTrack, ...extras.slice(0, 25)] : extras.slice(0, 25);
+}
+
+function playTrack(track, list = [track], slideDir = '') {
+  flushListenSession(false);
+  clearTimeout(ytAutoplayTimer);
+  const dis = new Set((library.disliked || []).map((x) => x.id));
+  let queue = list.filter((x) => x.id === track.id || !dis.has(x.id));
+  // Nếu hàng đợi chỉ có 1 bài (vd bấm từ Nghe nhiều nhất), tự nối thêm bài đề xuất để hết bài tự chuyển tiếp
+  if (queue.length <= 1) queue = buildFallbackQueue(track);
   player.queue = queue.length ? queue : [track];
   player.index = Math.max(0, player.queue.findIndex((x) => x.id === track.id));
   player.track = track;
@@ -613,6 +700,9 @@ function playTrack(track, list = [track]) {
   player.listenMs = 0;
   player.completedRun = false;
   player.activeLine = -1;
+  lastEndedKey = '';
+  stuckEndTicks = 0;
+  trackSlideDir = ui.playerOpen ? slideDir : '';
 
   library.recent = [track, ...(library.recent || []).filter((x) => x.id !== track.id)].slice(0, 40);
   saveLibrary(true);
@@ -628,10 +718,20 @@ function playTrack(track, list = [track]) {
     if (ytReady && ytPlayer?.loadVideoById) {
       pendingVideoId = null;
       ytPlayer.setVolume?.(player.volume);
-      ytPlayer.loadVideoById(track.id);
+      ytPlayer.loadVideoById({ videoId: track.id, startSeconds: 0 });
+      // Watchdog: nếu WebView2 bị kẹt ở trạng thái CUED (5) hoặc UNSTARTED (-1), tự kích playVideo()
+      const expectId = track.id;
+      ytAutoplayTimer = setTimeout(() => {
+        if (player.track?.id !== expectId || !ytReady || !ytPlayer?.getPlayerState) return;
+        const st = ytPlayer.getPlayerState();
+        if (st === -1 || st === 5 || st === 2) {
+          try { ytPlayer.playVideo(); } catch {}
+        }
+      }, 1100);
     } else { pendingVideoId = track.id; }
   }
   render();
+  trackSlideDir = '';
 }
 
 function togglePlay() {
@@ -640,25 +740,41 @@ function togglePlay() {
   else if (ytReady && ytPlayer) { if (player.playing) ytPlayer.pauseVideo(); else ytPlayer.playVideo(); }
 }
 
-function nextTrack(auto = false) {
-  if (!player.queue.length) return;
+async function nextTrack(auto = false) {
+  if (!player.queue.length) {
+    const fb = buildFallbackQueue(player.track);
+    if (fb.length > 1) { playTrack(fb[1], fb, 'next'); }
+    return;
+  }
   let idx;
   if (player.shuffle && player.queue.length > 1) {
     do { idx = Math.floor(Math.random() * player.queue.length); } while (idx === player.index);
   } else {
     idx = player.index + 1;
     if (idx >= player.queue.length) {
-      if (auto && player.repeat === 'OFF') { player.playing = false; renderMiniAndControls(); return; }
-      idx = 0;
+      // Hết hàng đợi: nếu Repeat OFF vẫn tự nối thêm bài liên quan hoặc quay vòng để nhạc phát liền mạch
+      const curIds = new Set(player.queue.map((x) => x.id));
+      const more = buildFallbackQueue(null).filter((x) => !curIds.has(x.id));
+      if (more.length) {
+        player.queue = [...player.queue, ...more.slice(0, 12)];
+      } else if (auto && player.track?.artist) {
+        const fetched = await searchSongs(`${player.track.artist} mix`).catch(() => []);
+        const fresh = fetched.filter((x) => !curIds.has(x.id));
+        if (fresh.length) player.queue = [...player.queue, ...fresh.slice(0, 10)];
+        else idx = 0;
+      } else {
+        idx = 0;
+      }
     }
   }
-  playTrack(player.queue[idx], player.queue);
+  const next = player.queue[idx];
+  if (next) playTrack(next, player.queue, 'next');
 }
 
 function prevTrack() {
   if (!player.queue.length) return;
   if (player.posMs > 3500) { seekToMs(0); return; }
-  playTrack(player.queue[(player.index - 1 + player.queue.length) % player.queue.length], player.queue);
+  playTrack(player.queue[(player.index - 1 + player.queue.length) % player.queue.length], player.queue, 'prev');
 }
 
 function seekToMs(ms) {
@@ -1443,6 +1559,10 @@ function render() {
     ['profile', 'user', 'Hồ sơ & Cài đặt'],
   ];
 
+  const viewAnim = !sameTab && lastRenderedTab
+    ? (TAB_ORDER.indexOf(ui.tab) >= TAB_ORDER.indexOf(lastRenderedTab) ? 'anim-next' : 'anim-prev')
+    : '';
+
   root.innerHTML = `
     <div class="app-body">
       <aside class="sidebar">
@@ -1477,7 +1597,7 @@ function render() {
           </button>
         </div>
       </aside>
-      <main class="main-scroll">${mainHtml}</main>
+      <main class="main-scroll"><div class="view-inner ${viewAnim}">${mainHtml}</div></main>
     </div>
 
     ${renderDesktopBar(likedSet)}
@@ -1626,8 +1746,12 @@ function renderPlayerSheet(isLiked) {
   const sleepActive = player.sleepUntilMs > 0 || player.sleepEndOfTrack;
   const pct = player.durMs > 0 ? Math.min(100, (player.posMs / player.durMs) * 100) : 0;
 
+  const enterCls = sheetJustOpened ? 'sheet-enter' : '';
+  const trackCls = trackSlideDir === 'next' ? 'track-anim-next' : trackSlideDir === 'prev' ? 'track-anim-prev' : '';
+  sheetJustOpened = false;
+
   return `
-    <div class="sheet ${ui.zenHidden ? 'zen-hidden' : ''}" id="player-sheet">
+    <div class="sheet ${enterCls} ${ui.zenHidden ? 'zen-hidden' : ''}" id="player-sheet">
       <div class="row between sheet-top sheet-chrome" style="flex-wrap:wrap;gap:8px">
         <div class="row">
           <button class="icon-btn" id="sheet-close" aria-label="Thu nhỏ" title="Thu nhỏ (Esc)">${ico('chevronDown', 22)}</button>
@@ -1651,7 +1775,7 @@ function renderPlayerSheet(isLiked) {
 
       <div class="player-split ${isWide ? 'split-on' : ''} ${p.landscapeLyricsOnLeft ? 'lyrics-left' : ''}">
         ${showVinyl ? `
-          <div class="vinyl-pane">
+          <div class="vinyl-pane ${trackCls}">
             ${p.vinylMode ? `
               <div class="vinyl-wrap ${player.playing ? 'spinning' : ''}">
                 <div class="vinyl-art">${t.thumbUrl ? `<img src="${esc(t.thumbUrl)}" alt="${esc(t.title)}"/>` : ''}</div>
@@ -1746,8 +1870,9 @@ function bindEvents(disSet) {
   document.querySelectorAll('[data-playsec]').forEach((b) => { b.onclick = () => { const list = srcList(`sec:${b.dataset.playsec}`); if (list.length) playTrack(list[0], list); }; });
   document.querySelectorAll('[data-rec]').forEach((el) => { el.onclick = () => playTrack(library.recent[Number(el.dataset.rec)], library.recent); });
   document.querySelectorAll('[data-top]').forEach((el) => {
-    const s = buildRecap('all').top[Number(el.dataset.top)];
-    el.onclick = () => s && playTrack({ id: s.trackId, title: s.title, artist: s.artist, thumbUrl: s.thumbUrl, source: 'YOUTUBE' });
+    const allTop = buildRecap('all').top.map((s) => ({ id: s.trackId, title: s.title, artist: s.artist, thumbUrl: s.thumbUrl, source: 'YOUTUBE' }));
+    const s = allTop[Number(el.dataset.top)];
+    el.onclick = () => s && playTrack(s, allTop);
   });
   document.getElementById('play-liked-card')?.addEventListener('click', () => playTrack(library.liked[0], library.liked));
   document.getElementById('open-prof')?.addEventListener('click', (e) => { e.stopPropagation(); ui.tab = 'profile'; render(); });
@@ -1757,8 +1882,8 @@ function bindEvents(disSet) {
     if (player.track) togglePlay();
     else { const list = srcList('sec:0'); if (list[0]) playTrack(list[0], list); }
   });
-  document.getElementById('hero-split')?.addEventListener('click', (e) => { e.stopPropagation(); ui.playerOpen = true; render(); });
-  document.getElementById('hero-card')?.addEventListener('click', () => { if (player.track) { ui.playerOpen = true; render(); } });
+  document.getElementById('hero-split')?.addEventListener('click', (e) => { e.stopPropagation(); sheetJustOpened = true; ui.playerOpen = true; render(); });
+  document.getElementById('hero-card')?.addEventListener('click', () => { if (player.track) { sheetJustOpened = true; ui.playerOpen = true; render(); } });
 
   // Search + Autocomplete
   const runSearch = async (q) => {
@@ -1909,8 +2034,23 @@ function bindEvents(disSet) {
     }
   });
 
-  // Desktop Player Bar & Full Sheet
-  const openSheet = () => { if (player.track) { ui.playerOpen = true; render(); } };
+  // Desktop Player Bar & Full Sheet (mở/đóng trượt mượt)
+  const openSheet = () => { if (player.track) { sheetJustOpened = true; ui.playerOpen = true; render(); } };
+  const closeSheetSmooth = () => {
+    controlsHovered = false; clearTimeout(zenIdleTimer);
+    const el = document.getElementById('player-sheet');
+    if (el && !el.classList.contains('closing')) {
+      el.classList.add('closing');
+      setTimeout(() => { ui.playerOpen = false; ui.zenHidden = false; render(); }, 250);
+    } else { ui.playerOpen = false; ui.zenHidden = false; render(); }
+  };
+  const closeQueueSmooth = () => {
+    const el = document.getElementById('q-backdrop');
+    if (el && !el.classList.contains('closing')) {
+      el.classList.add('closing');
+      setTimeout(() => { ui.queueOpen = false; render(); }, 220);
+    } else { ui.queueOpen = false; render(); }
+  };
   const cycleRepeat = () => {
     player.repeat = player.repeat === 'OFF' ? 'ALL' : player.repeat === 'ALL' ? 'ONE' : 'OFF';
     showToast(player.repeat === 'ONE' ? 'Lặp lại 1 bài' : player.repeat === 'ALL' ? 'Lặp toàn bộ danh sách' : 'Tắt lặp lại');
@@ -1948,7 +2088,7 @@ function bindEvents(disSet) {
       bar.addEventListener('mouseleave', () => { controlsHovered = false; resetZenTimer(); });
     });
   }
-  document.getElementById('sheet-close')?.addEventListener('click', () => { controlsHovered = false; ui.playerOpen = false; ui.zenHidden = false; clearTimeout(zenIdleTimer); render(); });
+  document.getElementById('sheet-close')?.addEventListener('click', closeSheetSmooth);
   document.getElementById('toggle-lyrics')?.addEventListener('click', () => { ui.lyricsMode = !ui.lyricsMode; render(); });
   document.getElementById('sheet-swap')?.addEventListener('click', () => { library.profile.landscapeLyricsOnLeft = !library.profile.landscapeLyricsOnLeft; saveLibrary(true); render(); });
   document.getElementById('sheet-vinyl')?.addEventListener('click', () => { library.profile.vinylMode = !library.profile.vinylMode; saveLibrary(true); render(); });
@@ -1979,8 +2119,8 @@ function bindEvents(disSet) {
   document.querySelectorAll('.lyric-line[data-seek]').forEach((el) => { el.onclick = () => { const ms = Number(el.dataset.seek); if (ms >= 0) seekToMs(ms); }; });
 
   // Queue drawer
-  document.getElementById('q-backdrop')?.addEventListener('click', (e) => { if (e.target.id === 'q-backdrop') { ui.queueOpen = false; render(); } });
-  document.getElementById('q-close')?.addEventListener('click', () => { ui.queueOpen = false; render(); });
+  document.getElementById('q-backdrop')?.addEventListener('click', (e) => { if (e.target.id === 'q-backdrop') closeQueueSmooth(); });
+  document.getElementById('q-close')?.addEventListener('click', closeQueueSmooth);
   document.querySelectorAll('[data-qidx]').forEach((el) => { el.onclick = () => { const t = player.queue[Number(el.dataset.qidx)]; if (t) playTrack(t, player.queue); }; });
 
   // Update modal
@@ -2001,9 +2141,17 @@ window.addEventListener('keydown', (e) => {
   else if (e.code === 'ArrowUp') { e.preventDefault(); setVolume(player.volume + 5); }
   else if (e.code === 'ArrowDown') { e.preventDefault(); setVolume(player.volume - 5); }
   else if (e.code === 'Escape') {
-    if (ui.queueOpen) { ui.queueOpen = false; render(); }
+    if (ui.queueOpen) {
+      const q = document.getElementById('q-backdrop');
+      if (q && !q.classList.contains('closing')) { q.classList.add('closing'); setTimeout(() => { ui.queueOpen = false; render(); }, 220); }
+      else { ui.queueOpen = false; render(); }
+    }
     else if (ui.updateModalOpen && !ui.updateInstalling) { ui.updateModalOpen = false; render(); }
-    else if (ui.playerOpen) { ui.playerOpen = false; ui.zenHidden = false; render(); }
+    else if (ui.playerOpen) {
+      const s = document.getElementById('player-sheet');
+      if (s && !s.classList.contains('closing')) { s.classList.add('closing'); setTimeout(() => { ui.playerOpen = false; ui.zenHidden = false; render(); }, 250); }
+      else { ui.playerOpen = false; ui.zenHidden = false; render(); }
+    }
   }
 });
 
