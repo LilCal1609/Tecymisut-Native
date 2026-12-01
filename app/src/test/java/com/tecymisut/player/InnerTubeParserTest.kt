@@ -329,6 +329,20 @@ class InnerTubeParserTest {
         assertEquals(10 to 3, com.tecymisut.player.data.VinylLyricsExporter.clampExportSegment(10, 1, 200))
         assertTrue(com.tecymisut.player.data.VinylLyricsExporter.safeExportFileName("Xa Xôi (feat. Obito)", "9x16", "mp4").startsWith("Tecymisut_Xa_Xoi_feat_Obito_9x16_"))
 
+        val playerJson = JSONObject(
+            """
+            {
+              "streamingData": {
+                "formats": [
+                  { "itag": 22, "mimeType": "video/mp4; codecs=\"avc1.64001F, mp4a.40.2\"", "height": 720, "url": "https://cdn.example/720.mp4" },
+                  { "itag": 18, "mimeType": "video/mp4; codecs=\"avc1.42001E, mp4a.40.2\"", "height": 360, "url": "https://cdn.example/18.mp4" }
+                ]
+              }
+            }
+            """.trimIndent()
+        )
+        assertEquals("https://cdn.example/18.mp4", InnerTubeClient.parseProgressiveMp4Url(playerJson))
+
         assertTrue(PlatformImporter.isValidPlatformUrl(MusicPlatform.YOUTUBE_MUSIC, "https://music.youtube.com/playlist?list=PL1234567890abcdef"))
         assertEquals("PL1234567890abcdef", PlatformImporter.extractYouTubePlaylistId("https://music.youtube.com/playlist?list=PL1234567890abcdef&si=xyz"))
         assertTrue(PlatformImporter.isValidPlatformUrl(MusicPlatform.SPOTIFY, "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M"))

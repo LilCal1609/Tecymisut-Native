@@ -768,9 +768,10 @@ fun FullPlayerSheet(
                                             },
                                         )
                                         exporting = false
-                                        res.onSuccess { path ->
-                                            exportStatus = "Đã lưu vào Album: $path"
-                                            Toast.makeText(appCtx, "Đã lưu đoạn ${safeDurSec}s 1080p vào Album!", Toast.LENGTH_LONG).show()
+                                        res.onSuccess { out ->
+                                            val audioNote = if (out.hasAudio) "có nhạc" else "chưa ghép được tiếng"
+                                            exportStatus = "Đã lưu vào Album ($audioNote): ${out.path}"
+                                            Toast.makeText(appCtx, "Đã lưu đoạn ${safeDurSec}s 1080p ($audioNote) vào Album!", Toast.LENGTH_LONG).show()
                                         }.onFailure { err ->
                                             exportStatus = "Lỗi xuất video: ${err.message}"
                                         }

@@ -22,6 +22,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.util.Log
 import com.tecymisut.player.model.LyricLine
 import com.tecymisut.player.model.LyricsData
 import com.tecymisut.player.model.Track
@@ -48,15 +49,19 @@ enum class ExportAspect(val label: String, val width: Int, val height: Int, val 
     LANDSCAPE_16_9("Ngang 16:9 · Full HD (1920×1080)", 1920, 1080, "16x9"),
 }
 
+data class VideoExportResult(val path: String, val hasAudio: Boolean)
+
 /**
  * Xuất trực tiếp Đĩa nhạc Vinyl xoay + Lời bài hát đồng bộ ở chuẩn Full HD 1080p (PNG & MP4 H.264 60fps)
  * vào Album (Pictures/Tecymisut & Movies/Tecymisut) mà KHÔNG cần quay màn hình.
  */
 object VinylLyricsExporter {
 
+    private const val TAG = "VinylLyricsExporter"
+
     private val http = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(45, TimeUnit.SECONDS)
         .build()
 
     fun activeLyricIndex(lines: List<LyricLine>, posMs: Long): Int {
@@ -132,7 +137,7 @@ object VinylLyricsExporter {
         aspect: ExportAspect,
         lyricsOnLeft: Boolean,
         onProgress: (Float) -> Unit,
-    ): Result<String> = withContext(Dispatchers.Default) {
+    ): Result<VideoExportResult> = withContext(Dispatchers.Default) {
         runCatching {
             val fps = 60
             val w = aspect.width
@@ -142,7 +147,7 @@ object VinylLyricsExporter {
             val durationUs = safeDurSec * 1_000_000L
             val cover = withContext(Dispatchers.IO) { loadCoverBitmap(track.thumbUrl) }
             val tempFile = File(context.cacheDir, "export_tmp_${System.currentTimeMillis()}.mp4")
-            val tempAudioFile = File(context.cacheDir, "export_aud_${System.currentTimeMillis()}.m4a")
+            val tempAudioFile = File(context.cacheDir, "export_aud_${System.currentTimeMillis()}.mp4")
             val lines = lyrics?.lines.orEmpty()
             val synced = lyrics?.synced == true
 
@@ -173,6 +178,7 @@ object VinylLyricsExporter {
             var videoTrackIndex = -1
             var audioMuxTrackIndex = -1
             var encodedFrames = 0L
+            var audioSamplesWritten = 0
             val frameUs = 1_000_000L / fps
             val info = MediaCodec.BufferInfo()
 
@@ -188,7 +194,9 @@ object VinylLyricsExporter {
                             val m = MediaMuxer(tempFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
                             videoTrackIndex = m.addTrack(codec.outputFormat)
                             if (audioFormat != null) {
-                                audioMuxTrackIndex = runCatching { m.addTrack(audioFormat!!) }.getOrDefault(-1)
+                                audioMuxTrackIndex = runCatching { m.addTrack(audioFormat!!) }
+                                    .onFailure { Log.w(TAG, "addTrack(audio) failed: ${it.message}") }
+                                    .getOrDefault(-1)
                             }
                             m.start()
                             muxer = m
@@ -260,11 +268,13 @@ object VinylLyricsExporter {
                 if (ext != null && m != null && muxerStarted && audioMuxTrackIndex >= 0 && audioSourceIndex >= 0) {
                     ext.selectTrack(audioSourceIndex)
                     val startUs = startPosMs.coerceAtLeast(0L) * 1000L
-                    ext.seekTo(startUs, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+                    ext.seekTo(startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
                     val audioBuf = ByteBuffer.allocate(256 * 1024)
                     val audioInfo = MediaCodec.BufferInfo()
                     var basePtsUs = -1L
+                    var lastAudioPtsUs = -1L
                     while (true) {
+                        audioBuf.clear()
                         val sampleSize = ext.readSampleData(audioBuf, 0)
                         if (sampleSize < 0) break
                         val sampleTime = ext.sampleTime
@@ -273,16 +283,22 @@ object VinylLyricsExporter {
                             continue
                         }
                         if (basePtsUs < 0L) basePtsUs = sampleTime
-                        val relPts = sampleTime - basePtsUs
+                        val relPts = (sampleTime - basePtsUs).coerceAtLeast(0L)
                         if (relPts > durationUs) break
+                        val safePts = if (lastAudioPtsUs >= 0L && relPts <= lastAudioPtsUs) lastAudioPtsUs + 1L else relPts
+                        lastAudioPtsUs = safePts
+                        audioBuf.position(0)
+                        audioBuf.limit(sampleSize)
                         audioInfo.offset = 0
                         audioInfo.size = sampleSize
-                        audioInfo.presentationTimeUs = relPts.coerceAtLeast(0L)
+                        audioInfo.presentationTimeUs = safePts
                         audioInfo.flags = if ((ext.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
                         m.writeSampleData(audioMuxTrackIndex, audioBuf, audioInfo)
+                        audioSamplesWritten++
                         ext.advance()
                     }
                 }
+                Log.i(TAG, "Export finished: frames=$encodedFrames audioSamples=$audioSamplesWritten audioTrackIdx=$audioMuxTrackIndex")
                 withContext(Dispatchers.Main) { onProgress(0.98f) }
             } finally {
                 runCatching { codec.stop() }
@@ -297,8 +313,20 @@ object VinylLyricsExporter {
             val name = safeExportFileName(track.title, aspect.tag, "mp4")
             val saved = withContext(Dispatchers.IO) { saveMp4ToGallery(context, tempFile, name) }
             tempFile.delete()
-            saved
+            VideoExportResult(path = saved, hasAudio = audioSamplesWritten > 0)
         }
+    }
+
+    private fun extractSupportedAudioTrack(extractor: MediaExtractor): Pair<Int, MediaFormat>? {
+        for (i in 0 until extractor.trackCount) {
+            val fmt = extractor.getTrackFormat(i)
+            val mime = fmt.getString(MediaFormat.KEY_MIME).orEmpty()
+            // MediaMuxer MP4 hỗ trợ trực tiếp AAC (audio/mp4a-latm) và MP3 (audio/mpeg)
+            if (mime.equals(MediaFormat.MIMETYPE_AUDIO_AAC, true) || mime.equals("audio/mpeg", true)) {
+                return i to fmt
+            }
+        }
+        return null
     }
 
     private suspend fun prepareAudioExtractor(
@@ -306,45 +334,65 @@ object VinylLyricsExporter {
         track: Track,
         tempAudioFile: File,
     ): Triple<MediaExtractor, Int, MediaFormat>? {
-        return runCatching {
-            val extractor = MediaExtractor()
-            if (track.source == TrackSource.LOCAL && !track.localUri.isNullOrBlank()) {
+        if (track.source == TrackSource.LOCAL && !track.localUri.isNullOrBlank()) {
+            return runCatching {
+                val extractor = MediaExtractor()
                 extractor.setDataSource(context, Uri.parse(track.localUri), null)
-            } else {
-                val urlAndUa: Pair<String, String>? = when {
-                    track.source == TrackSource.COMMUNITY && !track.localUri.isNullOrBlank() ->
-                        track.localUri to "Mozilla/5.0"
-                    else -> InnerTubeClient.resolveMp4AudioStream(track.id)?.let { it.url to it.userAgent }
-                }
-                if (urlAndUa == null) {
+                val found = extractSupportedAudioTrack(extractor)
+                if (found != null) {
+                    Triple(extractor, found.first, found.second)
+                } else {
                     extractor.release()
-                    return null
+                    null
                 }
-                val req = Request.Builder().url(urlAndUa.first).header("User-Agent", urlAndUa.second).build()
+            }.onFailure { Log.w(TAG, "Local audio extractor failed: ${it.message}") }.getOrNull()
+        }
+
+        val candidates: List<Pair<String, String>> = when {
+            track.source == TrackSource.COMMUNITY && !track.localUri.isNullOrBlank() ->
+                listOf(track.localUri to "Mozilla/5.0")
+            else -> InnerTubeClient.resolveMp4AudioCandidates(track.id).map { it.url to it.userAgent }
+        }
+        if (candidates.isEmpty()) {
+            Log.w(TAG, "No audio candidates resolved for track ${track.id}")
+            return null
+        }
+
+        for ((idx, pair) in candidates.withIndex()) {
+            val (url, ua) = pair
+            val ok = runCatching {
+                val req = Request.Builder().url(url).header("User-Agent", ua).build()
                 http.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) {
-                        extractor.release()
-                        return null
+                        Log.w(TAG, "Audio candidate #$idx HTTP ${resp.code}")
+                        return@runCatching false
                     }
-                    val body = resp.body ?: run {
-                        extractor.release()
-                        return null
-                    }
+                    val body = resp.body ?: return@runCatching false
                     FileOutputStream(tempAudioFile).use { out -> body.byteStream().copyTo(out) }
+                    tempAudioFile.length() > 1024L
                 }
+            }.onFailure { Log.w(TAG, "Audio candidate #$idx download error: ${it.message}") }.getOrDefault(false)
+
+            if (!ok) continue
+
+            val extracted = runCatching {
+                val extractor = MediaExtractor()
                 extractor.setDataSource(tempAudioFile.absolutePath)
-            }
-            for (i in 0 until extractor.trackCount) {
-                val fmt = extractor.getTrackFormat(i)
-                val mime = fmt.getString(MediaFormat.KEY_MIME).orEmpty()
-                // MediaMuxer MP4 hỗ trợ trực tiếp AAC (audio/mp4a-latm) và MP3 (audio/mpeg)
-                if (mime.equals(MediaFormat.MIMETYPE_AUDIO_AAC, true) || mime.equals("audio/mpeg", true)) {
-                    return Triple(extractor, i, fmt)
+                val found = extractSupportedAudioTrack(extractor)
+                if (found != null) {
+                    Log.i(TAG, "Audio candidate #$idx ready (${tempAudioFile.length()} bytes, mime=${found.second.getString(MediaFormat.KEY_MIME)})")
+                    Triple(extractor, found.first, found.second)
+                } else {
+                    extractor.release()
+                    null
                 }
-            }
-            extractor.release()
-            null
-        }.getOrNull()
+            }.onFailure { Log.w(TAG, "Audio candidate #$idx MediaExtractor error: ${it.message}") }.getOrNull()
+
+            if (extracted != null) return extracted
+        }
+
+        Log.w(TAG, "All ${candidates.size} audio candidates failed for track ${track.id}")
+        return null
     }
 
     private fun loadCoverBitmap(url: String?): Bitmap? {

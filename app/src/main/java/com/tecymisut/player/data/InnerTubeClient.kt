@@ -528,72 +528,90 @@ object InnerTubeClient {
         resolved
     }
 
-    /** Lấy luồng âm thanh AAC/MP4 (itag 140) tương thích trực tiếp với MediaMuxer MP4 để ghép tiếng vào video xuất. */
-    suspend fun resolveMp4AudioStream(videoId: String): ResolvedStream? = withContext(Dispatchers.IO) {
-        // 1. Dùng luôn stream trong cache nếu đã là MP4/M4A
-        streamCache[videoId]?.stream?.let { cached ->
-            if (!cached.isHls && (cached.mimeType.contains("mp4", true) || cached.mimeType.contains("m4a", true))) {
-                return@withContext cached
+    /** Trích URL MP4 progressive có sẵn luồng âm thanh AAC (ưu tiên itag 18 nhẹ nhất) từ phản hồi InnerTube player. */
+    internal fun parseProgressiveMp4Url(root: JSONObject): String? {
+        val fmts = root.optJSONObject("streamingData")?.optJSONArray("formats") ?: return null
+        var bestUrl: String? = null
+        var bestScore = Int.MAX_VALUE
+        for (i in 0 until fmts.length()) {
+            val f = fmts.optJSONObject(i) ?: continue
+            val u = f.optString("url")
+            val mime = f.optString("mimeType")
+            if (u.isBlank() || !mime.contains("mp4", true)) continue
+            val itag = f.optInt("itag", 0)
+            val height = f.optInt("height", 720).takeIf { it > 0 } ?: 720
+            val score = if (itag == 18) 0 else height
+            if (score < bestScore) {
+                bestScore = score
+                bestUrl = u
             }
         }
-        // 2. Gọi InnerTube IOS client (trả trực tiếp itag 140 audio/mp4 AAC nhanh < 0.5s)
+        return bestUrl
+    }
+
+    /** Lấy danh sách ứng viên luồng MP4/AAC tải trọn tệp ổn định (không bị HTTP 403 poToken) để ghép tiếng vào video xuất. */
+    suspend fun resolveMp4AudioCandidates(videoId: String): List<ResolvedStream> = withContext(Dispatchers.IO) {
+        val candidates = mutableListOf<ResolvedStream>()
+
+        // 1. Ưu tiên InnerTube ANDROID (itag 18 MP4 progressive: AAC 44.1kHz stereo, tải trọn tệp HTTP 200 trong ~0.3s, không dính 403 poToken)
         runCatching {
-            val iosBody = JSONObject()
+            val androidUa = "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip"
+            val androidBody = JSONObject()
                 .put("videoId", videoId)
                 .put(
                     "context",
                     JSONObject().put(
                         "client",
                         JSONObject()
-                            .put("clientName", "IOS")
-                            .put("clientVersion", "20.10.4")
-                            .put("deviceMake", "Apple")
-                            .put("deviceModel", "iPhone16,2")
-                            .put("osName", "iPhone")
-                            .put("osVersion", "18.3.2")
+                            .put("clientName", "ANDROID")
+                            .put("clientVersion", "20.10.38")
+                            .put("androidSdkVersion", 34)
                             .put("hl", "vi")
                             .put("gl", "VN")
                     )
                 )
                 .put("contentCheckOk", true)
                 .put("racyCheckOk", true)
-            val iosUa = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X)"
             val root = postJson(
                 url = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
-                body = iosBody,
-                headers = mapOf("User-Agent" to iosUa),
+                body = androidBody,
+                headers = mapOf(
+                    "User-Agent" to androidUa,
+                    "X-YouTube-Client-Name" to "3",
+                    "X-YouTube-Client-Version" to "20.10.38",
+                ),
             )
-            val fmts = root.optJSONObject("streamingData")?.optJSONArray("adaptiveFormats")
-            var bestUrl: String? = null
-            var bestBitrate = -1
-            if (fmts != null) {
-                for (i in 0 until fmts.length()) {
-                    val f = fmts.optJSONObject(i) ?: continue
-                    val mime = f.optString("mimeType")
-                    val u = f.optString("url")
-                    if (u.isNotBlank() && mime.startsWith("audio/mp4", true)) {
-                        val br = f.optInt("bitrate", 0)
-                        if (br > bestBitrate) {
-                            bestBitrate = br
-                            bestUrl = u
-                        }
-                    }
-                }
-            }
-            if (!bestUrl.isNullOrBlank()) {
-                return@withContext ResolvedStream(url = bestUrl!!, userAgent = iosUa, mimeType = "audio/mp4", isHls = false)
+            parseProgressiveMp4Url(root)?.let { url ->
+                candidates += ResolvedStream(url = url, userAgent = androidUa, mimeType = "video/mp4", isHls = false)
             }
         }
-        // 3. Dự phòng: lọc luồng audio/mp4 qua NewPipe
-        runCatching {
-            ensureNewPipe()
-            val info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$videoId")
-            val mp4 = info.audioStreams
-                .filter { it.isUrl && it.content.isNotBlank() && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
-                .filter { s -> val m = s.format?.mimeType.orEmpty(); m.contains("mp4", true) || m.contains("m4a", true) }
-                .maxByOrNull { it.averageBitrate }
-            mp4?.let { ResolvedStream(url = it.content, userAgent = DEFAULT_USER_AGENT, mimeType = "audio/mp4", isHls = false) }
-        }.getOrNull()
+
+        // 2. Dự phòng: luồng MP4/M4A trong cache (nếu ExoPlayer vừa giải mã sẵn)
+        streamCache[videoId]?.stream?.let { cached ->
+            if (!cached.isHls && (cached.mimeType.contains("mp4", true) || cached.mimeType.contains("m4a", true))) {
+                candidates += cached
+            }
+        }
+
+        // 3. Dự phòng cuối: NewPipe Extractor (ưu tiên muxed MP4 nhỏ nhất rồi audio/mp4)
+        if (candidates.isEmpty()) {
+            runCatching {
+                ensureNewPipe()
+                val info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$videoId")
+                val muxed = info.videoStreams
+                    .filter { it.isUrl && it.content.isNotBlank() && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
+                    .filter { it.format?.mimeType.orEmpty().contains("mp4", true) }
+                    .minByOrNull { it.height.takeIf { h -> h > 0 } ?: 720 }
+                muxed?.let { candidates += ResolvedStream(url = it.content, userAgent = DEFAULT_USER_AGENT, mimeType = "video/mp4", isHls = false) }
+                val mp4Audio = info.audioStreams
+                    .filter { it.isUrl && it.content.isNotBlank() && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
+                    .filter { s -> val m = s.format?.mimeType.orEmpty(); m.contains("mp4", true) || m.contains("m4a", true) }
+                    .maxByOrNull { it.averageBitrate }
+                mp4Audio?.let { candidates += ResolvedStream(url = it.content, userAgent = DEFAULT_USER_AGENT, mimeType = "audio/mp4", isHls = false) }
+            }
+        }
+
+        candidates.distinctBy { it.url }
     }
 
     fun invalidateCachedStream(videoId: String) {
