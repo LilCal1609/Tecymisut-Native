@@ -168,6 +168,12 @@ class PlayerController(
         NotificationActionBridge.onCycleRepeat = {
             scope.launch { cycleRepeatMode() }
         }
+        NotificationActionBridge.onNext = {
+            scope.launch { next() }
+        }
+        NotificationActionBridge.onPrev = {
+            scope.launch { previous() }
+        }
     }
 
     fun syncNotificationButtons() {
@@ -684,6 +690,8 @@ class PlayerController(
         loadJob?.cancel()
         NotificationActionBridge.onToggleLike = null
         NotificationActionBridge.onCycleRepeat = null
+        NotificationActionBridge.onNext = null
+        NotificationActionBridge.onPrev = null
         tintJob?.cancel()
         lyricsJob?.cancel()
         prefetchJob?.cancel()

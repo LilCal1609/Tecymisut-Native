@@ -4,9 +4,11 @@ import android.app.Notification
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Bundle
+import android.os.IBinder
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
@@ -45,15 +47,18 @@ object StreamHeaderRegistry {
 }
 
 /**
- * Cầu nối gọn nhẹ giữa thanh thông báo hệ thống / Dynamic Island hệ thống và PlayerController.
+ * Cầu nối gọn nhẹ giữa thanh thông báo hệ thống / OriginOS Atomic Island và PlayerController.
  */
 object NotificationActionBridge {
     const val ACTION_TOGGLE_LIKE = "com.tecymisut.ACTION_TOGGLE_LIKE"
     const val ACTION_CYCLE_REPEAT = "com.tecymisut.ACTION_CYCLE_REPEAT"
+    const val VIVO_SUPPORT_ACTION = "com.vivo.musicwidgetmix.support.service"
 
     @Volatile var systemDynamicIslandEnabled: Boolean = true
     @Volatile var onToggleLike: (() -> Unit)? = null
     @Volatile var onCycleRepeat: (() -> Unit)? = null
+    @Volatile var onNext: (() -> Unit)? = null
+    @Volatile var onPrev: (() -> Unit)? = null
     @Volatile var onUpdateCustomLayout: ((isLiked: Boolean, repeatMode: RepeatMode) -> Unit)? = null
 }
 
@@ -64,9 +69,9 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
 
-        // Bọc DefaultMediaNotificationProvider để gắn cờ Promoted Ongoing / Live Alerts cho Dynamic Island hệ thống
-        // (ColorOS Live Alerts / Fluid Cloud, HyperOS HyperIsland, One UI Now Bar, Android 16 Live Updates)
+        // Kênh thông báo riêng tương thích OriginOS Atomic Island / HyperOS / ColorOS / Android 16 Live Updates
         val delegateProvider = DefaultMediaNotificationProvider.Builder(this)
+            .setChannelId("music_channel_01")
             .build()
             .apply {
                 setSmallIcon(R.drawable.ic_notif_music)
@@ -126,19 +131,58 @@ class PlaybackService : MediaSessionService() {
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
 
-        val player = ExoPlayer.Builder(this)
+        val exoPlayer = ExoPlayer.Builder(this)
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
             .build()
 
-        // Gắn bộ xử lý Audio Lab (Equalizer + Bass Boost + 3D) trực tiếp vào audioSessionId của ExoPlayer
-        AudioLabEngine.attachToSession(player.audioSessionId)
-        player.addListener(object : Player.Listener {
+        AudioLabEngine.attachToSession(exoPlayer.audioSessionId)
+        exoPlayer.addListener(object : Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
                 AudioLabEngine.attachToSession(audioSessionId)
             }
         })
+
+        // Bọc ForwardingPlayer để thanh thông báo, màn hình khoá, tai nghe & OriginOS Atomic Island
+        // LUÔN hiện đủ cả 5 nút: Lùi | Phát/Tạm dừng | Kế tiếp | Tim | Lặp lại!
+        val sessionPlayer = object : ForwardingPlayer(exoPlayer) {
+            override fun getAvailableCommands(): Player.Commands {
+                return super.getAvailableCommands().buildUpon()
+                    .add(Player.COMMAND_SEEK_TO_NEXT)
+                    .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+                    .add(Player.COMMAND_SEEK_TO_PREVIOUS)
+                    .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+                    .build()
+            }
+
+            override fun isCommandAvailable(command: Int): Boolean = when (command) {
+                Player.COMMAND_SEEK_TO_NEXT,
+                Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+                Player.COMMAND_SEEK_TO_PREVIOUS,
+                Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> true
+                else -> super.isCommandAvailable(command)
+            }
+
+            override fun hasNextMediaItem(): Boolean = true
+            override fun hasPreviousMediaItem(): Boolean = true
+
+            override fun seekToNext() {
+                NotificationActionBridge.onNext?.invoke()
+            }
+
+            override fun seekToNextMediaItem() {
+                NotificationActionBridge.onNext?.invoke()
+            }
+
+            override fun seekToPrevious() {
+                NotificationActionBridge.onPrev?.invoke()
+            }
+
+            override fun seekToPreviousMediaItem() {
+                NotificationActionBridge.onPrev?.invoke()
+            }
+        }
 
         val launchIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -163,9 +207,15 @@ class PlaybackService : MediaSessionService() {
                     .add(likeCmd)
                     .add(repeatCmd)
                     .build()
+                val playerCommands = base.availablePlayerCommands.buildUpon()
+                    .add(Player.COMMAND_SEEK_TO_NEXT)
+                    .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+                    .add(Player.COMMAND_SEEK_TO_PREVIOUS)
+                    .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+                    .build()
                 return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                     .setAvailableSessionCommands(sessionCommands)
-                    .setAvailablePlayerCommands(base.availablePlayerCommands)
+                    .setAvailablePlayerCommands(playerCommands)
                     .build()
             }
 
@@ -183,7 +233,7 @@ class PlaybackService : MediaSessionService() {
             }
         }
 
-        mediaSession = MediaSession.Builder(this, player)
+        mediaSession = MediaSession.Builder(this, sessionPlayer)
             .setSessionActivity(sessionActivity)
             .setCallback(callback)
             .build()
@@ -194,6 +244,13 @@ class PlaybackService : MediaSessionService() {
         NotificationActionBridge.onUpdateCustomLayout = { liked, repeat ->
             mediaSession?.setCustomLayout(buildCustomButtons(liked, repeat))
         }
+    }
+
+    override fun onBind(intent: Intent?): IBinder? {
+        if (intent?.action == NotificationActionBridge.VIVO_SUPPORT_ACTION) {
+            return super.onBind(Intent(SERVICE_INTERFACE))
+        }
+        return super.onBind(intent)
     }
 
     private fun buildCustomButtons(isLiked: Boolean, repeatMode: RepeatMode): List<CommandButton> {

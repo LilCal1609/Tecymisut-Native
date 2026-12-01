@@ -664,20 +664,27 @@ fun SettingsScreen(
                         }
                         TextButton(
                             onClick = {
-                                runCatching {
-                                    val i = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                                            putExtra(Settings.EXTRA_APP_PACKAGE, settingsCtx.packageName)
+                                val openedOriginOs = runCatching {
+                                    val originIntent = Intent("vivo.settings.MUSIC_WIDGET_ANIM_SETTINGS")
+                                    settingsCtx.startActivity(originIntent)
+                                    true
+                                }.getOrDefault(false)
+                                if (!openedOriginOs) {
+                                    runCatching {
+                                        val i = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                                putExtra(Settings.EXTRA_APP_PACKAGE, settingsCtx.packageName)
+                                            }
+                                        } else {
+                                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${settingsCtx.packageName}"))
                                         }
-                                    } else {
-                                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${settingsCtx.packageName}"))
+                                        settingsCtx.startActivity(i)
                                     }
-                                    settingsCtx.startActivity(i)
                                 }
                             },
                             contentPadding = PaddingValues(0.dp),
                         ) {
-                            Text("Mở cài đặt Thông báo / Đảo động hệ thống của máy →", color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("Mở cài đặt Thông báo / Đảo nguyên tử của máy →", color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
 
                         Row(
