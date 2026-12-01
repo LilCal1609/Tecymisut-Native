@@ -1058,6 +1058,8 @@ function collectArtists() {
 let exportRecorder = null;
 let exportChunks = [];
 let exportRafId = 0;
+let exportAudioCtx = null;
+let exportAudioSrc = null;
 let previewRafId = 0;
 let previewPosMs = 0;
 let previewLastMs = 0;
@@ -1439,6 +1441,40 @@ async function exportSnapshotPng() {
   }
 }
 
+function base64ToArrayBuffer(b64) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes.buffer;
+}
+
+async function fetchTrackAudioBuffer(track) {
+  let arrBuf = null;
+  if (track.source === 'LOCAL') {
+    const localUrl = localFilesMap.get(track.id);
+    if (localUrl) {
+      const r = await fetch(localUrl);
+      if (r.ok) arrBuf = await r.arrayBuffer();
+    }
+  } else if (IS_TAURI) {
+    try {
+      const b64 = await tauriInvoke()('yt_fetch_audio_b64', { videoId: track.id });
+      if (b64) arrBuf = base64ToArrayBuffer(b64);
+    } catch {}
+  }
+  if (!arrBuf) return null;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return null;
+  const ctx = new Ctx();
+  try {
+    const decoded = await ctx.decodeAudioData(arrBuf.slice(0));
+    return { ctx, buffer: decoded };
+  } catch {
+    ctx.close().catch(() => {});
+    return null;
+  }
+}
+
 async function startVideoExport() {
   if (!player.track || ui.exportRecording || ui.exportBusy) return;
   if (typeof MediaRecorder === 'undefined') {
@@ -1448,6 +1484,7 @@ async function startVideoExport() {
   stopExportPreview();
   clampExportSegment();
   ui.exportBusy = true; render();
+  showToast('Đang tải âm thanh gốc để ghép vào video 1080p...');
   try {
     const W = ui.exportRatio === '9:16' ? 1080 : 1920;
     const H = ui.exportRatio === '9:16' ? 1920 : 1080;
@@ -1456,45 +1493,74 @@ async function startVideoExport() {
     exportCanvas = document.createElement('canvas');
     exportCanvas.width = W; exportCanvas.height = H;
     const ctx = exportCanvas.getContext('2d');
-    const cover = await loadExportCoverImg(player.track.thumbUrl);
+
+    // Tải song song ảnh bìa + âm thanh gốc (AAC/M4A) để ghép trọn tiếng vào video
+    const [cover, audioPack] = await Promise.all([
+      loadExportCoverImg(player.track.thumbUrl),
+      fetchTrackAudioBuffer(player.track),
+    ]);
+
     exportSmoothIdx = -1;
     exportLastFrameMs = performance.now();
     drawExportFrame(ctx, W, H, cover, 0, clipStartMs, ((clipStartMs % 14000) / 14000) * Math.PI * 2, false);
 
-    // Đồng bộ tua nhạc thật về đúng điểm cắt đoạn đã chọn (đặc biệt để nhạc trên máy thu kèm đúng đoạn audio)
-    seekToMs(clipStartMs);
-    if (!player.playing) togglePlay();
+    // Tạm dừng trình phát nền trong lúc xuất để không bị vọng tiếng đôi
+    if (player.playing) togglePlay();
 
     const stream = exportCanvas.captureStream(60);
-    if (player.track.source === 'LOCAL' && typeof localAudio.captureStream === 'function') {
-      try {
-        localAudio.captureStream().getAudioTracks().forEach((tr) => stream.addTrack(tr));
-      } catch {}
+    let hasAudio = false;
+    if (audioPack) {
+      exportAudioCtx = audioPack.ctx;
+      if (exportAudioCtx.state === 'suspended') await exportAudioCtx.resume().catch(() => {});
+      const dest = exportAudioCtx.createMediaStreamDestination();
+      exportAudioSrc = exportAudioCtx.createBufferSource();
+      exportAudioSrc.buffer = audioPack.buffer;
+      exportAudioSrc.connect(dest);
+      // Cho người dùng nghe nhẹ đúng đoạn đang xuất (nếu muốn theo dõi tiến độ)
+      const monitorGain = exportAudioCtx.createGain();
+      monitorGain.gain.value = Math.max(0.15, (player.volume || 80) / 100);
+      exportAudioSrc.connect(monitorGain);
+      monitorGain.connect(exportAudioCtx.destination);
+      dest.stream.getAudioTracks().forEach((tr) => stream.addTrack(tr));
+      hasAudio = true;
     }
 
-    const candidates = [
-      { mime: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', ext: 'mp4' },
-      { mime: 'video/mp4;codecs=avc1', ext: 'mp4' },
-      { mime: 'video/mp4', ext: 'mp4' },
-      { mime: 'video/webm;codecs=vp9,opus', ext: 'webm' },
-      { mime: 'video/webm;codecs=vp9', ext: 'webm' },
-      { mime: 'video/webm', ext: 'webm' },
-    ];
+    const candidates = hasAudio
+      ? [
+          { mime: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', ext: 'mp4' },
+          { mime: 'video/mp4;codecs=avc1,mp4a.40.2', ext: 'mp4' },
+          { mime: 'video/mp4;codecs=avc1,opus', ext: 'mp4' },
+          { mime: 'video/webm;codecs=vp9,opus', ext: 'webm' },
+          { mime: 'video/webm;codecs=vp8,opus', ext: 'webm' },
+          { mime: 'video/webm', ext: 'webm' },
+        ]
+      : [
+          { mime: 'video/mp4;codecs=avc1', ext: 'mp4' },
+          { mime: 'video/mp4', ext: 'mp4' },
+          { mime: 'video/webm;codecs=vp9', ext: 'webm' },
+          { mime: 'video/webm', ext: 'webm' },
+        ];
     const picked = candidates.find((c) => MediaRecorder.isTypeSupported(c.mime)) || { mime: '', ext: 'webm' };
     exportChunks = [];
     exportRecorder = new MediaRecorder(stream, {
       ...(picked.mime ? { mimeType: picked.mime } : {}),
       videoBitsPerSecond: 10_000_000,
+      audioBitsPerSecond: 192_000,
     });
     exportRecorder.ondataavailable = (ev) => { if (ev.data?.size) exportChunks.push(ev.data); };
     exportRecorder.onstop = async () => {
       cancelAnimationFrame(exportRafId);
+      try { exportAudioSrc?.stop(); } catch {}
+      exportAudioSrc = null;
+      if (exportAudioCtx) { exportAudioCtx.close().catch(() => {}); exportAudioCtx = null; }
       const blob = new Blob(exportChunks, { type: picked.mime || 'video/webm' });
       exportChunks = [];
       ui.exportBusy = true; render();
       try {
         await saveBlobExport(blob, makeExportFilename(picked.ext));
-        showToast(IS_TAURI ? `Đã lưu đoạn ${ui.exportTargetDurSec}s 1080p 60fps vào Videos\\Tecymisut!` : `Đã tải đoạn ${ui.exportTargetDurSec}s 1080p 60fps!`);
+        showToast(IS_TAURI
+          ? `Đã lưu video ${ui.exportTargetDurSec}s 1080p${hasAudio ? ' có âm thanh' : ''} vào Videos\\Tecymisut!`
+          : `Đã tải video ${ui.exportTargetDurSec}s 1080p${hasAudio ? ' có âm thanh' : ''}!`);
       } catch (e) {
         showToast(`Lỗi lưu video: ${e?.message || e}`);
       } finally {
@@ -1526,10 +1592,17 @@ async function startVideoExport() {
     ui.exportStartMs = Date.now();
     ui.exportTargetDurSec = ui.exportClipDurSec;
     exportRecorder.start(400);
+    if (exportAudioSrc) {
+      const safeOffset = Math.min(ui.exportClipStartSec, Math.max(0, exportAudioSrc.buffer.duration - 1));
+      exportAudioSrc.start(0, safeOffset, ui.exportClipDurSec + 0.15);
+    }
     exportRafId = requestAnimationFrame(tick);
-    showToast(`Đang xuất đoạn ${fmtDur(ui.exportClipStartSec)} → ${fmtDur(ui.exportClipStartSec + ui.exportClipDurSec)} (1080p 60fps)...`);
+    showToast(`Đang xuất ${ui.exportClipDurSec}s 1080p 60fps${hasAudio ? ' kèm âm thanh gốc' : ''}...`);
     render();
   } catch (e) {
+    try { exportAudioSrc?.stop(); } catch {}
+    exportAudioSrc = null;
+    if (exportAudioCtx) { exportAudioCtx.close().catch(() => {}); exportAudioCtx = null; }
     ui.exportBusy = false; ui.exportRecording = false;
     showToast(`Không khởi tạo được quay video: ${e?.message || e}`);
     render();
@@ -1540,6 +1613,7 @@ function stopVideoExport() {
   if (!ui.exportRecording || !exportRecorder) return;
   ui.exportRecording = false;
   cancelAnimationFrame(exportRafId);
+  try { exportAudioSrc?.stop(); } catch {}
   try { exportRecorder.stop(); } catch {}
 }
 
@@ -2231,7 +2305,7 @@ function renderExportStudioModal() {
               <button class="pill-btn grow" id="exp-png" ${ui.exportBusy ? 'disabled' : ''}>${ico('camera', 15)}<span>Lưu Ảnh PNG</span></button>
             </div>
             <div class="track-sub" style="font-size:11.5px;line-height:1.45;opacity:0.82">
-              Lưu thẳng vào <code>Videos\\Tecymisut</code>. Bấm <strong>Xem trước đoạn</strong> để nghe &amp; xem đĩa xoay khớp lời đúng đoạn cắt trước khi xuất.
+              Xuất video <strong>1080p 60fps kèm âm thanh gốc</strong> vào <code>Videos\\Tecymisut</code>. Bấm <strong>Xem trước đoạn</strong> để duyệt khớp lời trước khi lưu.
             </div>
           </div>
         </div>

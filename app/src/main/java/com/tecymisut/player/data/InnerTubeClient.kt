@@ -528,6 +528,74 @@ object InnerTubeClient {
         resolved
     }
 
+    /** Lấy luồng âm thanh AAC/MP4 (itag 140) tương thích trực tiếp với MediaMuxer MP4 để ghép tiếng vào video xuất. */
+    suspend fun resolveMp4AudioStream(videoId: String): ResolvedStream? = withContext(Dispatchers.IO) {
+        // 1. Dùng luôn stream trong cache nếu đã là MP4/M4A
+        streamCache[videoId]?.stream?.let { cached ->
+            if (!cached.isHls && (cached.mimeType.contains("mp4", true) || cached.mimeType.contains("m4a", true))) {
+                return@withContext cached
+            }
+        }
+        // 2. Gọi InnerTube IOS client (trả trực tiếp itag 140 audio/mp4 AAC nhanh < 0.5s)
+        runCatching {
+            val iosBody = JSONObject()
+                .put("videoId", videoId)
+                .put(
+                    "context",
+                    JSONObject().put(
+                        "client",
+                        JSONObject()
+                            .put("clientName", "IOS")
+                            .put("clientVersion", "20.10.4")
+                            .put("deviceMake", "Apple")
+                            .put("deviceModel", "iPhone16,2")
+                            .put("osName", "iPhone")
+                            .put("osVersion", "18.3.2")
+                            .put("hl", "vi")
+                            .put("gl", "VN")
+                    )
+                )
+                .put("contentCheckOk", true)
+                .put("racyCheckOk", true)
+            val iosUa = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X)"
+            val root = postJson(
+                url = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
+                body = iosBody,
+                headers = mapOf("User-Agent" to iosUa),
+            )
+            val fmts = root.optJSONObject("streamingData")?.optJSONArray("adaptiveFormats")
+            var bestUrl: String? = null
+            var bestBitrate = -1
+            if (fmts != null) {
+                for (i in 0 until fmts.length()) {
+                    val f = fmts.optJSONObject(i) ?: continue
+                    val mime = f.optString("mimeType")
+                    val u = f.optString("url")
+                    if (u.isNotBlank() && mime.startsWith("audio/mp4", true)) {
+                        val br = f.optInt("bitrate", 0)
+                        if (br > bestBitrate) {
+                            bestBitrate = br
+                            bestUrl = u
+                        }
+                    }
+                }
+            }
+            if (!bestUrl.isNullOrBlank()) {
+                return@withContext ResolvedStream(url = bestUrl!!, userAgent = iosUa, mimeType = "audio/mp4", isHls = false)
+            }
+        }
+        // 3. Dự phòng: lọc luồng audio/mp4 qua NewPipe
+        runCatching {
+            ensureNewPipe()
+            val info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$videoId")
+            val mp4 = info.audioStreams
+                .filter { it.isUrl && it.content.isNotBlank() && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
+                .filter { s -> val m = s.format?.mimeType.orEmpty(); m.contains("mp4", true) || m.contains("m4a", true) }
+                .maxByOrNull { it.averageBitrate }
+            mp4?.let { ResolvedStream(url = it.content, userAgent = DEFAULT_USER_AGENT, mimeType = "audio/mp4", isHls = false) }
+        }.getOrNull()
+    }
+
     fun invalidateCachedStream(videoId: String) {
         streamCache.remove(videoId)
     }

@@ -533,6 +533,83 @@ async fn fetch_image_data_url(url: String) -> Result<String, String> {
     Ok(format!("data:{mime};base64,{}", b64_encode(&bytes)))
 }
 
+/// Tải trực tiếp luồng âm thanh gốc (AAC/M4A từ YouTube InnerTube IOS) để ghép tiếng vào video 1080p xuất MXH
+#[tauri::command]
+async fn yt_fetch_audio_b64(video_id: String) -> Result<String, String> {
+    let vid = video_id.trim();
+    if vid.len() != 11 || !vid.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+        return Err("Video ID không hợp lệ".to_string());
+    }
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(45))
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let ios_ua = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X)";
+    let body = json!({
+        "videoId": vid,
+        "context": {
+            "client": {
+                "clientName": "IOS",
+                "clientVersion": "20.10.4",
+                "deviceMake": "Apple",
+                "deviceModel": "iPhone16,2",
+                "osName": "iPhone",
+                "osVersion": "18.3.2",
+                "hl": "vi",
+                "gl": "VN"
+            }
+        },
+        "contentCheckOk": true,
+        "racyCheckOk": true
+    });
+
+    let resp = client
+        .post("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
+        .header("User-Agent", ios_ua)
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| format!("Không lấy được luồng nhạc: {e}"))?;
+
+    let root: Value = resp.json().await.map_err(|e| e.to_string())?;
+    let formats = root
+        .pointer("/streamingData/adaptiveFormats")
+        .and_then(|v| v.as_array())
+        .ok_or_else(|| "Không tìm thấy luồng âm thanh khả dụng".to_string())?;
+
+    let mut best_url: Option<String> = None;
+    let mut best_score: i64 = -1;
+    for f in formats {
+        let mime = f.get("mimeType").and_then(|v| v.as_str()).unwrap_or("");
+        let url = f.get("url").and_then(|v| v.as_str()).unwrap_or("");
+        if !mime.starts_with("audio/") || url.is_empty() {
+            continue;
+        }
+        let br = f.get("bitrate").and_then(|v| v.as_i64()).unwrap_or(0);
+        let bonus = if mime.starts_with("audio/mp4") { 500_000 } else { 0 };
+        let score = br + bonus;
+        if score > best_score {
+            best_score = score;
+            best_url = Some(url.to_string());
+        }
+    }
+
+    let audio_url = best_url.ok_or_else(|| "Bài này không hỗ trợ tải âm thanh trực tiếp".to_string())?;
+    let audio_resp = client
+        .get(&audio_url)
+        .header("User-Agent", ios_ua)
+        .send()
+        .await
+        .map_err(|e| format!("Lỗi tải âm thanh: {e}"))?;
+
+    if !audio_resp.status().is_success() {
+        return Err(format!("Máy chủ âm thanh trả về HTTP {}", audio_resp.status()));
+    }
+    let bytes = audio_resp.bytes().await.map_err(|e| e.to_string())?;
+    Ok(b64_encode(&bytes))
+}
+
 /// Lưu từng mảnh video/ảnh xuất chất lượng cao vào %USERPROFILE%\Videos\Tecymisut và mở thư mục khi hoàn tất
 #[tauri::command]
 fn write_export_chunk(filename: String, chunk_b64: String, reset: bool, reveal: bool) -> Result<String, String> {
@@ -590,6 +667,7 @@ pub fn run() {
             open_url,
             download_and_install_update,
             fetch_image_data_url,
+            yt_fetch_audio_b64,
             write_export_chunk
         ])
         .run(tauri::generate_context!())
