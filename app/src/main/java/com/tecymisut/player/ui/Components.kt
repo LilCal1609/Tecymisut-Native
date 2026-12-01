@@ -50,8 +50,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Bedtime
@@ -422,7 +424,10 @@ fun FullPlayerSheet(
     var showOffsetDialog by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
     var exportAspect by remember { mutableStateOf(ExportAspect.PORTRAIT_9_16) }
+    var exportStartSec by remember { mutableIntStateOf(0) }
     var exportDurationSec by remember { mutableIntStateOf(15) }
+    var exportPreviewPlaying by remember { mutableStateOf(false) }
+    var exportPreviewPosMs by remember { mutableLongStateOf(0L) }
     var exporting by remember { mutableStateOf(false) }
     var exportProgress by remember { mutableFloatStateOf(0f) }
     var exportStatus by remember { mutableStateOf<String?>(null) }
@@ -438,23 +443,214 @@ fun FullPlayerSheet(
     )
 
     if (showExportDialog) {
+        val totalSec = ((progress.durationMs / 1000L).toInt()).coerceAtLeast(track.durationSec.coerceAtLeast(30))
+        val (safeStartSec, safeDurSec) = VinylLyricsExporter.clampExportSegment(exportStartSec, exportDurationSec, totalSec)
+        val maxStartSec = (totalSec - safeDurSec).coerceAtLeast(0)
+        val endSec = safeStartSec + safeDurSec
+        val startMs = safeStartSec * 1000L
+        val endMs = endSec * 1000L
+        val lyrLines = lyricsState.data?.lines.orEmpty()
+        val lyrSynced = lyricsState.data?.synced == true
+
+        // Vòng lặp xem trước trực tiếp 60fps cho đúng đoạn cắt đã chọn (tự lặp lại khi hết đoạn)
+        LaunchedEffect(showExportDialog, exportPreviewPlaying, safeStartSec, safeDurSec) {
+            if (!exportPreviewPlaying) {
+                exportPreviewPosMs = startMs
+                return@LaunchedEffect
+            }
+            exportPreviewPosMs = startMs
+            var lastNanos = 0L
+            while (exportPreviewPlaying) {
+                withFrameNanos { now ->
+                    if (lastNanos != 0L) {
+                        val dtMs = ((now - lastNanos) / 1_000_000L).coerceIn(0L, 100L)
+                        exportPreviewPosMs += dtMs
+                        if (exportPreviewPosMs >= endMs) {
+                            exportPreviewPosMs = startMs
+                            onSeek(startMs)
+                        }
+                    }
+                    lastNanos = now
+                }
+            }
+        }
+
+        val activePrevIdx = if (lyrSynced) {
+            VinylLyricsExporter.activeLyricIndex(lyrLines, exportPreviewPosMs + lyricsOffsetMs).coerceAtLeast(0)
+        } else 0
+        val cueStartText = if (lyrLines.isNotEmpty()) {
+            val idx = if (lyrSynced) VinylLyricsExporter.activeLyricIndex(lyrLines, startMs + lyricsOffsetMs).coerceAtLeast(0) else 0
+            lyrLines.getOrNull(idx)?.text.orEmpty()
+        } else ""
+
         AlertDialog(
-            onDismissRequest = { if (!exporting) showExportDialog = false },
+            onDismissRequest = {
+                if (!exporting) {
+                    exportPreviewPlaying = false
+                    showExportDialog = false
+                }
+            },
             containerColor = OledColors.SurfaceElevated,
             title = {
                 Text(
-                    "Lưu Đĩa & Lyrics (1080p)",
+                    "Lưu Đĩa & Lyrics (Cắt đoạn 1080p)",
                     color = OledColors.TextPrimary,
                     fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
                 )
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        "Xuất trực tiếp Full HD 60fps sạch thanh pin & nút bấm vào Album (không cần quay màn hình).",
-                        color = OledColors.TextSecondary,
-                        fontSize = 13.sp,
-                    )
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    // Khung xem trước trực tiếp (đĩa xoay + lời đồng bộ đúng tỷ lệ 9:16 hoặc 16:9)
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val previewMod = if (exportAspect == ExportAspect.PORTRAIT_9_16) {
+                            Modifier.height(210.dp).aspectRatio(9f / 16f)
+                        } else {
+                            Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                        }
+                        Box(
+                            modifier = previewMod
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Brush.verticalGradient(listOf(Color(0xFF1C2430), Color(0xFF0A0C10))))
+                                .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(16.dp))
+                                .padding(10.dp),
+                        ) {
+                            val angleDeg = ((exportPreviewPosMs % 14_000L) / 14_000f) * 360f
+                            val previewDisc: @Composable (Modifier) -> Unit = { dMod ->
+                                Box(
+                                    modifier = dMod
+                                        .aspectRatio(1f)
+                                        .graphicsLayer { rotationZ = angleDeg }
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF11141A))
+                                        .border(1.5.dp, Color.White.copy(alpha = 0.22f), CircleShape),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    AsyncImage(
+                                        model = track.thumbUrl,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .fillMaxSize(0.56f)
+                                            .clip(CircleShape)
+                                            .border(1.dp, Color.White.copy(alpha = 0.3f), CircleShape),
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF08090C))
+                                            .border(1.dp, Color.White.copy(alpha = 0.3f), CircleShape),
+                                    )
+                                }
+                            }
+                            val previewLyrics: @Composable (Modifier) -> Unit = { lMod ->
+                                Column(
+                                    modifier = lMod,
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                ) {
+                                    if (lyrLines.isEmpty()) {
+                                        Text("Chưa có lời bài hát", color = Color.White.copy(alpha = 0.45f), fontSize = 10.sp)
+                                    } else {
+                                        (-1..1).forEach { off ->
+                                            val line = lyrLines.getOrNull(activePrevIdx + off)?.text
+                                            if (line != null) {
+                                                Text(
+                                                    text = line,
+                                                    color = Color.White.copy(alpha = if (off == 0) 1f else 0.36f),
+                                                    fontSize = if (off == 0) 12.sp else 9.sp,
+                                                    fontWeight = if (off == 0) FontWeight.ExtraBold else FontWeight.Medium,
+                                                    maxLines = 2,
+                                                    textAlign = TextAlign.Center,
+                                                    lineHeight = if (off == 0) 15.sp else 12.sp,
+                                                    modifier = Modifier.padding(vertical = 2.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            if (exportAspect == ExportAspect.PORTRAIT_9_16) {
+                                Column(
+                                    modifier = Modifier.fillMaxSize(),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.SpaceEvenly,
+                                ) {
+                                    previewDisc(Modifier.size(72.dp))
+                                    Text(track.title, color = Color.White.copy(alpha = 0.9f), fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    previewLyrics(Modifier.fillMaxWidth().weight(1f))
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxSize(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    if (landscapeLyricsOnLeft) {
+                                        previewLyrics(Modifier.weight(1.1f).fillMaxHeight())
+                                        previewDisc(Modifier.size(86.dp))
+                                    } else {
+                                        previewDisc(Modifier.size(86.dp))
+                                        previewLyrics(Modifier.weight(1.1f).fillMaxHeight())
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Nút Xem trước đoạn đã cắt (nghe nhạc + xem đĩa xoay khớp lời trực tiếp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(99.dp))
+                                .background(if (exportPreviewPlaying) OledColors.Accent else Color.White.copy(alpha = 0.12f))
+                                .clickable(enabled = !exporting) {
+                                    exportPreviewPlaying = !exportPreviewPlaying
+                                    if (exportPreviewPlaying) {
+                                        exportPreviewPosMs = startMs
+                                        onSeek(startMs)
+                                        if (!playback.isPlaying) onTogglePlay()
+                                    } else {
+                                        if (playback.isPlaying) onTogglePlay()
+                                    }
+                                }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(
+                                if (exportPreviewPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = null,
+                                tint = if (exportPreviewPlaying) Color.Black else Color.White,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                if (exportPreviewPlaying) "Dừng xem trước" else "Xem trước đoạn",
+                                color = if (exportPreviewPlaying) Color.Black else Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        Text(
+                            "${formatDuration((exportPreviewPosMs / 1000L).toInt())} / ${formatDuration(endSec)}",
+                            color = OledColors.Accent,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+
+                    // Chọn tỷ lệ khung hình
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ExportAspect.entries.forEach { asp ->
                             val picked = exportAspect == asp
@@ -465,11 +661,11 @@ fun FullPlayerSheet(
                                     .background(if (picked) OledColors.Accent.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.06f))
                                     .border(1.dp, if (picked) OledColors.Accent else Color.White.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
                                     .clickable(enabled = !exporting) { exportAspect = asp }
-                                    .padding(vertical = 9.dp, horizontal = 8.dp),
+                                    .padding(vertical = 8.dp, horizontal = 6.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
-                                    if (asp == ExportAspect.PORTRAIT_9_16) "Dọc 9:16 (TikTok)" else "Ngang 16:9 (Full HD)",
+                                    if (asp == ExportAspect.PORTRAIT_9_16) "Dọc 9:16 (TikTok)" else "Ngang 16:9 (HD)",
                                     color = if (picked) OledColors.Accent else Color.White,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
@@ -477,23 +673,55 @@ fun FullPlayerSheet(
                             }
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(15, 30).forEach { sec ->
-                            val picked = exportDurationSec == sec
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (picked) OledColors.Accent.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.06f))
-                                    .border(1.dp, if (picked) OledColors.Accent else Color.White.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
-                                    .clickable(enabled = !exporting) { exportDurationSec = sec }
-                                    .padding(vertical = 8.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text("Video $sec giây (60fps)", color = if (picked) OledColors.Accent else Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            }
+
+                    // Thanh cắt đoạn: Điểm bắt đầu + Độ dài tự do (3–30 giây)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color.White.copy(alpha = 0.05f))
+                            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Bắt đầu: ${formatDuration(safeStartSec)}", color = OledColors.TextSecondary, fontSize = 12.sp)
+                            Text("${formatDuration(safeStartSec)} → ${formatDuration(endSec)} (${safeDurSec}s)", color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Slider(
+                            value = safeStartSec.toFloat(),
+                            onValueChange = {
+                                exportStartSec = it.toInt()
+                                exportPreviewPosMs = exportStartSec * 1000L
+                            },
+                            onValueChangeFinished = {
+                                if (exportPreviewPlaying) onSeek(exportStartSec * 1000L)
+                            },
+                            enabled = !exporting && maxStartSec > 0,
+                            valueRange = 0f..maxStartSec.coerceAtLeast(1).toFloat(),
+                            colors = SliderDefaults.colors(thumbColor = OledColors.Accent, activeTrackColor = OledColors.Accent),
+                        )
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Độ dài đoạn (3–30s)", color = OledColors.TextSecondary, fontSize = 12.sp)
+                            Text("$safeDurSec giây", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Slider(
+                            value = safeDurSec.toFloat(),
+                            onValueChange = { exportDurationSec = it.toInt().coerceIn(3, 30) },
+                            enabled = !exporting,
+                            valueRange = 3f..30f,
+                            colors = SliderDefaults.colors(thumbColor = OledColors.Accent, activeTrackColor = OledColors.Accent),
+                        )
+                        if (cueStartText.isNotBlank()) {
+                            Text(
+                                "♪ $cueStartText",
+                                color = OledColors.Accent,
+                                fontSize = 11.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
+
                     if (exporting) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             LinearProgressIndicator(
@@ -512,6 +740,7 @@ fun FullPlayerSheet(
                     } else if (exportStatus != null) {
                         Text(exportStatus!!, color = OledColors.Accent, fontSize = 12.sp)
                     }
+
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box(
                             modifier = Modifier
@@ -519,29 +748,29 @@ fun FullPlayerSheet(
                                 .clip(RoundedCornerShape(99.dp))
                                 .background(if (exporting) OledColors.Accent.copy(alpha = 0.4f) else OledColors.Accent)
                                 .clickable(enabled = !exporting) {
+                                    exportPreviewPlaying = false
                                     exporting = true
                                     exportProgress = 0f
-                                    exportStatus = "Đang render MP4 1080p 60fps..."
-                                    val snapPos = progress.positionMs
+                                    exportStatus = "Đang xuất đoạn ${safeDurSec}s (1080p 60fps)..."
                                     exportScope.launch {
                                         val res = VinylLyricsExporter.exportVideoMp4(
                                             context = appCtx,
                                             track = track,
                                             lyrics = lyricsState.data,
-                                            startPosMs = snapPos,
+                                            startPosMs = startMs,
                                             offsetMs = lyricsOffsetMs,
-                                            durationSec = exportDurationSec,
+                                            durationSec = safeDurSec,
                                             aspect = exportAspect,
                                             lyricsOnLeft = landscapeLyricsOnLeft,
                                             onProgress = { p ->
                                                 exportProgress = p
-                                                exportStatus = "Đang render MP4 1080p 60fps... ${(p * 100).toInt()}%"
+                                                exportStatus = "Đang xuất MP4 1080p 60fps... ${(p * 100).toInt()}%"
                                             },
                                         )
                                         exporting = false
                                         res.onSuccess { path ->
                                             exportStatus = "Đã lưu vào Album: $path"
-                                            Toast.makeText(appCtx, "Đã lưu video 1080p 60fps vào Album!", Toast.LENGTH_LONG).show()
+                                            Toast.makeText(appCtx, "Đã lưu đoạn ${safeDurSec}s 1080p vào Album!", Toast.LENGTH_LONG).show()
                                         }.onFailure { err ->
                                             exportStatus = "Lỗi xuất video: ${err.message}"
                                         }
@@ -550,7 +779,7 @@ fun FullPlayerSheet(
                                 .padding(vertical = 11.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text("Xuất Video MP4", color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                            Text("Xuất MP4 (${safeDurSec}s)", color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
                         }
                         Box(
                             modifier = Modifier
@@ -559,16 +788,16 @@ fun FullPlayerSheet(
                                 .background(Color.White.copy(alpha = 0.12f))
                                 .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(99.dp))
                                 .clickable(enabled = !exporting) {
+                                    exportPreviewPlaying = false
                                     exporting = true
                                     exportProgress = 0.5f
                                     exportStatus = "Đang lưu ảnh PNG 1080p..."
-                                    val snapPos = progress.positionMs
                                     exportScope.launch {
                                         val res = VinylLyricsExporter.exportSnapshotPng(
                                             context = appCtx,
                                             track = track,
                                             lyrics = lyricsState.data,
-                                            positionMs = snapPos,
+                                            positionMs = startMs,
                                             offsetMs = lyricsOffsetMs,
                                             aspect = exportAspect,
                                             lyricsOnLeft = landscapeLyricsOnLeft,
@@ -591,7 +820,13 @@ fun FullPlayerSheet(
                 }
             },
             confirmButton = {
-                TextButton(enabled = !exporting, onClick = { showExportDialog = false }) {
+                TextButton(
+                    enabled = !exporting,
+                    onClick = {
+                        exportPreviewPlaying = false
+                        showExportDialog = false
+                    },
+                ) {
                     Text("Đóng", color = OledColors.TextSecondary)
                 }
             },
@@ -770,16 +1005,19 @@ fun FullPlayerSheet(
                                         .size(34.dp)
                                         .clip(CircleShape)
                                         .background(Color(0x99121A26))
-                                        .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+                                        .border(1.dp, OledColors.Accent.copy(alpha = 0.72f), CircleShape)
                                         .clickable {
                                             bumpZen()
                                             exportAspect = ExportAspect.LANDSCAPE_16_9
+                                            exportStartSec = (progress.positionMs / 1000L).toInt()
+                                            exportPreviewPosMs = progress.positionMs
+                                            exportPreviewPlaying = false
                                             exportStatus = null
                                             showExportDialog = true
                                         },
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Icon(Icons.Rounded.Download, contentDescription = "Lưu MXH 1080p", tint = Color.White, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Rounded.Download, contentDescription = "Lưu MXH 1080p", tint = OledColors.Accent, modifier = Modifier.size(18.dp))
                                 }
                                 Box(
                                     modifier = Modifier
@@ -1125,8 +1363,31 @@ fun FullPlayerSheet(
                             Text(str.lyrics, color = OledColors.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
 
-                        // Nhóm nút phải: Xoay ngang (Đĩa + Lời) & Ổ Công cụ Liquid Glass
+                        // Nhóm nút góc trên bên phải: Lưu MXH (1080p) · Xoay ngang · Ổ Công cụ Liquid Glass
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xA6121A26))
+                                    .border(1.dp, OledColors.Accent.copy(alpha = 0.72f), CircleShape)
+                                    .clickable {
+                                        exportAspect = ExportAspect.PORTRAIT_9_16
+                                        exportStartSec = (progress.positionMs / 1000L).toInt()
+                                        exportPreviewPosMs = progress.positionMs
+                                        exportPreviewPlaying = false
+                                        exportStatus = null
+                                        showExportDialog = true
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Download,
+                                    contentDescription = "Lưu MXH 1080p",
+                                    tint = OledColors.Accent,
+                                    modifier = Modifier.size(19.dp),
+                                )
+                            }
                             Box(
                                 modifier = Modifier
                                     .size(40.dp)
@@ -1343,6 +1604,9 @@ fun FullPlayerSheet(
                         }
                         SmallPlayerPill(icon = Icons.Rounded.Download, label = "Lưu MXH", tint = OledColors.Accent) {
                             exportAspect = ExportAspect.PORTRAIT_9_16
+                            exportStartSec = (progress.positionMs / 1000L).toInt()
+                            exportPreviewPosMs = progress.positionMs
+                            exportPreviewPlaying = false
                             exportStatus = null
                             showExportDialog = true
                         }
@@ -1506,6 +1770,9 @@ fun FullPlayerSheet(
                 ) {
                     toolsOpen = false
                     exportAspect = if (isLandscape) ExportAspect.LANDSCAPE_16_9 else ExportAspect.PORTRAIT_9_16
+                    exportStartSec = (progress.positionMs / 1000L).toInt()
+                    exportPreviewPosMs = progress.positionMs
+                    exportPreviewPlaying = false
                     exportStatus = null
                     showExportDialog = true
                 }

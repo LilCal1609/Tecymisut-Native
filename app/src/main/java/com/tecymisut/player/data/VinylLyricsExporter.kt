@@ -64,6 +64,15 @@ object VinylLyricsExporter {
         return if (active < 0) 0 else active
     }
 
+    /** Chuẩn hoá đoạn cắt (độ dài 3..30 giây, không vượt quá độ dài bài hát). */
+    fun clampExportSegment(startSec: Int, durationSec: Int, totalSec: Int): Pair<Int, Int> {
+        val safeTotal = totalSec.coerceAtLeast(3)
+        val clampedDur = durationSec.coerceIn(3, min(30, safeTotal))
+        val maxStart = (safeTotal - clampedDur).coerceAtLeast(0)
+        val clampedStart = startSec.coerceIn(0, maxStart)
+        return clampedStart to clampedDur
+    }
+
     fun safeExportFileName(title: String, ratioTag: String, ext: String): String {
         val norm = Normalizer.normalize(title.ifBlank { "Tecymisut" }, Normalizer.Form.NFD)
             .replace(Regex("[\\p{InCombiningDiacriticalMarks}]"), "")
@@ -124,7 +133,7 @@ object VinylLyricsExporter {
             val fps = 60
             val w = aspect.width
             val h = aspect.height
-            val totalFrames = (durationSec.coerceIn(5, 45) * fps)
+            val totalFrames = (durationSec.coerceIn(3, 30) * fps)
             val cover = withContext(Dispatchers.IO) { loadCoverBitmap(track.thumbUrl) }
             val tempFile = File(context.cacheDir, "export_tmp_${System.currentTimeMillis()}.mp4")
             val lines = lyrics?.lines.orEmpty()

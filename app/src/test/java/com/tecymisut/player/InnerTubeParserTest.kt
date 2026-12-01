@@ -325,6 +325,8 @@ class InnerTubeParserTest {
             com.tecymisut.player.model.LyricLine(8000L, "Line 3"),
         )
         assertEquals(1, com.tecymisut.player.data.VinylLyricsExporter.activeLyricIndex(sampleLyrics, 5200L))
+        assertEquals(170 to 30, com.tecymisut.player.data.VinylLyricsExporter.clampExportSegment(190, 45, 200))
+        assertEquals(10 to 3, com.tecymisut.player.data.VinylLyricsExporter.clampExportSegment(10, 1, 200))
         assertTrue(com.tecymisut.player.data.VinylLyricsExporter.safeExportFileName("Xa Xôi (feat. Obito)", "9x16", "mp4").startsWith("Tecymisut_Xa_Xoi_feat_Obito_9x16_"))
 
         assertTrue(PlatformImporter.isValidPlatformUrl(MusicPlatform.YOUTUBE_MUSIC, "https://music.youtube.com/playlist?list=PL1234567890abcdef"))
