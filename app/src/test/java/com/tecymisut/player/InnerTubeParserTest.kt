@@ -286,6 +286,35 @@ class InnerTubeParserTest {
         val sugs = InnerTubeClient.parseSearchSuggestions(raw)
         assertEquals(listOf("đang", "dangrangto", "đắng lòng thanh niên"), sugs)
 
+        val ytMusicSugJson = JSONObject(
+            """
+            {
+              "contents": [
+                {
+                  "searchSuggestionsSectionRenderer": {
+                    "contents": [
+                      { "searchSuggestionRenderer": { "suggestion": { "runs": [{ "text": "dang" }, { "text": "rangto" }] } } },
+                      { "searchSuggestionRenderer": { "suggestion": { "runs": [{ "text": "dáng em" }] } } },
+                      {
+                        "musicResponsiveListItemRenderer": {
+                          "flexColumns": [
+                            { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Đáng Ra Anh Không Nên" }] } } }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+            """.trimIndent()
+        )
+        assertEquals(
+            listOf("dangrangto", "dáng em", "Đáng Ra Anh Không Nên"),
+            InnerTubeClient.parseYtMusicSuggestions(ytMusicSugJson),
+        )
+        assertTrue(GENRE_QUERIES.values.all { it.size >= 3 })
+
         assertTrue(PlatformImporter.isValidPlatformUrl(MusicPlatform.YOUTUBE_MUSIC, "https://music.youtube.com/playlist?list=PL1234567890abcdef"))
         assertEquals("PL1234567890abcdef", PlatformImporter.extractYouTubePlaylistId("https://music.youtube.com/playlist?list=PL1234567890abcdef&si=xyz"))
         assertTrue(PlatformImporter.isValidPlatformUrl(MusicPlatform.SPOTIFY, "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M"))

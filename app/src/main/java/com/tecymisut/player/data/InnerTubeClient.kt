@@ -171,23 +171,86 @@ object InnerTubeClient {
         (songs + extra).distinctBy { it.id }.take(40)
     }
 
-    /** Gợi ý tìm kiếm tức thì theo từ đang gõ (vd: "dang" -> "đang...", "dangrangto"...). */
+    /** Gợi ý tìm kiếm tức thì theo từ đang gõ (vd: "dang" -> "dangrangto", "dáng em", "đáng ra anh không nên"...). */
     suspend fun fetchSearchSuggestions(query: String): List<String> = withContext(Dispatchers.IO) {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return@withContext emptyList()
-        try {
+
+        // 1. Gọi thẳng InnerTube YouTube Music (chính xác tên bài hát, nghệ sĩ & tiếng Việt có dấu)
+        val ytMusic = runCatching {
+            val body = JSONObject()
+                .put("context", webRemixContext())
+                .put("input", trimmed)
+            val json = postJson(
+                url = "https://music.youtube.com/youtubei/v1/music/get_search_suggestions?prettyPrint=false",
+                body = body,
+                headers = mapOf(
+                    "User-Agent" to DEFAULT_USER_AGENT,
+                    "Origin" to "https://music.youtube.com",
+                    "Referer" to "https://music.youtube.com/",
+                )
+            )
+            parseYtMusicSuggestions(json)
+        }.getOrDefault(emptyList())
+
+        // 2. Bổ sung thêm gợi ý mở rộng tiếng Việt từ suggestqueries.google.com
+        val googleYt = runCatching {
             val enc = java.net.URLEncoder.encode(trimmed, "UTF-8")
             val req = Request.Builder()
-                .url("https://suggestqueries-clients6.google.com/complete/search?client=youtube&ds=yt&hl=vi&gl=VN&q=$enc")
+                .url("https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&hl=vi&gl=VN&q=$enc")
                 .header("User-Agent", DEFAULT_USER_AGENT)
                 .build()
             httpClient.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@withContext emptyList()
-                parseSearchSuggestions(resp.body?.string().orEmpty())
+                if (!resp.isSuccessful) emptyList()
+                else parseSearchSuggestions(resp.body?.string().orEmpty())
             }
-        } catch (_: Exception) {
-            emptyList()
+        }.getOrDefault(emptyList())
+
+        val seen = HashSet<String>()
+        buildList {
+            for (s in ytMusic + googleYt) {
+                val clean = s.trim()
+                if (clean.isNotBlank() && seen.add(clean.lowercase(Locale.ROOT))) {
+                    add(clean)
+                    if (size >= 10) break
+                }
+            }
         }
+    }
+
+    fun parseYtMusicSuggestions(json: JSONObject): List<String> {
+        val out = mutableListOf<String>()
+        val contents = json.optJSONArray("contents") ?: return emptyList()
+        for (i in 0 until contents.length()) {
+            val section = contents.optJSONObject(i)?.optJSONObject("searchSuggestionsSectionRenderer") ?: continue
+            val items = section.optJSONArray("contents") ?: continue
+            for (j in 0 until items.length()) {
+                val row = items.optJSONObject(j) ?: continue
+                val sugRuns = row.optJSONObject("searchSuggestionRenderer")
+                    ?.optJSONObject("suggestion")
+                    ?.optJSONArray("runs")
+                if (sugRuns != null) {
+                    val text = (0 until sugRuns.length()).joinToString("") {
+                        sugRuns.optJSONObject(it)?.optString("text").orEmpty()
+                    }.trim()
+                    if (text.isNotBlank()) out.add(text)
+                    continue
+                }
+                val itemRuns = row.optJSONObject("musicResponsiveListItemRenderer")
+                    ?.optJSONArray("flexColumns")
+                    ?.optJSONObject(0)
+                    ?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")
+                    ?.optJSONObject("text")
+                    ?.optJSONArray("runs")
+                if (itemRuns != null) {
+                    val text = (0 until itemRuns.length()).joinToString("") {
+                        itemRuns.optJSONObject(it)?.optString("text").orEmpty()
+                    }.trim()
+                    if (text.isNotBlank()) out.add(text)
+                }
+            }
+        }
+        return out.distinct().take(10)
     }
 
     fun parseSearchSuggestions(raw: String): List<String> {
@@ -207,7 +270,7 @@ object InnerTubeClient {
                     }.trim()
                     if (text.isNotBlank()) add(text)
                 }
-            }.distinct().take(8)
+            }.distinct().take(10)
         }.getOrDefault(emptyList())
     }
 

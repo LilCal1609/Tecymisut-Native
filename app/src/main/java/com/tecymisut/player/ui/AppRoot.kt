@@ -238,21 +238,23 @@ fun AppRoot(
     var communityTrending by remember { mutableStateOf<List<CommunityUpload>>(emptyList()) }
     var homeLoading by remember { mutableStateOf(true) }
     var homeError by remember { mutableStateOf<String?>(null) }
+    var genreLoading by remember { mutableStateOf(false) }
 
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    var showSuggestions by remember { mutableStateOf(false) }
     var searchSuggestions by remember { mutableStateOf<List<String>>(emptyList()) }
     var searchResults by remember { mutableStateOf<List<Track>>(emptyList()) }
     var searchLoading by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf<String?>(null) }
 
-    // Gợi ý tìm kiếm tức thì mỗi khi người dùng gõ (vd: gõ "dang" -> hiện gợi ý có "đang" / "dangrangto"...)
-    LaunchedEffect(searchQuery) {
+    // Gợi ý tìm kiếm tức thì mỗi khi người dùng đang gõ (vd: gõ "dang" -> hiện "dangrangto", "dáng em", "đáng ra anh không nên"...)
+    LaunchedEffect(searchQuery, showSuggestions) {
         val q = searchQuery.trim()
-        if (q.isEmpty()) {
+        if (!showSuggestions || q.isEmpty()) {
             searchSuggestions = emptyList()
             return@LaunchedEffect
         }
-        delay(220L)
+        delay(150L)
         searchSuggestions = InnerTubeClient.fetchSearchSuggestions(q)
     }
 
@@ -292,34 +294,45 @@ fun AppRoot(
     fun loadGenreMix(genres: List<String>) {
         if (genres.isEmpty()) {
             genreSections = emptyList()
+            genreLoading = false
             return
         }
         scope.launch {
-            val built = coroutineScope {
-                genres.take(2).map { pick ->
-                    async {
-                        val queries = (GENRE_QUERIES[pick] ?: listOf("$pick nhạc Việt")).take(2)
-                        val batches = queries.map { q ->
-                            async { runCatching { InnerTubeClient.searchSongs(q) }.getOrDefault(emptyList()) }
-                        }.awaitAll()
-                        val merged = buildList {
-                            val maxLen = batches.maxOfOrNull { it.size } ?: 0
-                            for (i in 0 until maxLen) {
-                                for (b in batches) {
-                                    if (i < b.size) add(b[i])
+            genreLoading = true
+            try {
+                // Tải đầy đủ TẤT CẢ thể loại người dùng đã chọn, mỗi thể loại gộp tối đa 3 cụm tìm kiếm (mở rộng tới 28 bài)
+                val built = coroutineScope {
+                    genres.map { pick ->
+                        async {
+                            val queries = (GENRE_QUERIES[pick] ?: listOf("$pick nhạc Việt", "$pick top songs", "$pick hits")).take(3)
+                            val batches = queries.mapIndexed { idx, q ->
+                                async {
+                                    runCatching { InnerTubeClient.searchSongs(q, extended = idx == 0) }
+                                        .getOrDefault(emptyList())
                                 }
-                            }
-                        }.distinctBy { it.id }.take(12)
-                        if (merged.isNotEmpty()) HomeSection(title = "Dành cho gu $pick", tracks = merged) else null
-                    }
-                }.awaitAll().filterNotNull()
+                            }.awaitAll()
+                            val merged = buildList {
+                                val maxLen = batches.maxOfOrNull { it.size } ?: 0
+                                for (i in 0 until maxLen) {
+                                    for (b in batches) {
+                                        if (i < b.size) add(b[i])
+                                    }
+                                }
+                            }.distinctBy { it.id }.take(28)
+                            if (merged.isNotEmpty()) HomeSection(title = "Đề xuất · $pick", tracks = merged) else null
+                        }
+                    }.awaitAll().filterNotNull()
+                }
+                genreSections = built
+            } finally {
+                genreLoading = false
             }
-            genreSections = built
         }
     }
 
     fun runSearch(raw: String) {
         val q = raw.trim()
+        showSuggestions = false
         searchQuery = q
         searchSuggestions = emptyList()
         if (q.isEmpty()) {
@@ -499,9 +512,10 @@ fun AppRoot(
         label = "glassMid",
     )
 
-    val visibleSections = remember(genreSections, homeSections, library.dislikedIds) {
-        val merged = genreSections + homeSections
-        merged.mapNotNull { sec ->
+    // Khi người dùng đã chọn thể loại gu nhạc: CHỈ đề xuất đúng các thể loại đã chọn (không trộn feed linh tinh)
+    val visibleSections = remember(genreSections, homeSections, library.profile.selectedGenres, library.dislikedIds) {
+        val source = if (library.profile.selectedGenres.isNotEmpty()) genreSections else homeSections
+        source.mapNotNull { sec ->
             val kept = sec.tracks.filterNot { it.id in library.dislikedIds }
             if (kept.isEmpty()) null else sec.copy(tracks = kept)
         }
@@ -633,8 +647,9 @@ fun AppRoot(
                             linkedCollections = library.linkedCollections,
                             playback = playback,
                             sections = visibleSections,
+                            selectedGenres = library.profile.selectedGenres,
                             communityTrending = communityTrending,
-                            loading = homeLoading,
+                            loading = if (library.profile.selectedGenres.isNotEmpty()) genreLoading else homeLoading,
                             error = homeError,
                             likedTracks = library.liked,
                             recent = library.recent.filterNot { it.id in library.dislikedIds },
@@ -645,6 +660,7 @@ fun AppRoot(
                             playCountOf = library::playCountOf,
                             bottomInset = contentBottomInset,
                             onOpenProfile = { currentTab = NavTab.PROFILE },
+                            onEditGenres = { editingGenres = true },
                             onOpenPlayer = { if (playback.currentTrack != null) playerExpanded = true },
                             onOpenCommunity = { communityOpen = true },
                             onTogglePlay = { playerController.togglePlayPause() },
@@ -663,8 +679,17 @@ fun AppRoot(
 
                     NavTab.SEARCH -> SearchScreen(
                         query = searchQuery,
+                        showSuggestions = showSuggestions,
                         suggestions = searchSuggestions,
-                        onQueryChange = { searchQuery = it },
+                        onQueryChange = { newText ->
+                            searchQuery = newText
+                            showSuggestions = newText.isNotBlank()
+                            if (newText.isBlank()) {
+                                searchResults = emptyList()
+                                searchSuggestions = emptyList()
+                                searchError = null
+                            }
+                        },
                         onSubmit = { runSearch(searchQuery) },
                         onPickHistory = { runSearch(it) },
                         onRemoveHistory = { libraryStore.removeSearchHistory(it) },
@@ -1053,6 +1078,7 @@ private fun HomeScreen(
     linkedCollections: List<LinkedCollection>,
     playback: PlaybackUiState,
     sections: List<HomeSection>,
+    selectedGenres: List<String>,
     communityTrending: List<CommunityUpload>,
     loading: Boolean,
     error: String?,
@@ -1065,6 +1091,7 @@ private fun HomeScreen(
     playCountOf: (String) -> Int,
     bottomInset: Dp,
     onOpenProfile: () -> Unit,
+    onEditGenres: () -> Unit,
     onOpenPlayer: () -> Unit,
     onOpenCommunity: () -> Unit,
     onTogglePlay: () -> Unit,
@@ -1423,8 +1450,23 @@ private fun HomeScreen(
             }
         } else {
             sections.forEachIndexed { sIdx, section ->
-                item(key = "sec_h_$sIdx") { SectionHeader(section.title) }
-                items(section.tracks.take(8), key = { "sec_${sIdx}_${it.id}" }) { track ->
+                item(key = "sec_h_$sIdx") {
+                    if (sIdx == 0 && selectedGenres.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(end = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            SectionHeader(section.title)
+                            TextButton(onClick = onEditGenres) {
+                                Text("Đổi thể loại", color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    } else {
+                        SectionHeader(section.title)
+                    }
+                }
+                items(section.tracks.take(24), key = { "sec_${sIdx}_${it.id}" }) { track ->
                     TrackRow(
                         track = track,
                         isActive = track.id == activeTrackId,
@@ -1472,6 +1514,7 @@ private fun QuickCard(
 @Composable
 private fun SearchScreen(
     query: String,
+    showSuggestions: Boolean,
     suggestions: List<String>,
     onQueryChange: (String) -> Unit,
     onSubmit: () -> Unit,
@@ -1551,9 +1594,15 @@ private fun SearchScreen(
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(bottom = bottomInset),
         ) {
-            // Gợi ý tìm kiếm tức thì theo từ đang gõ (vd: gõ "dang" -> hiện các từ khoá gợi ý có "đang" / "dangrangto"...)
-            if (query.isNotBlank() && suggestions.isNotEmpty() && !loading) {
-                items(suggestions, key = { "sug:$it" }) { sug ->
+            // Gợi ý tìm kiếm tức thì theo từ đang gõ (gộp lịch sử khớp ngay lập tức + gợi ý YouTube Music & tiếng Việt)
+            val combinedSuggestions = if (showSuggestions && query.isNotBlank() && !loading) {
+                val qTrim = query.trim()
+                val histMatches = history.filter { it.contains(qTrim, ignoreCase = true) }.take(3)
+                (histMatches + suggestions).distinctBy { it.lowercase() }.take(10)
+            } else emptyList()
+
+            if (combinedSuggestions.isNotEmpty()) {
+                items(combinedSuggestions, key = { "sug:$it" }) { sug ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1561,7 +1610,7 @@ private fun SearchScreen(
                                 kb?.hide()
                                 onPickHistory(sug)
                             }
-                            .padding(horizontal = 16.dp, vertical = 9.dp),
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(Icons.Rounded.Search, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(18.dp))

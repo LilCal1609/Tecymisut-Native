@@ -270,22 +270,22 @@ enum class RecapPeriod(val label: String) {
     ALL("Tất cả"),
 }
 
-// Danh sách thể loại kèm các cụm tìm kiếm nhắm đúng cộng đồng nghe nhạc Việt Nam
+// Danh sách thể loại kèm nhiều cụm tìm kiếm phong phú để đề xuất dày dặn và đúng gu đã chọn
 val GENRE_QUERIES: Map<String, List<String>> = mapOf(
-    "V-Pop" to listOf("V-Pop hit mới nhất"),
-    "Hip-Hop" to listOf("Rap Việt underground hip hop", "MCK Obito Wxrdie"),
-    "K-Pop" to listOf("K-Pop top songs"),
-    "New Wave" to listOf("Kiddi Lil Liem", "Hoo Eren nhạc", "BIG WIND Lil Liem"),
-    "Cloud Rap" to listOf("Lil Liem Kiddi cloud rap", "Eren Hoo Dangrangto", "cloud rap việt"),
-    "R&B" to listOf("R&B Việt chill"),
-    "Indie" to listOf("Indie Việt chill"),
-    "US-UK" to listOf("US UK Pop hits"),
-    "Lo-Fi" to listOf("Lo-Fi Việt chill beats"),
-    "Ballad" to listOf("Ballad Việt buồn"),
-    "EDM" to listOf("EDM Vinahouse remix"),
-    "J-Pop" to listOf("J-Pop anime hits"),
-    "Phonk" to listOf("Phonk drift"),
-    "Rock" to listOf("Rock Việt alternative"),
+    "V-Pop" to listOf("V-Pop hit mới nhất", "nhạc trẻ Việt Nam hay nhất", "Sơn Tùng Wren Evans tlinh"),
+    "Hip-Hop" to listOf("Rap Việt underground hip hop", "MCK Obito Wxrdie", "Low G B Ray Andree Right Hand"),
+    "K-Pop" to listOf("K-Pop top songs", "K-Pop hits mới nhất", "NewJeans aespa BLACKPINK BTS"),
+    "New Wave" to listOf("Kiddi Lil Liem", "Hoo Eren nhạc", "BIG WIND Lil Liem", "new wave việt underground"),
+    "Cloud Rap" to listOf("Lil Liem Kiddi cloud rap", "Eren Hoo Dangrangto", "cloud rap việt", "melodic rap việt chill"),
+    "R&B" to listOf("R&B Việt chill", "tlinh VSTRA Grey D Wren Evans", "Vietnamese R&B soul"),
+    "Indie" to listOf("Indie Việt chill", "Vũ Ngọt Chillies Cá Hồi Hoang", "nhạc indie Việt hay nhất"),
+    "US-UK" to listOf("US UK Pop hits", "The Weeknd Billie Eilish SZA", "Billboard top pop songs"),
+    "Lo-Fi" to listOf("Lo-Fi Việt chill beats", "lofi chill nhạc Việt nhẹ nhàng", "lofi hip hop study beats"),
+    "Ballad" to listOf("Ballad Việt buồn", "nhạc ballad Việt Nam hay nhất", "Quân AP Hà Anh Tuấn Phan Mạnh Quỳnh"),
+    "EDM" to listOf("EDM Vinahouse remix", "Alan Walker Martin Garrix Avicii", "nhạc EDM remix hay nhất"),
+    "J-Pop" to listOf("J-Pop anime hits", "YOASOBI Kenshi Yonezu Fujii Kaze", "Japanese city pop hits"),
+    "Phonk" to listOf("Phonk drift", "Brazilian phonk bass boosted", "memphis phonk gym"),
+    "Rock" to listOf("Rock Việt alternative", "Bức Tường Ngọt Cá Hồi Hoang", "alternative rock hits"),
 )
 
 val GENRE_LIST: List<String> = GENRE_QUERIES.keys.toList()
