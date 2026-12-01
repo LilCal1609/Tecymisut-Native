@@ -35,6 +35,49 @@ enum class CommunityKind(val key: String, val label: String) {
     BEAT("beat", "Kho Beat"),
 }
 
+enum class NotifArtStyle(val label: String) {
+    NORMAL("Ảnh bìa bình thường"),
+    VINYL_DISC("Đĩa nhạc xoay"),
+}
+
+@Immutable
+data class AudioLabSettings(
+    val enabled: Boolean = false,
+    val preset: String = "Phẳng",
+    val bassBoost: Int = 0, // 0..100%
+    val virtualizer: Int = 0, // 0..100%
+    val bandLevels: List<Int> = listOf(0, 0, 0, 0, 0), // 5 bands: 60Hz, 230Hz, 910Hz, 3.6kHz, 14kHz (-12..+12 dB)
+    val playbackSpeed: Float = 1.0f,
+)
+
+@Immutable
+data class LinkedCollection(
+    val platform: String,
+    val title: String,
+    val sourceUrl: String,
+    val tracks: List<Track> = emptyList(),
+)
+
+val AUDIO_LAB_PRESETS: List<Pair<String, AudioLabSettings>> = listOf(
+    "Phẳng" to AudioLabSettings(enabled = true, preset = "Phẳng", bassBoost = 0, virtualizer = 0, bandLevels = listOf(0, 0, 0, 0, 0)),
+    "Siêu Bass" to AudioLabSettings(enabled = true, preset = "Siêu Bass", bassBoost = 82, virtualizer = 35, bandLevels = listOf(9, 6, 1, 2, 4)),
+    "Pop" to AudioLabSettings(enabled = true, preset = "Pop", bassBoost = 35, virtualizer = 25, bandLevels = listOf(2, 4, 2, 4, 3)),
+    "Rock" to AudioLabSettings(enabled = true, preset = "Rock", bassBoost = 50, virtualizer = 40, bandLevels = listOf(6, 3, -1, 4, 7)),
+    "Lo-Fi" to AudioLabSettings(enabled = true, preset = "Lo-Fi", bassBoost = 45, virtualizer = 55, bandLevels = listOf(5, 3, 0, -3, -5)),
+    "Giọng hát" to AudioLabSettings(enabled = true, preset = "Giọng hát", bassBoost = 15, virtualizer = 20, bandLevels = listOf(-2, 1, 6, 5, 2)),
+)
+
+val PROFILE_CARD_PALETTE: List<Pair<String, Long>> = listOf(
+    "Ngọc lục bảo" to 0xFF142E27,
+    "Đêm xanh" to 0xFF13223D,
+    "Tím khói" to 0xFF281B3E,
+    "Đỏ rượu" to 0xFF3E1924,
+    "Xanh biển" to 0xFF12343D,
+    "Hổ phách" to 0xFF3A2914,
+    "Hồng trầm" to 0xFF3B1F30,
+    "Đen tuyền" to 0xFF14151B,
+)
+
 @Immutable
 data class Track(
     val id: String,
@@ -159,6 +202,10 @@ data class UserProfile(
     val linkedPlatforms: List<String> = emptyList(),
     val lyricsOffsetMs: Long = 0L,
     val vinylMode: Boolean = false,
+    val notifArtStyle: NotifArtStyle = NotifArtStyle.NORMAL,
+    val dynamicIslandEnabled: Boolean = true,
+    val profileCardColorHex: Long = 0xFF142E27,
+    val audioLab: AudioLabSettings = AudioLabSettings(),
 )
 
 @Immutable

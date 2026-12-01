@@ -41,6 +41,7 @@ class MainActivity : ComponentActivity() {
 
     private var localTracks by mutableStateOf<List<Track>>(emptyList())
     private var hasAudioPermission by mutableStateOf(false)
+    private var hasNotifPermission by mutableStateOf(true)
     private var biometricUnlockSignal by mutableIntStateOf(0)
     private var pickedCommunityAudioUri by mutableStateOf<Uri?>(null)
 
@@ -56,6 +57,12 @@ class MainActivity : ComponentActivity() {
     ) { granted ->
         hasAudioPermission = granted
         if (granted) scanLocalAudio()
+    }
+
+    private val notifPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasNotifPermission = granted
     }
 
     private val avatarPicker = registerForActivityResult(
@@ -110,6 +117,14 @@ class MainActivity : ComponentActivity() {
         hasAudioPermission = ContextCompat.checkSelfPermission(this, audioPermission) == PackageManager.PERMISSION_GRANTED
         if (hasAudioPermission) scanLocalAudio()
 
+        // Android 13+ bắt buộc xin quyền POST_NOTIFICATIONS thì thanh thông báo phát nhạc mới hiện khi thoát app!
+        hasNotifPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        } else true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotifPermission) {
+            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+
         setContent {
             TecymisutTheme {
                 AppRoot(
@@ -120,9 +135,15 @@ class MainActivity : ComponentActivity() {
                     appUpdater = appUpdater,
                     localTracks = localTracks,
                     hasLocalPermission = hasAudioPermission,
+                    hasNotifPermission = hasNotifPermission,
                     biometricUnlockSignal = biometricUnlockSignal,
                     pickedCommunityAudioUri = pickedCommunityAudioUri,
                     onRequestLocalPermission = { permissionLauncher.launch(audioPermission) },
+                    onRequestNotifPermission = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    },
                     onRefreshLocal = ::scanLocalAudio,
                     onPickAvatar = {
                         avatarPicker.launch(
@@ -147,7 +168,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        // Nếu người dùng bấm quay lại từ Chrome mà chưa hoàn tất đăng nhập Google, tắt vòng xoay chờ
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            hasNotifPermission = ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        }
+        appUpdater.checkOnResumeIfStale()
         if (intent?.data?.scheme != SupabaseSync.OAUTH_SCHEME) {
             supabaseSync.cancelPendingAuthIfIdle()
         }

@@ -48,6 +48,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -356,6 +358,8 @@ fun FullPlayerSheet(
     onOpenReview: (Track) -> Unit,
     onOpenShare: (Track) -> Unit,
     onAddToPlaylist: (Track) -> Unit,
+    onOpenArtist: (String) -> Unit,
+    onOpenAudioLab: () -> Unit,
 ) {
     val track = playback.currentTrack ?: return
     val isGlass = LocalUiStyle.current == UiStyle.LIQUID_GLASS
@@ -781,13 +785,29 @@ fun FullPlayerSheet(
                             }
                             Spacer(Modifier.height(3.dp))
                             val countPart = if (playCount > 0) " · $playCount ${str.playsUnit}" else ""
-                            Text(
-                                text = "${track.artist}$countPart",
-                                color = OledColors.TextSecondary,
-                                fontSize = 14.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { onOpenArtist(track.artist) }
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "${track.artist}$countPart",
+                                    color = OledColors.Accent.copy(alpha = 0.92f),
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                Icon(
+                                    Icons.Rounded.ChevronRight,
+                                    contentDescription = "Xem nghệ sĩ",
+                                    tint = OledColors.Accent.copy(alpha = 0.8f),
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
                         }
                         IconButton(onClick = { onDislike(track) }, modifier = Modifier.size(38.dp)) {
                             Icon(Icons.Rounded.ThumbDownOffAlt, contentDescription = "Không thích", tint = OledColors.TextSecondary, modifier = Modifier.size(21.dp))
@@ -962,6 +982,14 @@ fun FullPlayerSheet(
                 ) {
                     toolsOpen = false
                     showOffsetDialog = true
+                }
+                LiquidToolItem(
+                    icon = Icons.Rounded.Equalizer,
+                    label = "Audio Lab · EQ & Bass",
+                    active = false,
+                ) {
+                    toolsOpen = false
+                    onOpenAudioLab()
                 }
             }
         }

@@ -2,6 +2,12 @@ package com.tecymisut.player.player
 
 import android.content.ComponentName
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Shader
 import android.graphics.drawable.BitmapDrawable
 import android.net.Uri
 import android.os.SystemClock
@@ -21,9 +27,12 @@ import com.tecymisut.player.data.InnerTubeClient
 import com.tecymisut.player.data.LibraryStore
 import com.tecymisut.player.data.LyricsClient
 import com.tecymisut.player.data.SocialClient
+import com.tecymisut.player.model.AudioLabSettings
 import com.tecymisut.player.model.LyricsData
+import com.tecymisut.player.model.NotifArtStyle
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.TrackSource
+import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -166,6 +175,24 @@ class PlayerController(
         NotificationActionBridge.onUpdateCustomLayout?.invoke(liked, _uiState.value.repeatMode)
     }
 
+    fun applyAudioLab(lab: AudioLabSettings) {
+        AudioLabEngine.apply(lab)
+        val speed = if (lab.enabled) lab.playbackSpeed.coerceIn(0.5f, 2.0f) else 1.0f
+        controller?.setPlaybackSpeed(speed)
+    }
+
+    fun refreshNotificationArtwork() {
+        val track = _uiState.value.currentTrack ?: return
+        val c = controller ?: return
+        if (c.mediaItemCount == 0) return
+        scope.launch {
+            val meta = buildTrackMetadata(track)
+            val currentItem = c.currentMediaItem ?: return@launch
+            val updated = currentItem.buildUpon().setMediaMetadata(meta).build()
+            c.replaceMediaItem(c.currentMediaItemIndex, updated)
+        }
+    }
+
     private suspend fun ensureController(): MediaController? {
         controller?.let { return it }
         return try {
@@ -173,6 +200,7 @@ class PlayerController(
             val c = MediaController.Builder(context, token).buildAsync().await()
             c.addListener(listener)
             controller = c
+            applyAudioLab(libraryStore.state.value.profile.audioLab)
             c
         } catch (_: Exception) {
             null
@@ -440,13 +468,7 @@ class PlayerController(
                     }
                 }
                 _uiState.update { it.copy(audioBadge = badge) }
-                val metadata = MediaMetadata.Builder()
-                    .setTitle(track.title)
-                    .setArtist(track.artist)
-                    .apply {
-                        track.highResThumb(544)?.let { setArtworkUri(Uri.parse(it)) }
-                    }
-                    .build()
+                val metadata = buildTrackMetadata(track)
                 val itemBuilder = MediaItem.Builder()
                     .setMediaId(track.id)
                     .setUri(mediaUri)
@@ -456,6 +478,7 @@ class PlayerController(
                 }
 
                 c.setMediaItem(itemBuilder.build())
+                applyAudioLab(libraryStore.state.value.profile.audioLab)
                 c.prepare()
                 c.play()
             } catch (e: Exception) {
@@ -471,6 +494,84 @@ class PlayerController(
                 }
             }
         }
+    }
+
+    /** Tạo MediaMetadata với 2 chế độ ảnh thanh thông báo: Ảnh bìa bình thường hoặc Đĩa nhạc Vinyl tròn. */
+    private suspend fun buildTrackMetadata(track: Track): MediaMetadata {
+        val artStyle = libraryStore.state.value.profile.notifArtStyle
+        val artUrl = track.highResThumb(544)
+        val builder = MediaMetadata.Builder()
+            .setTitle(track.title)
+            .setArtist(track.artist)
+        if (artStyle == NotifArtStyle.VINYL_DISC) {
+            val vinylPng = renderVinylNotificationPng(artUrl)
+            if (vinylPng != null) {
+                builder.setArtworkData(vinylPng, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+            } else if (!artUrl.isNullOrBlank()) {
+                builder.setArtworkUri(Uri.parse(artUrl))
+            }
+        } else if (!artUrl.isNullOrBlank()) {
+            builder.setArtworkUri(Uri.parse(artUrl))
+        }
+        return builder.build()
+    }
+
+    private suspend fun renderVinylNotificationPng(url: String?): ByteArray? = withContext(Dispatchers.IO) {
+        runCatching {
+            val size = 320
+            val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(out)
+            val cx = size / 2f
+            val cy = size / 2f
+            val radius = size / 2f - 4f
+
+            // Nền đĩa than đen + các vòng rãnh bóng nhẹ
+            val discPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF101218.toInt() }
+            canvas.drawCircle(cx, cy, radius, discPaint)
+            val groovePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 2f
+                color = 0x22FFFFFF
+            }
+            listOf(0.92f, 0.83f, 0.74f).forEach { f -> canvas.drawCircle(cx, cy, radius * f, groovePaint) }
+
+            // Ảnh bìa cắt tròn nằm giữa đĩa nhạc
+            val srcBmp = if (!url.isNullOrBlank()) {
+                val req = ImageRequest.Builder(context).data(url).size(256, 256).allowHardware(false).build()
+                ((imageLoader.execute(req) as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap
+            } else null
+
+            val coverR = radius * 0.62f
+            if (srcBmp != null) {
+                val shader = BitmapShader(srcBmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+                val scale = (coverR * 2f) / minOf(srcBmp.width, srcBmp.height).coerceAtLeast(1)
+                val matrix = Matrix().apply {
+                    setScale(scale, scale)
+                    postTranslate(cx - srcBmp.width * scale / 2f, cy - srcBmp.height * scale / 2f)
+                }
+                shader.setLocalMatrix(matrix)
+                val coverPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.shader = shader }
+                canvas.drawCircle(cx, cy, coverR, coverPaint)
+            } else {
+                val fallbackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF2EE6A6.toInt() }
+                canvas.drawCircle(cx, cy, coverR, fallbackPaint)
+            }
+
+            // Viền sáng & lỗ trục giữa đĩa
+            val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 3f
+                color = 0x55FFFFFF
+            }
+            canvas.drawCircle(cx, cy, coverR, rimPaint)
+            canvas.drawCircle(cx, cy, 18f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF0A0B0E.toInt() })
+            canvas.drawCircle(cx, cy, 18f, rimPaint)
+
+            val stream = ByteArrayOutputStream()
+            out.compress(Bitmap.CompressFormat.PNG, 92, stream)
+            out.recycle()
+            stream.toByteArray()
+        }.getOrNull()
     }
 
     private fun loadLyricsFor(track: Track) {

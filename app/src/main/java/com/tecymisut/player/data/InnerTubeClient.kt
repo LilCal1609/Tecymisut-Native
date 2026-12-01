@@ -171,6 +171,74 @@ object InnerTubeClient {
         (songs + extra).distinctBy { it.id }.take(40)
     }
 
+    /** Gợi ý tìm kiếm tức thì theo từ đang gõ (vd: "dang" -> "đang...", "dangrangto"...). */
+    suspend fun fetchSearchSuggestions(query: String): List<String> = withContext(Dispatchers.IO) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return@withContext emptyList()
+        try {
+            val enc = java.net.URLEncoder.encode(trimmed, "UTF-8")
+            val req = Request.Builder()
+                .url("https://suggestqueries-clients6.google.com/complete/search?client=youtube&ds=yt&hl=vi&gl=VN&q=$enc")
+                .header("User-Agent", DEFAULT_USER_AGENT)
+                .build()
+            httpClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@withContext emptyList()
+                parseSearchSuggestions(resp.body?.string().orEmpty())
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun parseSearchSuggestions(raw: String): List<String> {
+        val start = raw.indexOf('[')
+        val end = raw.lastIndexOf(']')
+        if (start < 0 || end <= start) return emptyList()
+        return runCatching {
+            val root = JSONArray(raw.substring(start, end + 1))
+            val arr = root.optJSONArray(1) ?: return emptyList()
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val item = arr.opt(i)
+                    val text = when (item) {
+                        is JSONArray -> item.optString(0)
+                        is String -> item
+                        else -> ""
+                    }.trim()
+                    if (text.isNotBlank()) add(text)
+                }
+            }.distinct().take(8)
+        }.getOrDefault(emptyList())
+    }
+
+    /** Tải danh sách bài hát thật từ một Playlist YouTube Music (browseId = VL<playlistId>). */
+    suspend fun fetchPlaylistTracks(playlistId: String): Pair<String, List<Track>> = withContext(Dispatchers.IO) {
+        val cleanId = playlistId.removePrefix("VL").trim()
+        if (cleanId.isEmpty()) return@withContext "" to emptyList()
+        val body = JSONObject()
+            .put("context", webRemixContext())
+            .put("browseId", "VL$cleanId")
+        val json = postJson(
+            url = "https://music.youtube.com/youtubei/v1/browse?prettyPrint=false",
+            body = body,
+            headers = mapOf(
+                "User-Agent" to DEFAULT_USER_AGENT,
+                "Origin" to "https://music.youtube.com",
+                "Referer" to "https://music.youtube.com/",
+            )
+        )
+        val header = json.optJSONObject("header")
+        val title = header?.optJSONObject("musicDetailHeaderRenderer")
+            ?.optJSONObject("title")?.optJSONArray("runs")
+            ?.let { r -> (0 until r.length()).joinToString("") { r.optJSONObject(it)?.optString("text").orEmpty() } }
+            ?.takeIf { it.isNotBlank() }
+            ?: header?.optJSONObject("musicResponsiveHeaderRenderer")
+                ?.optJSONObject("title")?.optJSONArray("runs")
+                ?.let { r -> (0 until r.length()).joinToString("") { r.optJSONObject(it)?.optString("text").orEmpty() } }
+            ?: "Playlist YouTube Music"
+        title to parseTracksFromNode(json).take(40)
+    }
+
     /** Tìm kiếm album của nghệ sĩ / từ khoá trên YouTube Music để tín đồ nghe trọn album. */
     suspend fun searchAlbums(query: String): List<AlbumItem> = withContext(Dispatchers.IO) {
         val trimmed = query.trim()

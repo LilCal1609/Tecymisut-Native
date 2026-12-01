@@ -6,6 +6,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -19,6 +21,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -27,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -54,6 +58,7 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.NightsStay
+import androidx.compose.material.icons.rounded.NorthWest
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PhoneAndroid
@@ -127,8 +132,10 @@ import com.tecymisut.player.model.ClockStyle
 import com.tecymisut.player.model.CommunityUpload
 import com.tecymisut.player.model.GENRE_QUERIES
 import com.tecymisut.player.model.HomeSection
+import com.tecymisut.player.model.LinkedCollection
 import com.tecymisut.player.model.MOOD_CARDS
 import com.tecymisut.player.model.MoodCard
+import com.tecymisut.player.model.MusicPlatform
 import com.tecymisut.player.model.RecapPeriod
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.TrackSource
@@ -140,6 +147,7 @@ import com.tecymisut.player.player.QueueOrigin
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
@@ -175,9 +183,11 @@ fun AppRoot(
     appUpdater: AppUpdater,
     localTracks: List<Track>,
     hasLocalPermission: Boolean,
+    hasNotifPermission: Boolean,
     biometricUnlockSignal: Int,
     pickedCommunityAudioUri: Uri?,
     onRequestLocalPermission: () -> Unit,
+    onRequestNotifPermission: () -> Unit,
     onRefreshLocal: () -> Unit,
     onPickAvatar: () -> Unit,
     onPickCommunityAudio: () -> Unit,
@@ -215,10 +225,13 @@ fun AppRoot(
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var communityOpen by rememberSaveable { mutableStateOf(false) }
     var friendsOpen by rememberSaveable { mutableStateOf(false) }
+    var audioLabOpen by rememberSaveable { mutableStateOf(false) }
+    var artistPageName by rememberSaveable { mutableStateOf<String?>(null) }
 
     var reviewTrack by remember { mutableStateOf<Track?>(null) }
     var shareTarget by remember { mutableStateOf<SharePayload?>(null) }
     var addToPlaylistTrack by remember { mutableStateOf<Track?>(null) }
+    var linkingPlatform by remember { mutableStateOf<MusicPlatform?>(null) }
 
     var homeSections by remember { mutableStateOf<List<HomeSection>>(emptyList()) }
     var genreSections by remember { mutableStateOf<List<HomeSection>>(emptyList()) }
@@ -227,9 +240,28 @@ fun AppRoot(
     var homeError by remember { mutableStateOf<String?>(null) }
 
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    var searchSuggestions by remember { mutableStateOf<List<String>>(emptyList()) }
     var searchResults by remember { mutableStateOf<List<Track>>(emptyList()) }
     var searchLoading by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf<String?>(null) }
+
+    // Gợi ý tìm kiếm tức thì mỗi khi người dùng gõ (vd: gõ "dang" -> hiện gợi ý có "đang" / "dangrangto"...)
+    LaunchedEffect(searchQuery) {
+        val q = searchQuery.trim()
+        if (q.isEmpty()) {
+            searchSuggestions = emptyList()
+            return@LaunchedEffect
+        }
+        delay(220L)
+        searchSuggestions = InnerTubeClient.fetchSearchSuggestions(q)
+    }
+
+    // Mỗi lần vào app ở chế độ khách sẽ tự tạo mã tên khách ngẫu nhiên user********
+    LaunchedEffect(cloud.session == null && cloud.guestMode) {
+        if (cloud.session == null && cloud.guestMode) {
+            libraryStore.assignRandomGuestName()
+        }
+    }
 
     val scope = rememberCoroutineScope()
 
@@ -289,6 +321,7 @@ fun AppRoot(
     fun runSearch(raw: String) {
         val q = raw.trim()
         searchQuery = q
+        searchSuggestions = emptyList()
         if (q.isEmpty()) {
             searchResults = emptyList()
             searchError = null
@@ -314,92 +347,7 @@ fun AppRoot(
         loadGenreMix(library.profile.selectedGenres)
     }
 
-    if (cloud.session == null && !cloud.guestMode) {
-        GoogleLoginScreen(
-            cloud = cloud,
-            onSignInGoogle = onSignInGoogle,
-            onContinueGuest = { supabaseSync.continueAsGuest() },
-        )
-        return
-    }
-
-    if (pinEnabled && !appUnlocked) {
-        PinLockScreen(
-            profileName = library.profile.name,
-            avatarPath = library.profile.avatarPath,
-            biometricEnabled = biometricEnabled,
-            onVerifyPin = { securityManager.verifyPin(accountKey, it) },
-            onRequestBiometric = onRequestBiometricUnlock,
-            onUnlocked = { appUnlocked = true },
-            onSignOut = {
-                supabaseSync.signOut(globalAllDevices = false)
-                appUnlocked = true
-            },
-        )
-        return
-    }
-
-    if (!library.profile.onboardingDone) {
-        GenreOnboardingScreen(
-            initialSelected = library.profile.selectedGenres,
-            isEditMode = false,
-            onSave = { picked -> libraryStore.saveGenres(picked, markOnboarded = true) },
-            onCancel = { libraryStore.saveGenres(emptyList(), markOnboarded = true) },
-        )
-        return
-    }
-
-    BackHandler(
-        enabled = editingGenres || recapOpen || settingsOpen || communityOpen || friendsOpen || playerExpanded
-    ) {
-        when {
-            editingGenres -> editingGenres = false
-            recapOpen -> recapOpen = false
-            settingsOpen -> settingsOpen = false
-            communityOpen -> communityOpen = false
-            friendsOpen -> friendsOpen = false
-            playerExpanded -> playerExpanded = false
-        }
-    }
-
-    val uiStyle = library.profile.uiStyle
-    val lowSpec = library.profile.lowSpecMode
-    val isGlass = uiStyle == UiStyle.LIQUID_GLASS
-    val strings = remember(library.profile.language) { stringsFor(library.profile.language) }
-    val activeAccent = if (playback.currentTrack != null) playback.accentTint else Color(0xFF173D32)
-
-    val topGlow by animateColorAsState(
-        targetValue = when {
-            isGlass -> activeAccent.copy(alpha = 0.44f)
-            playback.currentTrack != null -> playback.accentTint.copy(alpha = 0.28f)
-            else -> Color.Transparent
-        },
-        animationSpec = tween(if (lowSpec) 140 else 420),
-        label = "homeGlow",
-    )
-    val glassMid by animateColorAsState(
-        targetValue = lerp(Color(0xFF0A111A), activeAccent, 0.20f),
-        animationSpec = tween(if (lowSpec) 140 else 420),
-        label = "glassMid",
-    )
-
-    val visibleSections = remember(genreSections, homeSections, library.dislikedIds) {
-        val merged = genreSections + homeSections
-        merged.mapNotNull { sec ->
-            val kept = sec.tracks.filterNot { it.id in library.dislikedIds }
-            if (kept.isEmpty()) null else sec.copy(tracks = kept)
-        }
-    }
-    val visibleLocal = remember(localTracks, library.dislikedIds) {
-        localTracks.filterNot { it.id in library.dislikedIds }
-    }
-    val visibleSearch = remember(searchResults, library.dislikedIds) {
-        searchResults.filterNot { it.id in library.dislikedIds }
-    }
-
-    val contentBottomInset = if (playback.currentTrack != null) 168.dp else 104.dp
-
-    // Hộp thoại thông báo cập nhật mới mỗi khi vào app
+    // Luôn hiển thị hộp thoại thông báo cập nhật mới ở mọi màn hình khi bản hiện tại cũ hơn (kèm nút ẩn trong hôm nay)
     val startupUpdate = updateState.available
     if (startupUpdate != null && updateState.showStartupDialog) {
         val sizeMb = if (startupUpdate.sizeBytes > 0L) {
@@ -477,11 +425,111 @@ fun AppRoot(
         )
     }
 
+    if (cloud.session == null && !cloud.guestMode) {
+        GoogleLoginScreen(
+            cloud = cloud,
+            onSignInGoogle = onSignInGoogle,
+            onContinueGuest = {
+                libraryStore.assignRandomGuestName()
+                supabaseSync.continueAsGuest()
+            },
+        )
+        return
+    }
+
+    if (pinEnabled && !appUnlocked) {
+        PinLockScreen(
+            profileName = library.profile.name,
+            avatarPath = library.profile.avatarPath,
+            biometricEnabled = biometricEnabled,
+            onVerifyPin = { securityManager.verifyPin(accountKey, it) },
+            onRequestBiometric = onRequestBiometricUnlock,
+            onUnlocked = { appUnlocked = true },
+            onSignOut = {
+                supabaseSync.signOut(globalAllDevices = false)
+                appUnlocked = true
+            },
+        )
+        return
+    }
+
+    if (!library.profile.onboardingDone) {
+        GenreOnboardingScreen(
+            initialSelected = library.profile.selectedGenres,
+            isEditMode = false,
+            onSave = { picked -> libraryStore.saveGenres(picked, markOnboarded = true) },
+            onCancel = { libraryStore.saveGenres(emptyList(), markOnboarded = true) },
+        )
+        return
+    }
+
+    BackHandler(
+        enabled = artistPageName != null || audioLabOpen || editingGenres || recapOpen || settingsOpen || communityOpen || friendsOpen || playerExpanded
+    ) {
+        when {
+            artistPageName != null -> artistPageName = null
+            audioLabOpen -> audioLabOpen = false
+            editingGenres -> editingGenres = false
+            recapOpen -> recapOpen = false
+            settingsOpen -> settingsOpen = false
+            communityOpen -> communityOpen = false
+            friendsOpen -> friendsOpen = false
+            playerExpanded -> playerExpanded = false
+        }
+    }
+
+    val uiStyle = library.profile.uiStyle
+    val lowSpec = library.profile.lowSpecMode
+    val isGlass = uiStyle == UiStyle.LIQUID_GLASS
+    val strings = remember(library.profile.language) { stringsFor(library.profile.language) }
+    val activeAccent = if (playback.currentTrack != null) playback.accentTint else Color(0xFF173D32)
+
+    val topGlow by animateColorAsState(
+        targetValue = when {
+            isGlass -> activeAccent.copy(alpha = 0.44f)
+            playback.currentTrack != null -> playback.accentTint.copy(alpha = 0.28f)
+            else -> Color.Transparent
+        },
+        animationSpec = tween(if (lowSpec) 140 else 420),
+        label = "homeGlow",
+    )
+    val glassMid by animateColorAsState(
+        targetValue = lerp(Color(0xFF0A111A), activeAccent, 0.20f),
+        animationSpec = tween(if (lowSpec) 140 else 420),
+        label = "glassMid",
+    )
+
+    val visibleSections = remember(genreSections, homeSections, library.dislikedIds) {
+        val merged = genreSections + homeSections
+        merged.mapNotNull { sec ->
+            val kept = sec.tracks.filterNot { it.id in library.dislikedIds }
+            if (kept.isEmpty()) null else sec.copy(tracks = kept)
+        }
+    }
+    val visibleLocal = remember(localTracks, library.dislikedIds) {
+        localTracks.filterNot { it.id in library.dislikedIds }
+    }
+    val visibleSearch = remember(searchResults, library.dislikedIds) {
+        searchResults.filterNot { it.id in library.dislikedIds }
+    }
+
+    val contentBottomInset = if (playback.currentTrack != null) 168.dp else 104.dp
+
     CompositionLocalProvider(
         LocalUiStyle provides uiStyle,
         LocalLowSpecMode provides lowSpec,
         LocalStrings provides strings,
     ) {
+        // Hộp thoại Liên kết nền tảng nhạc thật (YouTube Music / Spotify / SoundCloud / Tidal)
+        linkingPlatform?.let { plat ->
+            LinkPlatformDialog(
+                platform = plat,
+                existing = library.linkedCollections.firstOrNull { it.platform == plat.name },
+                onLinked = { col -> libraryStore.saveLinkedCollection(col) },
+                onUnlink = { p -> libraryStore.unlinkPlatform(p) },
+                onDismiss = { linkingPlatform = null },
+            )
+        }
         // Hộp thoại Đánh giá bài hát (chấm sao 1..5 bước 0.5 rồi mới mở bình luận)
         reviewTrack?.let { target ->
             TrackReviewDialog(
@@ -582,7 +630,7 @@ fun AppRoot(
                         HomeScreen(
                             profileName = library.profile.name,
                             avatarPath = library.profile.avatarPath,
-                            linkedPlatforms = library.profile.linkedPlatforms,
+                            linkedCollections = library.linkedCollections,
                             playback = playback,
                             sections = visibleSections,
                             communityTrending = communityTrending,
@@ -615,6 +663,7 @@ fun AppRoot(
 
                     NavTab.SEARCH -> SearchScreen(
                         query = searchQuery,
+                        suggestions = searchSuggestions,
                         onQueryChange = { searchQuery = it },
                         onSubmit = { runSearch(searchQuery) },
                         onPickHistory = { runSearch(it) },
@@ -660,17 +709,37 @@ fun AppRoot(
                         cloud = cloud,
                         onPickAvatar = onPickAvatar,
                         onRename = { libraryStore.updateProfileName(it) },
+                        onChangeProfileCardColor = { libraryStore.updateProfileCardColor(it) },
                         onEditGenres = { editingGenres = true },
                         onOpenRecap = { recapOpen = true },
                         onOpenSettings = { settingsOpen = true },
                         onOpenCommunity = { communityOpen = true },
                         onOpenFriends = { friendsOpen = true },
+                        onOpenAudioLab = { audioLabOpen = true },
                         onSignInGoogle = onSignInGoogle,
                         onSyncNow = { supabaseSync.syncNow() },
                         onSignOut = { supabaseSync.signOut(globalAllDevices = false) },
                         bottomInset = contentBottomInset,
                     )
                 }
+            }
+
+            // Dynamic Island nổi phía trên màn hình (bật/tắt trong Cài đặt)
+            AnimatedVisibility(
+                visible = library.profile.dynamicIslandEnabled && playback.currentTrack != null && !playerExpanded,
+                enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { -it },
+                exit = fadeOut(tween(140)) + slideOutVertically(tween(180)) { -it },
+                modifier = Modifier.align(Alignment.TopCenter),
+            ) {
+                DynamicIslandPill(
+                    playback = playback,
+                    progress = progress,
+                    artStyle = library.profile.notifArtStyle,
+                    onTogglePlay = { playerController.togglePlayPause() },
+                    onPrev = { playerController.previous() },
+                    onNext = { playerController.next() },
+                    onOpenFull = { playerExpanded = true },
+                )
             }
 
             Column(
@@ -692,7 +761,7 @@ fun AppRoot(
                 )
             }
 
-            // Màn Cài đặt (Ngôn ngữ, Máy yếu, Đồng hồ, Liên kết nhạc, Sao lưu, Bảo mật, Nhạc ẩn)
+            // Màn Cài đặt (Ngôn ngữ, Máy yếu, Đồng hồ, Thông báo & Dynamic Island, Liên kết nhạc thật, Sao lưu, PIN, Nhạc ẩn)
             AnimatedVisibility(
                 visible = settingsOpen,
                 enter = if (lowSpec) fadeIn(tween(110)) else slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { it / 2 } + fadeIn(tween(180)),
@@ -704,12 +773,20 @@ fun AppRoot(
                     updateState = updateState,
                     pinEnabled = pinEnabled,
                     biometricEnabled = biometricEnabled,
+                    hasNotifPermission = hasNotifPermission,
                     onBack = { settingsOpen = false },
+                    onRequestNotifPermission = onRequestNotifPermission,
                     onChangeLanguage = { libraryStore.updateLanguage(it) },
                     onChangeUiStyle = { libraryStore.updateUiStyle(it) },
                     onToggleLowSpec = { libraryStore.updateLowSpecMode(it) },
                     onChangeClockStyle = { libraryStore.updateClockStyle(it) },
-                    onToggleLinkedPlatform = { libraryStore.toggleLinkedPlatform(it) },
+                    onChangeNotifArtStyle = { style ->
+                        libraryStore.updateNotifArtStyle(style)
+                        playerController.refreshNotificationArtwork()
+                    },
+                    onToggleDynamicIsland = { libraryStore.updateDynamicIslandEnabled(it) },
+                    onOpenLinkPlatform = { plat -> linkingPlatform = plat },
+                    onOpenAudioLab = { audioLabOpen = true },
                     onRestoreDisliked = { libraryStore.toggleDislike(it) },
                     onSyncNow = { supabaseSync.syncNow() },
                     onSignOutAllDevices = { supabaseSync.signOut(globalAllDevices = true) },
@@ -722,6 +799,7 @@ fun AppRoot(
                         }
                         ok
                     },
+                    onVerifyPin = { pin -> securityManager.verifyPin(accountKey, pin) },
                     onClearPin = { pin ->
                         val res = securityManager.verifyPin(accountKey, pin)
                         if (res is PinVerifyResult.Success) {
@@ -841,12 +919,56 @@ fun AppRoot(
                     onOpenReview = { reviewTrack = it },
                     onOpenShare = { t -> shareTarget = SharePayload("bài hát", t.title, t.artist, listOf(t)) },
                     onAddToPlaylist = { addToPlaylistTrack = it },
+                    onOpenArtist = { artist ->
+                        playerExpanded = false
+                        artistPageName = artist
+                    },
+                    onOpenAudioLab = { audioLabOpen = true },
                 )
+            }
+
+            // Phòng thí nghiệm âm thanh (Audio Lab: EQ 5 dải tần, Bass Boost, 3D & tốc độ)
+            AnimatedVisibility(
+                visible = audioLabOpen,
+                enter = if (lowSpec) fadeIn(tween(110)) else slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { it / 2 } + fadeIn(tween(180)),
+                exit = if (lowSpec) fadeOut(tween(90)) else slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) { it / 2 } + fadeOut(tween(140)),
+            ) {
+                AudioLabScreen(
+                    settings = library.profile.audioLab,
+                    onUpdate = { next ->
+                        libraryStore.updateAudioLab(next)
+                        playerController.applyAudioLab(next)
+                    },
+                    onBack = { audioLabOpen = false },
+                )
+            }
+
+            // Trang Nghệ sĩ (mở khi bấm vào tên tác giả lúc đang nghe nhạc)
+            AnimatedVisibility(
+                visible = artistPageName != null,
+                enter = if (lowSpec) fadeIn(tween(110)) else slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { it / 2 } + fadeIn(tween(180)),
+                exit = if (lowSpec) fadeOut(tween(90)) else slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) { it / 2 } + fadeOut(tween(140)),
+            ) {
+                artistPageName?.let { artist ->
+                    ArtistDetailScreen(
+                        artistName = artist,
+                        activeTrackId = playback.currentTrack?.id,
+                        likedIds = library.likedIds,
+                        playCountOf = library::playCountOf,
+                        onBack = { artistPageName = null },
+                        onPlay = { t, list, origin -> playerController.playTrack(t, list, origin) },
+                        onToggleLike = ::toggleLikeSynced,
+                        onDislike = { playerController.dislikeTrack(it) },
+                    )
+                }
             }
         }
     }
 }
 
+/**
+ * Thanh công cụ dưới cùng với chỉ báo trượt ngang mượt (spring slide) khi chuyển qua lại giữa các tab!
+ */
 @Composable
 private fun BottomNavBar(
     current: NavTab,
@@ -854,7 +976,9 @@ private fun BottomNavBar(
     onSelect: (NavTab) -> Unit,
 ) {
     val isGlass = LocalUiStyle.current == UiStyle.LIQUID_GLASS
+    val lowSpec = LocalLowSpecMode.current
     val str = LocalStrings.current
+    val tabs = NavTab.entries
     fun tabLabel(tab: NavTab): String = when (tab) {
         NavTab.HOME -> str.tabHome
         NavTab.SEARCH -> str.tabSearch
@@ -862,65 +986,72 @@ private fun BottomNavBar(
         NavTab.PROFILE -> str.tabProfile
     }
 
-    if (isGlass) {
-        Box(
+    val containerMod = if (isGlass) {
+        Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .glassSurface(cornerRadius = 26.dp, elevated = true, tint = accentTint)
+    } else {
+        Modifier
+            .fillMaxWidth()
+            .background(Color(0xF209090C))
+            .navigationBarsPadding()
+    }
+
+    Box(modifier = containerMod) {
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 6.dp)
-                .glassSurface(cornerRadius = 26.dp, elevated = true, tint = accentTint),
+                .padding(horizontal = 6.dp, vertical = 6.dp),
         ) {
-            Row(
+            val slotWidth = maxWidth / tabs.size
+            val indicatorOffset by animateDpAsState(
+                targetValue = slotWidth * current.ordinal,
+                animationSpec = if (lowSpec) tween(160) else spring(dampingRatio = 0.78f, stiffness = 420f),
+                label = "navSlide",
+            )
+            // Viên thuốc chỉ báo trượt ngang mượt qua từng mục khi đổi tab
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                    .offset(x = indicatorOffset)
+                    .width(slotWidth)
+                    .height(52.dp)
+                    .padding(horizontal = 4.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(
+                        if (isGlass) Color.White.copy(alpha = 0.18f)
+                        else OledColors.Accent.copy(alpha = 0.16f)
+                    )
+                    .border(
+                        width = 0.8.dp,
+                        color = if (isGlass) Color.White.copy(alpha = 0.30f) else OledColors.Accent.copy(alpha = 0.35f),
+                        shape = RoundedCornerShape(18.dp),
+                    )
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                NavTab.entries.forEach { tab ->
+                tabs.forEach { tab ->
                     val selected = tab == current
                     val label = tabLabel(tab)
-                    val tint = if (selected) Color.White else Color.White.copy(alpha = 0.65f)
+                    val tint = when {
+                        selected && isGlass -> Color.White
+                        selected -> OledColors.Accent
+                        isGlass -> Color.White.copy(alpha = 0.65f)
+                        else -> OledColors.TextSecondary
+                    }
                     Column(
                         modifier = Modifier
+                            .weight(1f)
+                            .height(52.dp)
                             .clip(RoundedCornerShape(18.dp))
-                            .background(if (selected) Color.White.copy(alpha = 0.16f) else Color.Transparent)
-                            .clickable { onSelect(tab) }
-                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                            .clickable { onSelect(tab) },
                         horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
                     ) {
                         Icon(tab.icon, contentDescription = label, tint = tint, modifier = Modifier.size(22.dp))
-                        Spacer(Modifier.height(2.dp))
-                        Text(label, color = tint, fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
-                    }
-                }
-            }
-        }
-    } else {
-        Surface(
-            color = Color(0xF209090C),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                NavTab.entries.forEach { tab ->
-                    val selected = tab == current
-                    val label = tabLabel(tab)
-                    val tint = if (selected) OledColors.TextPrimary else OledColors.TextSecondary
-                    Column(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable { onSelect(tab) }
-                            .padding(horizontal = 14.dp, vertical = 6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Icon(tab.icon, contentDescription = label, tint = tint, modifier = Modifier.size(23.dp))
                         Spacer(Modifier.height(2.dp))
                         Text(label, color = tint, fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
                     }
@@ -934,7 +1065,7 @@ private fun BottomNavBar(
 private fun HomeScreen(
     profileName: String,
     avatarPath: String?,
-    linkedPlatforms: List<String>,
+    linkedCollections: List<LinkedCollection>,
     playback: PlaybackUiState,
     sections: List<HomeSection>,
     communityTrending: List<CommunityUpload>,
@@ -1152,27 +1283,29 @@ private fun HomeScreen(
             }
         }
 
-        // Tuyển tập bài hát — CHỈ xuất hiện khi đã liên kết YouTube Music / Spotify / SoundCloud / Tidal trong Cài đặt
-        if (linkedPlatforms.isNotEmpty() && sections.isNotEmpty()) {
-            item(key = "linked_collections_head") {
-                SectionHeader("${str.collections} (${linkedPlatforms.size} nền tảng)")
-            }
-            item(key = "linked_collections_row") {
-                val colTracks = remember(sections) { sections.flatMap { it.tracks }.distinctBy { it.id }.take(12) }
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    items(colTracks, key = { "col:${it.id}" }) { track ->
-                        QuickCard(
-                            track = track,
-                            isActive = track.id == activeTrackId,
-                            playCount = playCountOf(track.id),
-                            onClick = { onPlay(track, colTracks, QueueOrigin.PLAYLIST) },
-                        )
-                    }
+        // Tuyển tập bài hát THẬT — CHỈ xuất hiện khi đã liên kết & nhập playlist từ YouTube Music / Spotify / SoundCloud / Tidal
+        if (linkedCollections.isNotEmpty()) {
+            val colTracks = remember(linkedCollections) { linkedCollections.flatMap { it.tracks }.distinctBy { it.id }.take(16) }
+            if (colTracks.isNotEmpty()) {
+                item(key = "linked_collections_head") {
+                    SectionHeader("${str.collections} (${linkedCollections.joinToString(" · ") { it.title }})")
                 }
-                Spacer(Modifier.height(10.dp))
+                item(key = "linked_collections_row") {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(colTracks, key = { "col:${it.id}" }) { track ->
+                            QuickCard(
+                                track = track,
+                                isActive = track.id == activeTrackId,
+                                playCount = playCountOf(track.id),
+                                onClick = { onPlay(track, colTracks, QueueOrigin.PLAYLIST) },
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                }
             }
         }
 
@@ -1348,6 +1481,7 @@ private fun QuickCard(
 @Composable
 private fun SearchScreen(
     query: String,
+    suggestions: List<String>,
     onQueryChange: (String) -> Unit,
     onSubmit: () -> Unit,
     onPickHistory: (String) -> Unit,
@@ -1426,6 +1560,29 @@ private fun SearchScreen(
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(bottom = bottomInset),
         ) {
+            // Gợi ý tìm kiếm tức thì theo từ đang gõ (vd: gõ "dang" -> hiện các từ khoá gợi ý có "đang" / "dangrangto"...)
+            if (query.isNotBlank() && suggestions.isNotEmpty() && !loading) {
+                items(suggestions, key = { "sug:$it" }) { sug ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                kb?.hide()
+                                onPickHistory(sug)
+                            }
+                            .padding(horizontal = 16.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.Search, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Text(sug, color = OledColors.TextPrimary, fontSize = 15.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        IconButton(onClick = { onQueryChange(sug) }, modifier = Modifier.size(30.dp)) {
+                            Icon(Icons.Rounded.NorthWest, contentDescription = "Điền", tint = OledColors.TextSecondary, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+            }
+
             if (query.isBlank() && onlineResults.isEmpty()) {
                 if (history.isNotEmpty()) {
                     item(key = "hist_head") { SectionHeader(str.recentSearches) }
@@ -1548,7 +1705,7 @@ private fun LibraryScreen(
 ) {
     val str = LocalStrings.current
     val scope = rememberCoroutineScope()
-    val hasLinked = library.profile.linkedPlatforms.isNotEmpty()
+    val hasLinked = library.linkedCollections.isNotEmpty()
     val availableFilters = remember(hasLinked) {
         buildList {
             add(LibraryFilter.LIKED)
@@ -1957,15 +2114,28 @@ private fun LibraryScreen(
             }
 
             LibraryFilter.COLLECTIONS -> {
-                val colTracks = remember(library) { (library.liked + library.recent).distinctBy { it.id } }
+                val colTracks = remember(library.linkedCollections) {
+                    library.linkedCollections.flatMap { it.tracks }.distinctBy { it.id }
+                }
+                val titles = remember(library.linkedCollections) {
+                    library.linkedCollections.joinToString(" · ") { it.title }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Đã liên kết: ${library.profile.linkedPlatforms.joinToString(", ")}", color = OledColors.Accent, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text(
+                        text = titles.ifBlank { "Tuyển tập đã liên kết" },
+                        color = OledColors.Accent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
                     if (colTracks.isNotEmpty()) {
-                        TextButton(onClick = { onSharePlaylist("tuyển tập", "Tuyển tập của ${library.profile.name}", "${colTracks.size} bài", colTracks) }) {
+                        TextButton(onClick = { onSharePlaylist("tuyển tập", titles.ifBlank { "Tuyển tập" }, "${colTracks.size} bài", colTracks) }) {
                             Text("Chia sẻ", color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                     }

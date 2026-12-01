@@ -56,9 +56,19 @@ class AppUpdater(private val context: Context) {
 
     private val _state = MutableStateFlow(UpdateUiState())
     val state: StateFlow<UpdateUiState> = _state.asStateFlow()
+    @Volatile private var lastCheckMs: Long = 0L
 
     init {
         checkForUpdate(manual = false)
+    }
+
+    /** Kiểm tra lại khi mở app từ nền (nếu đã quá 45s từ lần kiểm tra gần nhất). */
+    fun checkOnResumeIfStale() {
+        val st = _state.value
+        if (st.checking || st.downloading || st.showStartupDialog) return
+        if (System.currentTimeMillis() - lastCheckMs > 45_000L) {
+            checkForUpdate(manual = false)
+        }
     }
 
     /** Đóng hộp thoại trong phiên hiện tại (mở lại app vẫn sẽ nhắc). */
@@ -74,6 +84,7 @@ class AppUpdater(private val context: Context) {
 
     fun checkForUpdate(manual: Boolean = true) {
         if (_state.value.checking || _state.value.downloading) return
+        lastCheckMs = System.currentTimeMillis()
         _state.update {
             it.copy(
                 checking = true,

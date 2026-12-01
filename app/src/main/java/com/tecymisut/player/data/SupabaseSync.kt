@@ -260,7 +260,7 @@ class SupabaseSync(
             .build()
         http.newCall(req).execute().use { resp ->
             val text = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) error("Supabase pull HTTP ${resp.code}")
+            if (!resp.isSuccessful) error("Đồng bộ tải về lỗi (HTTP ${resp.code})")
             val arr = JSONArray(text)
             if (arr.length() == 0) {
                 serverRootCache = JSONObject()
@@ -299,7 +299,7 @@ class SupabaseSync(
             .header("Prefer", "resolution=merge-duplicates,return=minimal")
             .build()
         http.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) error("Supabase upload HTTP ${resp.code}")
+            if (!resp.isSuccessful) error("Sao lưu đám mây lỗi (HTTP ${resp.code})")
             serverRootCache = mergedData
         }
     }

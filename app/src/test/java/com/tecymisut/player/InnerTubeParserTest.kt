@@ -4,11 +4,13 @@ import com.tecymisut.player.data.AppUpdater
 import com.tecymisut.player.data.InnerTubeClient
 import com.tecymisut.player.data.LibraryStore
 import com.tecymisut.player.data.LyricsClient
+import com.tecymisut.player.data.PlatformImporter
 import com.tecymisut.player.data.SecurityManager
 import com.tecymisut.player.data.SocialClient
 import com.tecymisut.player.data.SupabaseSync
 import com.tecymisut.player.model.GENRE_QUERIES
 import com.tecymisut.player.model.ListenEvent
+import com.tecymisut.player.model.MusicPlatform
 import com.tecymisut.player.model.RecapPeriod
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.TrackSource
@@ -274,5 +276,21 @@ class InnerTubeParserTest {
         assertEquals(false, SocialClient.isValidHalfStarRating(5.5f))
 
         assertEquals("USR#ABC1234567", SocialClient.friendCodeOf("abc12345-6789-ffff"))
+    }
+
+    @Test
+    fun searchSuggestions_platformImporter_andGuestName_workCorrectly() {
+        val raw = """window.google.ac.h(["dang",[["đang",0],["dangrangto",0],["đắng lòng thanh niên",0]]])"""
+        val sugs = InnerTubeClient.parseSearchSuggestions(raw)
+        assertEquals(listOf("đang", "dangrangto", "đắng lòng thanh niên"), sugs)
+
+        assertTrue(PlatformImporter.isValidPlatformUrl(MusicPlatform.YOUTUBE_MUSIC, "https://music.youtube.com/playlist?list=PL1234567890abcdef"))
+        assertEquals("PL1234567890abcdef", PlatformImporter.extractYouTubePlaylistId("https://music.youtube.com/playlist?list=PL1234567890abcdef&si=xyz"))
+        assertTrue(PlatformImporter.isValidPlatformUrl(MusicPlatform.SPOTIFY, "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M"))
+        assertEquals("playlist/37i9dQZF1DXcBWIGoYBM5M", PlatformImporter.extractSpotifyPath("https://open.spotify.com/intl-vi/playlist/37i9dQZF1DXcBWIGoYBM5M?si=1"))
+        assertEquals(false, PlatformImporter.isValidPlatformUrl(MusicPlatform.SPOTIFY, "https://example.com/nope"))
+
+        val guest = LibraryStore.generateGuestName()
+        assertTrue(Regex("^user\\d{8}$").matches(guest))
     }
 }

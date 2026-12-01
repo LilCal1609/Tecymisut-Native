@@ -4,8 +4,11 @@ import android.content.Context
 import android.net.Uri
 import com.tecymisut.player.model.AppLanguage
 import com.tecymisut.player.model.ArtistStat
+import com.tecymisut.player.model.AudioLabSettings
 import com.tecymisut.player.model.ClockStyle
+import com.tecymisut.player.model.LinkedCollection
 import com.tecymisut.player.model.ListenEvent
+import com.tecymisut.player.model.NotifArtStyle
 import com.tecymisut.player.model.RecapPeriod
 import com.tecymisut.player.model.RecapSummary
 import com.tecymisut.player.model.Track
@@ -31,6 +34,7 @@ data class LibrarySnapshot(
     val disliked: List<Track> = emptyList(),
     val recent: List<Track> = emptyList(),
     val playlists: List<UserPlaylist> = emptyList(),
+    val linkedCollections: List<LinkedCollection> = emptyList(),
     val searchHistory: List<String> = emptyList(),
     val profile: UserProfile = UserProfile(),
     val listenEvents: List<ListenEvent> = emptyList(),
@@ -168,6 +172,56 @@ class LibraryStore(private val context: Context) {
         commit(cur.copy(profile = cur.profile.copy(vinylMode = !cur.profile.vinylMode)))
     }
 
+    fun assignRandomGuestName() {
+        val cur = _state.value
+        commit(cur.copy(profile = cur.profile.copy(name = generateGuestName())))
+    }
+
+    fun updateNotifArtStyle(style: NotifArtStyle) {
+        val cur = _state.value
+        if (cur.profile.notifArtStyle == style) return
+        commit(cur.copy(profile = cur.profile.copy(notifArtStyle = style)))
+    }
+
+    fun updateDynamicIslandEnabled(enabled: Boolean) {
+        val cur = _state.value
+        if (cur.profile.dynamicIslandEnabled == enabled) return
+        commit(cur.copy(profile = cur.profile.copy(dynamicIslandEnabled = enabled)))
+    }
+
+    fun updateProfileCardColor(colorHex: Long) {
+        val cur = _state.value
+        if (cur.profile.profileCardColorHex == colorHex) return
+        commit(cur.copy(profile = cur.profile.copy(profileCardColorHex = colorHex)))
+    }
+
+    fun updateAudioLab(lab: AudioLabSettings) {
+        val cur = _state.value
+        commit(cur.copy(profile = cur.profile.copy(audioLab = lab)))
+    }
+
+    fun saveLinkedCollection(collection: LinkedCollection) {
+        val cur = _state.value
+        val nextCols = listOf(collection) + cur.linkedCollections.filterNot { it.platform == collection.platform }
+        val nextPlats = (cur.profile.linkedPlatforms + collection.platform).distinct()
+        commit(
+            cur.copy(
+                linkedCollections = nextCols,
+                profile = cur.profile.copy(linkedPlatforms = nextPlats),
+            )
+        )
+    }
+
+    fun unlinkPlatform(platformName: String) {
+        val cur = _state.value
+        commit(
+            cur.copy(
+                linkedCollections = cur.linkedCollections.filterNot { it.platform == platformName },
+                profile = cur.profile.copy(linkedPlatforms = cur.profile.linkedPlatforms - platformName),
+            )
+        )
+    }
+
     fun createPlaylist(name: String, initialTrack: Track? = null) {
         val clean = name.trim().take(48)
         if (clean.isEmpty()) return
@@ -294,11 +348,13 @@ class LibraryStore(private val context: Context) {
         val mergedJoined = listOf(lp.joinedAtMs, cp.joinedAtMs).filter { it > 0L }.minOrNull() ?: System.currentTimeMillis()
 
         val mergedPlaylists = (cur.playlists + cloud.playlists).distinctBy { it.id }
+        val mergedLinked = (cur.linkedCollections + cloud.linkedCollections).distinctBy { it.platform }
         val next = LibrarySnapshot(
             liked = mergedLiked.filterNot { it.id in dislikedSet },
             disliked = mergedDisliked,
             recent = mergedRecent,
             playlists = mergedPlaylists,
+            linkedCollections = mergedLinked,
             searchHistory = mergedHistory,
             profile = UserProfile(
                 name = mergedName,
@@ -310,9 +366,13 @@ class LibraryStore(private val context: Context) {
                 language = lp.language,
                 lowSpecMode = lp.lowSpecMode,
                 clockStyle = lp.clockStyle,
-                linkedPlatforms = (lp.linkedPlatforms + cp.linkedPlatforms).distinct(),
+                linkedPlatforms = (lp.linkedPlatforms + cp.linkedPlatforms + mergedLinked.map { it.platform }).distinct(),
                 lyricsOffsetMs = lp.lyricsOffsetMs,
                 vinylMode = lp.vinylMode,
+                notifArtStyle = lp.notifArtStyle,
+                dynamicIslandEnabled = lp.dynamicIslandEnabled,
+                profileCardColorHex = lp.profileCardColorHex,
+                audioLab = lp.audioLab,
             ),
             listenEvents = mergedEvents,
         )
@@ -358,8 +418,20 @@ class LibraryStore(private val context: Context) {
     }
 
     companion object {
+        fun generateGuestName(): String =
+            "user" + String.format(java.util.Locale.US, "%08d", java.security.SecureRandom().nextInt(100_000_000))
+
         fun encodeSnapshot(snapshot: LibrarySnapshot): JSONObject {
             val avatarToStore = snapshot.profile.avatarPath
+            val lab = snapshot.profile.audioLab
+            val labJson = JSONObject()
+                .put("enabled", lab.enabled)
+                .put("preset", lab.preset)
+                .put("bassBoost", lab.bassBoost)
+                .put("virtualizer", lab.virtualizer)
+                .put("bandLevels", JSONArray(lab.bandLevels))
+                .put("playbackSpeed", lab.playbackSpeed.toDouble())
+
             val profJson = JSONObject()
                 .put("name", snapshot.profile.name)
                 .put("avatarPath", avatarToStore)
@@ -373,6 +445,10 @@ class LibraryStore(private val context: Context) {
                 .put("linkedPlatforms", JSONArray(snapshot.profile.linkedPlatforms))
                 .put("lyricsOffsetMs", snapshot.profile.lyricsOffsetMs)
                 .put("vinylMode", snapshot.profile.vinylMode)
+                .put("notifArtStyle", snapshot.profile.notifArtStyle.name)
+                .put("dynamicIslandEnabled", snapshot.profile.dynamicIslandEnabled)
+                .put("profileCardColorHex", snapshot.profile.profileCardColorHex)
+                .put("audioLab", labJson)
 
             val playlistsArr = JSONArray().apply {
                 snapshot.playlists.forEach { pl ->
@@ -385,11 +461,24 @@ class LibraryStore(private val context: Context) {
                 }
             }
 
+            val linkedArr = JSONArray().apply {
+                snapshot.linkedCollections.forEach { col ->
+                    put(
+                        JSONObject()
+                            .put("platform", col.platform)
+                            .put("title", col.title)
+                            .put("sourceUrl", col.sourceUrl)
+                            .put("tracks", encodeTracksStatic(col.tracks))
+                    )
+                }
+            }
+
             return JSONObject()
                 .put("liked", encodeTracksStatic(snapshot.liked))
                 .put("disliked", encodeTracksStatic(snapshot.disliked))
                 .put("recent", encodeTracksStatic(snapshot.recent))
                 .put("playlists", playlistsArr)
+                .put("linkedCollections", linkedArr)
                 .put("searchHistory", JSONArray(snapshot.searchHistory))
                 .put("profile", profJson)
                 .put("listenEvents", encodeEventsStatic(snapshot.listenEvents))
@@ -401,6 +490,22 @@ class LibraryStore(private val context: Context) {
                 val style = runCatching { UiStyle.valueOf(profObj.optString("uiStyle")) }.getOrDefault(UiStyle.DEFAULT)
                 val lang = runCatching { AppLanguage.valueOf(profObj.optString("language")) }.getOrDefault(AppLanguage.VI)
                 val clock = runCatching { ClockStyle.valueOf(profObj.optString("clockStyle")) }.getOrDefault(ClockStyle.DIGITAL)
+                val notifStyle = runCatching { NotifArtStyle.valueOf(profObj.optString("notifArtStyle")) }.getOrDefault(NotifArtStyle.NORMAL)
+                val labObj = profObj.optJSONObject("audioLab")
+                val lab = if (labObj != null) {
+                    val bandsArr = labObj.optJSONArray("bandLevels")
+                    val bands = if (bandsArr != null && bandsArr.length() == 5) {
+                        (0 until 5).map { bandsArr.optInt(it, 0).coerceIn(-12, 12) }
+                    } else listOf(0, 0, 0, 0, 0)
+                    AudioLabSettings(
+                        enabled = labObj.optBoolean("enabled", false),
+                        preset = labObj.optString("preset").ifBlank { "Phẳng" },
+                        bassBoost = labObj.optInt("bassBoost", 0).coerceIn(0, 100),
+                        virtualizer = labObj.optInt("virtualizer", 0).coerceIn(0, 100),
+                        bandLevels = bands,
+                        playbackSpeed = labObj.optDouble("playbackSpeed", 1.0).toFloat().coerceIn(0.5f, 2.0f),
+                    )
+                } else AudioLabSettings()
                 UserProfile(
                     name = profObj.optString("name").ifBlank { "Cal" },
                     avatarPath = profObj.optString("avatarPath").takeIf { it.isNotBlank() && it != "null" },
@@ -414,6 +519,10 @@ class LibraryStore(private val context: Context) {
                     linkedPlatforms = decodeStringsStatic(profObj.optJSONArray("linkedPlatforms")),
                     lyricsOffsetMs = profObj.optLong("lyricsOffsetMs", 0L),
                     vinylMode = profObj.optBoolean("vinylMode", false),
+                    notifArtStyle = notifStyle,
+                    dynamicIslandEnabled = profObj.optBoolean("dynamicIslandEnabled", true),
+                    profileCardColorHex = profObj.optLong("profileCardColorHex", 0xFF142E27),
+                    audioLab = lab,
                 )
             } else UserProfile()
             val playlists = mutableListOf<UserPlaylist>()
@@ -428,11 +537,25 @@ class LibraryStore(private val context: Context) {
                     }
                 }
             }
+            val linkedCols = mutableListOf<LinkedCollection>()
+            val lcArr = root.optJSONArray("linkedCollections")
+            if (lcArr != null) {
+                for (i in 0 until lcArr.length()) {
+                    val o = lcArr.optJSONObject(i) ?: continue
+                    val plat = o.optString("platform")
+                    val title = o.optString("title")
+                    val srcUrl = o.optString("sourceUrl")
+                    if (plat.isNotBlank()) {
+                        linkedCols.add(LinkedCollection(plat, title, srcUrl, decodeTracksStatic(o.optJSONArray("tracks"))))
+                    }
+                }
+            }
             return LibrarySnapshot(
                 liked = decodeTracksStatic(root.optJSONArray("liked")),
                 disliked = decodeTracksStatic(root.optJSONArray("disliked")),
                 recent = decodeTracksStatic(root.optJSONArray("recent")),
                 playlists = playlists,
+                linkedCollections = linkedCols,
                 searchHistory = decodeStringsStatic(root.optJSONArray("searchHistory")),
                 profile = profile,
                 listenEvents = decodeEventsStatic(root.optJSONArray("listenEvents")),

@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,10 +45,12 @@ import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -94,6 +97,7 @@ import com.tecymisut.player.data.SecurityManager
 import com.tecymisut.player.data.SyncStatus
 import com.tecymisut.player.data.UpdateUiState
 import com.tecymisut.player.model.GENRE_LIST
+import com.tecymisut.player.model.PROFILE_CARD_PALETTE
 import com.tecymisut.player.model.RecapPeriod
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.TrackSource
@@ -236,7 +240,7 @@ fun GoogleLoginScreen(
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = "Đăng nhập bằng Google để tự động tải lại bài thích, lịch sử nghe & Recap từ Supabase.",
+                    text = "Đăng nhập bằng Google để tự động tải lại bài thích, lịch sử nghe & Recap trên đám mây.",
                     color = OledColors.TextSecondary,
                     fontSize = 14.sp,
                     lineHeight = 20.sp,
@@ -622,11 +626,13 @@ fun ProfileScreen(
     cloud: CloudUiState,
     onPickAvatar: () -> Unit,
     onRename: (String) -> Unit,
+    onChangeProfileCardColor: (Long) -> Unit,
     onEditGenres: () -> Unit,
     onOpenRecap: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenCommunity: () -> Unit,
     onOpenFriends: () -> Unit,
+    onOpenAudioLab: () -> Unit,
     onSignInGoogle: () -> Unit,
     onSyncNow: () -> Unit,
     onSignOut: () -> Unit,
@@ -636,6 +642,7 @@ fun ProfileScreen(
     val str = LocalStrings.current
     val isGlass = LocalUiStyle.current == UiStyle.LIQUID_GLASS
     var showRenameDialog by remember { mutableStateOf(false) }
+    var showColorPicker by remember { mutableStateOf(false) }
     var draftName by remember(profile.name) { mutableStateOf(profile.name) }
 
     val joinedLabel = remember(profile.joinedAtMs) {
@@ -704,15 +711,21 @@ fun ProfileScreen(
             }
         }
 
-        // Thẻ thành viên kiểu Mochy ("THẺ CỦA ...") + đổi avatar
+        // Thẻ thành viên ("THẺ CỦA ...") + đổi avatar + chọn màu nền thẻ tên
         item(key = "card_profile") {
+            val cardTint = Color(profile.profileCardColorHex)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .glassSurface(cornerRadius = 22.dp, elevated = true)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(
+                        Brush.linearGradient(
+                            listOf(cardTint, Color(0xFF0C0F15))
+                        )
+                    )
+                    .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(22.dp))
                     .padding(18.dp),
             ) {
-                // Chữ mờ chạy dọc mép phải đúng chất thẻ Mochy
                 Text(
                     text = "THẺ CỦA ${profile.name.uppercase()}",
                     color = Color.White.copy(alpha = 0.08f),
@@ -724,13 +737,31 @@ fun ProfileScreen(
                         .rotate(90f),
                 )
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = "HỒ SƠ  USR#$memberCode",
-                        color = OledColors.TextSecondary.copy(alpha = 0.78f),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.2.sp,
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = if (cloud.session != null) "HỒ SƠ THÀNH VIÊN · ĐÃ BẢO MẬT" else "HỒ SƠ KHÁCH",
+                            color = Color.White.copy(alpha = 0.72f),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.2.sp,
+                        )
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.White.copy(alpha = 0.12f))
+                                .clickable { showColorPicker = !showColorPicker }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Rounded.Palette, contentDescription = "Đổi màu nền thẻ", tint = OledColors.Accent, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Màu nền", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
                     Spacer(Modifier.height(14.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         AvatarCircle(
@@ -744,7 +775,7 @@ fun ProfileScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "THẺ CỦA",
-                                color = OledColors.TextSecondary,
+                                color = Color.White.copy(alpha = 0.65f),
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 1.4.sp,
@@ -752,11 +783,12 @@ fun ProfileScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     text = profile.name,
-                                    color = OledColors.TextPrimary,
+                                    color = Color.White,
                                     fontSize = 23.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
                                 )
                                 IconButton(
                                     onClick = {
@@ -768,23 +800,53 @@ fun ProfileScreen(
                                     Icon(
                                         Icons.Rounded.Edit,
                                         contentDescription = "Đổi tên",
-                                        tint = OledColors.TextSecondary,
+                                        tint = Color.White.copy(alpha = 0.75f),
                                         modifier = Modifier.size(16.dp),
                                     )
                                 }
                             }
                             Text(
                                 text = joinedLabel,
-                                color = OledColors.TextSecondary,
+                                color = Color.White.copy(alpha = 0.70f),
                                 fontSize = 12.sp,
                             )
+                        }
+                    }
+                    if (showColorPicker) {
+                        Spacer(Modifier.height(14.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            PROFILE_CARD_PALETTE.forEach { (_, hex) ->
+                                val selected = profile.profileCardColorHex == hex
+                                Box(
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(hex))
+                                        .border(
+                                            width = if (selected) 2.2.dp else 1.dp,
+                                            color = if (selected) OledColors.Accent else Color.White.copy(alpha = 0.35f),
+                                            shape = CircleShape,
+                                        )
+                                        .clickable { onChangeProfileCardColor(hex) },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (selected) {
+                                        Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
         }
 
-        // Tài khoản Google & tự đồng bộ Supabase
+        // Tài khoản Google & tự đồng bộ đám mây (ẩn tên dịch vụ nền)
         item(key = "card_cloud") {
             val session = cloud.session
             Box(
@@ -799,10 +861,10 @@ fun ProfileScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         val (syncIcon, syncColor, syncLabel) = when (cloud.syncStatus) {
-                            SyncStatus.SYNCING -> Triple(Icons.Rounded.CloudSync, OledColors.Accent, "Đang tự đồng bộ Supabase...")
-                            SyncStatus.SYNCED -> Triple(Icons.Rounded.CloudDone, OledColors.Accent, "Đã tự đồng bộ Supabase")
+                            SyncStatus.SYNCING -> Triple(Icons.Rounded.CloudSync, OledColors.Accent, "Đang tự đồng bộ đám mây...")
+                            SyncStatus.SYNCED -> Triple(Icons.Rounded.CloudDone, OledColors.Accent, "Đã sao lưu an toàn trên đám mây")
                             SyncStatus.ERROR -> Triple(Icons.Rounded.CloudOff, Color(0xFFFFB74D), "Chưa đồng bộ được — chạm thử lại")
-                            SyncStatus.IDLE -> Triple(Icons.Rounded.CloudDone, OledColors.TextSecondary, "Tự động sao lưu Google + Supabase")
+                            SyncStatus.IDLE -> Triple(Icons.Rounded.CloudDone, OledColors.TextSecondary, "Tự động sao lưu đám mây")
                         }
                         Icon(syncIcon, contentDescription = null, tint = syncColor, modifier = Modifier.size(26.dp))
                         Spacer(Modifier.width(12.dp))
@@ -837,7 +899,7 @@ fun ProfileScreen(
                 } else {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            text = "Sao lưu đám mây Supabase",
+                            text = "Sao lưu đám mây",
                             color = OledColors.TextPrimary,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
@@ -942,7 +1004,16 @@ fun ProfileScreen(
             }
         }
 
-        // Các mục tiện ích nổi bật: Cộng đồng / Kho Beat, Bạn bè & Chia sẻ, Cài đặt (gồm Ngôn ngữ, Máy yếu, Sao lưu, Nhạc ẩn)
+        // Các mục tiện ích nổi bật: Audio Lab, Cộng đồng / Kho Beat, Bạn bè & Chia sẻ, Cài đặt
+        item(key = "card_audio_lab") {
+            ProfileNavTile(
+                icon = Icons.Rounded.Equalizer,
+                title = "Audio Lab · EQ & Bass",
+                subtitle = if (profile.audioLab.enabled) "Đang bật · ${profile.audioLab.preset} · Bass ${profile.audioLab.bassBoost}%" else "Chỉnh tần số 5 băng tần, tăng Bass, âm thanh 3D & tốc độ",
+                onClick = onOpenAudioLab,
+            )
+        }
+
         item(key = "card_community") {
             ProfileNavTile(
                 icon = Icons.Rounded.CloudUpload,

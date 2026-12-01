@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Group
@@ -48,6 +49,7 @@ import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistAdd
@@ -58,6 +60,7 @@ import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -111,6 +114,7 @@ import com.tecymisut.player.model.CommunityKind
 import com.tecymisut.player.model.CommunityUpload
 import com.tecymisut.player.model.FriendEntry
 import com.tecymisut.player.model.MusicPlatform
+import com.tecymisut.player.model.NotifArtStyle
 import com.tecymisut.player.model.SharedMusicItem
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.TrackReview
@@ -232,16 +236,22 @@ fun SettingsScreen(
     updateState: UpdateUiState,
     pinEnabled: Boolean,
     biometricEnabled: Boolean,
+    hasNotifPermission: Boolean,
     onBack: () -> Unit,
+    onRequestNotifPermission: () -> Unit,
     onChangeLanguage: (AppLanguage) -> Unit,
     onChangeUiStyle: (UiStyle) -> Unit,
     onToggleLowSpec: (Boolean) -> Unit,
     onChangeClockStyle: (ClockStyle) -> Unit,
-    onToggleLinkedPlatform: (String) -> Unit,
+    onChangeNotifArtStyle: (NotifArtStyle) -> Unit,
+    onToggleDynamicIsland: (Boolean) -> Unit,
+    onOpenLinkPlatform: (MusicPlatform) -> Unit,
+    onOpenAudioLab: () -> Unit,
     onRestoreDisliked: (Track) -> Unit,
     onSyncNow: () -> Unit,
     onSignOutAllDevices: () -> Unit,
     onSetPin: (String) -> Boolean,
+    onVerifyPin: (String) -> PinVerifyResult,
     onClearPin: (String) -> PinVerifyResult,
     onToggleBiometric: (Boolean) -> Unit,
     onCheckUpdate: () -> Unit,
@@ -251,9 +261,64 @@ fun SettingsScreen(
     val profile = library.profile
     var showPinDialog by remember { mutableStateOf(false) }
     var showSignOutAllDialog by remember { mutableStateOf(false) }
+    var showSysInfoPinDialog by remember { mutableStateOf(false) }
+    var sysInfoUnlocked by remember { mutableStateOf(false) }
+    var sysPinInput by remember { mutableStateOf("") }
+    var sysPinErr by remember { mutableStateOf<String?>(null) }
     var pinInput1 by remember { mutableStateOf("") }
     var pinInput2 by remember { mutableStateOf("") }
     var pinErr by remember { mutableStateOf<String?>(null) }
+
+    if (showSysInfoPinDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                showSysInfoPinDialog = false
+                sysPinInput = ""
+                sysPinErr = null
+            },
+            containerColor = OledColors.SurfaceElevated,
+            title = { Text("Xác minh PIN để xem thông tin hệ thống", color = OledColors.TextPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = sysPinInput,
+                        onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) sysPinInput = it },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        placeholder = { Text("Nhập mã PIN hiện tại") },
+                    )
+                    if (!sysPinErr.isNullOrBlank()) {
+                        Text(sysPinErr!!, color = Color(0xFFFF7A7A), fontSize = 12.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    when (val res = onVerifyPin(sysPinInput)) {
+                        PinVerifyResult.Success -> {
+                            sysInfoUnlocked = true
+                            showSysInfoPinDialog = false
+                            sysPinInput = ""
+                            sysPinErr = null
+                        }
+                        is PinVerifyResult.Wrong -> sysPinErr = "Sai PIN (còn ${res.attemptsLeft} lần)"
+                        is PinVerifyResult.Locked -> sysPinErr = "Khoá tạm ${res.secondsLeft}s"
+                    }
+                }) {
+                    Text("Mở xem", color = OledColors.Accent, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showSysInfoPinDialog = false
+                    sysPinInput = ""
+                    sysPinErr = null
+                }) {
+                    Text("Huỷ", color = OledColors.TextSecondary)
+                }
+            },
+        )
+    }
 
     if (showPinDialog) {
         AlertDialog(
@@ -525,7 +590,99 @@ fun SettingsScreen(
                     }
                 }
 
-                // 3. Liên kết nền tảng nhạc (YouTube Music / Spotify / SoundCloud / Tidal) để hiện Tuyển tập
+                // 2b. Thanh thông báo phát nhạc & Dynamic Island + Audio Lab
+                item(key = "set_notif_island") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .glassSurface(cornerRadius = 20.dp)
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Thanh thông báo & Dynamic Island", color = OledColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        }
+                        if (!hasNotifPermission) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Color(0x33FFB74D))
+                                    .border(1.dp, Color(0x88FFB74D), RoundedCornerShape(14.dp))
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Chưa bật quyền Thông báo", color = Color(0xFFFFCC80), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    Text("Cấp quyền để hiện trình phát nhạc khi kéo thanh thông báo.", color = OledColors.TextSecondary, fontSize = 11.sp)
+                                }
+                                TextButton(onClick = onRequestNotifPermission) {
+                                    Text("Bật ngay", color = OledColors.Accent, fontWeight = FontWeight.ExtraBold)
+                                }
+                            }
+                        }
+
+                        Text("Kiểu ảnh trên thanh thông báo & đảo động", color = OledColors.TextSecondary, fontSize = 12.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            NotifArtStyle.entries.forEach { st ->
+                                val active = profile.notifArtStyle == st
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (active) OledColors.Accent else Color.White.copy(alpha = 0.08f))
+                                        .clickable { onChangeNotifArtStyle(st) }
+                                        .padding(vertical = 10.dp, horizontal = 8.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(st.label, color = if (active) Color.Black else OledColors.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Hiện trên Dynamic Island", color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Viên thuốc nổi phía trên màn hình để chuyển bài & xem đĩa xoay nhanh", color = OledColors.TextSecondary, fontSize = 11.sp)
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Switch(
+                                checked = profile.dynamicIslandEnabled,
+                                onCheckedChange = onToggleDynamicIsland,
+                                colors = SwitchDefaults.colors(checkedTrackColor = OledColors.Accent),
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color.White.copy(alpha = 0.07f))
+                                .clickable(onClick = onOpenAudioLab)
+                                .padding(horizontal = 12.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Rounded.Equalizer, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Audio Lab (EQ · Bass · 3D · Tốc độ)", color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                Text(
+                                    if (profile.audioLab.enabled) "Đang bật · ${profile.audioLab.preset} · Bass ${profile.audioLab.bassBoost}%" else "Đang tắt — chạm để tinh chỉnh âm thanh",
+                                    color = OledColors.TextSecondary,
+                                    fontSize = 11.sp,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 3. Liên kết nền tảng nhạc THẬT (YouTube Music / Spotify / SoundCloud / Tidal) để nhập Tuyển tập
                 item(key = "set_platforms") {
                     Column(
                         modifier = Modifier
@@ -539,13 +696,14 @@ fun SettingsScreen(
                             Spacer(Modifier.width(8.dp))
                             Text(str.linkedPlatforms, color = OledColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                         }
-                        Text(str.linkedPlatformsDesc, color = OledColors.TextSecondary, fontSize = 12.sp)
+                        Text("Bấm vào từng nền tảng để mở app/web và nhập link Playlist / Tuyển tập thật.", color = OledColors.TextSecondary, fontSize = 12.sp)
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             MusicPlatform.entries.forEach { plat ->
-                                val linked = plat.name in profile.linkedPlatforms
+                                val col = library.linkedCollections.firstOrNull { it.platform == plat.name }
+                                val linked = col != null
                                 Row(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(14.dp))
@@ -555,7 +713,7 @@ fun SettingsScreen(
                                             if (linked) OledColors.Accent else Color.White.copy(alpha = 0.14f),
                                             RoundedCornerShape(14.dp),
                                         )
-                                        .clickable { onToggleLinkedPlatform(plat.name) }
+                                        .clickable { onOpenLinkPlatform(plat) }
                                         .padding(horizontal = 12.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -563,8 +721,9 @@ fun SettingsScreen(
                                         Icon(Icons.Rounded.Check, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(15.dp))
                                         Spacer(Modifier.width(4.dp))
                                     }
+                                    val label = if (col != null) "${plat.label} (${col.tracks.size})" else plat.label
                                     Text(
-                                        text = plat.label,
+                                        text = label,
                                         color = if (linked) OledColors.Accent else OledColors.TextPrimary,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.SemiBold,
@@ -575,7 +734,7 @@ fun SettingsScreen(
                     }
                 }
 
-                // 4. Sao lưu & Quyền riêng tư / Bảo mật tài khoản
+                // 4. Sao lưu & Quyền riêng tư / Bảo mật (ẩn toàn bộ chi tiết hệ thống & token mã hoá sau mã PIN)
                 item(key = "set_security") {
                     Column(
                         modifier = Modifier
@@ -590,14 +749,14 @@ fun SettingsScreen(
                             Text(str.backupPrivacy, color = OledColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                         }
                         Text(
-                            "Token mã hoá AES-256-GCM (Android Keystore) · Thư viện tách riêng từng tài khoản & sao lưu Supabase.",
+                            "Dữ liệu thư viện được tách riêng theo từng tài khoản và bảo vệ an toàn trên đám mây.",
                             color = OledColors.TextSecondary,
                             fontSize = 12.sp,
                         )
                         if (cloud.session != null) {
                             val (icon, tint, label) = when (cloud.syncStatus) {
-                                SyncStatus.SYNCING -> Triple(Icons.Rounded.CloudSync, OledColors.Accent, "Đang đồng bộ Supabase...")
-                                SyncStatus.SYNCED -> Triple(Icons.Rounded.CloudDone, OledColors.Accent, "Đã sao lưu lên Supabase")
+                                SyncStatus.SYNCING -> Triple(Icons.Rounded.CloudSync, OledColors.Accent, "Đang đồng bộ đám mây...")
+                                SyncStatus.SYNCED -> Triple(Icons.Rounded.CloudDone, OledColors.Accent, "Đã sao lưu an toàn trên đám mây")
                                 SyncStatus.ERROR -> Triple(Icons.Rounded.CloudOff, Color(0xFFFFB74D), "Đồng bộ lỗi — chạm để thử lại")
                                 SyncStatus.IDLE -> Triple(Icons.Rounded.CloudDone, OledColors.TextSecondary, "Chạm để sao lưu ngay")
                             }
@@ -650,6 +809,57 @@ fun SettingsScreen(
                                 )
                             }
                         }
+
+                        // Khu vực Thông tin hệ thống & token mã hoá — ẩn mặc định, phải nhập PIN mới xem được
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color.White.copy(alpha = 0.05f))
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Rounded.Visibility, contentDescription = null, tint = OledColors.TextSecondary, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Thông tin hệ thống & mã hoá", color = OledColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                }
+                                TextButton(onClick = {
+                                    if (sysInfoUnlocked) {
+                                        sysInfoUnlocked = false
+                                    } else if (!pinEnabled) {
+                                        showPinDialog = true
+                                    } else {
+                                        showSysInfoPinDialog = true
+                                    }
+                                }) {
+                                    Text(
+                                        text = when {
+                                            sysInfoUnlocked -> "Ẩn lại"
+                                            !pinEnabled -> "Đặt PIN để xem"
+                                            else -> "Nhập PIN xem"
+                                        },
+                                        color = OledColors.Accent,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                            if (sysInfoUnlocked) {
+                                val maskedUid = cloud.session?.userId?.let { "${it.take(6)}••••${it.takeLast(4)}" } ?: "Chế độ khách"
+                                Text("• Mã hoá phiên cục bộ: AES-256-GCM (Keystore phần cứng)", color = OledColors.TextSecondary, fontSize = 11.sp)
+                                Text("• Định danh tài khoản: $maskedUid", color = OledColors.TextSecondary, fontSize = 11.sp)
+                                Text("• Phân vùng lưu trữ: Tách biệt độc lập theo từng tài khoản", color = OledColors.TextSecondary, fontSize = 11.sp)
+                            } else {
+                                Text("Đã ẩn thông tin người dùng & mã hoá token. Xác minh mã PIN để mở xem.", color = OledColors.TextSecondary, fontSize = 11.sp)
+                            }
+                        }
+
                         if (cloud.session != null) {
                             TextButton(
                                 onClick = { showSignOutAllDialog = true },

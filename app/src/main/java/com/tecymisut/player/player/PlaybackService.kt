@@ -6,12 +6,14 @@ import android.os.Bundle
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.CommandButton
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
@@ -58,7 +60,14 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
 
-        // Bọc Call.Factory để tự gắn đúng User-Agent cho từng URL luồng nhạc YouTube
+        // Đăng ký MediaNotificationProvider với icon sắc nét để thanh thông báo luôn hiển thị khi thu nhỏ/thoát app
+        val notifProvider = DefaultMediaNotificationProvider.Builder(this)
+            .build()
+            .apply {
+                setSmallIcon(R.drawable.ic_notif_music)
+            }
+        setMediaNotificationProvider(notifProvider)
+
         val dynamicCallFactory = Call.Factory { request: Request ->
             val ua = StreamHeaderRegistry.userAgentFor(request.url.toString())
             val req = request.newBuilder().header("User-Agent", ua).build()
@@ -77,6 +86,14 @@ class PlaybackService : MediaSessionService() {
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
             .build()
+
+        // Gắn bộ xử lý Audio Lab (Equalizer + Bass Boost + 3D) trực tiếp vào audioSessionId của ExoPlayer
+        AudioLabEngine.attachToSession(player.audioSessionId)
+        player.addListener(object : Player.Listener {
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                AudioLabEngine.attachToSession(audioSessionId)
+            }
+        })
 
         val launchIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -156,13 +173,14 @@ class PlaybackService : MediaSessionService() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         val player = mediaSession?.player
-        if (player == null || !player.playWhenReady || player.mediaItemCount == 0) {
+        if (player == null || (!player.playWhenReady && !player.isPlaying) || player.mediaItemCount == 0) {
             stopSelf()
         }
     }
 
     override fun onDestroy() {
         NotificationActionBridge.onUpdateCustomLayout = null
+        AudioLabEngine.release()
         mediaSession?.run {
             player.release()
             release()
