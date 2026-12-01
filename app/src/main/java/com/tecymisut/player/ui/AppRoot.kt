@@ -1100,6 +1100,7 @@ private fun HomeScreen(
     }
     val heroTrack = playback.currentTrack ?: sections.firstOrNull()?.tracks?.firstOrNull() ?: recent.firstOrNull()
     val heroIsCurrent = playback.currentTrack != null
+    val linkedTracks = remember(linkedCollections) { linkedCollections.flatMap { it.tracks }.distinctBy { it.id }.take(16) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -1284,28 +1285,25 @@ private fun HomeScreen(
         }
 
         // Tuyển tập bài hát THẬT — CHỈ xuất hiện khi đã liên kết & nhập playlist từ YouTube Music / Spotify / SoundCloud / Tidal
-        if (linkedCollections.isNotEmpty()) {
-            val colTracks = remember(linkedCollections) { linkedCollections.flatMap { it.tracks }.distinctBy { it.id }.take(16) }
-            if (colTracks.isNotEmpty()) {
-                item(key = "linked_collections_head") {
-                    SectionHeader("${str.collections} (${linkedCollections.joinToString(" · ") { it.title }})")
-                }
-                item(key = "linked_collections_row") {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        items(colTracks, key = { "col:${it.id}" }) { track ->
-                            QuickCard(
-                                track = track,
-                                isActive = track.id == activeTrackId,
-                                playCount = playCountOf(track.id),
-                                onClick = { onPlay(track, colTracks, QueueOrigin.PLAYLIST) },
-                            )
-                        }
+        if (linkedTracks.isNotEmpty()) {
+            item(key = "linked_collections_head") {
+                SectionHeader("${str.collections} (${linkedCollections.joinToString(" · ") { it.title }})")
+            }
+            item(key = "linked_collections_row") {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(linkedTracks, key = { "col:${it.id}" }) { track ->
+                        QuickCard(
+                            track = track,
+                            isActive = track.id == activeTrackId,
+                            playCount = playCountOf(track.id),
+                            onClick = { onPlay(track, linkedTracks, QueueOrigin.PLAYLIST) },
+                        )
                     }
-                    Spacer(Modifier.height(10.dp))
                 }
+                Spacer(Modifier.height(10.dp))
             }
         }
 
