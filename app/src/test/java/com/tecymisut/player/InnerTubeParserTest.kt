@@ -10,12 +10,14 @@ import com.tecymisut.player.data.SecurityManager
 import com.tecymisut.player.data.SocialClient
 import com.tecymisut.player.data.SupabaseSync
 import com.tecymisut.player.model.GENRE_QUERIES
+import com.tecymisut.player.model.LandscapePlayerStyle
 import com.tecymisut.player.model.LinkedCollection
 import com.tecymisut.player.model.ListenEvent
 import com.tecymisut.player.model.MusicPlatform
 import com.tecymisut.player.model.RecapPeriod
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.TrackSource
+import com.tecymisut.player.model.UserProfile
 import com.tecymisut.player.model.formatDuration
 import com.tecymisut.player.model.formatListenTotal
 import org.json.JSONArray
@@ -324,15 +326,21 @@ class InnerTubeParserTest {
         val guest = LibraryStore.generateGuestName()
         assertTrue(Regex("^user\\d{8}$").matches(guest))
 
-        // Hỗ trợ lưu nhiều album/playlist trên cùng 1 nền tảng không ghi đè nhau
+        // Hỗ trợ lưu nhiều album/playlist + cấu hình xoay ngang (Chỉ Đĩa & Lyrics + đổi bên)
         val snap = LibrarySnapshot(
             linkedCollections = listOf(
                 LinkedCollection("SPOTIFY", "Album A", "https://open.spotify.com/album/1", listOf(Track("t1", "Song 1", "A"))),
                 LinkedCollection("SPOTIFY", "Album B", "https://open.spotify.com/album/2", listOf(Track("t2", "Song 2", "B"))),
-            )
+            ),
+            profile = UserProfile(
+                landscapeStyle = LandscapePlayerStyle.MINIMAL_ZEN,
+                landscapeLyricsOnLeft = true,
+            ),
         )
         val decoded = LibraryStore.decodeSnapshot(LibraryStore.encodeSnapshot(snap))
         assertEquals(2, decoded.linkedCollections.size)
         assertEquals(listOf("Album A", "Album B"), decoded.linkedCollections.map { it.title })
+        assertEquals(LandscapePlayerStyle.MINIMAL_ZEN, decoded.profile.landscapeStyle)
+        assertTrue(decoded.profile.landscapeLyricsOnLeft)
     }
 }

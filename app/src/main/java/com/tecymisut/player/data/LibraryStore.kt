@@ -6,6 +6,7 @@ import com.tecymisut.player.model.AppLanguage
 import com.tecymisut.player.model.ArtistStat
 import com.tecymisut.player.model.AudioLabSettings
 import com.tecymisut.player.model.ClockStyle
+import com.tecymisut.player.model.LandscapePlayerStyle
 import com.tecymisut.player.model.LinkedCollection
 import com.tecymisut.player.model.ListenEvent
 import com.tecymisut.player.model.NotifArtStyle
@@ -187,6 +188,18 @@ class LibraryStore(private val context: Context) {
         val cur = _state.value
         if (cur.profile.dynamicIslandEnabled == enabled) return
         commit(cur.copy(profile = cur.profile.copy(dynamicIslandEnabled = enabled)))
+    }
+
+    fun updateLandscapeStyle(style: LandscapePlayerStyle) {
+        val cur = _state.value
+        if (cur.profile.landscapeStyle == style) return
+        commit(cur.copy(profile = cur.profile.copy(landscapeStyle = style)))
+    }
+
+    fun updateLandscapeLyricsOnLeft(onLeft: Boolean) {
+        val cur = _state.value
+        if (cur.profile.landscapeLyricsOnLeft == onLeft) return
+        commit(cur.copy(profile = cur.profile.copy(landscapeLyricsOnLeft = onLeft)))
     }
 
     fun updateProfileCardColor(colorHex: Long) {
@@ -387,6 +400,8 @@ class LibraryStore(private val context: Context) {
                 vinylMode = lp.vinylMode,
                 notifArtStyle = lp.notifArtStyle,
                 dynamicIslandEnabled = lp.dynamicIslandEnabled,
+                landscapeStyle = lp.landscapeStyle,
+                landscapeLyricsOnLeft = lp.landscapeLyricsOnLeft,
                 profileCardColorHex = lp.profileCardColorHex,
                 audioLab = lp.audioLab,
             ),
@@ -463,6 +478,8 @@ class LibraryStore(private val context: Context) {
                 .put("vinylMode", snapshot.profile.vinylMode)
                 .put("notifArtStyle", snapshot.profile.notifArtStyle.name)
                 .put("dynamicIslandEnabled", snapshot.profile.dynamicIslandEnabled)
+                .put("landscapeStyle", snapshot.profile.landscapeStyle.name)
+                .put("landscapeLyricsOnLeft", snapshot.profile.landscapeLyricsOnLeft)
                 .put("profileCardColorHex", snapshot.profile.profileCardColorHex)
                 .put("audioLab", labJson)
 
@@ -507,6 +524,7 @@ class LibraryStore(private val context: Context) {
                 val lang = runCatching { AppLanguage.valueOf(profObj.optString("language")) }.getOrDefault(AppLanguage.VI)
                 val clock = runCatching { ClockStyle.valueOf(profObj.optString("clockStyle")) }.getOrDefault(ClockStyle.DIGITAL)
                 val notifStyle = runCatching { NotifArtStyle.valueOf(profObj.optString("notifArtStyle")) }.getOrDefault(NotifArtStyle.NORMAL)
+                val landStyle = runCatching { LandscapePlayerStyle.valueOf(profObj.optString("landscapeStyle")) }.getOrDefault(LandscapePlayerStyle.STANDARD)
                 val labObj = profObj.optJSONObject("audioLab")
                 val lab = if (labObj != null) {
                     val bandsArr = labObj.optJSONArray("bandLevels")
@@ -537,6 +555,8 @@ class LibraryStore(private val context: Context) {
                     vinylMode = profObj.optBoolean("vinylMode", false),
                     notifArtStyle = notifStyle,
                     dynamicIslandEnabled = profObj.optBoolean("dynamicIslandEnabled", true),
+                    landscapeStyle = landStyle,
+                    landscapeLyricsOnLeft = profObj.optBoolean("landscapeLyricsOnLeft", false),
                     profileCardColorHex = profObj.optLong("profileCardColorHex", 0xFF142E27),
                     audioLab = lab,
                 )

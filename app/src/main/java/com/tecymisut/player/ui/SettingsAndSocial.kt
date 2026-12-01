@@ -58,6 +58,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Send
@@ -116,6 +117,7 @@ import com.tecymisut.player.model.ClockStyle
 import com.tecymisut.player.model.CommunityKind
 import com.tecymisut.player.model.CommunityUpload
 import com.tecymisut.player.model.FriendEntry
+import com.tecymisut.player.model.LandscapePlayerStyle
 import com.tecymisut.player.model.MusicPlatform
 import com.tecymisut.player.model.NotifArtStyle
 import com.tecymisut.player.model.SharedMusicItem
@@ -248,6 +250,8 @@ fun SettingsScreen(
     onChangeClockStyle: (ClockStyle) -> Unit,
     onChangeNotifArtStyle: (NotifArtStyle) -> Unit,
     onToggleDynamicIsland: (Boolean) -> Unit,
+    onChangeLandscapeStyle: (LandscapePlayerStyle) -> Unit,
+    onChangeLandscapeLyricsOnLeft: (Boolean) -> Unit,
     onOpenLinkPlatform: (MusicPlatform) -> Unit,
     onOpenAudioLab: () -> Unit,
     onRestoreDisliked: (Track) -> Unit,
@@ -702,6 +706,67 @@ fun SettingsScreen(
                                     color = OledColors.TextSecondary,
                                     fontSize = 11.sp,
                                 )
+                            }
+                        }
+                    }
+                }
+
+                // 2c. Chế độ xoay ngang (Đĩa nhạc xoay & Lyrics)
+                item(key = "set_landscape") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .glassSurface(cornerRadius = 20.dp)
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.ScreenRotation, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Chế độ xoay ngang (Đĩa & Lyrics)", color = OledColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        }
+
+                        Text("Kiểu hiển thị khi xoay ngang", color = OledColors.TextSecondary, fontSize = 12.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            LandscapePlayerStyle.entries.forEach { st ->
+                                val active = profile.landscapeStyle == st
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (active) OledColors.Accent else Color.White.copy(alpha = 0.08f))
+                                        .clickable { onChangeLandscapeStyle(st) }
+                                        .padding(vertical = 10.dp, horizontal = 8.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(st.label, color = if (active) Color.Black else OledColors.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                }
+                            }
+                        }
+                        Text(
+                            "Kiểu \"Chỉ Đĩa & Lyrics\" sẽ tự ẩn toàn bộ nút khi không chạm màn hình — chỉ còn đĩa nhạc xoay và lời bài hát (chạm vào đĩa để hiện lại nút).",
+                            color = OledColors.TextSecondary,
+                            fontSize = 11.sp,
+                        )
+
+                        Text("Vị trí Đĩa nhạc & Lyrics", color = OledColors.TextSecondary, fontSize = 12.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            listOf(
+                                false to "Đĩa trái · Lyrics phải",
+                                true to "Lyrics trái · Đĩa phải",
+                            ).forEach { (lyricsLeft, label) ->
+                                val active = profile.landscapeLyricsOnLeft == lyricsLeft
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (active) OledColors.Accent else Color.White.copy(alpha = 0.08f))
+                                        .clickable { onChangeLandscapeLyricsOnLeft(lyricsLeft) }
+                                        .padding(vertical = 10.dp, horizontal = 8.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(label, color = if (active) Color.Black else OledColors.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                }
                             }
                         }
                     }

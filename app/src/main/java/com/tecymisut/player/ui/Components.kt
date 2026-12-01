@@ -90,6 +90,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -124,6 +125,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.tecymisut.player.data.LyricsClient
+import com.tecymisut.player.model.LandscapePlayerStyle
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.TrackSource
 import com.tecymisut.player.model.UiStyle
@@ -132,6 +134,7 @@ import com.tecymisut.player.player.LyricsUiState
 import com.tecymisut.player.player.PlaybackProgress
 import com.tecymisut.player.player.PlaybackUiState
 import com.tecymisut.player.player.RepeatMode
+import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -350,6 +353,8 @@ fun FullPlayerSheet(
     likedIds: Set<String>,
     vinylMode: Boolean,
     lyricsOffsetMs: Long,
+    landscapeStyle: LandscapePlayerStyle = LandscapePlayerStyle.STANDARD,
+    landscapeLyricsOnLeft: Boolean = false,
     playCountOf: (String) -> Int,
     onDismiss: () -> Unit,
     onTogglePlay: () -> Unit,
@@ -379,6 +384,10 @@ fun FullPlayerSheet(
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val hostActivity = LocalContext.current as? Activity
     var forcedLandscape by remember { mutableStateOf(false) }
+    var zenControlsVisible by remember(landscapeStyle, isLandscape) {
+        mutableStateOf(landscapeStyle != LandscapePlayerStyle.MINIMAL_ZEN)
+    }
+    var zenTouchTick by remember { mutableIntStateOf(0) }
 
     DisposableEffect(hostActivity) {
         onDispose {
@@ -547,52 +556,65 @@ fun FullPlayerSheet(
             .navigationBarsPadding(),
     ) {
         if (isLandscape) {
-            // Chế độ xoay ngang: bên trái Đĩa nhạc xoay + điều khiển, bên phải Lời bài hát chạy mượt!
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .displayCutoutPadding()
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(20.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // Cột trái: Thanh điều hướng nhỏ + Đĩa nhạc xoay Vinyl + Thông tin bài + Thanh tua & Nút phát
+            // Ở kiểu Chỉ Đĩa & Lyrics: tự ẩn toàn bộ nút sau 3.2 giây không chạm màn hình (chạm vào đĩa để hiện lại)
+            LaunchedEffect(isLandscape, landscapeStyle, zenControlsVisible, zenTouchTick, toolsOpen, scrubbing) {
+                if (isLandscape && landscapeStyle == LandscapePlayerStyle.MINIMAL_ZEN && zenControlsVisible && !toolsOpen && !scrubbing) {
+                    delay(3_200L)
+                    zenControlsVisible = false
+                }
+            }
+            val showChrome = landscapeStyle == LandscapePlayerStyle.STANDARD || zenControlsVisible
+            val bumpZen: () -> Unit = {
+                if (landscapeStyle == LandscapePlayerStyle.MINIMAL_ZEN) {
+                    zenControlsVisible = true
+                    zenTouchTick += 1
+                }
+            }
+
+            val vinylSide: @Composable (Modifier) -> Unit = { mod ->
                 Column(
-                    modifier = Modifier
-                        .weight(0.45f)
-                        .fillMaxHeight(),
+                    modifier = mod.fillMaxHeight(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+                    AnimatedVisibility(
+                        visible = showChrome,
+                        enter = fadeIn(tween(180)) + expandVertically(expandFrom = Alignment.Top),
+                        exit = fadeOut(tween(220)) + shrinkVertically(shrinkTowards = Alignment.Top),
                     ) {
-                        IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
-                            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Thu nhỏ", tint = OledColors.TextPrimary, modifier = Modifier.size(26.dp))
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0x99121A26))
-                                    .border(1.dp, OledColors.Accent.copy(alpha = 0.65f), CircleShape)
-                                    .clickable(onClick = toggleLandscape),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(Icons.Rounded.ScreenRotation, contentDescription = "Xoay dọc", tint = OledColors.Accent, modifier = Modifier.size(18.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
+                                Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Thu nhỏ", tint = OledColors.TextPrimary, modifier = Modifier.size(26.dp))
                             }
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0x99121A26))
-                                    .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
-                                    .clickable { toolsOpen = !toolsOpen },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(Icons.Rounded.Tune, contentDescription = str.tools, tint = if (toolsOpen) OledColors.Accent else Color.White, modifier = Modifier.size(18.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0x99121A26))
+                                        .border(1.dp, OledColors.Accent.copy(alpha = 0.65f), CircleShape)
+                                        .clickable(onClick = toggleLandscape),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(Icons.Rounded.ScreenRotation, contentDescription = "Xoay dọc", tint = OledColors.Accent, modifier = Modifier.size(18.dp))
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0x99121A26))
+                                        .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+                                        .clickable {
+                                            bumpZen()
+                                            toolsOpen = !toolsOpen
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(Icons.Rounded.Tune, contentDescription = str.tools, tint = if (toolsOpen) OledColors.Accent else Color.White, modifier = Modifier.size(18.dp))
+                                }
                             }
                         }
                     }
@@ -601,10 +623,19 @@ fun FullPlayerSheet(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
-                            .padding(vertical = 4.dp),
+                            .clickable(
+                                indication = null,
+                                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            ) {
+                                if (landscapeStyle == LandscapePlayerStyle.MINIMAL_ZEN) {
+                                    zenControlsVisible = !zenControlsVisible
+                                    if (zenControlsVisible) zenTouchTick += 1
+                                }
+                            }
+                            .padding(vertical = if (showChrome) 4.dp else 10.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        val discSize = minOf(maxWidth, maxHeight) * 0.92f
+                        val discSize = minOf(maxWidth, maxHeight) * if (showChrome) 0.92f else 0.94f
                         VinylDiscStage(
                             artUrl = track.highResThumb(600),
                             isPlaying = playback.isPlaying,
@@ -613,121 +644,138 @@ fun FullPlayerSheet(
                         )
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
+                    AnimatedVisibility(
+                        visible = showChrome,
+                        enter = fadeIn(tween(180)) + expandVertically(expandFrom = Alignment.Bottom),
+                        exit = fadeOut(tween(220)) + shrinkVertically(shrinkTowards = Alignment.Bottom),
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = track.title,
-                                color = OledColors.TextPrimary,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = track.artist,
-                                color = OledColors.Accent.copy(alpha = 0.92f),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.clickable { onOpenArtist(track.artist) },
-                            )
-                        }
-                        IconButton(onClick = { onToggleLike(track) }, modifier = Modifier.size(34.dp)) {
-                            Icon(
-                                imageVector = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                contentDescription = "Yêu thích",
-                                tint = if (isLiked) OledColors.Accent else OledColors.TextPrimary,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
-
-                    Slider(
-                        value = displayPosMs.toFloat().coerceIn(0f, durationMs.toFloat()),
-                        onValueChange = {
-                            scrubbing = true
-                            scrubMs = it
-                        },
-                        onValueChangeFinished = {
-                            onSeek(scrubMs.toLong())
-                            scrubbing = false
-                        },
-                        valueRange = 0f..durationMs.toFloat(),
-                        colors = SliderDefaults.colors(
-                            thumbColor = OledColors.TextPrimary,
-                            activeTrackColor = OledColors.TextPrimary,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.22f),
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(28.dp),
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(formatDuration((displayPosMs / 1000L).toInt()), color = OledColors.TextSecondary, fontSize = 10.sp)
-                        Text(formatDuration((durationMs / 1000L).toInt()), color = OledColors.TextSecondary, fontSize = 10.sp)
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        IconButton(onClick = onToggleShuffle, modifier = Modifier.size(34.dp)) {
-                            Icon(Icons.Rounded.Shuffle, contentDescription = "Shuffle", tint = if (playback.shuffle) OledColors.Accent else OledColors.TextSecondary, modifier = Modifier.size(19.dp))
-                        }
-                        IconButton(onClick = onPrev, modifier = Modifier.size(40.dp)) {
-                            Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = OledColors.TextPrimary, modifier = Modifier.size(28.dp))
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(46.dp)
-                                .clip(CircleShape)
-                                .background(if (isGlass) Color.White.copy(alpha = 0.92f) else OledColors.TextPrimary)
-                                .clickable(onClick = onTogglePlay),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (playback.isBuffering) {
-                                CircularProgressIndicator(color = Color.Black, strokeWidth = 2.4.dp, modifier = Modifier.size(20.dp))
-                            } else {
-                                Icon(
-                                    imageVector = if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                    contentDescription = "Play/Pause",
-                                    tint = Color.Black,
-                                    modifier = Modifier.size(26.dp),
-                                )
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = track.title,
+                                        color = OledColors.TextPrimary,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = track.artist,
+                                        color = OledColors.Accent.copy(alpha = 0.92f),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.clickable {
+                                            bumpZen()
+                                            onOpenArtist(track.artist)
+                                        },
+                                    )
+                                }
+                                IconButton(onClick = { bumpZen(); onToggleLike(track) }, modifier = Modifier.size(34.dp)) {
+                                    Icon(
+                                        imageVector = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                        contentDescription = "Yêu thích",
+                                        tint = if (isLiked) OledColors.Accent else OledColors.TextPrimary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
                             }
-                        }
-                        IconButton(onClick = onNext, modifier = Modifier.size(40.dp)) {
-                            Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = OledColors.TextPrimary, modifier = Modifier.size(28.dp))
-                        }
-                        IconButton(onClick = onCycleRepeat, modifier = Modifier.size(34.dp)) {
-                            Icon(
-                                imageVector = if (playback.repeatMode == RepeatMode.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-                                contentDescription = "Repeat",
-                                tint = if (playback.repeatMode != RepeatMode.OFF) OledColors.Accent else OledColors.TextSecondary,
-                                modifier = Modifier.size(19.dp),
+
+                            Slider(
+                                value = displayPosMs.toFloat().coerceIn(0f, durationMs.toFloat()),
+                                onValueChange = {
+                                    bumpZen()
+                                    scrubbing = true
+                                    scrubMs = it
+                                },
+                                onValueChangeFinished = {
+                                    onSeek(scrubMs.toLong())
+                                    scrubbing = false
+                                    bumpZen()
+                                },
+                                valueRange = 0f..durationMs.toFloat(),
+                                colors = SliderDefaults.colors(
+                                    thumbColor = OledColors.TextPrimary,
+                                    activeTrackColor = OledColors.TextPrimary,
+                                    inactiveTrackColor = Color.White.copy(alpha = 0.22f),
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(28.dp),
                             )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(formatDuration((displayPosMs / 1000L).toInt()), color = OledColors.TextSecondary, fontSize = 10.sp)
+                                Text(formatDuration((durationMs / 1000L).toInt()), color = OledColors.TextSecondary, fontSize = 10.sp)
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                IconButton(onClick = { bumpZen(); onToggleShuffle() }, modifier = Modifier.size(34.dp)) {
+                                    Icon(Icons.Rounded.Shuffle, contentDescription = "Shuffle", tint = if (playback.shuffle) OledColors.Accent else OledColors.TextSecondary, modifier = Modifier.size(19.dp))
+                                }
+                                IconButton(onClick = { bumpZen(); onPrev() }, modifier = Modifier.size(40.dp)) {
+                                    Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = OledColors.TextPrimary, modifier = Modifier.size(28.dp))
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(46.dp)
+                                        .clip(CircleShape)
+                                        .background(if (isGlass) Color.White.copy(alpha = 0.92f) else OledColors.TextPrimary)
+                                        .clickable { bumpZen(); onTogglePlay() },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (playback.isBuffering) {
+                                        CircularProgressIndicator(color = Color.Black, strokeWidth = 2.4.dp, modifier = Modifier.size(20.dp))
+                                    } else {
+                                        Icon(
+                                            imageVector = if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                            contentDescription = "Play/Pause",
+                                            tint = Color.Black,
+                                            modifier = Modifier.size(26.dp),
+                                        )
+                                    }
+                                }
+                                IconButton(onClick = { bumpZen(); onNext() }, modifier = Modifier.size(40.dp)) {
+                                    Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = OledColors.TextPrimary, modifier = Modifier.size(28.dp))
+                                }
+                                IconButton(onClick = { bumpZen(); onCycleRepeat() }, modifier = Modifier.size(34.dp)) {
+                                    Icon(
+                                        imageVector = if (playback.repeatMode == RepeatMode.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                                        contentDescription = "Repeat",
+                                        tint = if (playback.repeatMode != RepeatMode.OFF) OledColors.Accent else OledColors.TextSecondary,
+                                        modifier = Modifier.size(19.dp),
+                                    )
+                                }
+                            }
                         }
                     }
                 }
+            }
 
-                // Cột phải: Lời bài hát chạy đồng bộ mượt toàn chiều cao
+            val lyricsSide: @Composable (Modifier) -> Unit = { mod ->
                 Box(
-                    modifier = Modifier
-                        .weight(0.55f)
+                    modifier = mod
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(Color.Black.copy(alpha = 0.22f))
-                        .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(24.dp)),
+                        .let { m ->
+                            if (showChrome) {
+                                m.clip(RoundedCornerShape(24.dp))
+                                    .background(Color.Black.copy(alpha = 0.22f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(24.dp))
+                            } else m
+                        },
                 ) {
                     SyncedLyricsPanel(
                         lyricsState = lyricsState,
@@ -750,6 +798,23 @@ fun FullPlayerSheet(
                             .align(Alignment.BottomCenter)
                             .background(Brush.verticalGradient(listOf(Color.Transparent, lyricsBotBg.copy(alpha = 0.90f))))
                     )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .displayCutoutPadding()
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (landscapeLyricsOnLeft) {
+                    lyricsSide(Modifier.weight(0.55f))
+                    vinylSide(Modifier.weight(0.45f))
+                } else {
+                    vinylSide(Modifier.weight(0.45f))
+                    lyricsSide(Modifier.weight(0.55f))
                 }
             }
         } else AnimatedContent(

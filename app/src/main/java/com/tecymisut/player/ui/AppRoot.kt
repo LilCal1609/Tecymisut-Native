@@ -795,6 +795,8 @@ fun AppRoot(
                         libraryStore.updateDynamicIslandEnabled(enabled)
                         playerController.updateSystemDynamicIsland(enabled)
                     },
+                    onChangeLandscapeStyle = { libraryStore.updateLandscapeStyle(it) },
+                    onChangeLandscapeLyricsOnLeft = { libraryStore.updateLandscapeLyricsOnLeft(it) },
                     onOpenLinkPlatform = { plat -> linkingPlatform = plat },
                     onOpenAudioLab = { audioLabOpen = true },
                     onRestoreDisliked = { libraryStore.toggleDislike(it) },
@@ -912,6 +914,8 @@ fun AppRoot(
                     likedIds = library.likedIds,
                     vinylMode = library.profile.vinylMode,
                     lyricsOffsetMs = library.profile.lyricsOffsetMs,
+                    landscapeStyle = library.profile.landscapeStyle,
+                    landscapeLyricsOnLeft = library.profile.landscapeLyricsOnLeft,
                     playCountOf = library::playCountOf,
                     onDismiss = { playerExpanded = false },
                     onTogglePlay = { playerController.togglePlayPause() },

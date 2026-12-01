@@ -40,6 +40,11 @@ enum class NotifArtStyle(val label: String) {
     VINYL_DISC("Đĩa nhạc xoay"),
 }
 
+enum class LandscapePlayerStyle(val label: String) {
+    STANDARD("Đầy đủ nút"),
+    MINIMAL_ZEN("Chỉ Đĩa & Lyrics"),
+}
+
 @Immutable
 data class AudioLabSettings(
     val enabled: Boolean = false,
@@ -204,6 +209,8 @@ data class UserProfile(
     val vinylMode: Boolean = false,
     val notifArtStyle: NotifArtStyle = NotifArtStyle.NORMAL,
     val dynamicIslandEnabled: Boolean = true,
+    val landscapeStyle: LandscapePlayerStyle = LandscapePlayerStyle.STANDARD,
+    val landscapeLyricsOnLeft: Boolean = false,
     val profileCardColorHex: Long = 0xFF142E27,
     val audioLab: AudioLabSettings = AudioLabSettings(),
 )
