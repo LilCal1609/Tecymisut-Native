@@ -502,7 +502,7 @@ class PlayerController(
         }
     }
 
-    /** Tạo MediaMetadata với 2 chế độ ảnh thanh thông báo: Ảnh bìa bình thường hoặc Đĩa nhạc Vinyl tròn. */
+    /** Tạo MediaMetadata kèm ảnh Bitmap nhúng trực tiếp (bắt buộc để OriginOS Atomic Island / HyperOS / ColorOS hiện ảnh & đảo động). */
     private suspend fun buildTrackMetadata(track: Track): MediaMetadata {
         val artStyle = libraryStore.state.value.profile.notifArtStyle
         val artUrl = track.highResThumb(544)
@@ -512,17 +512,29 @@ class PlayerController(
             .setArtist(track.artist)
             .setSubtitle(track.artist)
             .setAlbumTitle("Tecymisut")
-        if (artStyle == NotifArtStyle.VINYL_DISC) {
-            val vinylPng = renderVinylNotificationPng(artUrl)
-            if (vinylPng != null) {
-                builder.setArtworkData(vinylPng, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
-            } else if (!artUrl.isNullOrBlank()) {
-                builder.setArtworkUri(Uri.parse(artUrl))
-            }
+            .setIsPlayable(true)
+        val artBytes = if (artStyle == NotifArtStyle.VINYL_DISC) {
+            renderVinylNotificationPng(artUrl)
+        } else {
+            renderNormalNotificationPng(artUrl)
+        }
+        if (artBytes != null) {
+            builder.setArtworkData(artBytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
         } else if (!artUrl.isNullOrBlank()) {
             builder.setArtworkUri(Uri.parse(artUrl))
         }
         return builder.build()
+    }
+
+    private suspend fun renderNormalNotificationPng(url: String?): ByteArray? = withContext(Dispatchers.IO) {
+        if (url.isNullOrBlank()) return@withContext null
+        runCatching {
+            val req = ImageRequest.Builder(context).data(url).size(288, 288).allowHardware(false).build()
+            val bmp = ((imageLoader.execute(req) as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap ?: return@runCatching null
+            val stream = ByteArrayOutputStream()
+            bmp.compress(Bitmap.CompressFormat.PNG, 90, stream)
+            stream.toByteArray()
+        }.getOrNull()
     }
 
     private suspend fun renderVinylNotificationPng(url: String?): ByteArray? = withContext(Dispatchers.IO) {

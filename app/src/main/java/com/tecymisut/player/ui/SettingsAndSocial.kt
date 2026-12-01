@@ -652,8 +652,8 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Dynamic Island hệ thống (Live Alerts / Now Bar)", color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                                Text("Hiện trình phát trên đảo động của các dòng điện thoại đời mới (HyperOS, ColorOS, One UI, Android 16+)", color = OledColors.TextSecondary, fontSize = 11.sp)
+                                Text("Dynamic Island hệ thống (Atomic Island / Live Alerts)", color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Hiện trình phát trên đảo động hệ thống (OriginOS Atomic Island, HyperOS, ColorOS, One UI, Android 16+)", color = OledColors.TextSecondary, fontSize = 11.sp)
                             }
                             Spacer(Modifier.width(8.dp))
                             Switch(
