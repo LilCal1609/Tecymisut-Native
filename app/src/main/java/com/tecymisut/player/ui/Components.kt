@@ -784,20 +784,6 @@ fun FullPlayerSheet(
                         isPlaying = playback.isPlaying,
                         onSeek = onSeek,
                     )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(28.dp)
-                            .align(Alignment.TopCenter)
-                            .background(Brush.verticalGradient(listOf(lyricsTopBg.copy(alpha = 0.85f), Color.Transparent)))
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .align(Alignment.BottomCenter)
-                            .background(Brush.verticalGradient(listOf(Color.Transparent, lyricsBotBg.copy(alpha = 0.90f))))
-                    )
                 }
             }
 
