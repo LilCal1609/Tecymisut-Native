@@ -1,19 +1,44 @@
-// Tecymisut Web / iOS PWA + Windows Desktop (Tauri v2)
-// Chung tài khoản Google + Supabase library_backups với bản Android Native
+// Tecymisut Windows Desktop (Tauri v2) + Web / iOS PWA
+// Đồng bộ tính năng với Android v1.0.28 + chung tài khoản Google & Supabase library_backups
 
 const SUPABASE_URL = 'https://ykekybcmliysyvqfyytx.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_WsvPSq1B93IpX_wMdnXKyA_ZiQ2vkqT';
 const IS_TAURI = Boolean(window.__TAURI_INTERNALS__ || window.__TAURI__);
 const tauriInvoke = () => window.__TAURI_INTERNALS__?.invoke || window.__TAURI__?.core?.invoke;
 
+// Bộ 14 thể loại đồng bộ 1:1 với Android Track.kt
 const GENRE_QUERIES = {
-  'New Wave': ['Kiddi Lil Liem', 'Hoo Eren nhạc'],
-  'Cloud Rap': ['Lil Liem Kiddi cloud rap', 'Eren Hoo Dangrangto'],
-  'V-Pop': ['V-Pop hit mới nhất'],
-  'Hip-Hop': ['Rap Việt underground hip hop'],
-  'K-Pop': ['K-Pop top songs'],
-  'Indie': ['Indie Việt chill'],
+  'V-Pop': ['V-Pop hit mới nhất', 'nhạc trẻ Việt Nam hay nhất', 'Sơn Tùng Wren Evans tlinh'],
+  'Hip-Hop': ['Rap Việt underground hip hop', 'MCK Obito Wxrdie', 'Low G B Ray Andree Right Hand'],
+  'New Wave': ['Kiddi Lil Liem', 'Hoo Eren nhạc', 'BIG WIND Lil Liem'],
+  'Cloud Rap': ['Lil Liem Kiddi cloud rap', 'Eren Hoo Dangrangto', 'melodic rap việt chill'],
+  'R&B': ['R&B Việt chill', 'tlinh VSTRA Grey D Wren Evans', 'Vietnamese R&B soul'],
+  'Indie': ['Indie Việt chill', 'Vũ Ngọt Chillies Cá Hồi Hoang', 'nhạc indie Việt hay nhất'],
+  'K-Pop': ['K-Pop top songs', 'K-Pop hits mới nhất', 'NewJeans aespa BLACKPINK BTS'],
+  'US-UK': ['US UK Pop hits', 'The Weeknd Billie Eilish SZA', 'Billboard top pop songs'],
+  'Lo-Fi': ['Lo-Fi Việt chill beats', 'lofi chill nhạc Việt nhẹ nhàng', 'lofi hip hop study beats'],
+  'Ballad': ['Ballad Việt buồn', 'nhạc ballad Việt Nam hay nhất', 'Quân AP Hà Anh Tuấn Phan Mạnh Quỳnh'],
+  'EDM': ['EDM Vinahouse remix', 'Alan Walker Martin Garrix Avicii', 'nhạc EDM remix hay nhất'],
+  'J-Pop': ['J-Pop anime hits', 'YOASOBI Kenshi Yonezu Fujii Kaze', 'Japanese city pop hits'],
+  'Phonk': ['Phonk drift', 'Brazilian phonk bass boosted', 'memphis phonk gym'],
+  'Rock': ['Rock Việt alternative', 'Bức Tường Ngọt Cá Hồi Hoang', 'alternative rock hits'],
 };
+
+// Đề xuất mặc định lần đầu mở app (đồng bộ 1:1 với Android v1.0.28)
+const DEFAULT_YOUTH_SECTIONS = [
+  {
+    title: 'Thịnh hành · Rap & Nhạc trẻ Việt',
+    queries: ['MCK B Ray Obito Wxrdie', 'tlinh Low G HIEUTHUHAI Wren Evans'],
+  },
+  {
+    title: 'New Wave · Underground Việt',
+    queries: ['Lil Liem Kiddi Dangrangto', 'Hoo Eren BIG WIND Lil Liem'],
+  },
+  {
+    title: 'V-Pop & R&B nghe mãi không chán',
+    queries: ['Sơn Tùng SOOBIN V-Pop hit mới nhất', 'R&B Việt chill VSTRA Grey D Vũ'],
+  },
+];
 
 const MOODS = [
   { title: 'Đêm muộn', query: 'Lil Liem Kiddi chill đêm khuya', color: '#1D2D44' },
@@ -24,9 +49,17 @@ const MOODS = [
   { title: 'Party', query: 'Vinahouse hip hop quẩy', color: '#43301D' },
 ];
 
-const PIPED_INSTANCES = [
-  'https://api.piped.private.coffee',
-];
+const EQ_FREQS = [60, 230, 910, 3600, 14000];
+const EQ_LABELS = ['60 Hz (Sub Bass)', '230 Hz (Bass)', '910 Hz (Mid)', '3.6 kHz (Vocal)', '14 kHz (Treble)'];
+const EQ_PRESETS = {
+  flat: { name: 'Phẳng', bands: [0, 0, 0, 0, 0], bass: 0 },
+  bass: { name: 'Siêu Bass', bands: [7, 5, 0, 1, 2], bass: 65 },
+  pop: { name: 'Pop', bands: [2, 3, 1, 3, 4], bass: 25 },
+  rock: { name: 'Rock', bands: [5, 2, -1, 3, 5], bass: 35 },
+  vocal: { name: 'Vocal', bands: [-2, 0, 4, 5, 2], bass: 10 },
+};
+
+const PIPED_INSTANCES = ['https://api.piped.private.coffee'];
 
 // ---- Helpers bảo mật (SHA-256 + PKCE S256) ----
 const safeKey = (k) => String(k || 'guest').replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -63,19 +96,27 @@ let pinError = '';
 const ui = {
   tab: 'home',
   libFilter: 'liked',
+  selectedArtist: null,
+  selectedPlaylistId: null,
   recapPeriod: 'month',
   recapOpen: false,
+  genrePickerOpen: false,
+  dislikedOpen: false,
   playerOpen: false,
-  lyricsMode: false,
+  lyricsMode: false, // Trên mobile <820px chuyển qua lại Đĩa / Lyrics; trên desktop >=820px luôn Split View!
+  zenHidden: false,
+  queueOpen: false,
   searchQuery: '',
+  searchSuggestions: [],
   searchResults: [],
   searchLoading: false,
-  homeTracks: [],
+  homeSections: [],
   homeLoading: false,
   syncStatus: 'idle',
   authError: '',
   authBusy: false,
   desktopUpdate: null,
+  toast: '',
 };
 
 const player = {
@@ -85,6 +126,11 @@ const player = {
   playing: false,
   posMs: 0,
   durMs: 0,
+  volume: Number(localStorage.getItem('tecymisut_vol') ?? 85),
+  shuffle: false,
+  repeat: 'OFF', // OFF | ALL | ONE
+  sleepUntilMs: 0,
+  sleepEndOfTrack: false,
   lyrics: null,
   lyricsLoading: false,
   activeLine: -1,
@@ -96,8 +142,72 @@ const player = {
 let ytPlayer = null;
 let ytReady = false;
 let pendingVideoId = null;
+let zenIdleTimer = null;
+let toastTimer = null;
+let suggestTimer = null;
 const localAudio = document.getElementById('local-audio');
 const localFilesMap = new Map();
+
+// Web Audio API EQ chain cho nhạc trên máy (Audio Lab)
+let audioCtx = null;
+let eqFilters = [];
+let bassShelf = null;
+
+function ensureWebAudioEq() {
+  if (audioCtx) return;
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    audioCtx = new Ctx();
+    const src = audioCtx.createMediaElementSource(localAudio);
+    bassShelf = audioCtx.createBiquadFilter();
+    bassShelf.type = 'lowshelf';
+    bassShelf.frequency.value = 85;
+    eqFilters = EQ_FREQS.map((f, i) => {
+      const b = audioCtx.createBiquadFilter();
+      b.type = i === 0 ? 'lowshelf' : i === EQ_FREQS.length - 1 ? 'highshelf' : 'peaking';
+      b.frequency.value = f;
+      b.Q.value = 1.0;
+      return b;
+    });
+    let node = src;
+    node.connect(bassShelf);
+    node = bassShelf;
+    for (const flt of eqFilters) {
+      node.connect(flt);
+      node = flt;
+    }
+    node.connect(audioCtx.destination);
+    applyAudioLabSettings();
+  } catch {}
+}
+
+function applyAudioLabSettings() {
+  const p = library.profile;
+  const on = Boolean(p.eqEnabled);
+  const bands = Array.isArray(p.eqBands) && p.eqBands.length === 5 ? p.eqBands : [0, 0, 0, 0, 0];
+  if (bassShelf) bassShelf.gain.value = on ? (Number(p.bassBoost || 0) / 100) * 10 : 0;
+  eqFilters.forEach((flt, idx) => {
+    flt.gain.value = on ? Number(bands[idx] || 0) : 0;
+  });
+  const spd = Number(p.playbackSpeed || 1.0);
+  localAudio.playbackRate = spd;
+  if (ytReady && ytPlayer?.setPlaybackRate) {
+    try { ytPlayer.setPlaybackRate(spd); } catch {}
+  }
+}
+
+function showToast(msg) {
+  ui.toast = msg;
+  clearTimeout(toastTimer);
+  const el = document.getElementById('toast-box');
+  if (el) { el.textContent = msg; el.style.display = 'block'; }
+  toastTimer = setTimeout(() => {
+    ui.toast = '';
+    const el2 = document.getElementById('toast-box');
+    if (el2) el2.style.display = 'none';
+  }, 2400);
+}
 
 // ---- Lưu trữ tách riêng theo từng tài khoản ----
 function loadAuth() {
@@ -106,21 +216,56 @@ function loadAuth() {
 function saveAuth() {
   localStorage.setItem('tecymisut_auth_v1', JSON.stringify(authState));
 }
+function defaultProfile() {
+  return {
+    name: 'user',
+    avatarPath: null,
+    selectedGenres: [],
+    onboardingDone: true,
+    uiStyle: 'LIQUID_GLASS',
+    vinylMode: true,
+    landscapePlayerStyle: 'STANDARD', // STANDARD | MINIMAL_ZEN
+    landscapeLyricsOnLeft: false,
+    lyricOffsetMs: 0,
+    eqEnabled: true,
+    eqPreset: 'flat',
+    eqBands: [0, 0, 0, 0, 0],
+    bassBoost: 0,
+    virtualizer: 0,
+    playbackSpeed: 1.0,
+    joinedAtMs: Date.now(),
+  };
+}
 function defaultLibrary() {
   return {
-    liked: [], disliked: [], recent: [], searchHistory: [], listenEvents: [],
-    profile: { name: 'Cal', avatarPath: null, selectedGenres: ['New Wave', 'Cloud Rap'], onboardingDone: true, uiStyle: 'DEFAULT', joinedAtMs: Date.now() },
+    liked: [],
+    disliked: [],
+    recent: [],
+    playlists: [],
+    searchHistory: [],
+    listenEvents: [],
+    profile: defaultProfile(),
   };
 }
 function loadLibrary(key) {
   try {
     const raw = localStorage.getItem(`tecymisut_lib_${safeKey(key)}`);
-    return raw ? { ...defaultLibrary(), ...JSON.parse(raw) } : defaultLibrary();
-  } catch { return defaultLibrary(); }
+    if (!raw) return defaultLibrary();
+    const parsed = JSON.parse(raw);
+    return {
+      ...defaultLibrary(),
+      ...parsed,
+      playlists: Array.isArray(parsed.playlists) ? parsed.playlists : [],
+      profile: { ...defaultProfile(), ...(parsed.profile || {}) },
+    };
+  } catch {
+    return defaultLibrary();
+  }
 }
 function saveLibrary(triggerCloud = true) {
   localStorage.setItem(`tecymisut_lib_${safeKey(accountKey)}`, JSON.stringify(library));
   document.body.classList.toggle('glass', library.profile?.uiStyle === 'LIQUID_GLASS');
+  applyAudioLabSettings();
   if (triggerCloud && authState.session && cloudPulled) scheduleCloudUpload();
 }
 
@@ -161,8 +306,7 @@ async function startGoogleLogin() {
       : `${window.location.origin}${window.location.pathname}`;
     const url = `${SUPABASE_URL}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirect)}&code_challenge=${challenge}&code_challenge_method=S256`;
     if (IS_TAURI) {
-      const invoke = window.__TAURI_INTERNALS__?.invoke || window.__TAURI__?.core?.invoke;
-      const code = await invoke('start_google_oauth', { authUrl: url });
+      const code = await tauriInvoke()('start_google_oauth', { authUrl: url });
       await exchangeCode(code, verifier);
     } else {
       window.location.href = url;
@@ -189,7 +333,7 @@ async function exchangeCode(code, verifier) {
     session: {
       userId: u.id,
       email: u.email || '',
-      displayName: meta.full_name || meta.name || (u.email || '').split('@')[0] || 'Cal',
+      displayName: meta.full_name || meta.name || (u.email || '').split('@')[0] || 'user',
       avatarUrl: meta.avatar_url || meta.picture || null,
       accessToken: data.access_token,
       refreshToken: data.refresh_token,
@@ -199,13 +343,16 @@ async function exchangeCode(code, verifier) {
   saveAuth();
   accountKey = authState.session.userId;
   library = loadLibrary(accountKey);
-  if (library.profile.name === 'Cal' && authState.session.displayName) library.profile.name = authState.session.displayName;
+  if ((library.profile.name === 'user' || library.profile.name === 'Cal') && authState.session.displayName) {
+    library.profile.name = authState.session.displayName;
+  }
   if (!library.profile.avatarPath && authState.session.avatarUrl) library.profile.avatarPath = authState.session.avatarUrl;
   unlocked = !hasPin(accountKey);
   ui.authBusy = false;
   saveLibrary(false);
   render();
   await pullAndSyncCloud();
+  loadHomeFeed();
 }
 
 async function ensureToken() {
@@ -273,15 +420,19 @@ function mergeCloudBackup(root) {
   library.disliked = disliked;
   library.liked = uniqBy([...(library.liked || []), ...(nat.liked || []), ...zyxLiked], (t) => t.id).filter((t) => !disSet.has(t.id));
   library.recent = uniqBy([...(library.recent || []), ...(nat.recent || [])], (t) => t.id).filter((t) => !disSet.has(t.id)).slice(0, 40);
+  library.playlists = uniqBy([...(library.playlists || []), ...(nat.playlists || [])], (p) => p.id);
   library.listenEvents = uniqBy([...(library.listenEvents || []), ...(nat.listenEvents || []), ...zyxEvents], (e) => `${e.trackId}:${e.timestampMs}`)
     .sort((a, b) => (b.timestampMs || 0) - (a.timestampMs || 0)).slice(0, 5000);
   if (nat.profile) {
     library.profile = {
       ...library.profile,
-      name: library.profile.name === 'Cal' && nat.profile.name ? nat.profile.name : library.profile.name,
+      name: (library.profile.name === 'user' || library.profile.name === 'Cal') && nat.profile.name ? nat.profile.name : library.profile.name,
       avatarPath: library.profile.avatarPath || nat.profile.avatarPath || authState.session?.avatarUrl || null,
       selectedGenres: uniqBy([...(library.profile.selectedGenres || []), ...(nat.profile.selectedGenres || [])], (x) => x),
-      uiStyle: library.profile.uiStyle === 'DEFAULT' && nat.profile.uiStyle ? nat.profile.uiStyle : library.profile.uiStyle,
+      uiStyle: nat.profile.uiStyle || library.profile.uiStyle,
+      vinylMode: nat.profile.vinylMode ?? library.profile.vinylMode,
+      landscapePlayerStyle: nat.profile.landscapePlayerStyle || library.profile.landscapePlayerStyle,
+      landscapeLyricsOnLeft: nat.profile.landscapeLyricsOnLeft ?? library.profile.landscapeLyricsOnLeft,
     };
   }
   saveLibrary(false);
@@ -321,6 +472,7 @@ async function signOut(globalAll = false) {
   unlocked = !hasPin('guest');
   saveLibrary(false);
   render();
+  loadHomeFeed();
   if (old) {
     fetch(`${SUPABASE_URL}/auth/v1/logout?scope=${globalAll ? 'global' : 'local'}`, {
       method: 'POST',
@@ -329,12 +481,13 @@ async function signOut(globalAll = false) {
   }
 }
 
-// ---- Tìm kiếm YouTube Music (Tauri native Rust hoặc Piped CORS cho Web/iOS) ----
+// ---- Tìm kiếm & Gợi ý YouTube Music (Tauri Rust native hoặc Piped) ----
 async function searchSongs(query) {
   if (IS_TAURI) {
-    const invoke = window.__TAURI_INTERNALS__?.invoke || window.__TAURI__?.core?.invoke;
-    const rows = await invoke('yt_search', { query });
-    if (Array.isArray(rows) && rows.length) return rows;
+    try {
+      const rows = await tauriInvoke()('yt_search', { query });
+      if (Array.isArray(rows) && rows.length) return rows;
+    } catch {}
   }
   for (const base of PIPED_INSTANCES) {
     try {
@@ -352,7 +505,56 @@ async function searchSongs(query) {
   return [];
 }
 
-// ---- Trình phát nhạc (YouTube IFrame + Local Audio) & Đếm lượt nghe trọn bài ----
+async function fetchSuggestions(query) {
+  const q = query.trim();
+  if (!q) return [];
+  if (IS_TAURI) {
+    try {
+      const list = await tauriInvoke()('yt_suggest', { query: q });
+      if (Array.isArray(list)) return list;
+    } catch {}
+  }
+  return [];
+}
+
+function mergeInterleaved(batches, limit = 18) {
+  const out = [];
+  const seen = new Set();
+  const maxLen = Math.max(0, ...batches.map((b) => b.length));
+  for (let i = 0; i < maxLen && out.length < limit; i++) {
+    for (const b of batches) {
+      const t = b[i];
+      if (t && !seen.has(t.id)) {
+        seen.add(t.id);
+        out.push(t);
+        if (out.length >= limit) break;
+      }
+    }
+  }
+  return out;
+}
+
+async function loadHomeFeed() {
+  ui.homeLoading = true; render();
+  const picked = library.profile.selectedGenres || [];
+  const specs = picked.length
+    ? picked.map((g) => ({
+        title: `Đề xuất · ${g}`,
+        queries: (GENRE_QUERIES[g] || [`${g} nhạc Việt`, `${g} hits`]).slice(0, 2),
+      }))
+    : DEFAULT_YOUTH_SECTIONS;
+
+  const built = await Promise.all(specs.map(async (sec) => {
+    const batches = await Promise.all(sec.queries.map((q) => searchSongs(q).catch(() => [])));
+    const tracks = mergeInterleaved(batches, 18);
+    return tracks.length ? { title: sec.title, tracks } : null;
+  }));
+  ui.homeSections = built.filter(Boolean);
+  ui.homeLoading = false;
+  render();
+}
+
+// ---- Trình phát nhạc (YouTube IFrame + Local Audio) ----
 window.onYouTubeIframeAPIReady = () => {
   ytPlayer = new YT.Player('yt-host', {
     height: '1', width: '1',
@@ -360,6 +562,8 @@ window.onYouTubeIframeAPIReady = () => {
     events: {
       onReady: () => {
         ytReady = true;
+        ytPlayer.setVolume?.(player.volume);
+        applyAudioLabSettings();
         if (pendingVideoId && ytPlayer?.loadVideoById) {
           ytPlayer.loadVideoById(pendingVideoId);
           pendingVideoId = null;
@@ -367,21 +571,45 @@ window.onYouTubeIframeAPIReady = () => {
       },
       onStateChange: (e) => {
         if (e.data === YT.PlayerState.PLAYING) {
-          player.playing = true; player.lastTick = performance.now(); renderMiniAndControls();
+          player.playing = true; player.lastTick = performance.now();
+          applyAudioLabSettings();
+          renderMiniAndControls();
         } else if (e.data === YT.PlayerState.PAUSED) {
           flushTick(); player.playing = false; renderMiniAndControls();
         } else if (e.data === YT.PlayerState.ENDED) {
-          flushListenSession(true);
-          nextTrack();
+          onTrackEnded();
         }
       },
     },
   });
 };
 
-localAudio.addEventListener('ended', () => { flushListenSession(true); nextTrack(); });
-localAudio.addEventListener('play', () => { player.playing = true; player.lastTick = performance.now(); renderMiniAndControls(); });
+localAudio.volume = Math.max(0, Math.min(1, player.volume / 100));
+localAudio.addEventListener('ended', () => onTrackEnded());
+localAudio.addEventListener('play', () => {
+  ensureWebAudioEq();
+  if (audioCtx?.state === 'suspended') audioCtx.resume().catch(() => {});
+  player.playing = true; player.lastTick = performance.now(); renderMiniAndControls();
+});
 localAudio.addEventListener('pause', () => { flushTick(); player.playing = false; renderMiniAndControls(); });
+
+function onTrackEnded() {
+  flushListenSession(true);
+  if (player.sleepEndOfTrack) {
+    player.sleepEndOfTrack = false;
+    player.playing = false;
+    showToast('Đã dừng phát theo hẹn giờ hết bài');
+    render();
+    return;
+  }
+  if (player.repeat === 'ONE' && player.track) {
+    seekToMs(0);
+    if (player.track.source === 'LOCAL') localAudio.play().catch(() => {});
+    else ytPlayer?.playVideo?.();
+    return;
+  }
+  nextTrack(true);
+}
 
 function flushTick() {
   if (player.lastTick > 0) {
@@ -432,11 +660,13 @@ function playTrack(track, list = [track]) {
   if (track.source === 'LOCAL') {
     if (ytReady && ytPlayer?.pauseVideo) ytPlayer.pauseVideo();
     localAudio.src = localFilesMap.get(track.id) || '';
+    localAudio.volume = Math.max(0, Math.min(1, player.volume / 100));
     localAudio.play().catch(() => {});
   } else {
     localAudio.pause();
     if (ytReady && ytPlayer?.loadVideoById) {
       pendingVideoId = null;
+      ytPlayer.setVolume?.(player.volume);
       ytPlayer.loadVideoById(track.id);
     } else {
       pendingVideoId = track.id;
@@ -454,20 +684,76 @@ function togglePlay() {
   }
 }
 
-function nextTrack() {
+function nextTrack(auto = false) {
   if (!player.queue.length) return;
-  const idx = (player.index + 1) % player.queue.length;
+  let idx;
+  if (player.shuffle && player.queue.length > 1) {
+    do { idx = Math.floor(Math.random() * player.queue.length); } while (idx === player.index);
+  } else {
+    idx = player.index + 1;
+    if (idx >= player.queue.length) {
+      if (auto && player.repeat === 'OFF') { player.playing = false; renderMiniAndControls(); return; }
+      idx = 0;
+    }
+  }
   playTrack(player.queue[idx], player.queue);
 }
+
 function prevTrack() {
   if (!player.queue.length) return;
+  if (player.posMs > 3500) { seekToMs(0); return; }
   const idx = (player.index - 1 + player.queue.length) % player.queue.length;
   playTrack(player.queue[idx], player.queue);
 }
+
 function seekToMs(ms) {
-  player.posMs = Math.max(0, ms);
-  if (player.track?.source === 'LOCAL') localAudio.currentTime = ms / 1000;
-  else if (ytReady && ytPlayer?.seekTo) ytPlayer.seekTo(ms / 1000, true);
+  const safe = Math.max(0, Math.min(player.durMs || 1e9, ms));
+  player.posMs = safe;
+  if (player.track?.source === 'LOCAL') localAudio.currentTime = safe / 1000;
+  else if (ytReady && ytPlayer?.seekTo) ytPlayer.seekTo(safe / 1000, true);
+}
+
+function setVolume(vol) {
+  player.volume = Math.max(0, Math.min(100, Math.round(vol)));
+  localStorage.setItem('tecymisut_vol', String(player.volume));
+  localAudio.volume = player.volume / 100;
+  if (ytReady && ytPlayer?.setVolume) ytPlayer.setVolume(player.volume);
+  const vEl = document.getElementById('desk-vol');
+  if (vEl && Number(vEl.value) !== player.volume) vEl.value = player.volume;
+}
+
+function setSleepTimer(minutes) {
+  player.sleepEndOfTrack = false;
+  if (minutes === 0) {
+    player.sleepUntilMs = 0;
+    showToast('Đã tắt hẹn giờ ngủ');
+  } else if (minutes === -1) {
+    player.sleepUntilMs = 0;
+    player.sleepEndOfTrack = true;
+    showToast('Sẽ dừng sau khi hết bài này');
+  } else {
+    player.sleepUntilMs = Date.now() + minutes * 60000;
+    showToast(`Hẹn giờ tắt sau ${minutes} phút`);
+  }
+  render();
+}
+
+// ---- Zen Mode Auto-Hide (sau 3.2s không thao tác, đồng bộ Android v1.0.26) ----
+function resetZenTimer() {
+  clearTimeout(zenIdleTimer);
+  const sheet = document.getElementById('player-sheet');
+  if (ui.zenHidden) {
+    ui.zenHidden = false;
+    sheet?.classList.remove('zen-hidden');
+  }
+  if (ui.playerOpen && library.profile.landscapePlayerStyle === 'MINIMAL_ZEN') {
+    zenIdleTimer = setTimeout(() => {
+      if (ui.playerOpen && library.profile.landscapePlayerStyle === 'MINIMAL_ZEN' && !ui.queueOpen) {
+        ui.zenHidden = true;
+        document.getElementById('player-sheet')?.classList.add('zen-hidden');
+      }
+    }, 3200);
+  }
 }
 
 // ---- LRCLIB Synced Lyrics + 60-120fps Karaoke Sweep ----
@@ -502,13 +788,16 @@ function parseLrc(raw) {
   return out.sort((a, b) => a.timeMs - b.timeMs);
 }
 
-// Vòng lặp 60-120fps cập nhật thanh tiến trình & tô sáng từng chữ karaoke mượt mà
+// Vòng lặp 60fps cập nhật thanh tiến trình, Sleep Timer & Karaoke Lyrics
 function animationLoop() {
+  if (player.sleepUntilMs > 0 && Date.now() >= player.sleepUntilMs) {
+    player.sleepUntilMs = 0;
+    if (player.playing) togglePlay();
+    showToast('Đã tắt nhạc theo hẹn giờ');
+  }
   if (player.playing && player.track) {
     const now = performance.now();
-    if (player.lastTick > 0) {
-      player.listenMs += Math.min(250, now - player.lastTick);
-    }
+    if (player.lastTick > 0) player.listenMs += Math.min(250, now - player.lastTick);
     player.lastTick = now;
 
     if (player.track.source === 'LOCAL') {
@@ -522,22 +811,41 @@ function animationLoop() {
 
     const bar = document.getElementById('mini-progress');
     if (bar && player.durMs > 0) bar.style.width = `${Math.min(100, (player.posMs / player.durMs) * 100)}%`;
-    const seek = document.getElementById('full-seek');
-    if (seek && player.durMs > 0) {
-      seek.max = Math.floor(player.durMs);
-      seek.value = Math.floor(player.posMs);
-    }
-    const curEl = document.getElementById('full-cur');
-    if (curEl) curEl.textContent = fmtDur(player.posMs / 1000);
 
-    // Cập nhật từng chữ karaoke & trượt dòng chậm mượt khi đang mở Lyrics
-    if (ui.playerOpen && ui.lyricsMode && player.lyrics?.synced) {
-      updateKaraokeDom(player.posMs);
+    for (const [seekId, curId, durId] of [
+      ['full-seek', 'full-cur', 'full-dur'],
+      ['desk-seek', 'desk-cur', 'desk-dur'],
+    ]) {
+      const seek = document.getElementById(seekId);
+      if (seek && player.durMs > 0 && document.activeElement !== seek) {
+        seek.max = Math.floor(player.durMs);
+        seek.value = Math.floor(player.posMs);
+      }
+      const curEl = document.getElementById(curId);
+      if (curEl) curEl.textContent = fmtDur(player.posMs / 1000);
+      const durEl = document.getElementById(durId);
+      if (durEl && player.durMs > 0) durEl.textContent = fmtDur(player.durMs / 1000);
+    }
+
+    if (ui.playerOpen && player.lyrics?.synced) {
+      const offset = Number(library.profile.lyricOffsetMs || 0);
+      updateKaraokeDom(player.posMs + offset);
     }
   }
   requestAnimationFrame(animationLoop);
 }
 requestAnimationFrame(animationLoop);
+
+// Cập nhật đồng hồ số trong Thư viện mỗi giây (không re-render DOM)
+setInterval(() => {
+  const hm = document.getElementById('lib-clock-hm');
+  const sec = document.getElementById('lib-clock-s');
+  if (hm && sec) {
+    const d = new Date();
+    hm.textContent = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    sec.textContent = `:${String(d.getSeconds()).padStart(2, '0')}`;
+  }
+}, 1000);
 
 function updateKaraokeDom(posMs) {
   const lines = player.lyrics.lines;
@@ -558,15 +866,12 @@ function updateKaraokeDom(posMs) {
       else if (idx < active) el.classList.add('past');
       else if (d === 1) el.classList.add('near');
       else el.classList.add('far');
-      if (idx !== active) {
-        el.querySelectorAll('.lyric-word').forEach((w) => { w.style.color = ''; });
-      }
+      if (idx !== active) el.querySelectorAll('.lyric-word').forEach((w) => { w.style.color = ''; });
     });
     const target = nodes[active];
     if (target) {
-      // Trượt từ từ êm dịu đặt câu đang hát ở 24% phía trên khung hình
-      const top = Math.max(0, target.offsetTop - stage.clientHeight * 0.24);
-      smoothScrollTo(stage, top, 680);
+      const top = Math.max(0, target.offsetTop - stage.clientHeight * 0.36);
+      smoothScrollTo(stage, top, 620);
     }
   }
 
@@ -575,7 +880,7 @@ function updateKaraokeDom(posMs) {
     if (!lineEl) return;
     const start = lines[active].timeMs;
     const nextStart = lines[active + 1]?.timeMs ?? (start + 4200);
-    const dur = Math.max(1400, Math.min(7500, nextStart - start));
+    const dur = Math.max(1200, Math.min(7500, nextStart - start));
     const prog = Math.max(0, Math.min(1, (posMs - start) / (dur * 0.88)));
     const words = lineEl.querySelectorAll('.lyric-word');
     const total = Math.max(1, words.length);
@@ -583,8 +888,7 @@ function updateKaraokeDom(posMs) {
       const s = idx / total;
       const e = (idx + 1) / total;
       const lit = Math.max(0, Math.min(1, (prog - s) / Math.max(0.08, e - s)));
-      const alpha = (0.28 + 0.72 * lit).toFixed(2);
-      w.style.color = `rgba(255,255,255,${alpha})`;
+      w.style.color = `rgba(255,255,255,${(0.30 + 0.70 * lit).toFixed(2)})`;
     });
   }
 }
@@ -616,6 +920,10 @@ const fmtTotal = (sec) => {
 };
 const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const playCountOf = (id) => (library.listenEvents || []).filter((e) => e.completed && e.trackId === id).length;
+const greetingText = () => {
+  const h = new Date().getHours();
+  return h < 12 ? 'Chào buổi sáng' : h < 18 ? 'Chào buổi chiều' : 'Chào buổi tối';
+};
 
 function toggleLike(t) {
   const has = library.liked.some((x) => x.id === t.id);
@@ -629,6 +937,32 @@ function dislikeTrack(t) {
   library.recent = library.recent.filter((x) => x.id !== t.id);
   saveLibrary(true);
   if (player.track?.id === t.id) nextTrack();
+  render();
+}
+function addTrackToPlaylist(track) {
+  if (!library.playlists.length) {
+    const name = prompt('Tạo danh sách phát đầu tiên của bạn:', 'Nhạc yêu thích');
+    if (!name?.trim()) return;
+    library.playlists.unshift({ id: `pl_${Date.now()}`, name: name.trim(), tracks: [track] });
+    saveLibrary(true);
+    showToast(`Đã tạo & thêm vào "${name.trim()}"`);
+    render();
+    return;
+  }
+  const listTxt = library.playlists.map((p, i) => `${i + 1}. ${p.name} (${p.tracks.length})`).join('\n');
+  const pick = prompt(`Chọn số thứ tự danh sách phát (hoặc nhập tên mới):\n${listTxt}`, '1');
+  if (!pick?.trim()) return;
+  const idx = Number(pick.trim()) - 1;
+  if (Number.isInteger(idx) && idx >= 0 && idx < library.playlists.length) {
+    const pl = library.playlists[idx];
+    if (!pl.tracks.some((x) => x.id === track.id)) pl.tracks.push(track);
+    saveLibrary(true);
+    showToast(`Đã thêm vào "${pl.name}"`);
+  } else {
+    library.playlists.unshift({ id: `pl_${Date.now()}`, name: pick.trim(), tracks: [track] });
+    saveLibrary(true);
+    showToast(`Đã tạo danh sách "${pick.trim()}"`);
+  }
   render();
 }
 
@@ -655,12 +989,27 @@ function buildRecap(period) {
   };
 }
 
+function collectArtists() {
+  const map = new Map();
+  for (const t of [...(library.liked || []), ...(library.recent || [])]) {
+    const name = (t.artist || 'Khác').split(',')[0].trim();
+    if (!name) continue;
+    const list = map.get(name) || [];
+    if (!list.some((x) => x.id === t.id)) list.push(t);
+    map.set(name, list);
+  }
+  return [...map.entries()].sort((a, b) => b[1].length - a[1].length);
+}
+
 // ---- Render UI ----
 function renderMiniAndControls() {
-  const btn = document.getElementById('mini-play');
-  if (btn) btn.textContent = player.playing ? '❚❚' : '▶';
-  const fbtn = document.getElementById('full-play');
-  if (fbtn) fbtn.textContent = player.playing ? '❚❚' : '▶';
+  for (const id of ['mini-play', 'full-play', 'desk-play']) {
+    const btn = document.getElementById(id);
+    if (btn) btn.textContent = player.playing ? '❚❚' : '▶';
+  }
+  document.querySelectorAll('.vinyl-wrap, .mini-vinyl').forEach((el) => {
+    el.classList.toggle('spinning', player.playing);
+  });
 }
 
 function render() {
@@ -673,9 +1022,9 @@ function render() {
         <div></div>
         <div>
           <div style="font-size:12px;font-weight:800;letter-spacing:2.4px;color:var(--accent)">TECYMISUT</div>
-          <h1 style="font-size:30px;margin:10px 0">Nghe nhạc siêu mượt,<br/>đồng bộ mọi thiết bị</h1>
-          <p style="color:var(--muted);font-size:14px;max-width:340px;margin:0 auto">
-            Đăng nhập Google để tự tải bài thích, lịch sử nghe & Recap từ Supabase trên Android, iOS và Windows.
+          <h1 style="font-size:32px;margin:10px 0">Nghe nhạc siêu mượt,<br/>đồng bộ mọi thiết bị</h1>
+          <p style="color:var(--muted);font-size:14px;max-width:380px;margin:0 auto">
+            Đăng nhập Google để tự tải bài thích, danh sách phát, lịch sử nghe & Recap từ Supabase trên Android, iOS và Windows.
           </p>
         </div>
         <div style="width:100%;max-width:360px">
@@ -687,7 +1036,7 @@ function render() {
         </div>
       </div>`;
     document.getElementById('btn-gg').onclick = startGoogleLogin;
-    document.getElementById('btn-guest').onclick = () => { authState.guest = true; saveAuth(); render(); };
+    document.getElementById('btn-guest').onclick = () => { authState.guest = true; saveAuth(); render(); loadHomeFeed(); };
     return;
   }
 
@@ -723,72 +1072,110 @@ function render() {
 
   const disSet = new Set((library.disliked || []).map((x) => x.id));
   const likedSet = new Set((library.liked || []).map((x) => x.id));
+  const homePool = ui.homeSections.flatMap((s) => s.tracks).filter((t) => !disSet.has(t.id));
 
   let mainHtml = '';
   if (ui.tab === 'home') {
-    const hero = player.track || ui.homeTracks[0] || library.recent[0];
-    const top5 = buildRecap('all').top.slice(0, 5);
+    const hero = player.track || homePool[0] || library.recent[0];
+    const top6 = buildRecap('all').top.slice(0, 6);
     mainHtml = `
       <div class="hero" id="hero-card">
         ${hero?.thumbUrl ? `<img class="bg" src="${esc(hero.thumbUrl)}" />` : ''}
         <div class="shade"></div>
         <div class="row between">
           <div>
-            <div style="font-size:21px;font-weight:800">Xin chào, ${esc(library.profile.name)}</div>
-            <div style="font-size:12px;color:rgba(255,255,255,0.7)">${IS_TAURI ? 'Tecymisut Windows' : 'Tecymisut Web / iOS'}</div>
+            <div style="font-size:24px;font-weight:800">${greetingText()}</div>
+            <div style="font-size:13px;color:rgba(255,255,255,0.72)">Xin chào, ${esc(library.profile.name)} · ${IS_TAURI ? 'Tecymisut Windows' : 'Tecymisut Web'}</div>
           </div>
-          <div class="avatar" id="open-prof" style="width:38px;height:38px;cursor:pointer">
-            ${library.profile.avatarPath ? `<img src="${esc(library.profile.avatarPath)}"/>` : esc(library.profile.name[0] || 'T')}
+          <div class="row">
+            <button class="icon-btn" id="btn-refresh-home" title="Làm mới đề xuất">↻</button>
+            <div class="avatar" id="open-prof" style="width:40px;height:40px;cursor:pointer">
+              ${library.profile.avatarPath ? `<img src="${esc(library.profile.avatarPath)}"/>` : esc((library.profile.name || 'T')[0].toUpperCase())}
+            </div>
           </div>
         </div>
         ${hero ? `
-          <div>
-            <div style="font-size:12px;font-weight:700;color:var(--accent)">${player.track ? 'Đang phát' : 'Đề xuất New Wave / Cloud Rap'}</div>
-            <div style="font-size:20px;font-weight:800;margin:2px 0 10px">${esc(hero.title)} - ${esc(hero.artist)}</div>
-            <button class="pill-btn" id="hero-play">${player.track && player.playing ? '❚❚ Tạm dừng' : '▶ Phát ngay'}</button>
+          <div style="margin-top:26px">
+            <div style="font-size:12px;font-weight:800;color:var(--accent);text-transform:uppercase;letter-spacing:0.06em">${player.track ? 'Đang phát' : 'Đề xuất cho bạn'}</div>
+            <div style="font-size:22px;font-weight:800;margin:4px 0 12px" class="trunc">${esc(hero.title)} — ${esc(hero.artist)}</div>
+            <div class="row">
+              <button class="pill-btn primary" id="hero-play">${player.track && player.playing ? '❚❚ Tạm dừng' : '▶ Phát ngay'}</button>
+              ${player.track ? `<button class="pill-btn" id="hero-split">💿 Đĩa & Lyrics</button>` : ''}
+            </div>
           </div>` : ''}
       </div>
-      <div class="sec-title">Phát gần đây</div>
-      <div class="h-scroll">
-        ${library.liked.length ? `
-          <div class="q-card" id="play-liked-card">
-            <div class="q-art liked">♥</div>
-            <div class="trunc" style="font-weight:700;font-size:13px">Đã thích</div>
-            <div class="track-sub">${library.liked.length} bài hát</div>
-          </div>` : ''}
-        ${(library.recent || []).slice(0, 12).map((t, i) => `
-          <div class="q-card" data-rec="${i}">
-            <div class="q-art">${t.thumbUrl ? `<img src="${esc(t.thumbUrl)}"/>` : '♪'}</div>
-            <div class="trunc" style="font-weight:700;font-size:13px;color:${t.id === player.track?.id ? 'var(--accent)' : '#fff'}">${esc(t.title)}</div>
-            <div class="track-sub trunc">${esc(t.artist)}</div>
-          </div>`).join('')}
-      </div>
-      ${top5.length ? `
-        <div class="sec-title">Nghe nhiều nhất</div>
-        ${top5.map((s, i) => `
-          <div class="track-row" data-top="${i}">
-            <div style="width:22px;font-weight:800;color:${i < 3 ? 'var(--accent)' : 'var(--muted)'}">${i + 1}</div>
-            <div class="track-art">${s.thumbUrl ? `<img src="${esc(s.thumbUrl)}"/>` : '♪'}</div>
-            <div class="grow"><div class="track-title trunc">${esc(s.title)}</div><div class="track-sub trunc">${esc(s.artist)} · ${s.playCount} lượt</div></div>
-          </div>`).join('')}` : ''}
-      <div class="sec-title">Dành cho gu New Wave & Cloud Rap Việt</div>
-      ${ui.homeLoading && !ui.homeTracks.length ? `<div style="color:var(--muted);padding:16px 0">Đang tải gợi ý Kiddi, Lil Liem, Hoo, Eren...</div>` : ''}
-      ${ui.homeTracks.filter((t) => !disSet.has(t.id)).map((t, i) => trackRowHtml(t, likedSet.has(t.id), 'home', i)).join('')}
+
+      ${(library.liked.length || library.recent.length) ? `
+        <div class="sec-title"><span>Phát gần đây</span></div>
+        <div class="h-scroll">
+          ${library.liked.length ? `
+            <div class="q-card" id="play-liked-card">
+              <div class="q-art liked">♥</div>
+              <div class="trunc" style="font-weight:700;font-size:13px">Đã thích</div>
+              <div class="track-sub">${library.liked.length} bài hát</div>
+            </div>` : ''}
+          ${(library.recent || []).slice(0, 14).map((t, i) => `
+            <div class="q-card" data-rec="${i}">
+              <div class="q-art">${t.thumbUrl ? `<img src="${esc(t.thumbUrl)}"/>` : '♪'}</div>
+              <div class="trunc" style="font-weight:700;font-size:13px;color:${t.id === player.track?.id ? 'var(--accent)' : '#fff'}">${esc(t.title)}</div>
+              <div class="track-sub trunc">${esc(t.artist)}</div>
+            </div>`).join('')}
+        </div>` : ''}
+
+      ${top6.length ? `
+        <div class="sec-title"><span>Nghe nhiều nhất</span></div>
+        <div class="track-grid">
+          ${top6.map((s, i) => `
+            <div class="track-row" data-top="${i}">
+              <div style="width:22px;font-weight:800;color:${i < 3 ? 'var(--accent)' : 'var(--muted)'}">${i + 1}</div>
+              <div class="track-art">${s.thumbUrl ? `<img src="${esc(s.thumbUrl)}"/>` : '♪'}</div>
+              <div class="grow"><div class="track-title trunc">${esc(s.title)}</div><div class="track-sub trunc">${esc(s.artist)} · ${s.playCount} lượt</div></div>
+            </div>`).join('')}
+        </div>` : ''}
+
+      ${ui.homeLoading && !ui.homeSections.length ? `<div style="color:var(--muted);padding:20px 0">Đang tải đề xuất MCK, B Ray, Lil Liem, Obito...</div>` : ''}
+      ${ui.homeSections.map((sec, sIdx) => {
+        const list = sec.tracks.filter((t) => !disSet.has(t.id));
+        if (!list.length) return '';
+        return `
+          <div class="sec-title">
+            <span>${esc(sec.title)}</span>
+            <button class="pill-btn sm" data-playsec="${sIdx}">▶ Phát tất cả</button>
+          </div>
+          <div class="track-grid">
+            ${list.map((t, i) => trackRowHtml(t, likedSet.has(t.id), `sec:${sIdx}`, i)).join('')}
+          </div>`;
+      }).join('')}
     `;
   } else if (ui.tab === 'search') {
     mainHtml = `
-      <h2 style="margin:6px 0 12px">Tìm kiếm</h2>
-      <form id="search-form"><input class="search-input" id="search-box" value="${esc(ui.searchQuery)}" placeholder="Tìm Kiddi, Lil Liem, Hoo, Eren..." /></form>
-      ${ui.searchLoading ? `<div style="color:var(--muted);padding:18px 0">Đang tìm...</div>` : ''}
+      <h2 style="margin:0 0 12px">Tìm kiếm</h2>
+      <div class="search-wrap">
+        <form id="search-form" class="row">
+          <input class="search-input grow" id="search-box" autocomplete="off" value="${esc(ui.searchQuery)}" placeholder="Tìm bài hát, MCK, B Ray, Lil Liem, nghệ sĩ..." />
+          ${ui.searchQuery ? `<button type="button" class="pill-btn" id="search-clear">✕</button>` : ''}
+        </form>
+        <div id="suggest-container">${renderSuggestionsHtml()}</div>
+      </div>
+
+      ${!ui.searchResults.length && (library.searchHistory || []).length ? `
+        <div class="row wrap" style="margin-top:12px">
+          <span class="track-sub">Gần đây:</span>
+          ${library.searchHistory.slice(0, 8).map((q) => `<button class="pill-btn sm" data-shist="${esc(q)}">${esc(q)}</button>`).join('')}
+        </div>` : ''}
+
+      ${ui.searchLoading ? `<div style="color:var(--muted);padding:18px 0">Đang tìm kiếm...</div>` : ''}
       ${ui.searchResults.length ? `
-        <div class="sec-title">Kết quả</div>
-        ${ui.searchResults.filter((t) => !disSet.has(t.id)).map((t, i) => trackRowHtml(t, likedSet.has(t.id), 'search', i)).join('')}
+        <div class="sec-title"><span>Kết quả (${ui.searchResults.length})</span></div>
+        <div class="track-grid">
+          ${ui.searchResults.filter((t) => !disSet.has(t.id)).map((t, i) => trackRowHtml(t, likedSet.has(t.id), 'search', i)).join('')}
+        </div>
       ` : `
-        <div class="sec-title">Tâm trạng và khoảnh khắc</div>
+        <div class="sec-title"><span>Tâm trạng và khoảnh khắc</span></div>
         <div class="mood-grid">
           ${MOODS.map((m, i) => `<div class="mood-tile" data-mood="${i}" style="background:linear-gradient(135deg,${m.color},#0d1016)">${esc(m.title)}</div>`).join('')}
         </div>
-        <div class="sec-title">Dòng nhạc</div>
+        <div class="sec-title"><span>Dòng nhạc</span></div>
         <div class="mood-grid">
           ${Object.keys(GENRE_QUERIES).map((g) => `<div class="mood-tile" data-genre="${esc(g)}" style="background:linear-gradient(135deg,#1d352e,#141722)">${esc(g)}</div>`).join('')}
         </div>
@@ -796,73 +1183,283 @@ function render() {
     `;
   } else if (ui.tab === 'library') {
     const localList = [...localFilesMap.keys()].map((id) => library.recent.find((x) => x.id === id) || { id, title: id.replace('local:', ''), artist: 'Trên máy', source: 'LOCAL' });
-    const list = ui.libFilter === 'liked' ? library.liked : ui.libFilter === 'recent' ? library.recent : localList;
+    const artists = collectArtists();
+    const now = new Date();
+    const hm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const ss = `:${String(now.getSeconds()).padStart(2, '0')}`;
+
+    let bodyHtml = '';
+    if (ui.libFilter === 'artists') {
+      if (ui.selectedArtist) {
+        const found = artists.find(([n]) => n === ui.selectedArtist);
+        const list = found ? found[1] : [];
+        bodyHtml = `
+          <div class="row between" style="margin-bottom:10px">
+            <button class="pill-btn sm" id="art-back">← Tất cả nghệ sĩ</button>
+            <div style="font-weight:800">${esc(ui.selectedArtist)} (${list.length})</div>
+          </div>
+          <div class="track-grid">${list.map((t, i) => trackRowHtml(t, likedSet.has(t.id), 'artist', i)).join('')}</div>`;
+      } else {
+        bodyHtml = artists.length
+          ? `<div class="mood-grid">${artists.map(([name, tracks]) => `
+              <div class="card" style="cursor:pointer" data-artist="${esc(name)}">
+                <div style="font-weight:800" class="trunc">${esc(name)}</div>
+                <div class="track-sub">${tracks.length} bài hát</div>
+              </div>`).join('')}</div>`
+          : `<div class="track-sub" style="padding:18px 0">Nghe hoặc thích bài hát để gom theo nghệ sĩ.</div>`;
+      }
+    } else if (ui.libFilter === 'playlists') {
+      const sel = library.playlists.find((p) => p.id === ui.selectedPlaylistId);
+      if (sel) {
+        bodyHtml = `
+          <div class="row between" style="margin-bottom:10px">
+            <button class="pill-btn sm" id="pl-back">← Danh sách phát</button>
+            <div class="row">
+              <strong>${esc(sel.name)} (${sel.tracks.length})</strong>
+              ${sel.tracks.length ? `<button class="pill-btn primary sm" id="pl-play-all">▶ Phát</button>` : ''}
+              <button class="pill-btn danger sm" id="pl-del">Xoá</button>
+            </div>
+          </div>
+          <div class="track-grid">${sel.tracks.length ? sel.tracks.map((t, i) => trackRowHtml(t, likedSet.has(t.id), 'playlist', i)).join('') : '<div class="track-sub">Danh sách trống — bấm nút + trên bất kỳ bài nào để thêm.</div>'}</div>`;
+      } else {
+        bodyHtml = `
+          <div class="row between" style="margin-bottom:10px">
+            <span class="track-sub">${library.playlists.length} danh sách phát</span>
+            <button class="pill-btn primary sm" id="pl-new">+ Tạo danh sách mới</button>
+          </div>
+          ${library.playlists.length ? `<div class="mood-grid">${library.playlists.map((p) => `
+            <div class="card" style="cursor:pointer" data-pl="${esc(p.id)}">
+              <div style="font-weight:800" class="trunc">${esc(p.name)}</div>
+              <div class="track-sub">${p.tracks.length} bài hát</div>
+            </div>`).join('')}</div>` : '<div class="track-sub" style="padding:12px 0">Chưa có danh sách phát nào.</div>'}`;
+      }
+    } else {
+      const list = ui.libFilter === 'liked' ? library.liked : ui.libFilter === 'recent' ? library.recent : localList;
+      bodyHtml = list.length
+        ? `<div class="track-grid">${list.map((t, i) => trackRowHtml(t, likedSet.has(t.id), 'lib', i)).join('')}</div>`
+        : `<div style="color:var(--muted);padding:20px 0">Chưa có bài hát nào trong mục này.</div>`;
+    }
+
     mainHtml = `
-      <div class="row between" style="margin-bottom:10px">
-        <h2 style="margin:4px 0">Thư viện</h2>
-        <label class="pill-btn"><span>+ Mở nhạc máy</span><input type="file" id="pick-local" accept="audio/*" multiple hidden /></label>
+      <div class="row between" style="margin-bottom:14px">
+        <div>
+          <h2 style="margin:0">Thư viện</h2>
+          <div class="track-sub">${library.liked.length} yêu thích · ${artists.length} nghệ sĩ · ${library.playlists.length} danh sách phát</div>
+        </div>
+        <div class="row">
+          <label class="pill-btn"><span>+ Mở nhạc máy</span><input type="file" id="pick-local" accept="audio/*" multiple hidden /></label>
+          <div class="clock-pill">
+            <div id="lib-clock-hm" style="font-size:18px;font-weight:800;line-height:1.1">${hm}</div>
+            <div id="lib-clock-s" style="font-size:11px;color:var(--accent);font-weight:700">${ss}</div>
+          </div>
+        </div>
       </div>
       <div class="bento-grid">
-        <div class="card bento ${ui.libFilter === 'liked' ? 'active' : ''}" data-lf="liked"><div class="track-sub">Đã thích</div><div class="num">${library.liked.length}</div></div>
-        <div class="card bento ${ui.libFilter === 'recent' ? 'active' : ''}" data-lf="recent"><div class="track-sub">Gần đây</div><div class="num">${library.recent.length}</div></div>
+        <div class="card bento ${ui.libFilter === 'liked' ? 'active' : ''}" data-lf="liked"><div class="track-sub">Yêu thích</div><div class="num">${library.liked.length}</div></div>
+        <div class="card bento ${ui.libFilter === 'artists' ? 'active' : ''}" data-lf="artists"><div class="track-sub">Nghệ sĩ</div><div class="num">${artists.length}</div></div>
+        <div class="card bento ${ui.libFilter === 'playlists' ? 'active' : ''}" data-lf="playlists"><div class="track-sub">Danh sách phát</div><div class="num">${library.playlists.length}</div></div>
+        <div class="card bento ${ui.libFilter === 'local' ? 'active' : ''}" data-lf="local"><div class="track-sub">Nhạc trên máy</div><div class="num">${localList.length}</div></div>
       </div>
-      ${list.length ? list.map((t, i) => trackRowHtml(t, likedSet.has(t.id), 'lib', i)).join('') : `<div style="color:var(--muted);padding:20px 0">Chưa có bài hát nào.</div>`}
+      ${bodyHtml}
+    `;
+  } else if (ui.tab === 'audiolab') {
+    const p = library.profile;
+    const bands = Array.isArray(p.eqBands) && p.eqBands.length === 5 ? p.eqBands : [0, 0, 0, 0, 0];
+    mainHtml = `
+      <div class="row between" style="margin-bottom:14px">
+        <div>
+          <h2 style="margin:0">Audio Lab · EQ & Bass</h2>
+          <div class="track-sub">Chỉnh tần số 5 băng tần, tăng Bass & tốc độ phát</div>
+        </div>
+        <button class="pill-btn ${p.eqEnabled ? 'primary' : ''}" id="eq-toggle">${p.eqEnabled ? 'Đang bật EQ' : 'Đang tắt EQ'}</button>
+      </div>
+
+      <div class="card" style="margin-bottom:12px">
+        <div style="font-weight:800;margin-bottom:10px">Preset nhanh</div>
+        <div class="row wrap">
+          ${Object.entries(EQ_PRESETS).map(([k, v]) => `
+            <button class="pill-btn ${p.eqPreset === k ? 'primary' : ''}" data-eqpre="${k}">${v.name}</button>`).join('')}
+        </div>
+      </div>
+
+      <div class="settings-grid" style="margin-bottom:12px">
+        <div class="card">
+          <div class="row between"><span style="font-weight:700">Tăng trầm (Bass Boost)</span><span style="color:var(--accent);font-weight:800" id="lbl-bass">${p.bassBoost || 0}%</span></div>
+          <input type="range" class="seek" id="eq-bass" min="0" max="100" value="${p.bassBoost || 0}" style="margin-top:10px" />
+        </div>
+        <div class="card">
+          <div class="row between"><span style="font-weight:700">Tốc độ phát nhạc</span><span style="color:var(--accent);font-weight:800">${p.playbackSpeed || 1}x</span></div>
+          <div class="row wrap" style="margin-top:10px">
+            ${[0.75, 1.0, 1.15, 1.25, 1.5].map((s) => `<button class="pill-btn sm ${Number(p.playbackSpeed || 1) === s ? 'primary' : ''}" data-spd="${s}">${s}x</button>`).join('')}
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="font-weight:800;margin-bottom:4px">Bộ cân bằng tần số 5 băng tần (dB)</div>
+        <div class="track-sub">Tác dụng trực tiếp qua Web Audio API cho nhạc trên máy (tốc độ phát áp dụng cho cả YouTube & nhạc máy).</div>
+        <div class="eq-grid">
+          ${EQ_LABELS.map((lb, idx) => `
+            <div class="eq-band">
+              <div class="row between" style="margin-bottom:8px">
+                <span style="font-size:13px;font-weight:700">${lb}</span>
+                <span style="font-size:12px;color:var(--accent);font-weight:800" id="lbl-b${idx}">${bands[idx] > 0 ? '+' : ''}${bands[idx]} dB</span>
+              </div>
+              <input type="range" class="seek" data-eqband="${idx}" min="-12" max="12" step="1" value="${bands[idx]}" />
+            </div>`).join('')}
+        </div>
+      </div>
     `;
   } else {
     const recap = buildRecap(ui.recapPeriod);
     const totalSec = (library.listenEvents || []).reduce((a, b) => a + (b.listenedSec || 0), 0);
     const totalDone = (library.listenEvents || []).filter((e) => e.completed).length;
     const pinOn = hasPin(accountKey);
+    const p = library.profile;
     mainHtml = `
-      <h2 style="margin:4px 0 14px">Chào bạn, ${esc(library.profile.name)}!</h2>
-      <div class="card" style="margin-bottom:12px">
-        <div class="track-sub" style="letter-spacing:1.2px;font-weight:700">HỒ SƠ USR#${esc((authState.session?.userId || 'LOCAL').replace(/-/g, '').slice(0, 10).toUpperCase())}</div>
-        <div class="row" style="margin-top:12px">
-          <div class="avatar" style="width:68px;height:68px;font-size:24px">${library.profile.avatarPath ? `<img src="${esc(library.profile.avatarPath)}"/>` : esc(library.profile.name[0] || 'T')}</div>
-          <div class="grow">
-            <div style="font-size:20px;font-weight:800">${esc(library.profile.name)}</div>
-            <div class="track-sub">${esc(authState.session?.email || 'Chế độ cục bộ')}</div>
-          </div>
-        </div>
-      </div>
-      <div class="card" style="margin-bottom:12px">
-        <div class="row between">
-          <div>
-            <div style="font-size:32px;font-weight:800;color:var(--accent)">${fmtTotal(totalSec)}</div>
-            <div class="track-sub">Tổng thời gian nghe · ${totalDone} lượt trọn bài</div>
-          </div>
-          <button class="pill-btn" id="btn-recap">${ui.recapOpen ? 'Ẩn Recap' : 'Xem Recap'}</button>
-        </div>
-        ${ui.recapOpen ? `
+      <h2 style="margin:0 0 14px">Hồ sơ & Cài đặt</h2>
+      <div class="settings-grid">
+        <div class="card">
+          <div class="track-sub" style="letter-spacing:1.2px;font-weight:700">HỒ SƠ USR#${esc((authState.session?.userId || 'LOCAL').replace(/-/g, '').slice(0, 10).toUpperCase())}</div>
           <div class="row" style="margin-top:12px">
-            ${[['month','Tháng này'],['year','Năm nay'],['all','Tất cả']].map(([k,l]) => `<button class="pill-btn ${ui.recapPeriod === k ? 'primary' : ''}" data-rp="${k}">${l}</button>`).join('')}
+            <div class="avatar" style="width:64px;height:64px;font-size:24px">${p.avatarPath ? `<img src="${esc(p.avatarPath)}"/>` : esc((p.name || 'T')[0].toUpperCase())}</div>
+            <div class="grow">
+              <div class="row">
+                <span style="font-size:20px;font-weight:800" class="trunc">${esc(p.name)}</span>
+                <button class="pill-btn sm" id="btn-rename">✎ Đổi tên</button>
+              </div>
+              <div class="track-sub">${esc(authState.session?.email || 'Chế độ cục bộ')}</div>
+            </div>
           </div>
-          <div style="margin-top:10px">
-            ${recap.top.length ? recap.top.map((s, i) => `<div class="row between" style="padding:6px 0"><span>#${i+1} ${esc(s.title)}</span><span class="track-sub">${s.playCount} lượt</span></div>`).join('') : '<div class="track-sub">Nghe trọn bài để hiện xếp hạng.</div>'}
-          </div>` : ''}
-      </div>
-      <div class="card" style="margin-bottom:12px">
-        <div style="font-weight:800;margin-bottom:8px">Chế độ giao diện</div>
-        <div class="row">
-          <button class="pill-btn ${library.profile.uiStyle !== 'LIQUID_GLASS' ? 'primary' : ''}" id="ui-oled">Mặc định (OLED)</button>
-          <button class="pill-btn ${library.profile.uiStyle === 'LIQUID_GLASS' ? 'primary' : ''}" id="ui-glass">Liquid Glass</button>
         </div>
-      </div>
-      <div class="card" style="margin-bottom:12px">
-        <div style="font-weight:800;margin-bottom:6px">Tài khoản & Bảo mật đa người dùng</div>
-        <div class="track-sub" style="margin-bottom:10px">Dữ liệu tách riêng theo từng tài khoản · Đồng bộ Supabase: ${ui.syncStatus === 'synced' ? 'Đã đồng bộ' : ui.syncStatus === 'syncing' ? 'Đang đồng bộ...' : 'Sẵn sàng'}</div>
-        <div class="row" style="flex-wrap:wrap">
-          ${authState.session
-            ? `<button class="pill-btn" id="btn-sync">Đồng bộ ngay</button><button class="pill-btn" id="btn-out">Đăng xuất</button><button class="pill-btn danger" id="btn-out-all">Đăng xuất mọi thiết bị</button>`
-            : `<button class="pill-btn primary" id="btn-prof-gg">Đăng nhập Google</button>`}
-          <button class="pill-btn" id="btn-pin-toggle">${pinOn ? 'Tắt khoá PIN' : 'Bật khoá PIN (4–6 số)'}</button>
+
+        <div class="card">
+          <div class="row between">
+            <div>
+              <div style="font-size:30px;font-weight:800;color:var(--accent)">${fmtTotal(totalSec)}</div>
+              <div class="track-sub">Tổng thời gian nghe · ${totalDone} lượt trọn bài</div>
+            </div>
+            <button class="pill-btn" id="btn-recap">${ui.recapOpen ? 'Ẩn Recap' : 'Xem Recap'}</button>
+          </div>
+          ${ui.recapOpen ? `
+            <div class="row wrap" style="margin-top:12px">
+              ${[['month','Tháng này'],['year','Năm nay'],['all','Tất cả']].map(([k,l]) => `<button class="pill-btn sm ${ui.recapPeriod === k ? 'primary' : ''}" data-rp="${k}">${l}</button>`).join('')}
+            </div>
+            <div style="margin-top:10px">
+              ${recap.top.length ? recap.top.map((s, i) => `<div class="row between" style="padding:5px 0"><span>#${i+1} ${esc(s.title)}</span><span class="track-sub">${s.playCount} lượt</span></div>`).join('') : '<div class="track-sub">Nghe trọn bài để hiện xếp hạng.</div>'}
+            </div>` : ''}
+        </div>
+
+        <div class="card">
+          <div style="font-weight:800;margin-bottom:8px">Chế độ giao diện</div>
+          <div class="row wrap" style="margin-bottom:14px">
+            <button class="pill-btn ${p.uiStyle !== 'LIQUID_GLASS' ? 'primary' : ''}" id="ui-oled">Mặc định (OLED)</button>
+            <button class="pill-btn ${p.uiStyle === 'LIQUID_GLASS' ? 'primary' : ''}" id="ui-glass">Liquid Glass</button>
+          </div>
+          <div style="font-weight:800;margin-bottom:8px">Chế độ Đĩa nhạc & Lyrics (giống Android v1.0.27)</div>
+          <div class="row wrap" style="margin-bottom:10px">
+            <button class="pill-btn sm ${p.vinylMode ? 'primary' : ''}" id="set-vinyl">${p.vinylMode ? '💿 Đĩa xoay: Bật' : '🖼 Đĩa xoay: Tắt'}</button>
+            <button class="pill-btn sm ${p.landscapePlayerStyle !== 'MINIMAL_ZEN' ? 'primary' : ''}" id="set-std">Kiểu Tiêu chuẩn</button>
+            <button class="pill-btn sm ${p.landscapePlayerStyle === 'MINIMAL_ZEN' ? 'primary' : ''}" id="set-zen">Kiểu Tối giản Zen (tự ẩn nút)</button>
+          </div>
+          <div class="row wrap">
+            <button class="pill-btn sm ${!p.landscapeLyricsOnLeft ? 'primary' : ''}" id="set-pos-r">Đĩa Trái · Lyrics Phải</button>
+            <button class="pill-btn sm ${p.landscapeLyricsOnLeft ? 'primary' : ''}" id="set-pos-l">Lyrics Trái · Đĩa Phải</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="row between" style="margin-bottom:8px">
+            <div style="font-weight:800">Gu nhạc yêu thích</div>
+            <button class="pill-btn sm" id="btn-toggle-genres">${ui.genrePickerOpen ? 'Đóng' : 'Đổi gu'}</button>
+          </div>
+          <div class="track-sub" style="margin-bottom:10px">
+            ${(p.selectedGenres || []).length ? p.selectedGenres.join(' · ') : 'Mặc định: Nhạc trẻ & Rap Việt (MCK, B Ray, Lil Liem, Obito...)'}
+          </div>
+          ${ui.genrePickerOpen ? `
+            <div class="row wrap">
+              ${Object.keys(GENRE_QUERIES).map((g) => {
+                const on = (p.selectedGenres || []).includes(g);
+                return `<button class="pill-btn sm ${on ? 'primary' : ''}" data-pickg="${esc(g)}">${esc(g)}</button>`;
+              }).join('')}
+              ${(p.selectedGenres || []).length ? `<button class="pill-btn danger sm" id="btn-clear-genres">Về mặc định</button>` : ''}
+            </div>` : ''}
+        </div>
+
+        <div class="card">
+          <div style="font-weight:800;margin-bottom:6px">Tài khoản & Bảo mật đa người dùng</div>
+          <div class="track-sub" style="margin-bottom:10px">Đồng bộ Supabase: ${ui.syncStatus === 'synced' ? 'Đã đồng bộ' : ui.syncStatus === 'syncing' ? 'Đang đồng bộ...' : 'Sẵn sàng'}</div>
+          <div class="row wrap">
+            ${authState.session
+              ? `<button class="pill-btn sm" id="btn-sync">Đồng bộ ngay</button><button class="pill-btn sm" id="btn-out">Đăng xuất</button><button class="pill-btn danger sm" id="btn-out-all">Đăng xuất mọi máy</button>`
+              : `<button class="pill-btn primary sm" id="btn-prof-gg">Đăng nhập Google</button>`}
+            <button class="pill-btn sm" id="btn-pin-toggle">${pinOn ? 'Tắt khoá PIN' : 'Bật khoá PIN'}</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div style="font-weight:800;margin-bottom:8px">Sao lưu & Nhạc đã ẩn</div>
+          <div class="row wrap">
+            <button class="pill-btn sm" id="btn-export">⬇ Xuất sao lưu JSON</button>
+            <label class="pill-btn sm"><span>⬆ Khôi phục JSON</span><input type="file" id="inp-import" accept="application/json" hidden /></label>
+            <button class="pill-btn sm" id="btn-disliked">Nhạc đã ẩn (${(library.disliked || []).length})</button>
+          </div>
+          ${ui.dislikedOpen ? `
+            <div style="margin-top:10px;max-height:180px;overflow-y:auto">
+              ${(library.disliked || []).length ? library.disliked.map((t, i) => `
+                <div class="row between" style="padding:5px 0">
+                  <span class="trunc" style="font-size:13px">${esc(t.title)} — ${esc(t.artist)}</span>
+                  <button class="pill-btn sm" data-undis="${i}">Khôi phục</button>
+                </div>`).join('') : '<div class="track-sub">Không có bài nào bị ẩn.</div>'}
+            </div>` : ''}
         </div>
       </div>
     `;
   }
 
+  const navItems = [
+    ['home', '⌂', 'Trang chủ'],
+    ['search', '⌕', 'Tìm kiếm'],
+    ['library', '♫', 'Thư viện'],
+    ['audiolab', 'ıll', 'Audio Lab'],
+    ['profile', '☺', 'Hồ sơ & Cài đặt'],
+  ];
+
   root.innerHTML = `
-    <div class="main-scroll">${mainHtml}</div>
+    <div class="app-body">
+      <aside class="sidebar">
+        <div class="brand-row">
+          <div class="brand-logo">❄</div>
+          <div>
+            <div style="font-weight:900;font-size:16px;letter-spacing:0.04em">TECYMISUT</div>
+            <div style="font-size:11px;color:var(--accent);font-weight:700">Liquid Glass Desktop</div>
+          </div>
+        </div>
+        ${navItems.map(([k, ic, lb]) => `
+          <button class="side-btn ${ui.tab === k ? 'active' : ''}" data-tab="${k}">
+            <span class="ic">${ic}</span><span>${lb}</span>
+          </button>`).join('')}
+        ${library.playlists.length ? `
+          <div class="side-section-label">Danh sách phát</div>
+          ${library.playlists.slice(0, 6).map((pl) => `
+            <button class="side-btn" data-sidepl="${esc(pl.id)}">
+              <span class="ic">♪</span><span class="trunc">${esc(pl.name)}</span>
+            </button>`).join('')}` : ''}
+        <div class="side-footer">
+          <button class="side-btn" data-tab="profile">
+            <div class="avatar" style="width:28px;height:28px;font-size:12px">${library.profile.avatarPath ? `<img src="${esc(library.profile.avatarPath)}"/>` : esc((library.profile.name || 'T')[0].toUpperCase())}</div>
+            <div class="grow trunc">
+              <div style="font-size:13px;color:#fff" class="trunc">${esc(library.profile.name)}</div>
+              <div style="font-size:11px;color:var(--muted)">${authState.session ? 'Cloud Sync' : 'Cục bộ'}</div>
+            </div>
+          </button>
+        </div>
+      </aside>
+      <main class="main-scroll">${mainHtml}</main>
+    </div>
+
+    ${renderDesktopBar(likedSet)}
+
     <div class="floating-dock">
       ${player.track ? `
         <div class="mini-player" id="mini-open">
@@ -875,94 +1472,222 @@ function render() {
           <div class="mini-bar"><div id="mini-progress" style="width:${player.durMs ? (player.posMs / player.durMs) * 100 : 0}%"></div></div>
         </div>` : ''}
       <nav class="bottom-nav">
-        ${[['home','⌂','Trang chủ'],['search','⌕','Tìm kiếm'],['library','♫','Thư viện'],['profile','☺','Hồ sơ']].map(([k,ic,lb]) =>
+        ${navItems.slice(0, 4).concat([['profile', '☺', 'Hồ sơ']]).filter((_, i) => i !== 3).map(([k, ic, lb]) =>
           `<button class="nav-item ${ui.tab === k ? 'active' : ''}" data-tab="${k}"><span style="font-size:18px">${ic}</span><span>${lb}</span></button>`).join('')}
       </nav>
     </div>
+
     ${ui.desktopUpdate ? `
-      <div style="position:fixed;inset:0;z-index:60;background:rgba(0,0,0,0.68);display:flex;align-items:center;justify-content:center;padding:20px">
-        <div class="card" style="max-width:380px;width:100%;background:#181b22">
+      <div style="position:fixed;inset:0;z-index:70;background:rgba(0,0,0,0.68);display:flex;align-items:center;justify-content:center;padding:20px">
+        <div class="card" style="max-width:400px;width:100%;background:#181b22">
           <div style="font-size:18px;font-weight:800">Có bản cập nhật mới (${esc(ui.desktopUpdate.tag)})</div>
           <p class="track-sub" style="margin:8px 0 14px;line-height:1.5">Tải bản cài đặt Windows mới nhất và cài đè trực tiếp không mất dữ liệu.</p>
-          <div class="row" style="flex-wrap:wrap;justify-content:flex-end">
-            <button class="pill-btn" id="upd-today">Không hiện lại trong hôm nay</button>
-            <button class="pill-btn" id="upd-later">Để sau</button>
-            <button class="pill-btn primary" id="upd-go">Tải cập nhật</button>
+          <div class="row wrap" style="justify-content:flex-end">
+            <button class="pill-btn sm" id="upd-today">Ẩn hôm nay</button>
+            <button class="pill-btn sm" id="upd-later">Để sau</button>
+            <button class="pill-btn primary sm" id="upd-go">Tải cập nhật</button>
           </div>
         </div>
       </div>` : ''}
+
     ${ui.playerOpen && player.track ? renderPlayerSheet(likedSet.has(player.track.id)) : ''}
+    ${ui.queueOpen ? renderQueueDrawer() : ''}
+    <div id="toast-box" style="display:${ui.toast ? 'block' : 'none'};position:fixed;left:50%;bottom:100px;transform:translateX(-50%);z-index:90;background:rgba(20,24,32,0.94);border:1px solid rgba(255,255,255,0.2);padding:10px 18px;border-radius:999px;font-size:13px;font-weight:700;backdrop-filter:blur(14px)">${esc(ui.toast)}</div>
   `;
 
   bindEvents(disSet);
+  if (ui.playerOpen) resetZenTimer();
+}
+
+function renderSuggestionsHtml() {
+  if (!ui.searchSuggestions.length) return '';
+  return `<div class="suggest-box">${ui.searchSuggestions.map((s) => `
+    <div class="suggest-item" data-sug="${esc(s)}"><span>⌕</span><span class="trunc">${esc(s)}</span></div>`).join('')}</div>`;
+}
+
+function renderDesktopBar(likedSet) {
+  const t = player.track;
+  const isLiked = t ? likedSet.has(t.id) : false;
+  const repLabel = player.repeat === 'ONE' ? '🔂' : '🔁';
+  return `
+    <footer class="desk-player">
+      <div class="desk-left">
+        ${t ? `
+          <div class="${library.profile.vinylMode ? `mini-vinyl ${player.playing ? 'spinning' : ''}` : 'track-art'}" id="desk-open" style="cursor:pointer" title="Mở Đĩa & Lyrics">
+            ${t.thumbUrl ? `<img src="${esc(t.thumbUrl)}"/>` : '♪'}
+          </div>
+          <div class="grow" id="desk-open-txt" style="cursor:pointer">
+            <div class="track-title trunc">${esc(t.title)}</div>
+            <div class="track-sub trunc">${esc(t.artist)}</div>
+          </div>
+          <button class="icon-btn" id="desk-like" style="color:${isLiked ? 'var(--accent)' : 'var(--muted)'}" title="Yêu thích">${isLiked ? '♥' : '♡'}</button>
+        ` : `<div class="track-sub">Chọn một bài hát để bắt đầu nghe nhạc...</div>`}
+      </div>
+
+      <div class="desk-center">
+        <div class="row" style="gap:8px">
+          <button class="icon-btn ${player.shuffle ? 'on' : ''}" id="desk-shuf" title="Trộn bài">🔀</button>
+          <button class="icon-btn" id="desk-prev" title="Bài trước">⏮</button>
+          <button class="pill-btn primary" id="desk-play" style="width:40px;height:40px;padding:0;justify-content:center;font-size:16px">${player.playing ? '❚❚' : '▶'}</button>
+          <button class="icon-btn" id="desk-next" title="Bài tiếp">⏭</button>
+          <button class="icon-btn ${player.repeat !== 'OFF' ? 'on' : ''}" id="desk-rep" title="Lặp: ${player.repeat}">${repLabel}</button>
+        </div>
+        <div class="desk-seek-row">
+          <span class="desk-time" id="desk-cur">${fmtDur(player.posMs / 1000)}</span>
+          <input type="range" class="seek" id="desk-seek" min="0" max="${Math.floor(player.durMs || 1000)}" value="${Math.floor(player.posMs)}" />
+          <span class="desk-time" id="desk-dur" style="text-align:right">${fmtDur((player.durMs || 0) / 1000)}</span>
+        </div>
+      </div>
+
+      <div class="desk-right">
+        <button class="icon-btn ${ui.playerOpen ? 'on' : ''}" id="desk-lyrics" title="Mở Đĩa xoay & Lyrics">💿</button>
+        <button class="icon-btn ${ui.queueOpen ? 'on' : ''}" id="desk-queue" title="Hàng đợi (${player.queue.length})">☰</button>
+        <button class="pill-btn sm" id="desk-spd" title="Tốc độ phát">${library.profile.playbackSpeed || 1}x</button>
+        <span style="font-size:14px;color:var(--muted)">🔊</span>
+        <input type="range" class="vol" id="desk-vol" min="0" max="100" value="${player.volume}" title="Âm lượng" />
+      </div>
+    </footer>`;
 }
 
 function trackRowHtml(t, liked, src, idx) {
   const c = playCountOf(t.id);
+  const active = t.id === player.track?.id;
   return `
-    <div class="track-row" data-src="${src}" data-idx="${idx}">
+    <div class="track-row ${active ? 'playing-row' : ''}" data-src="${src}" data-idx="${idx}">
       <div class="track-art">${t.thumbUrl ? `<img src="${esc(t.thumbUrl)}"/>` : '♪'}</div>
       <div class="grow">
-        <div class="track-title trunc ${t.id === player.track?.id ? 'active' : ''}">${esc(t.title)}</div>
+        <div class="track-title trunc ${active ? 'active' : ''}">${esc(t.title)}</div>
         <div class="track-sub trunc">${esc(t.artist)}${t.durationSec ? ` · ${fmtDur(t.durationSec)}` : ''}${c ? ` · ${c} lượt` : ''}</div>
       </div>
+      <button class="icon-btn" data-addpl="${src}:${idx}" title="Thêm vào danh sách phát">+</button>
       <button class="icon-btn" data-dis="${src}:${idx}" title="Không thích">👎</button>
-      <button class="icon-btn" data-like="${src}:${idx}" style="color:${liked ? 'var(--accent)' : 'var(--muted)'}">${liked ? '♥' : '♡'}</button>
+      <button class="icon-btn" data-like="${src}:${idx}" style="color:${liked ? 'var(--accent)' : 'var(--muted)'}" title="Yêu thích">${liked ? '♥' : '♡'}</button>
     </div>`;
 }
 
 function renderPlayerSheet(isLiked) {
   const t = player.track;
-  if (ui.lyricsMode) {
-    const lines = player.lyrics?.lines || [];
-    return `
-      <div class="sheet lyrics-full">
-        <div id="lyrics-head" style="cursor:pointer">
-          <div class="grabber"></div>
-          <div class="row" style="margin-bottom:10px">
-            <div class="track-art" style="width:52px;height:52px;border-radius:11px">${t.thumbUrl ? `<img src="${esc(t.thumbUrl)}"/>` : '♪'}</div>
-            <div class="grow"><div style="font-weight:800;font-size:17px" class="trunc">${esc(t.title)}</div><div class="track-sub trunc">${esc(t.artist)}</div></div>
-            <button class="icon-btn" id="full-play">${player.playing ? '❚❚' : '▶'}</button>
+  const p = library.profile;
+  const lines = player.lyrics?.lines || [];
+  const isWide = window.innerWidth >= 820;
+  const showVinyl = isWide || !ui.lyricsMode;
+  const showLyrics = isWide || ui.lyricsMode;
+  const offset = Number(p.lyricOffsetMs || 0);
+  const sleepActive = player.sleepUntilMs > 0 || player.sleepEndOfTrack;
+
+  return `
+    <div class="sheet ${ui.zenHidden ? 'zen-hidden' : ''}" id="player-sheet">
+      <div class="row between sheet-chrome" style="margin-bottom:8px;flex-wrap:wrap;gap:8px">
+        <div class="row">
+          <button class="icon-btn" id="sheet-close" title="Thu nhỏ (Esc)">⌄</button>
+          <div>
+            <div style="font-weight:800;font-size:15px" class="trunc">${esc(t.title)}</div>
+            <div class="track-sub trunc">${esc(t.artist)}</div>
           </div>
         </div>
-        <div class="lyrics-stage" id="lyrics-stage">
-          ${player.lyricsLoading ? '<div class="track-sub">Đang tải lời bài hát...</div>' : !lines.length ? '<div class="track-sub">Chưa tìm thấy lời cho bài hát này</div>' : lines.map((l, idx) => `
-            <div class="lyric-line ${idx === player.activeLine ? 'active' : idx < player.activeLine ? 'past' : 'near'}" data-seek="${l.timeMs}">
-              ${l.text.split(' ').map((w) => `<span class="lyric-word">${esc(w)} </span>`).join('')}
-            </div>`).join('')}
+        <div class="row wrap">
+          ${!isWide ? `<button class="pill-btn sm" id="toggle-lyrics">${ui.lyricsMode ? '💿 Đĩa nhạc' : '📝 Lời bài hát'}</button>` : ''}
+          ${isWide ? `<button class="pill-btn sm" id="sheet-swap" title="Đổi vị trí Đĩa & Lyrics">⇄ Đổi vị trí</button>` : ''}
+          <button class="pill-btn sm ${p.vinylMode ? 'primary' : ''}" id="sheet-vinyl">💿 Đĩa xoay</button>
+          <button class="pill-btn sm ${p.landscapePlayerStyle === 'MINIMAL_ZEN' ? 'primary' : ''}" id="sheet-zen">✦ Zen</button>
+          <button class="pill-btn sm" id="lyr-minus" title="Lùi lời 100ms">-100ms</button>
+          <span class="badge">${offset >= 0 ? `+${offset}` : offset}ms</span>
+          <button class="pill-btn sm" id="lyr-plus" title="Tới lời 100ms">+100ms</button>
+          <button class="pill-btn sm ${sleepActive ? 'primary' : ''}" id="sheet-sleep">🌙 Hẹn giờ</button>
+          <button class="pill-btn sm" id="sheet-queue">☰ Hàng đợi</button>
         </div>
-      </div>`;
-  }
+      </div>
+
+      <div class="player-split ${isWide ? 'split-on' : ''} ${p.landscapeLyricsOnLeft ? 'lyrics-left' : ''}">
+        ${showVinyl ? `
+          <div class="vinyl-pane">
+            ${p.vinylMode ? `
+              <div class="vinyl-wrap ${player.playing ? 'spinning' : ''}">
+                <div class="vinyl-art">${t.thumbUrl ? `<img src="${esc(t.thumbUrl)}"/>` : ''}</div>
+                <div class="vinyl-hole"></div>
+              </div>` : `
+              <div class="cover-big">${t.thumbUrl ? `<img src="${esc(t.thumbUrl)}"/>` : ''}</div>`}
+          </div>` : ''}
+
+        ${showLyrics ? `
+          <div class="lyrics-pane">
+            <div class="lyrics-stage" id="lyrics-stage">
+              ${player.lyricsLoading
+                ? '<div class="track-sub" style="text-align:center">Đang tải lời bài hát đồng bộ...</div>'
+                : !lines.length
+                  ? '<div class="track-sub" style="text-align:center">Chưa tìm thấy lời cho bài hát này</div>'
+                  : lines.map((l, idx) => `
+                    <div class="lyric-line ${idx === player.activeLine ? 'active' : idx < player.activeLine ? 'past' : 'near'}" data-seek="${l.timeMs}">
+                      ${l.text.split(' ').map((w) => `<span class="lyric-word">${esc(w)} </span>`).join('')}
+                    </div>`).join('')}
+            </div>
+          </div>` : ''}
+      </div>
+
+      <div class="sheet-controls sheet-chrome">
+        <div class="row between" style="margin-bottom:4px">
+          <span class="track-sub" id="full-cur">${fmtDur(player.posMs / 1000)}</span>
+          <div class="row">
+            <button class="icon-btn" id="full-addpl" title="Thêm vào danh sách">+</button>
+            <button class="icon-btn" id="full-dis" title="Không thích">👎</button>
+            <button class="icon-btn" id="full-like" style="color:${isLiked ? 'var(--accent)' : '#fff'}" title="Yêu thích">${isLiked ? '♥' : '♡'}</button>
+          </div>
+          <span class="track-sub" id="full-dur">${fmtDur((player.durMs || 0) / 1000)}</span>
+        </div>
+        <input type="range" class="seek" id="full-seek" min="0" max="${Math.floor(player.durMs || 1000)}" value="${Math.floor(player.posMs)}" />
+        <div class="row" style="justify-content:center;gap:18px;margin-top:10px">
+          <button class="icon-btn ${player.shuffle ? 'on' : ''}" id="full-shuf" title="Trộn bài">🔀</button>
+          <button class="icon-btn" id="full-prev" style="font-size:24px">⏮</button>
+          <button class="pill-btn" id="full-play" style="width:56px;height:56px;padding:0;justify-content:center;background:#fff;color:#000;font-size:20px">${player.playing ? '❚❚' : '▶'}</button>
+          <button class="icon-btn" id="full-next" style="font-size:24px">⏭</button>
+          <button class="icon-btn ${player.repeat !== 'OFF' ? 'on' : ''}" id="full-rep" title="Lặp lại">${player.repeat === 'ONE' ? '🔂' : '🔁'}</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+function renderQueueDrawer() {
   return `
-    <div class="sheet">
-      <div class="row between">
-        <button class="icon-btn" id="sheet-close">⌄</button>
-        <button class="pill-btn" id="toggle-lyrics">Lời bài hát</button>
-        <span class="badge">${t.source === 'LOCAL' ? 'LOCAL' : 'YT'}</span>
-      </div>
-      <div class="cover-big">${t.thumbUrl ? `<img src="${esc(t.thumbUrl)}"/>` : ''}</div>
-      <div class="row between" style="margin-top:16px">
-        <div class="grow"><div style="font-size:21px;font-weight:800" class="trunc">${esc(t.title)}</div><div class="track-sub trunc">${esc(t.artist)}</div></div>
-        <button class="icon-btn" id="full-dis">👎</button>
-        <button class="icon-btn" id="full-like" style="color:${isLiked ? 'var(--accent)' : '#fff'}">${isLiked ? '♥' : '♡'}</button>
-      </div>
-      <input type="range" class="seek" id="full-seek" min="0" max="${Math.floor(player.durMs || 1000)}" value="${Math.floor(player.posMs)}" />
-      <div class="row between track-sub"><span id="full-cur">${fmtDur(player.posMs / 1000)}</span><span>${fmtDur((player.durMs || 0) / 1000)}</span></div>
-      <div class="row" style="justify-content:center;gap:24px;margin-top:12px">
-        <button class="icon-btn" id="full-prev" style="font-size:26px">⏮</button>
-        <button class="pill-btn" id="full-play" style="width:62px;height:62px;justify-content:center;background:#fff;color:#000;font-size:22px">${player.playing ? '❚❚' : '▶'}</button>
-        <button class="icon-btn" id="full-next" style="font-size:26px">⏭</button>
+    <div class="queue-backdrop" id="q-backdrop">
+      <div class="queue-drawer" id="q-drawer">
+        <div class="row between">
+          <div style="font-size:17px;font-weight:800">Hàng đợi (${player.queue.length})</div>
+          <button class="icon-btn" id="q-close">✕</button>
+        </div>
+        <div class="queue-list">
+          ${player.queue.length ? player.queue.map((t, i) => `
+            <div class="track-row ${i === player.index ? 'playing-row' : ''}" data-qidx="${i}">
+              <div style="width:22px;font-size:12px;color:${i === player.index ? 'var(--accent)' : 'var(--muted)'};font-weight:800">${i === player.index ? '▶' : i + 1}</div>
+              <div class="track-art" style="width:40px;height:40px;flex:0 0 40px">${t.thumbUrl ? `<img src="${esc(t.thumbUrl)}"/>` : '♪'}</div>
+              <div class="grow">
+                <div class="track-title trunc ${i === player.index ? 'active' : ''}" style="font-size:13.5px">${esc(t.title)}</div>
+                <div class="track-sub trunc">${esc(t.artist)}</div>
+              </div>
+            </div>`).join('') : '<div class="track-sub" style="padding:18px 0">Hàng đợi đang trống.</div>'}
+        </div>
       </div>
     </div>`;
 }
 
 function bindEvents(disSet) {
   document.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => { ui.tab = b.dataset.tab; render(); }; });
+  document.querySelectorAll('[data-sidepl]').forEach((b) => {
+    b.onclick = () => { ui.tab = 'library'; ui.libFilter = 'playlists'; ui.selectedPlaylistId = b.dataset.sidepl; render(); };
+  });
+
   const srcList = (src) => {
-    if (src === 'home') return ui.homeTracks.filter((t) => !disSet.has(t.id));
+    if (src.startsWith('sec:')) {
+      const sec = ui.homeSections[Number(src.split(':')[1])];
+      return (sec?.tracks || []).filter((t) => !disSet.has(t.id));
+    }
     if (src === 'search') return ui.searchResults.filter((t) => !disSet.has(t.id));
-    return ui.libFilter === 'liked' ? library.liked : library.recent;
+    if (src === 'artist') return collectArtists().find(([n]) => n === ui.selectedArtist)?.[1] || [];
+    if (src === 'playlist') return library.playlists.find((p) => p.id === ui.selectedPlaylistId)?.tracks || [];
+    if (ui.libFilter === 'liked') return library.liked;
+    if (ui.libFilter === 'recent') return library.recent;
+    return [...localFilesMap.keys()].map((id) => library.recent.find((x) => x.id === id) || { id, title: id.replace('local:', ''), artist: 'Trên máy', source: 'LOCAL' });
   };
+
   document.querySelectorAll('.track-row[data-src]').forEach((el) => {
     el.onclick = (e) => {
       if (e.target.closest('button')) return;
@@ -971,11 +1696,24 @@ function bindEvents(disSet) {
       if (t) playTrack(t, list);
     };
   });
+  const parseSrcIdx = (val) => {
+    const pos = val.lastIndexOf(':');
+    return [val.slice(0, pos), Number(val.slice(pos + 1))];
+  };
   document.querySelectorAll('[data-like]').forEach((b) => {
-    b.onclick = (e) => { e.stopPropagation(); const [s, i] = b.dataset.like.split(':'); const t = srcList(s)[Number(i)]; if (t) toggleLike(t); };
+    b.onclick = (e) => { e.stopPropagation(); const [s, i] = parseSrcIdx(b.dataset.like); const t = srcList(s)[i]; if (t) toggleLike(t); };
   });
   document.querySelectorAll('[data-dis]').forEach((b) => {
-    b.onclick = (e) => { e.stopPropagation(); const [s, i] = b.dataset.dis.split(':'); const t = srcList(s)[Number(i)]; if (t) dislikeTrack(t); };
+    b.onclick = (e) => { e.stopPropagation(); const [s, i] = parseSrcIdx(b.dataset.dis); const t = srcList(s)[i]; if (t) dislikeTrack(t); };
+  });
+  document.querySelectorAll('[data-addpl]').forEach((b) => {
+    b.onclick = (e) => { e.stopPropagation(); const [s, i] = parseSrcIdx(b.dataset.addpl); const t = srcList(s)[i]; if (t) addTrackToPlaylist(t); };
+  });
+  document.querySelectorAll('[data-playsec]').forEach((b) => {
+    b.onclick = () => {
+      const list = srcList(`sec:${b.dataset.playsec}`);
+      if (list.length) playTrack(list[0], list);
+    };
   });
   document.querySelectorAll('[data-rec]').forEach((el) => {
     el.onclick = () => playTrack(library.recent[Number(el.dataset.rec)], library.recent);
@@ -986,40 +1724,92 @@ function bindEvents(disSet) {
   });
   document.getElementById('play-liked-card')?.addEventListener('click', () => playTrack(library.liked[0], library.liked));
   document.getElementById('open-prof')?.addEventListener('click', (e) => { e.stopPropagation(); ui.tab = 'profile'; render(); });
+  document.getElementById('btn-refresh-home')?.addEventListener('click', (e) => { e.stopPropagation(); loadHomeFeed(); });
   document.getElementById('hero-play')?.addEventListener('click', (e) => {
     e.stopPropagation();
     if (player.track) togglePlay();
-    else if (ui.homeTracks[0]) playTrack(ui.homeTracks[0], ui.homeTracks);
+    else {
+      const list = srcList('sec:0');
+      if (list[0]) playTrack(list[0], list);
+    }
   });
+  document.getElementById('hero-split')?.addEventListener('click', (e) => { e.stopPropagation(); ui.playerOpen = true; render(); });
   document.getElementById('hero-card')?.addEventListener('click', () => { if (player.track) { ui.playerOpen = true; render(); } });
 
-  document.getElementById('search-form')?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const q = document.getElementById('search-box').value.trim();
-    ui.searchQuery = q;
-    if (!q) { ui.searchResults = []; render(); return; }
+  // Search + Realtime Suggestions
+  const runSearch = async (q) => {
+    const clean = q.trim();
+    ui.searchQuery = clean;
+    ui.searchSuggestions = [];
+    if (!clean) { ui.searchResults = []; render(); return; }
+    library.searchHistory = [clean, ...(library.searchHistory || []).filter((x) => x.toLowerCase() !== clean.toLowerCase())].slice(0, 12);
+    saveLibrary(false);
     ui.searchLoading = true; render();
-    ui.searchResults = await searchSongs(q);
+    ui.searchResults = await searchSongs(clean);
     ui.searchLoading = false; render();
+  };
+  document.getElementById('search-form')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    runSearch(document.getElementById('search-box').value);
   });
+  document.getElementById('search-clear')?.addEventListener('click', () => {
+    ui.searchQuery = ''; ui.searchResults = []; ui.searchSuggestions = []; render();
+  });
+  document.getElementById('search-box')?.addEventListener('input', (e) => {
+    const val = e.target.value;
+    ui.searchQuery = val;
+    clearTimeout(suggestTimer);
+    if (!val.trim()) {
+      ui.searchSuggestions = [];
+      const box = document.getElementById('suggest-container');
+      if (box) box.innerHTML = '';
+      return;
+    }
+    suggestTimer = setTimeout(async () => {
+      const list = await fetchSuggestions(val);
+      if (ui.searchQuery !== val) return;
+      ui.searchSuggestions = list;
+      const box = document.getElementById('suggest-container');
+      if (box) {
+        box.innerHTML = renderSuggestionsHtml();
+        box.querySelectorAll('[data-sug]').forEach((el) => { el.onclick = () => runSearch(el.dataset.sug); });
+      }
+    }, 240);
+  });
+  document.querySelectorAll('[data-sug]').forEach((el) => { el.onclick = () => runSearch(el.dataset.sug); });
+  document.querySelectorAll('[data-shist]').forEach((el) => { el.onclick = () => runSearch(el.dataset.shist); });
   document.querySelectorAll('[data-mood]').forEach((el) => {
-    el.onclick = async () => {
-      const m = MOODS[Number(el.dataset.mood)];
-      ui.searchQuery = m.title; ui.searchLoading = true; render();
-      ui.searchResults = await searchSongs(m.query);
-      ui.searchLoading = false; render();
-    };
+    el.onclick = () => { const m = MOODS[Number(el.dataset.mood)]; runSearch(m.query); };
   });
   document.querySelectorAll('[data-genre]').forEach((el) => {
-    el.onclick = async () => {
-      const g = el.dataset.genre;
-      ui.searchQuery = g; ui.searchLoading = true; render();
-      ui.searchResults = await searchSongs(GENRE_QUERIES[g][0]);
-      ui.searchLoading = false; render();
-    };
+    el.onclick = () => { const g = el.dataset.genre; runSearch(GENRE_QUERIES[g][0]); };
   });
 
-  document.querySelectorAll('[data-lf]').forEach((el) => { el.onclick = () => { ui.libFilter = el.dataset.lf; render(); }; });
+  // Library events
+  document.querySelectorAll('[data-lf]').forEach((el) => {
+    el.onclick = () => { ui.libFilter = el.dataset.lf; ui.selectedArtist = null; ui.selectedPlaylistId = null; render(); };
+  });
+  document.querySelectorAll('[data-artist]').forEach((el) => { el.onclick = () => { ui.selectedArtist = el.dataset.artist; render(); }; });
+  document.getElementById('art-back')?.addEventListener('click', () => { ui.selectedArtist = null; render(); });
+  document.querySelectorAll('[data-pl]').forEach((el) => { el.onclick = () => { ui.selectedPlaylistId = el.dataset.pl; render(); }; });
+  document.getElementById('pl-back')?.addEventListener('click', () => { ui.selectedPlaylistId = null; render(); });
+  document.getElementById('pl-new')?.addEventListener('click', () => {
+    const name = prompt('Tên danh sách phát mới:');
+    if (!name?.trim()) return;
+    library.playlists.unshift({ id: `pl_${Date.now()}`, name: name.trim(), tracks: [] });
+    saveLibrary(true); render();
+  });
+  document.getElementById('pl-play-all')?.addEventListener('click', () => {
+    const pl = library.playlists.find((p) => p.id === ui.selectedPlaylistId);
+    if (pl?.tracks.length) playTrack(pl.tracks[0], pl.tracks);
+  });
+  document.getElementById('pl-del')?.addEventListener('click', () => {
+    const pl = library.playlists.find((p) => p.id === ui.selectedPlaylistId);
+    if (!pl || !confirm(`Xoá danh sách "${pl.name}"?`)) return;
+    library.playlists = library.playlists.filter((p) => p.id !== pl.id);
+    ui.selectedPlaylistId = null;
+    saveLibrary(true); render();
+  });
   document.getElementById('pick-local')?.addEventListener('change', (e) => {
     const files = [...(e.target.files || [])];
     const tracks = files.map((f) => {
@@ -1030,39 +1820,189 @@ function bindEvents(disSet) {
     if (tracks.length) playTrack(tracks[0], tracks);
   });
 
+  // Audio Lab events
+  document.getElementById('eq-toggle')?.addEventListener('click', () => {
+    library.profile.eqEnabled = !library.profile.eqEnabled; saveLibrary(true); render();
+  });
+  document.querySelectorAll('[data-eqpre]').forEach((b) => {
+    b.onclick = () => {
+      const pre = EQ_PRESETS[b.dataset.eqpre];
+      if (!pre) return;
+      library.profile.eqPreset = b.dataset.eqpre;
+      library.profile.eqBands = [...pre.bands];
+      library.profile.bassBoost = pre.bass;
+      library.profile.eqEnabled = true;
+      saveLibrary(true); render();
+    };
+  });
+  document.getElementById('eq-bass')?.addEventListener('input', (e) => {
+    library.profile.bassBoost = Number(e.target.value);
+    const lb = document.getElementById('lbl-bass');
+    if (lb) lb.textContent = `${library.profile.bassBoost}%`;
+    applyAudioLabSettings();
+  });
+  document.getElementById('eq-bass')?.addEventListener('change', () => saveLibrary(true));
+  document.querySelectorAll('[data-eqband]').forEach((inp) => {
+    const idx = Number(inp.dataset.eqband);
+    inp.addEventListener('input', (e) => {
+      const val = Number(e.target.value);
+      library.profile.eqBands[idx] = val;
+      library.profile.eqPreset = 'custom';
+      const lb = document.getElementById(`lbl-b${idx}`);
+      if (lb) lb.textContent = `${val > 0 ? '+' : ''}${val} dB`;
+      applyAudioLabSettings();
+    });
+    inp.addEventListener('change', () => saveLibrary(true));
+  });
+  document.querySelectorAll('[data-spd]').forEach((b) => {
+    b.onclick = () => { library.profile.playbackSpeed = Number(b.dataset.spd); saveLibrary(true); render(); };
+  });
+
+  // Profile & Settings events
+  document.getElementById('btn-rename')?.addEventListener('click', () => {
+    const n = prompt('Nhập tên hiển thị mới:', library.profile.name);
+    if (n?.trim()) { library.profile.name = n.trim(); saveLibrary(true); render(); }
+  });
   document.getElementById('ui-oled')?.addEventListener('click', () => { library.profile.uiStyle = 'DEFAULT'; saveLibrary(true); render(); });
   document.getElementById('ui-glass')?.addEventListener('click', () => { library.profile.uiStyle = 'LIQUID_GLASS'; saveLibrary(true); render(); });
+  document.getElementById('set-vinyl')?.addEventListener('click', () => { library.profile.vinylMode = !library.profile.vinylMode; saveLibrary(true); render(); });
+  document.getElementById('set-std')?.addEventListener('click', () => { library.profile.landscapePlayerStyle = 'STANDARD'; saveLibrary(true); render(); });
+  document.getElementById('set-zen')?.addEventListener('click', () => { library.profile.landscapePlayerStyle = 'MINIMAL_ZEN'; saveLibrary(true); render(); });
+  document.getElementById('set-pos-r')?.addEventListener('click', () => { library.profile.landscapeLyricsOnLeft = false; saveLibrary(true); render(); });
+  document.getElementById('set-pos-l')?.addEventListener('click', () => { library.profile.landscapeLyricsOnLeft = true; saveLibrary(true); render(); });
+  document.getElementById('btn-toggle-genres')?.addEventListener('click', () => { ui.genrePickerOpen = !ui.genrePickerOpen; render(); });
+  document.querySelectorAll('[data-pickg]').forEach((b) => {
+    b.onclick = () => {
+      const g = b.dataset.pickg;
+      const cur = new Set(library.profile.selectedGenres || []);
+      if (cur.has(g)) cur.delete(g); else cur.add(g);
+      library.profile.selectedGenres = [...cur];
+      saveLibrary(true); render(); loadHomeFeed();
+    };
+  });
+  document.getElementById('btn-clear-genres')?.addEventListener('click', () => {
+    library.profile.selectedGenres = []; saveLibrary(true); render(); loadHomeFeed();
+  });
   document.getElementById('btn-recap')?.addEventListener('click', () => { ui.recapOpen = !ui.recapOpen; render(); });
   document.querySelectorAll('[data-rp]').forEach((b) => { b.onclick = () => { ui.recapPeriod = b.dataset.rp; render(); }; });
   document.getElementById('btn-sync')?.addEventListener('click', () => pullAndSyncCloud());
   document.getElementById('btn-out')?.addEventListener('click', () => signOut(false));
   document.getElementById('btn-out-all')?.addEventListener('click', () => { if (confirm('Đăng xuất tất cả thiết bị?')) signOut(true); });
   document.getElementById('btn-prof-gg')?.addEventListener('click', startGoogleLogin);
+  document.getElementById('btn-disliked')?.addEventListener('click', () => { ui.dislikedOpen = !ui.dislikedOpen; render(); });
+  document.querySelectorAll('[data-undis]').forEach((b) => {
+    b.onclick = () => { library.disliked.splice(Number(b.dataset.undis), 1); saveLibrary(true); render(); };
+  });
+  document.getElementById('btn-export')?.addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify(library, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `tecymisut-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+  });
+  document.getElementById('inp-import')?.addEventListener('change', async (e) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    try {
+      const parsed = JSON.parse(await f.text());
+      library = { ...defaultLibrary(), ...parsed, profile: { ...defaultProfile(), ...(parsed.profile || {}) } };
+      saveLibrary(true); showToast('Đã khôi phục sao lưu!'); render(); loadHomeFeed();
+    } catch { alert('Tệp JSON không hợp lệ'); }
+  });
   document.getElementById('btn-pin-toggle')?.addEventListener('click', async () => {
     if (hasPin(accountKey)) {
       const cur = prompt('Nhập mã PIN hiện tại để tắt:');
       if (!cur) return;
       const r = await verifyAccountPin(cur);
-      if (r.ok) { clearAccountPin(); alert('Đã tắt khoá PIN'); render(); } else alert(r.msg);
+      if (r.ok) { clearAccountPin(); showToast('Đã tắt khoá PIN'); render(); } else alert(r.msg);
     } else {
       const p = prompt('Đặt mã PIN mới (4–6 chữ số):');
       if (!p || !/^\d{4,6}$/.test(p)) { alert('PIN phải gồm 4–6 chữ số'); return; }
-      await setAccountPin(p); alert('Đã bật khoá PIN cho tài khoản này'); render();
+      await setAccountPin(p); showToast('Đã bật khoá PIN'); render();
     }
   });
 
-  document.getElementById('mini-open')?.addEventListener('click', (e) => { if (!e.target.closest('button')) { ui.playerOpen = true; render(); } });
+  // Desktop Player Bar & Mobile Mini Player
+  const openSheet = () => { if (player.track) { ui.playerOpen = true; render(); } };
+  const cycleRepeat = () => {
+    player.repeat = player.repeat === 'OFF' ? 'ALL' : player.repeat === 'ALL' ? 'ONE' : 'OFF';
+    showToast(player.repeat === 'ONE' ? 'Lặp lại 1 bài' : player.repeat === 'ALL' ? 'Lặp toàn bộ danh sách' : 'Tắt lặp lại');
+    render();
+  };
+  document.getElementById('desk-open')?.addEventListener('click', openSheet);
+  document.getElementById('desk-open-txt')?.addEventListener('click', openSheet);
+  document.getElementById('desk-lyrics')?.addEventListener('click', openSheet);
+  document.getElementById('desk-like')?.addEventListener('click', () => player.track && toggleLike(player.track));
+  document.getElementById('desk-play')?.addEventListener('click', togglePlay);
+  document.getElementById('desk-prev')?.addEventListener('click', prevTrack);
+  document.getElementById('desk-next')?.addEventListener('click', () => nextTrack(false));
+  document.getElementById('desk-shuf')?.addEventListener('click', () => { player.shuffle = !player.shuffle; render(); });
+  document.getElementById('desk-rep')?.addEventListener('click', cycleRepeat);
+  document.getElementById('desk-seek')?.addEventListener('change', (e) => seekToMs(Number(e.target.value)));
+  document.getElementById('desk-vol')?.addEventListener('input', (e) => setVolume(Number(e.target.value)));
+  document.getElementById('desk-queue')?.addEventListener('click', () => { ui.queueOpen = !ui.queueOpen; render(); });
+  document.getElementById('desk-spd')?.addEventListener('click', () => {
+    const spds = [0.75, 1.0, 1.15, 1.25, 1.5];
+    const next = spds[(spds.indexOf(Number(library.profile.playbackSpeed || 1)) + 1) % spds.length];
+    library.profile.playbackSpeed = next; saveLibrary(true); showToast(`Tốc độ ${next}x`); render();
+  });
+
+  document.getElementById('mini-open')?.addEventListener('click', (e) => { if (!e.target.closest('button')) openSheet(); });
   document.getElementById('mini-play')?.addEventListener('click', (e) => { e.stopPropagation(); togglePlay(); });
-  document.getElementById('mini-next')?.addEventListener('click', (e) => { e.stopPropagation(); nextTrack(); });
-  document.getElementById('sheet-close')?.addEventListener('click', () => { ui.playerOpen = false; ui.lyricsMode = false; render(); });
-  document.getElementById('toggle-lyrics')?.addEventListener('click', () => { ui.lyricsMode = true; render(); });
-  document.getElementById('lyrics-head')?.addEventListener('click', (e) => { if (!e.target.closest('button')) { ui.lyricsMode = false; render(); } });
+  document.getElementById('mini-next')?.addEventListener('click', (e) => { e.stopPropagation(); nextTrack(false); });
+
+  // Full Split Player Sheet
+  const sheetEl = document.getElementById('player-sheet');
+  if (sheetEl) {
+    sheetEl.addEventListener('mousemove', resetZenTimer);
+    sheetEl.addEventListener('click', resetZenTimer);
+  }
+  document.getElementById('sheet-close')?.addEventListener('click', () => { ui.playerOpen = false; ui.zenHidden = false; clearTimeout(zenIdleTimer); render(); });
+  document.getElementById('toggle-lyrics')?.addEventListener('click', () => { ui.lyricsMode = !ui.lyricsMode; render(); });
+  document.getElementById('sheet-swap')?.addEventListener('click', () => { library.profile.landscapeLyricsOnLeft = !library.profile.landscapeLyricsOnLeft; saveLibrary(true); render(); });
+  document.getElementById('sheet-vinyl')?.addEventListener('click', () => { library.profile.vinylMode = !library.profile.vinylMode; saveLibrary(true); render(); });
+  document.getElementById('sheet-zen')?.addEventListener('click', () => {
+    library.profile.landscapePlayerStyle = library.profile.landscapePlayerStyle === 'MINIMAL_ZEN' ? 'STANDARD' : 'MINIMAL_ZEN';
+    saveLibrary(true);
+    showToast(library.profile.landscapePlayerStyle === 'MINIMAL_ZEN' ? 'Zen Mode: tự ẩn nút sau 3s' : 'Chế độ tiêu chuẩn');
+    render();
+  });
+  document.getElementById('lyr-minus')?.addEventListener('click', () => {
+    library.profile.lyricOffsetMs = Math.max(-2000, Number(library.profile.lyricOffsetMs || 0) - 100);
+    saveLibrary(true); render();
+  });
+  document.getElementById('lyr-plus')?.addEventListener('click', () => {
+    library.profile.lyricOffsetMs = Math.min(2000, Number(library.profile.lyricOffsetMs || 0) + 100);
+    saveLibrary(true); render();
+  });
+  document.getElementById('sheet-sleep')?.addEventListener('click', () => {
+    const pick = prompt('Hẹn giờ tắt nhạc:\n0 = Tắt hẹn giờ\n-1 = Hết bài này\nHoặc nhập số phút (15, 30, 45, 60):', '30');
+    if (pick === null) return;
+    const n = Number(pick.trim());
+    if (!Number.isNaN(n)) setSleepTimer(n);
+  });
+  document.getElementById('sheet-queue')?.addEventListener('click', () => { ui.queueOpen = true; render(); });
   document.getElementById('full-play')?.addEventListener('click', (e) => { e.stopPropagation(); togglePlay(); });
   document.getElementById('full-prev')?.addEventListener('click', prevTrack);
-  document.getElementById('full-next')?.addEventListener('click', nextTrack);
+  document.getElementById('full-next')?.addEventListener('click', () => nextTrack(false));
+  document.getElementById('full-shuf')?.addEventListener('click', () => { player.shuffle = !player.shuffle; render(); });
+  document.getElementById('full-rep')?.addEventListener('click', cycleRepeat);
   document.getElementById('full-like')?.addEventListener('click', () => player.track && toggleLike(player.track));
   document.getElementById('full-dis')?.addEventListener('click', () => player.track && dislikeTrack(player.track));
+  document.getElementById('full-addpl')?.addEventListener('click', () => player.track && addTrackToPlaylist(player.track));
   document.getElementById('full-seek')?.addEventListener('change', (e) => seekToMs(Number(e.target.value)));
+  document.querySelectorAll('.lyric-line[data-seek]').forEach((el) => {
+    el.onclick = () => { const ms = Number(el.dataset.seek); if (ms >= 0) seekToMs(ms); };
+  });
+
+  // Queue drawer events
+  document.getElementById('q-backdrop')?.addEventListener('click', (e) => { if (e.target.id === 'q-backdrop') { ui.queueOpen = false; render(); } });
+  document.getElementById('q-close')?.addEventListener('click', () => { ui.queueOpen = false; render(); });
+  document.querySelectorAll('[data-qidx]').forEach((el) => {
+    el.onclick = () => { const t = player.queue[Number(el.dataset.qidx)]; if (t) playTrack(t, player.queue); };
+  });
+
+  // Update popup events
   document.getElementById('upd-go')?.addEventListener('click', () => {
     const url = ui.desktopUpdate?.url;
     if (!url) return;
@@ -1074,10 +2014,29 @@ function bindEvents(disSet) {
     localStorage.setItem('tecymisut_win_upd_hide', new Date().toISOString().slice(0, 10));
     ui.desktopUpdate = null; render();
   });
-  document.querySelectorAll('.lyric-line[data-seek]').forEach((el) => {
-    el.onclick = () => { const ms = Number(el.dataset.seek); if (ms >= 0) seekToMs(ms); };
-  });
 }
+
+// ---- Phím tắt bàn phím Desktop ----
+window.addEventListener('keydown', (e) => {
+  if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
+  if (e.code === 'Space' && player.track) { e.preventDefault(); togglePlay(); }
+  else if (e.code === 'ArrowRight' && player.track) { e.preventDefault(); seekToMs(player.posMs + 5000); }
+  else if (e.code === 'ArrowLeft' && player.track) { e.preventDefault(); seekToMs(player.posMs - 5000); }
+  else if (e.code === 'ArrowUp') { e.preventDefault(); setVolume(player.volume + 5); }
+  else if (e.code === 'ArrowDown') { e.preventDefault(); setVolume(player.volume - 5); }
+  else if (e.code === 'Escape') {
+    if (ui.queueOpen) { ui.queueOpen = false; render(); }
+    else if (ui.playerOpen) { ui.playerOpen = false; ui.zenHidden = false; render(); }
+  }
+});
+
+// Tự thích ứng mượt khi kéo resize cửa sổ ngang <-> hẹp
+let resizeTimer = null;
+window.addEventListener('resize', () => {
+  if (!ui.playerOpen) return;
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => render(), 140);
+});
 
 async function checkWindowsUpdateOnStart() {
   if (!IS_TAURI) return;
@@ -1121,14 +2080,6 @@ async function boot() {
   }
   render();
   if (authState.session) pullAndSyncCloud();
-  ui.homeLoading = true; render();
-  const [a, b] = await Promise.all([
-    searchSongs(GENRE_QUERIES['New Wave'][0]),
-    searchSongs(GENRE_QUERIES['Cloud Rap'][0]),
-  ]);
-  const seen = new Set();
-  ui.homeTracks = [...a, ...b].filter((t) => !seen.has(t.id) && seen.add(t.id)).slice(0, 14);
-  ui.homeLoading = false;
-  render();
+  await loadHomeFeed();
 }
 boot();

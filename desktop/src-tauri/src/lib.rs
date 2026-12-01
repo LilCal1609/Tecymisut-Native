@@ -56,6 +56,117 @@ async fn yt_search(query: String) -> Result<Vec<TrackDto>, String> {
     Ok(out)
 }
 
+#[tauri::command]
+async fn yt_suggest(query: String) -> Result<Vec<String>, String> {
+    let q = query.trim();
+    if q.is_empty() {
+        return Ok(Vec::new());
+    }
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(6))
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let body = json!({
+        "context": {
+            "client": {
+                "clientName": "WEB_REMIX",
+                "clientVersion": "1.20250210.01.00",
+                "hl": "vi",
+                "gl": "VN"
+            }
+        },
+        "input": q
+    });
+
+    if let Ok(resp) = client
+        .post("https://music.youtube.com/youtubei/v1/music/get_search_suggestions?prettyPrint=false")
+        .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+        .header("Origin", "https://music.youtube.com")
+        .json(&body)
+        .send()
+        .await
+    {
+        if let Ok(root) = resp.json::<Value>().await {
+            let mut out = Vec::new();
+            let mut seen = HashSet::new();
+            collect_suggestions(&root, &mut out, &mut seen);
+            if !out.is_empty() {
+                out.truncate(8);
+                return Ok(out);
+            }
+        }
+    }
+
+    // Fallback Google Suggest (client=firefox) nếu InnerTube chưa trả về gợi ý
+    let mut url = reqwest::Url::parse("https://suggestqueries.google.com/complete/search")
+        .map_err(|e| e.to_string())?;
+    url.query_pairs_mut()
+        .append_pair("client", "firefox")
+        .append_pair("ds", "yt")
+        .append_pair("hl", "vi")
+        .append_pair("gl", "VN")
+        .append_pair("q", q);
+    if let Ok(resp) = client.get(url).send().await {
+        if let Ok(arr) = resp.json::<Value>().await {
+            let list: Vec<String> = arr
+                .get(1)
+                .and_then(|v| v.as_array())
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(|x| x.as_str().map(|s| s.trim().to_string()))
+                        .filter(|s| !s.is_empty())
+                        .take(8)
+                        .collect()
+                })
+                .unwrap_or_default();
+            return Ok(list);
+        }
+    }
+    Ok(Vec::new())
+}
+
+fn collect_suggestions(node: &Value, out: &mut Vec<String>, seen: &mut HashSet<String>) {
+    match node {
+        Value::Array(arr) => {
+            for item in arr {
+                collect_suggestions(item, out, seen);
+            }
+        }
+        Value::Object(map) => {
+            if let Some(sr) = map.get("searchSuggestionRenderer") {
+                let text = sr
+                    .pointer("/navigationEndpoint/searchEndpoint/query")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .or_else(|| {
+                        sr.pointer("/suggestion/runs")
+                            .and_then(|r| r.as_array())
+                            .map(|runs| {
+                                runs.iter()
+                                    .filter_map(|x| x.get("text").and_then(|t| t.as_str()))
+                                    .collect::<String>()
+                                    .trim()
+                                    .to_string()
+                            })
+                            .filter(|s| !s.is_empty())
+                    });
+                if let Some(t) = text {
+                    if seen.insert(t.to_lowercase()) {
+                        out.push(t);
+                    }
+                }
+            }
+            for (_, v) in map {
+                collect_suggestions(v, out, seen);
+            }
+        }
+        _ => {}
+    }
+}
+
 fn collect_tracks(node: &Value, out: &mut Vec<TrackDto>, seen: &mut HashSet<String>) {
     match node {
         Value::Array(arr) => {
@@ -273,10 +384,35 @@ pub fn run() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             yt_search,
+            yt_suggest,
             start_google_oauth,
             get_build_number,
             open_url
         ])
         .run(tauri::generate_context!())
         .expect("Lỗi khởi chạy Tecymisut Desktop");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_yt_music_suggestions_deduped() {
+        let sample = json!({
+            "contents": [{
+                "searchSuggestionsSectionRenderer": {
+                    "contents": [
+                        { "searchSuggestionRenderer": { "navigationEndpoint": { "searchEndpoint": { "query": "dangrangto" } } } },
+                        { "searchSuggestionRenderer": { "suggestion": { "runs": [{ "text": "dang" }, { "text": "rangto" }] } } },
+                        { "searchSuggestionRenderer": { "suggestion": { "runs": [{ "text": "mck" }, { "text": " xa xôi" }] } } }
+                    ]
+                }
+            }]
+        });
+        let mut out = Vec::new();
+        let mut seen = HashSet::new();
+        collect_suggestions(&sample, &mut out, &mut seen);
+        assert_eq!(out, vec!["dangrangto", "mck xa xôi"]);
+    }
 }
