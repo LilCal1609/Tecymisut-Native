@@ -35,18 +35,25 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -423,6 +430,24 @@ fun FullPlayerSheet(
     var showSleepDialog by remember { mutableStateOf(false) }
     var showOffsetDialog by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
+
+    // Khi xoay ngang: ẩn toàn bộ thanh trạng thái phía trên & thanh vuốt chạm phía dưới (immersive toàn màn hình)
+    DisposableEffect(hostActivity, isLandscape, showExportDialog, showSleepDialog, showOffsetDialog) {
+        val window = hostActivity?.window
+        if (window != null) {
+            val controller = WindowCompat.getInsetsController(window, window.decorView)
+            if (isLandscape) {
+                controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.hide(WindowInsetsCompat.Type.systemBars())
+            } else {
+                controller.show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+        onDispose {
+            val w = hostActivity?.window ?: return@onDispose
+            WindowCompat.getInsetsController(w, w.decorView).show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
     var exportAspect by remember { mutableStateOf(ExportAspect.PORTRAIT_9_16) }
     var exportStartSec by remember { mutableIntStateOf(0) }
     var exportDurationSec by remember { mutableIntStateOf(15) }
@@ -963,8 +988,10 @@ fun FullPlayerSheet(
                     },
                 )
             }
-            .statusBarsPadding()
-            .navigationBarsPadding(),
+            .then(
+                if (isLandscape) Modifier
+                else Modifier.statusBarsPadding().navigationBarsPadding()
+            ),
     ) {
         if (isLandscape) {
             // Ở kiểu Chỉ Đĩa & Lyrics: tự ẩn toàn bộ nút sau 3.2 giây không chạm màn hình (chạm vào đĩa để hiện lại)
@@ -1220,8 +1247,8 @@ fun FullPlayerSheet(
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .displayCutoutPadding()
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                    .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                    .padding(horizontal = 24.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(20.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1699,7 +1726,11 @@ fun FullPlayerSheet(
             exit = fadeOut(tween(120)) + shrinkVertically(shrinkTowards = Alignment.Top),
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(top = 60.dp, end = 20.dp),
+                .then(
+                    if (isLandscape) Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                    else Modifier
+                )
+                .padding(top = if (isLandscape) 48.dp else 60.dp, end = 20.dp),
         ) {
             Column(
                 modifier = Modifier
