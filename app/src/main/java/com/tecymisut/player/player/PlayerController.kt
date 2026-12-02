@@ -246,6 +246,8 @@ class PlayerController(
     }
 
     private fun activateTrack(track: Track, queue: List<Track>, index: Int) {
+        autoplayJob?.cancel()
+        autoplayJob = null
         trackedSong = track
         trackedDurationMs = track.durationSec * 1000L
         accumulatedListenMs = 0L
@@ -398,12 +400,22 @@ class PlayerController(
             RepeatMode.ALL -> next()
             RepeatMode.OFF -> {
                 val disliked = libraryStore.state.value.dislikedIds
-                val remaining = st.queue.indices.filter { it > st.currentIndex && st.queue[it].id !in disliked }
-                // Nếu đang phát trong Playlist / Yêu thích / Album → nối tiếp đúng thứ tự danh sách
-                if (queueOrigin != QueueOrigin.AUTO_RADIO && remaining.isNotEmpty()) {
-                    playAtIndex(if (st.shuffle) remaining.random() else remaining.first())
+                val eligible = st.queue.indices.filter { st.queue[it].id !in disliked }
+                // Khi đang phát Playlist / Yêu thích / Album: TUYỆT ĐỐI giữ nguyên trong danh sách, không bao giờ nhảy bài ngoài!
+                if (queueOrigin != QueueOrigin.AUTO_RADIO) {
+                    val lockedNext = pickNextIndexInLockedList(
+                        currentIndex = st.currentIndex,
+                        eligibleIndices = eligible,
+                        shuffle = st.shuffle,
+                    )
+                    if (lockedNext != null) {
+                        playAtIndex(lockedNext)
+                    } else {
+                        NotificationActionBridge.isTransitioningTrack = false
+                    }
                     return
                 }
+                val remaining = eligible.filter { it > st.currentIndex }
                 // Nếu đang phát nhạc lẻ/trang chủ: ưu tiên bài kế tiếp cùng hệ nhạc Việt (nếu bài vừa xong là nhạc Việt)
                 val curIsVn = InnerTubeClient.isVietnameseTrack(cur.title, cur.artist)
                 val matchingNext = if (curIsVn) {
@@ -770,6 +782,21 @@ class PlayerController(
 
     companion object {
         const val END_FADE_WINDOW_MS: Long = 5_000L
+
+        /** Chọn chỉ mục bài kế tiếp khi đang phát trong Playlist / Yêu thích / Album (luôn ở trong danh sách, không nhảy ra ngoài). */
+        internal fun pickNextIndexInLockedList(
+            currentIndex: Int,
+            eligibleIndices: List<Int>,
+            shuffle: Boolean,
+        ): Int? {
+            if (eligibleIndices.isEmpty()) return null
+            if (eligibleIndices.size == 1) return eligibleIndices.first()
+            if (shuffle) {
+                val others = eligibleIndices.filter { it != currentIndex }
+                return others[Random.nextInt(others.size)]
+            }
+            return eligibleIndices.firstOrNull { it > currentIndex } ?: eligibleIndices.first()
+        }
 
         /** Tính âm lượng giảm dần êm mượt ở 5 giây cuối bài hát trước khi chuyển bài tiếp theo. */
         internal fun computeEndFadeVolume(remainingMs: Long, fadeWindowMs: Long = END_FADE_WINDOW_MS): Float {

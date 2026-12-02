@@ -2435,15 +2435,20 @@ fun ListeningLeaderboardScreen(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                val sub = buildString {
-                                    append("${entry.totalPlays} lượt")
-                                    if (!entry.topArtist.isNullOrBlank()) append(" · ${entry.topArtist}")
+                                val sub = if (entry.totalSeconds == 0L && entry.totalPlays == 0) {
+                                    "Chưa đồng bộ thời lượng"
+                                } else {
+                                    buildString {
+                                        append("${entry.totalPlays} lượt")
+                                        if (!entry.topArtist.isNullOrBlank()) append(" · ${entry.topArtist}")
+                                    }
                                 }
                                 Text(sub, color = OledColors.TextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             Column(horizontalAlignment = Alignment.End) {
+                                val sec = metricSeconds(entry)
                                 Text(
-                                    text = formatListenTotal(metricSeconds(entry).toInt()),
+                                    text = if (sec == 0L && entry.totalPlays == 0) "—" else formatListenTotal(sec.toInt()),
                                     color = if (idx < 3 || isMe) OledColors.Accent else OledColors.TextPrimary,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.ExtraBold,

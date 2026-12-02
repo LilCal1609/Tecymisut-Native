@@ -725,35 +725,63 @@ object SocialClient {
                     LeaderboardTab.MONTH -> "select=*&month_key=eq.$mKey&order=month_seconds.desc,total_plays.desc&limit=$limit"
                     LeaderboardTab.ALL, LeaderboardTab.FRIENDS -> "select=*&order=total_seconds.desc,total_plays.desc&limit=$limit"
                 }
+                val byId = LinkedHashMap<String, LeaderboardEntry>()
                 val req = Request.Builder()
                     .url("$SOCIAL_URL/rest/v1/listening_leaderboard?$query")
                     .get()
                     .header("apikey", SOCIAL_KEY)
                     .build()
                 http.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) return@withContext emptyList()
-                    val arr = JSONArray(resp.body?.string().orEmpty())
-                    buildList {
+                    if (resp.isSuccessful) {
+                        val arr = JSONArray(resp.body?.string().orEmpty())
                         for (i in 0 until arr.length()) {
                             val o = arr.optJSONObject(i) ?: continue
                             val uid = o.optString("user_id")
                             if (uid.isBlank()) continue
-                            add(
-                                LeaderboardEntry(
-                                    userId = uid,
-                                    friendCode = o.optString("friend_code").ifBlank { friendCodeOf(uid) },
-                                    displayName = o.optString("display_name").ifBlank { "Member" },
-                                    avatarUrl = o.optString("avatar_url").takeIf { it.isNotBlank() && it != "null" },
-                                    totalSeconds = o.optLong("total_seconds", 0L).coerceAtLeast(0L),
-                                    monthSeconds = o.optLong("month_seconds", 0L).coerceAtLeast(0L),
-                                    monthKey = o.optString("month_key").ifBlank { mKey },
-                                    totalPlays = o.optInt("total_plays", 0).coerceAtLeast(0),
-                                    topArtist = o.optString("top_artist").takeIf { it.isNotBlank() && it != "null" },
-                                )
+                            byId[uid] = LeaderboardEntry(
+                                userId = uid,
+                                friendCode = o.optString("friend_code").ifBlank { friendCodeOf(uid) },
+                                displayName = o.optString("display_name").ifBlank { "Member" },
+                                avatarUrl = o.optString("avatar_url").takeIf { it.isNotBlank() && it != "null" },
+                                totalSeconds = o.optLong("total_seconds", 0L).coerceAtLeast(0L),
+                                monthSeconds = o.optLong("month_seconds", 0L).coerceAtLeast(0L),
+                                monthKey = o.optString("month_key").ifBlank { mKey },
+                                totalPlays = o.optInt("total_plays", 0).coerceAtLeast(0),
+                                topArtist = o.optString("top_artist").takeIf { it.isNotBlank() && it != "null" },
                             )
                         }
                     }
                 }
+                // Gộp thêm toàn bộ thành viên đã có trong user_directory (người dùng chưa kịp mở bản mới vẫn hiện trên BXH)
+                runCatching {
+                    val dirReq = Request.Builder()
+                        .url("$SOCIAL_URL/rest/v1/user_directory?select=*&order=updated_at.desc&limit=$limit")
+                        .get()
+                        .header("apikey", SOCIAL_KEY)
+                        .build()
+                    http.newCall(dirReq).execute().use { resp ->
+                        if (resp.isSuccessful) {
+                            val arr = JSONArray(resp.body?.string().orEmpty())
+                            for (i in 0 until arr.length()) {
+                                val o = arr.optJSONObject(i) ?: continue
+                                val uid = o.optString("user_id")
+                                if (uid.isBlank() || uid in byId) continue
+                                byId[uid] = LeaderboardEntry(
+                                    userId = uid,
+                                    friendCode = o.optString("friend_code").ifBlank { friendCodeOf(uid) },
+                                    displayName = o.optString("display_name").ifBlank { "Member" },
+                                    avatarUrl = o.optString("avatar_url").takeIf { it.isNotBlank() && it != "null" },
+                                    totalSeconds = 0L,
+                                    monthSeconds = 0L,
+                                    monthKey = mKey,
+                                    totalPlays = 0,
+                                    topArtist = null,
+                                )
+                            }
+                        }
+                    }
+                }
+                byId.values.toList()
             } catch (_: Exception) {
                 emptyList()
             }

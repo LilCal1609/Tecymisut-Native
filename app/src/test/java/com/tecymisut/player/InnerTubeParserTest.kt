@@ -393,6 +393,12 @@ class InnerTubeParserTest {
         assertTrue(plInit.tracks.any { it.id == "vid1" })
         assertEquals(0, plInit.tracks.filterNot { it.id == "vid1" }.size)
 
+        // Khi đang phát Playlist / Danh sách yêu thích: hết bài cuối phải quay vòng trong danh sách, không nhảy ra ngoài
+        assertEquals(0, com.tecymisut.player.player.PlayerController.pickNextIndexInLockedList(2, listOf(0, 1, 2), shuffle = false))
+        assertEquals(2, com.tecymisut.player.player.PlayerController.pickNextIndexInLockedList(1, listOf(0, 1, 2), shuffle = false))
+        val shufNext = com.tecymisut.player.player.PlayerController.pickNextIndexInLockedList(2, listOf(0, 1, 2), shuffle = true)
+        assertTrue(shufNext == 0 || shufNext == 1)
+
         assertTrue(PlatformImporter.isValidPlatformUrl(MusicPlatform.YOUTUBE_MUSIC, "https://music.youtube.com/playlist?list=PL1234567890abcdef"))
         assertEquals("PL1234567890abcdef", PlatformImporter.extractYouTubePlaylistId("https://music.youtube.com/playlist?list=PL1234567890abcdef&si=xyz"))
         assertTrue(PlatformImporter.isValidPlatformUrl(MusicPlatform.SPOTIFY, "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M"))
