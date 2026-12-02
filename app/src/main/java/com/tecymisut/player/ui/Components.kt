@@ -69,6 +69,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Favorite
@@ -217,6 +218,7 @@ fun TrackRow(
     onClick: () -> Unit,
     onToggleLike: () -> Unit,
     onDislike: (() -> Unit)? = null,
+    onRemoveFromPlaylist: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val str = LocalStrings.current
@@ -288,7 +290,17 @@ fun TrackRow(
                 )
             }
         }
-        if (onDislike != null && !quickActive) {
+        if (onRemoveFromPlaylist != null) {
+            IconButton(onClick = onRemoveFromPlaylist, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Bỏ khỏi playlist",
+                    tint = Color(0xFFFF8A80),
+                    modifier = Modifier.size(19.dp),
+                )
+            }
+        }
+        if (onDislike != null && !quickActive && onRemoveFromPlaylist == null) {
             IconButton(onClick = onDislike, modifier = Modifier.size(36.dp)) {
                 Icon(
                     imageVector = Icons.Rounded.ThumbDownOffAlt,

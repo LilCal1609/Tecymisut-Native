@@ -387,11 +387,16 @@ class InnerTubeParserTest {
         )
         assertEquals(listOf("u1", "me"), rankedFriends.map { it.userId })
 
-        // Kiểm tra thêm / bỏ nhanh bài trong playlist không trùng lặp
+        // Kiểm tra bỏ bài khỏi playlist CHỈ gỡ khỏi playlist, tuyệt đối không cho vào danh sách không yêu thích (disliked)
         val tSample = Track("vid1", "Nhạc Chill", "Artist")
-        val plInit = com.tecymisut.player.model.UserPlaylist("pl1", "Chill Đêm", listOf(tSample))
-        assertTrue(plInit.tracks.any { it.id == "vid1" })
-        assertEquals(0, plInit.tracks.filterNot { it.id == "vid1" }.size)
+        val tKeep = Track("vid2", "Nhạc Hay", "Artist 2")
+        val plSnap = LibrarySnapshot(
+            playlists = listOf(com.tecymisut.player.model.UserPlaylist("pl1", "Chill Đêm", listOf(tSample, tKeep))),
+            disliked = emptyList(),
+        )
+        val afterRemove = LibraryStore.removeTrackFromPlaylistSnapshot(plSnap, "pl1", "vid1")
+        assertEquals(listOf("vid2"), afterRemove.playlists.first().tracks.map { it.id })
+        assertEquals(0, afterRemove.disliked.size)
 
         // Khi đang phát Playlist / Danh sách yêu thích: hết bài cuối phải quay vòng trong danh sách, không nhảy ra ngoài
         assertEquals(0, com.tecymisut.player.player.PlayerController.pickNextIndexInLockedList(2, listOf(0, 1, 2), shuffle = false))

@@ -298,6 +298,12 @@ class LibraryStore(private val context: Context) {
         return added
     }
 
+    /** Chỉ bỏ bài ra khỏi playlist (tuyệt đối KHÔNG cho vào danh sách không yêu thích / disliked). */
+    fun removeTrackFromPlaylist(playlistId: String, trackId: String) {
+        val cur = _state.value
+        commit(removeTrackFromPlaylistSnapshot(cur, playlistId, trackId))
+    }
+
     fun deletePlaylist(playlistId: String) {
         val cur = _state.value
         commit(cur.copy(playlists = cur.playlists.filterNot { it.id == playlistId }))
@@ -475,6 +481,18 @@ class LibraryStore(private val context: Context) {
     }
 
     companion object {
+        /** Pure helper: gỡ đúng 1 bài ra khỏi playlist chỉ định mà giữ nguyên danh sách disliked/liked. */
+        internal fun removeTrackFromPlaylistSnapshot(
+            snapshot: LibrarySnapshot,
+            playlistId: String,
+            trackId: String,
+        ): LibrarySnapshot {
+            val next = snapshot.playlists.map { pl ->
+                if (pl.id == playlistId) pl.copy(tracks = pl.tracks.filterNot { it.id == trackId }) else pl
+            }
+            return snapshot.copy(playlists = next)
+        }
+
         fun generateGuestName(): String =
             "user" + String.format(java.util.Locale.US, "%08d", java.security.SecureRandom().nextInt(100_000_000))
 

@@ -803,6 +803,7 @@ fun AppRoot(
                         },
                         onCreatePlaylist = { name -> libraryStore.createPlaylist(name) },
                         onDeletePlaylist = { id -> libraryStore.deletePlaylist(id) },
+                        onRemoveTrackFromPlaylist = { plId, tr -> libraryStore.removeTrackFromPlaylist(plId, tr.id) },
                         onSharePlaylist = { kind, title, sub, tracks ->
                             shareTarget = SharePayload(kind, title, sub, tracks)
                         },
@@ -1932,12 +1933,14 @@ private fun LibraryScreen(
     onToggleClockStyle: () -> Unit,
     onCreatePlaylist: (String) -> Unit,
     onDeletePlaylist: (String) -> Unit,
+    onRemoveTrackFromPlaylist: (String, Track) -> Unit,
     onSharePlaylist: (String, String, String, List<Track>) -> Unit,
     onPlay: (Track, List<Track>, QueueOrigin) -> Unit,
     onToggleLike: (Track) -> Unit,
     onDislike: (Track) -> Unit,
 ) {
     val str = LocalStrings.current
+    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val hasLinked = library.linkedCollections.isNotEmpty()
     val availableFilters = remember(hasLinked) {
@@ -1954,6 +1957,7 @@ private fun LibraryScreen(
     if (filter == LibraryFilter.COLLECTIONS && !hasLinked) filter = LibraryFilter.LIKED
 
     var selectedArtist by remember { mutableStateOf<String?>(null) }
+    var selectedPlaylistId by remember { mutableStateOf<String?>(null) }
     var albumQuery by rememberSaveable { mutableStateOf("Sơn Tùng M-TP") }
     var albums by remember { mutableStateOf<List<AlbumItem>>(emptyList()) }
     var albumsLoading by remember { mutableStateOf(false) }
@@ -2085,7 +2089,7 @@ private fun LibraryScreen(
                 val selected = f == filter
                 FilterChip(
                     selected = selected,
-                    onClick = { filter = f; selectedArtist = null },
+                    onClick = { filter = f; selectedArtist = null; selectedPlaylistId = null },
                     label = { Text(filterLabel(f), fontSize = 13.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = OledColors.Accent,
@@ -2242,60 +2246,109 @@ private fun LibraryScreen(
             }
 
             LibraryFilter.PLAYLISTS -> {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("${str.playlists} (${library.playlists.size})", color = OledColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                    TextButton(onClick = { showNewPlaylistDialog = true }) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Tạo mới", color = OledColors.Accent, fontWeight = FontWeight.Bold)
+                val openPl = selectedPlaylistId?.let { id -> library.playlists.firstOrNull { it.id == id } }
+                if (openPl != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(openPl.name, color = OledColors.Accent, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${openPl.tracks.size} bài · bấm ✕ để bỏ chọn khỏi playlist", color = OledColors.TextSecondary, fontSize = 11.sp)
+                        }
+                        if (openPl.tracks.isNotEmpty()) {
+                            IconButton(onClick = { onPlay(openPl.tracks.first(), openPl.tracks, QueueOrigin.PLAYLIST) }) {
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = "Phát tất cả", tint = OledColors.Accent)
+                            }
+                            IconButton(onClick = { onPlay(openPl.tracks.random(), openPl.tracks.shuffled(), QueueOrigin.PLAYLIST) }) {
+                                Icon(Icons.Rounded.Shuffle, contentDescription = "Trộn bài", tint = OledColors.TextPrimary, modifier = Modifier.size(20.dp))
+                            }
+                        }
+                        TextButton(onClick = { selectedPlaylistId = null }) {
+                            Text("Danh sách", color = OledColors.TextSecondary, fontSize = 12.sp)
+                        }
                     }
-                }
-                if (library.playlists.isEmpty()) {
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Text("Bấm 'Tạo mới' hoặc thêm từ trình phát để tạo danh sách phát!", color = OledColors.TextSecondary, fontSize = 13.sp)
+                    if (openPl.tracks.isEmpty()) {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            Text("Playlist đang trống — dùng nút Thêm nhanh ở góc trên để thêm bài!", color = OledColors.TextSecondary, fontSize = 13.sp)
+                        }
+                    } else {
+                        LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = bottomInset)) {
+                            items(openPl.tracks, key = { "pl_${openPl.id}_${it.id}" }) { track ->
+                                TrackRow(
+                                    track = track,
+                                    isActive = track.id == activeTrackId,
+                                    isLiked = track.id in library.likedIds,
+                                    playCount = library.playCountOf(track.id),
+                                    onClick = { onPlay(track, openPl.tracks, QueueOrigin.PLAYLIST) },
+                                    onToggleLike = { onToggleLike(track) },
+                                    onDislike = null,
+                                    onRemoveFromPlaylist = {
+                                        onRemoveTrackFromPlaylist(openPl.id, track)
+                                        Toast.makeText(ctx, "Đã bỏ \"${track.title}\" khỏi ${openPl.name}", Toast.LENGTH_SHORT).show()
+                                    },
+                                )
+                            }
+                        }
                     }
                 } else {
-                    LazyColumn(
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottomInset),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        items(library.playlists, key = { "pl:${it.id}" }) { pl ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .glassSurface(cornerRadius = 16.dp)
-                                    .clickable(enabled = pl.tracks.isNotEmpty()) {
-                                        onPlay(pl.tracks.first(), pl.tracks, QueueOrigin.PLAYLIST)
-                                    }
-                                    .padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Box(
+                        Text("${str.playlists} (${library.playlists.size})", color = OledColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        TextButton(onClick = { showNewPlaylistDialog = true }) {
+                            Icon(Icons.Rounded.Add, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Tạo mới", color = OledColors.Accent, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    if (library.playlists.isEmpty()) {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            Text("Bấm 'Tạo mới' hoặc thêm từ trình phát để tạo danh sách phát!", color = OledColors.TextSecondary, fontSize = 13.sp)
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottomInset),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            items(library.playlists, key = { "pl:${it.id}" }) { pl ->
+                                Row(
                                     modifier = Modifier
-                                        .size(48.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(OledColors.Accent.copy(alpha = 0.18f)),
-                                    contentAlignment = Alignment.Center,
+                                        .fillMaxWidth()
+                                        .glassSurface(cornerRadius = 16.dp)
+                                        .clickable { selectedPlaylistId = pl.id }
+                                        .padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Icon(Icons.Rounded.QueueMusic, contentDescription = null, tint = OledColors.Accent)
-                                }
-                                Spacer(Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(pl.name, color = OledColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                                    Text("${pl.tracks.size} bài hát", color = OledColors.TextSecondary, fontSize = 12.sp)
-                                }
-                                if (pl.tracks.isNotEmpty()) {
-                                    IconButton(onClick = { onSharePlaylist("danh sách phát", pl.name, "${pl.tracks.size} bài", pl.tracks) }) {
-                                        Icon(Icons.Rounded.Share, contentDescription = "Chia sẻ", tint = OledColors.Accent, modifier = Modifier.size(19.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(OledColors.Accent.copy(alpha = 0.18f)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(Icons.Rounded.QueueMusic, contentDescription = null, tint = OledColors.Accent)
                                     }
-                                }
-                                IconButton(onClick = { onDeletePlaylist(pl.id) }) {
-                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Xoá", tint = OledColors.TextSecondary, modifier = Modifier.size(19.dp))
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(pl.name, color = OledColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text("${pl.tracks.size} bài hát · chạm để xem & bỏ chọn", color = OledColors.TextSecondary, fontSize = 12.sp, maxLines = 1)
+                                    }
+                                    if (pl.tracks.isNotEmpty()) {
+                                        IconButton(onClick = { onPlay(pl.tracks.first(), pl.tracks, QueueOrigin.PLAYLIST) }) {
+                                            Icon(Icons.Rounded.PlayArrow, contentDescription = "Phát", tint = OledColors.Accent, modifier = Modifier.size(22.dp))
+                                        }
+                                        IconButton(onClick = { onSharePlaylist("danh sách phát", pl.name, "${pl.tracks.size} bài", pl.tracks) }) {
+                                            Icon(Icons.Rounded.Share, contentDescription = "Chia sẻ", tint = OledColors.TextSecondary, modifier = Modifier.size(18.dp))
+                                        }
+                                    }
+                                    IconButton(onClick = { onDeletePlaylist(pl.id) }) {
+                                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Xoá", tint = OledColors.TextSecondary, modifier = Modifier.size(18.dp))
+                                    }
                                 }
                             }
                         }
