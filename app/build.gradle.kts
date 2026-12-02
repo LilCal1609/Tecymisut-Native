@@ -14,7 +14,12 @@ android {
         targetSdk = 35
         val ciBuild = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 6
         versionCode = ciBuild
-        versionName = "1.0.$ciBuild"
+        versionName = if (ciBuild <= 35) {
+            "1.0.$ciBuild"
+        } else {
+            val offset = ciBuild - 36
+            "1.${2 + offset / 36}.${offset % 36}"
+        }
 
         // Chỉ đóng gói arm64-v8a cho điện thoại Android hiện đại để APK siêu nhẹ
         ndk {

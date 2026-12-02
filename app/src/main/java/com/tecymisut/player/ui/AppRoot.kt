@@ -371,7 +371,7 @@ fun AppRoot(
             containerColor = OledColors.SurfaceElevated,
             title = {
                 Text(
-                    text = "Có bản cập nhật mới v1.0.${startupUpdate.buildNumber}",
+                    text = "Có bản cập nhật mới v${startupUpdate.versionName}",
                     color = OledColors.TextPrimary,
                     fontWeight = FontWeight.ExtraBold,
                 )
@@ -379,7 +379,7 @@ fun AppRoot(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Phiên bản hiện tại: ${updateState.currentVersion} → mới: v1.0.${startupUpdate.buildNumber}$sizeMb.\nCập nhật đè trực tiếp, giữ nguyên dữ liệu.",
+                        text = "Phiên bản hiện tại: ${updateState.currentVersion} → mới: v${startupUpdate.versionName}$sizeMb.\nCập nhật đè trực tiếp, giữ nguyên dữ liệu.",
                         color = OledColors.TextSecondary,
                         fontSize = 14.sp,
                     )

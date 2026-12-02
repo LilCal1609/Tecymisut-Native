@@ -992,7 +992,7 @@ fun SettingsScreen(
                                     text = when {
                                         updateState.downloading -> "${(updateState.progress * 100).toInt()}%"
                                         updateState.checking -> "Đang kiểm tra..."
-                                        avail != null -> "Cập nhật v1.0.${avail.buildNumber}"
+                                        avail != null -> "Cập nhật v${avail.versionName}"
                                         else -> "Kiểm tra mới"
                                     },
                                     fontSize = 13.sp,

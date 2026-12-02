@@ -29,7 +29,9 @@ data class UpdateInfo(
     val tagName: String,
     val apkUrl: String,
     val sizeBytes: Long,
-)
+) {
+    val versionName: String get() = AppUpdater.versionNameForBuild(buildNumber)
+}
 
 @Immutable
 data class UpdateUiState(
@@ -164,7 +166,7 @@ class AppUpdater(private val context: Context) {
             it.copy(
                 downloading = true,
                 progress = 0f,
-                statusMessage = "Đang tải bản v1.0.${info.buildNumber}...",
+                statusMessage = "Đang tải bản v${info.versionName}...",
                 error = null,
             )
         }
@@ -270,6 +272,16 @@ class AppUpdater(private val context: Context) {
 
         fun isDismissedToday(savedDate: String?, today: String): Boolean =
             !savedDate.isNullOrBlank() && savedDate == today
+
+        /** Quy tắc đánh phiên bản: 1..35 → 1.0.1..1.0.35; 36..71 → 1.2.0..1.2.35; 72..107 → 1.3.0..1.3.35... */
+        fun versionNameForBuild(buildNumber: Int): String {
+            val n = buildNumber.coerceAtLeast(1)
+            if (n <= 35) return "1.0.$n"
+            val offset = n - 36
+            val minor = 2 + (offset / 36)
+            val patch = offset % 36
+            return "1.$minor.$patch"
+        }
 
         fun parseBuildNumber(tag: String): Int {
             val m = Regex("(\\d+)$").find(tag.trim()) ?: return 0

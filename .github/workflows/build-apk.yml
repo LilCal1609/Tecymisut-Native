@@ -65,9 +65,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: native-build-${{ github.run_number }}
+          RUN_NUM: ${{ github.run_number }}
         run: |
+          if [ "$RUN_NUM" -le 35 ]; then
+            VER="1.0.$RUN_NUM"
+          else
+            OFFSET=$((RUN_NUM - 36))
+            VER="1.$((2 + OFFSET / 36)).$((OFFSET % 36))"
+          fi
           SIZE=$(du -h Tecymisut.apk | cut -f1)
           gh release create "$TAG" Tecymisut.apk \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
-            --title "📱 [ANDROID] Download Tecymisut APK (v1.0.${{ github.run_number }} · $SIZE)" \
+            --title "📱 [ANDROID] Download Tecymisut APK (v$VER · $SIZE)" \
             --notes "### 📱 Download Android\nTải tệp **Tecymisut.apk** bên dưới (Android 8+, arm64-v8a · **$SIZE**).\nTừ bản \`v1.0.7\` trở đi có thể bấm **Cập nhật** trực tiếp ngay trong app.\n\n*(Commit \`$GITHUB_SHA\`)*"

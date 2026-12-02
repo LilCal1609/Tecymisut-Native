@@ -215,6 +215,13 @@ class InnerTubeParserTest {
         assertEquals(6, AppUpdater.parseBuildNumber("native-build-6"))
         assertEquals(12, AppUpdater.parseBuildNumber("v1.0.12"))
         assertEquals(0, AppUpdater.parseBuildNumber("release"))
+        assertEquals("1.0.1", AppUpdater.versionNameForBuild(1))
+        assertEquals("1.0.35", AppUpdater.versionNameForBuild(35))
+        assertEquals("1.2.0", AppUpdater.versionNameForBuild(36))
+        assertEquals("1.2.1", AppUpdater.versionNameForBuild(37))
+        assertEquals("1.2.35", AppUpdater.versionNameForBuild(71))
+        assertEquals("1.3.0", AppUpdater.versionNameForBuild(72))
+        assertEquals("1.4.0", AppUpdater.versionNameForBuild(108))
 
         val releaseJson = JSONObject(
             """
