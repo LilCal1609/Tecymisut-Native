@@ -212,15 +212,28 @@ fun AppRoot(
         if (biometricUnlockSignal > 0) appUnlocked = true
     }
 
-    // Cập nhật danh bạ bạn bè Supabase ngay khi có phiên Google
-    LaunchedEffect(cloud.session?.userId, library.profile.name, library.profile.avatarPath) {
+    // Cập nhật danh bạ bạn bè & bảng xếp hạng thời lượng nghe lên Supabase ngay khi có phiên Google
+    LaunchedEffect(cloud.session?.userId, library.profile.name, library.profile.avatarPath, library.listenEvents.size) {
         val s = cloud.session ?: return@LaunchedEffect
-        SocialClient.syncDirectoryEntry(s, library.profile.name, library.profile.avatarPath)
+        val avatar = library.profile.avatarPath?.takeIf { it.startsWith("http", ignoreCase = true) } ?: s.avatarUrl
+        SocialClient.syncDirectoryEntry(s, library.profile.name, avatar)
+        val allRecap = LibraryStore.buildRecap(library.listenEvents, RecapPeriod.ALL)
+        val monthRecap = LibraryStore.buildRecap(library.listenEvents, RecapPeriod.MONTH)
+        SocialClient.syncListeningStats(
+            session = s,
+            displayName = library.profile.name,
+            avatarUrl = avatar,
+            totalSeconds = allRecap.totalSeconds.toLong(),
+            monthSeconds = monthRecap.totalSeconds.toLong(),
+            totalPlays = allRecap.totalPlays,
+            topArtist = allRecap.topArtists.firstOrNull()?.artist,
+        )
     }
 
     var currentTab by rememberSaveable { mutableStateOf(NavTab.HOME) }
     var playerExpanded by rememberSaveable { mutableStateOf(false) }
     var recapOpen by rememberSaveable { mutableStateOf(false) }
+    var leaderboardOpen by rememberSaveable { mutableStateOf(false) }
     var editingGenres by rememberSaveable { mutableStateOf(false) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var communityOpen by rememberSaveable { mutableStateOf(false) }
@@ -477,13 +490,14 @@ fun AppRoot(
     }
 
     BackHandler(
-        enabled = artistPageName != null || audioLabOpen || editingGenres || recapOpen || settingsOpen || communityOpen || friendsOpen || playerExpanded
+        enabled = artistPageName != null || audioLabOpen || editingGenres || recapOpen || leaderboardOpen || settingsOpen || communityOpen || friendsOpen || playerExpanded
     ) {
         when {
             artistPageName != null -> artistPageName = null
             audioLabOpen -> audioLabOpen = false
             editingGenres -> editingGenres = false
             recapOpen -> recapOpen = false
+            leaderboardOpen -> leaderboardOpen = false
             settingsOpen -> settingsOpen = false
             communityOpen -> communityOpen = false
             friendsOpen -> friendsOpen = false
@@ -737,6 +751,7 @@ fun AppRoot(
                         onChangeProfileCardColor = { libraryStore.updateProfileCardColor(it) },
                         onEditGenres = { editingGenres = true },
                         onOpenRecap = { recapOpen = true },
+                        onOpenLeaderboard = { leaderboardOpen = true },
                         onOpenSettings = { settingsOpen = true },
                         onOpenCommunity = { communityOpen = true },
                         onOpenFriends = { friendsOpen = true },
@@ -860,11 +875,29 @@ fun AppRoot(
                 FriendsAndShareScreen(
                     session = cloud.session,
                     userName = library.profile.name,
+                    avatarUrl = library.profile.avatarPath,
                     onPlayTracks = { t, list ->
                         playerController.playTrack(t, list, QueueOrigin.PLAYLIST)
                         friendsOpen = false
                     },
                     onBack = { friendsOpen = false },
+                )
+            }
+
+            // Màn Bảng xếp hạng thời lượng nghe nhạc
+            AnimatedVisibility(
+                visible = leaderboardOpen,
+                enter = if (lowSpec) fadeIn(tween(110)) else slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { it / 2 } + fadeIn(tween(180)),
+                exit = if (lowSpec) fadeOut(tween(90)) else slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) { it / 2 } + fadeOut(tween(140)),
+            ) {
+                ListeningLeaderboardScreen(
+                    library = library,
+                    session = cloud.session,
+                    onOpenFriends = {
+                        leaderboardOpen = false
+                        friendsOpen = true
+                    },
+                    onBack = { leaderboardOpen = false },
                 )
             }
 

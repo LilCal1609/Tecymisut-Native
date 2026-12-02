@@ -4,7 +4,10 @@ import android.content.Context
 import android.net.Uri
 import com.tecymisut.player.model.CommunityKind
 import com.tecymisut.player.model.CommunityUpload
+import com.tecymisut.player.model.DirectorySearchResult
 import com.tecymisut.player.model.FriendEntry
+import com.tecymisut.player.model.LeaderboardEntry
+import com.tecymisut.player.model.LeaderboardTab
 import com.tecymisut.player.model.SharedMusicItem
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.TrackReview
@@ -20,6 +23,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
 import java.time.Instant
+import java.util.Calendar
+import java.util.Locale
 
 /**
  * Kết nối trực tiếp tới dự án Supabase cộng đồng riêng `tecymisut-social` (Singapore):
@@ -74,25 +79,68 @@ object SocialClient {
         }
     }
 
-    suspend fun syncDirectoryEntry(session: AuthSession, displayName: String, avatarUrl: String?) =
+    private fun encodeQueryValue(raw: String): String =
+        URLEncoder.encode(raw, "UTF-8").replace("+", "%20")
+
+    fun normalizeFriendSearchQuery(raw: String): String {
+        val cleaned = raw.trim()
+            .removePrefix("@")
+            .replace(Regex("[(),*\"']"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        return cleaned.take(48)
+    }
+
+    fun currentMonthKey(nowMs: Long = System.currentTimeMillis()): String {
+        val cal = Calendar.getInstance().apply { timeInMillis = nowMs }
+        return String.format(Locale.US, "%04d-%02d", cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1)
+    }
+
+    /**
+     * Đồng bộ danh bạ người dùng bằng POST rồi fallback PATCH (chỉ cập nhật cột được cấp GRANT UPDATE)
+     * để tránh lỗi HTTP 403 (42501) khi dùng resolution=merge-duplicates trên bảng giới hạn cột.
+     */
+    suspend fun syncDirectoryEntry(session: AuthSession, displayName: String, avatarUrl: String?): Boolean =
         withContext(Dispatchers.IO) {
-            val token = ensureSocialToken() ?: return@withContext
+            val token = ensureSocialToken() ?: return@withContext false
+            val safeName = displayName.trim().ifBlank { session.displayName.ifBlank { "Member" } }.take(40)
+            val safeAvatar = avatarUrl?.takeIf { it.startsWith("http", ignoreCase = true) }
+            val code = friendCodeOf(session.userId)
+            val nowIso = Instant.now().toString()
             runCatching {
-                val payload = JSONObject()
+                val insertPayload = JSONObject()
                     .put("user_id", session.userId)
-                    .put("friend_code", friendCodeOf(session.userId))
-                    .put("display_name", displayName.take(40))
-                    .put("avatar_url", avatarUrl?.takeIf { it.startsWith("http") })
-                    .put("updated_at", Instant.now().toString())
-                val req = Request.Builder()
-                    .url("$SOCIAL_URL/rest/v1/user_directory?on_conflict=user_id")
-                    .post(payload.toString().toRequestBody(JSON_MEDIA))
+                    .put("friend_code", code)
+                    .put("display_name", safeName)
+                    .put("avatar_url", safeAvatar ?: JSONObject.NULL)
+                    .put("updated_at", nowIso)
+                val postReq = Request.Builder()
+                    .url("$SOCIAL_URL/rest/v1/user_directory")
+                    .post(insertPayload.toString().toRequestBody(JSON_MEDIA))
                     .header("apikey", SOCIAL_KEY)
                     .header("Authorization", "Bearer $token")
-                    .header("Prefer", "resolution=merge-duplicates,return=minimal")
+                    .header("Prefer", "return=minimal")
                     .build()
-                http.newCall(req).execute().close()
-            }
+                val postCode = http.newCall(postReq).execute().use { it.code }
+                if (postCode in 200..299) return@runCatching true
+                if (postCode == 409) {
+                    val patchPayload = JSONObject()
+                        .put("friend_code", code)
+                        .put("display_name", safeName)
+                        .put("avatar_url", safeAvatar ?: JSONObject.NULL)
+                        .put("updated_at", nowIso)
+                    val encId = encodeQueryValue(session.userId)
+                    val patchReq = Request.Builder()
+                        .url("$SOCIAL_URL/rest/v1/user_directory?user_id=eq.$encId")
+                        .patch(patchPayload.toString().toRequestBody(JSON_MEDIA))
+                        .header("apikey", SOCIAL_KEY)
+                        .header("Authorization", "Bearer $token")
+                        .header("Prefer", "return=minimal")
+                        .build()
+                    return@runCatching http.newCall(patchReq).execute().use { it.isSuccessful }
+                }
+                false
+            }.getOrDefault(false)
         }
 
     // ---- 1. Nhạc cộng đồng & Kho Beat ----
@@ -279,38 +327,63 @@ object SocialClient {
                 .put("user_name", userName.ifBlank { session.displayName })
                 .put("rating", rating.toDouble())
                 .put("comment", clean.take(500))
-            val req = Request.Builder()
-                .url("$SOCIAL_URL/rest/v1/track_reviews?on_conflict=track_id,user_id")
+            val postReq = Request.Builder()
+                .url("$SOCIAL_URL/rest/v1/track_reviews")
                 .post(body.toString().toRequestBody(JSON_MEDIA))
                 .header("apikey", SOCIAL_KEY)
                 .header("Authorization", "Bearer $token")
-                .header("Prefer", "resolution=merge-duplicates,return=minimal")
+                .header("Prefer", "return=minimal")
                 .build()
-            http.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) error("Gửi đánh giá lỗi (${resp.code})")
+            val postCode = http.newCall(postReq).execute().use { it.code }
+            if (postCode == 409) {
+                val patchBody = JSONObject()
+                    .put("user_name", userName.ifBlank { session.displayName })
+                    .put("rating", rating.toDouble())
+                    .put("comment", clean.take(500))
+                val encTrack = encodeQueryValue(trackId)
+                val encUser = encodeQueryValue(session.userId)
+                val patchReq = Request.Builder()
+                    .url("$SOCIAL_URL/rest/v1/track_reviews?track_id=eq.$encTrack&user_id=eq.$encUser")
+                    .patch(patchBody.toString().toRequestBody(JSON_MEDIA))
+                    .header("apikey", SOCIAL_KEY)
+                    .header("Authorization", "Bearer $token")
+                    .header("Prefer", "return=minimal")
+                    .build()
+                http.newCall(patchReq).execute().use { resp ->
+                    if (!resp.isSuccessful) error("Cập nhật đánh giá lỗi (${resp.code})")
+                }
+            } else if (postCode !in 200..299) {
+                error("Gửi đánh giá lỗi ($postCode)")
             }
         }
     }
 
     // ---- 3. Kết bạn & Chia sẻ âm nhạc ----
-    suspend fun searchDirectory(session: AuthSession, query: String): List<FriendEntry> = withContext(Dispatchers.IO) {
-        val q = query.trim()
-        if (q.isEmpty()) return@withContext emptyList()
+    suspend fun searchDirectory(session: AuthSession, query: String): DirectorySearchResult = withContext(Dispatchers.IO) {
+        val q = normalizeFriendSearchQuery(query)
+        if (q.isEmpty()) return@withContext DirectorySearchResult(emptyList())
         try {
-            val enc = URLEncoder.encode("*$q*", "UTF-8")
+            val enc = encodeQueryValue("*$q*")
             val req = Request.Builder()
-                .url("$SOCIAL_URL/rest/v1/user_directory?select=*&or=(friend_code.ilike.$enc,display_name.ilike.$enc)&limit=20")
+                .url("$SOCIAL_URL/rest/v1/user_directory?select=*&or=(friend_code.ilike.$enc,display_name.ilike.$enc)&limit=25")
                 .get()
                 .header("apikey", SOCIAL_KEY)
                 .build()
             http.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@withContext emptyList()
+                if (!resp.isSuccessful) {
+                    return@withContext DirectorySearchResult(emptyList(), error = "Lỗi tìm kiếm máy chủ (${resp.code})")
+                }
                 val arr = JSONArray(resp.body?.string().orEmpty())
-                buildList {
+                var matchedSelf = false
+                val users = buildList {
                     for (i in 0 until arr.length()) {
                         val o = arr.optJSONObject(i) ?: continue
                         val uid = o.optString("user_id")
-                        if (uid == session.userId || uid.isBlank()) continue
+                        if (uid.isBlank()) continue
+                        if (uid == session.userId) {
+                            matchedSelf = true
+                            continue
+                        }
                         add(
                             FriendEntry(
                                 userId = uid,
@@ -321,6 +394,42 @@ object SocialClient {
                                 incoming = false,
                             )
                         )
+                    }
+                }
+                DirectorySearchResult(users = users, matchedSelf = matchedSelf)
+            }
+        } catch (e: Exception) {
+            DirectorySearchResult(emptyList(), error = "Không kết nối được máy chủ: ${e.message ?: "kiểm tra mạng"}")
+        }
+    }
+
+    /** Lấy danh sách người dùng gần đây trên Tecymisut để gợi ý kết bạn nhanh 1 chạm. */
+    suspend fun fetchSuggestedUsers(session: AuthSession, limit: Int = 15): List<FriendEntry> = withContext(Dispatchers.IO) {
+        try {
+            val req = Request.Builder()
+                .url("$SOCIAL_URL/rest/v1/user_directory?select=*&order=updated_at.desc&limit=${limit + 2}")
+                .get()
+                .header("apikey", SOCIAL_KEY)
+                .build()
+            http.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@withContext emptyList()
+                val arr = JSONArray(resp.body?.string().orEmpty())
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val o = arr.optJSONObject(i) ?: continue
+                        val uid = o.optString("user_id")
+                        if (uid.isBlank() || uid == session.userId) continue
+                        add(
+                            FriendEntry(
+                                userId = uid,
+                                friendCode = o.optString("friend_code"),
+                                displayName = o.optString("display_name").ifBlank { "Member" },
+                                avatarUrl = o.optString("avatar_url").takeIf { it.isNotBlank() && it != "null" },
+                                status = "none",
+                                incoming = false,
+                            )
+                        )
+                        if (size >= limit) break
                     }
                 }
             }
@@ -385,9 +494,29 @@ object SocialClient {
         }
     }
 
-    suspend fun sendFriendRequest(session: AuthSession, addresseeId: String): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun sendFriendRequest(session: AuthSession, addresseeId: String): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
+            if (addresseeId == session.userId) error("Không thể tự kết bạn với chính mình")
             val token = ensureSocialToken() ?: error("Không kết nối được máy chủ bạn bè")
+            // Nếu đối phương đã gửi lời mời trước đó → tự chấp nhận thành bạn bè luôn
+            val encMe = encodeQueryValue(session.userId)
+            val encOther = encodeQueryValue(addresseeId)
+            val checkReq = Request.Builder()
+                .url("$SOCIAL_URL/rest/v1/friendships?select=status&requester_id=eq.$encOther&addressee_id=eq.$encMe&limit=1")
+                .get()
+                .header("apikey", SOCIAL_KEY)
+                .header("Authorization", "Bearer $token")
+                .build()
+            val reverseStatus = http.newCall(checkReq).execute().use { resp ->
+                if (!resp.isSuccessful) null
+                else JSONArray(resp.body?.string().orEmpty()).optJSONObject(0)?.optString("status")
+            }
+            if (reverseStatus == "accepted") return@runCatching "Hai bạn đã là bạn bè"
+            if (reverseStatus == "pending") {
+                acceptFriend(session, addresseeId).getOrThrow()
+                return@runCatching "Đã chấp nhận lời mời và trở thành bạn bè!"
+            }
+
             val body = JSONObject()
                 .put("requester_id", session.userId)
                 .put("addressee_id", addresseeId)
@@ -399,8 +528,10 @@ object SocialClient {
                 .header("Prefer", "return=minimal")
                 .build()
             http.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful && resp.code != 409) error("Gửi lời mời lỗi (${resp.code})")
+                if (resp.code == 409) return@runCatching "Bạn đã gửi lời mời trước đó"
+                if (!resp.isSuccessful) error("Gửi lời mời lỗi (${resp.code})")
             }
+            "Đã gửi lời mời kết bạn"
         }
     }
 
@@ -522,5 +653,149 @@ object SocialClient {
         } catch (_: Exception) {
             emptyList()
         }
+    }
+
+    // ---- 4. Bảng xếp hạng thời lượng nghe nhạc ----
+    suspend fun syncListeningStats(
+        session: AuthSession,
+        displayName: String,
+        avatarUrl: String?,
+        totalSeconds: Long,
+        monthSeconds: Long,
+        totalPlays: Int,
+        topArtist: String?,
+    ): Boolean = withContext(Dispatchers.IO) {
+        val token = ensureSocialToken() ?: return@withContext false
+        val safeName = displayName.trim().ifBlank { session.displayName.ifBlank { "Member" } }.take(40)
+        val safeAvatar = avatarUrl?.takeIf { it.startsWith("http", ignoreCase = true) }
+        val code = friendCodeOf(session.userId)
+        val mKey = currentMonthKey()
+        val nowIso = Instant.now().toString()
+        runCatching {
+            val postPayload = JSONObject()
+                .put("user_id", session.userId)
+                .put("friend_code", code)
+                .put("display_name", safeName)
+                .put("avatar_url", safeAvatar ?: JSONObject.NULL)
+                .put("total_seconds", totalSeconds.coerceAtLeast(0L))
+                .put("month_seconds", monthSeconds.coerceAtLeast(0L))
+                .put("month_key", mKey)
+                .put("total_plays", totalPlays.coerceAtLeast(0))
+                .put("top_artist", topArtist?.take(60) ?: JSONObject.NULL)
+                .put("updated_at", nowIso)
+            val postReq = Request.Builder()
+                .url("$SOCIAL_URL/rest/v1/listening_leaderboard")
+                .post(postPayload.toString().toRequestBody(JSON_MEDIA))
+                .header("apikey", SOCIAL_KEY)
+                .header("Authorization", "Bearer $token")
+                .header("Prefer", "return=minimal")
+                .build()
+            val postCode = http.newCall(postReq).execute().use { it.code }
+            if (postCode in 200..299) return@runCatching true
+            if (postCode == 409) {
+                val patchPayload = JSONObject()
+                    .put("friend_code", code)
+                    .put("display_name", safeName)
+                    .put("avatar_url", safeAvatar ?: JSONObject.NULL)
+                    .put("total_seconds", totalSeconds.coerceAtLeast(0L))
+                    .put("month_seconds", monthSeconds.coerceAtLeast(0L))
+                    .put("month_key", mKey)
+                    .put("total_plays", totalPlays.coerceAtLeast(0))
+                    .put("top_artist", topArtist?.take(60) ?: JSONObject.NULL)
+                    .put("updated_at", nowIso)
+                val encId = encodeQueryValue(session.userId)
+                val patchReq = Request.Builder()
+                    .url("$SOCIAL_URL/rest/v1/listening_leaderboard?user_id=eq.$encId")
+                    .patch(patchPayload.toString().toRequestBody(JSON_MEDIA))
+                    .header("apikey", SOCIAL_KEY)
+                    .header("Authorization", "Bearer $token")
+                    .header("Prefer", "return=minimal")
+                    .build()
+                return@runCatching http.newCall(patchReq).execute().use { it.isSuccessful }
+            }
+            false
+        }.getOrDefault(false)
+    }
+
+    suspend fun fetchListeningLeaderboard(tab: LeaderboardTab, limit: Int = 50): List<LeaderboardEntry> =
+        withContext(Dispatchers.IO) {
+            try {
+                val mKey = currentMonthKey()
+                val query = when (tab) {
+                    LeaderboardTab.MONTH -> "select=*&month_key=eq.$mKey&order=month_seconds.desc,total_plays.desc&limit=$limit"
+                    LeaderboardTab.ALL, LeaderboardTab.FRIENDS -> "select=*&order=total_seconds.desc,total_plays.desc&limit=$limit"
+                }
+                val req = Request.Builder()
+                    .url("$SOCIAL_URL/rest/v1/listening_leaderboard?$query")
+                    .get()
+                    .header("apikey", SOCIAL_KEY)
+                    .build()
+                http.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@withContext emptyList()
+                    val arr = JSONArray(resp.body?.string().orEmpty())
+                    buildList {
+                        for (i in 0 until arr.length()) {
+                            val o = arr.optJSONObject(i) ?: continue
+                            val uid = o.optString("user_id")
+                            if (uid.isBlank()) continue
+                            add(
+                                LeaderboardEntry(
+                                    userId = uid,
+                                    friendCode = o.optString("friend_code").ifBlank { friendCodeOf(uid) },
+                                    displayName = o.optString("display_name").ifBlank { "Member" },
+                                    avatarUrl = o.optString("avatar_url").takeIf { it.isNotBlank() && it != "null" },
+                                    totalSeconds = o.optLong("total_seconds", 0L).coerceAtLeast(0L),
+                                    monthSeconds = o.optLong("month_seconds", 0L).coerceAtLeast(0L),
+                                    monthKey = o.optString("month_key").ifBlank { mKey },
+                                    totalPlays = o.optInt("total_plays", 0).coerceAtLeast(0),
+                                    topArtist = o.optString("top_artist").takeIf { it.isNotBlank() && it != "null" },
+                                )
+                            )
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+
+    /** Gộp dữ liệu máy chủ với số liệu nghe trực tiếp của bản thân, lọc theo tab và xếp hạng giảm dần. */
+    fun mergeAndRankLeaderboard(
+        remote: List<LeaderboardEntry>,
+        selfEntry: LeaderboardEntry?,
+        tab: LeaderboardTab,
+        acceptedFriendIds: Set<String> = emptySet(),
+        currentMonth: String = currentMonthKey(),
+    ): List<LeaderboardEntry> {
+        val byId = LinkedHashMap<String, LeaderboardEntry>()
+        remote.forEach { e ->
+            val normalizedMonthSec = if (e.monthKey == currentMonth) e.monthSeconds else 0L
+            byId[e.userId] = e.copy(monthSeconds = normalizedMonthSec, monthKey = currentMonth)
+        }
+        if (selfEntry != null) {
+            val prev = byId[selfEntry.userId]
+            val merged = if (prev != null) {
+                selfEntry.copy(
+                    totalSeconds = maxOf(prev.totalSeconds, selfEntry.totalSeconds),
+                    monthSeconds = maxOf(prev.monthSeconds, selfEntry.monthSeconds),
+                    totalPlays = maxOf(prev.totalPlays, selfEntry.totalPlays),
+                    topArtist = selfEntry.topArtist ?: prev.topArtist,
+                )
+            } else selfEntry
+            byId[selfEntry.userId] = merged
+        }
+        val filtered = when (tab) {
+            LeaderboardTab.FRIENDS -> {
+                val allowed = acceptedFriendIds + listOfNotNull(selfEntry?.userId)
+                byId.values.filter { it.userId in allowed }
+            }
+            LeaderboardTab.MONTH, LeaderboardTab.ALL -> byId.values.toList()
+        }
+        return filtered.sortedWith(
+            compareByDescending<LeaderboardEntry> {
+                if (tab == LeaderboardTab.MONTH) it.monthSeconds else it.totalSeconds
+            }.thenByDescending { it.totalPlays }
+                .thenBy { it.displayName.lowercase(Locale.ROOT) }
+        )
     }
 }

@@ -356,6 +356,37 @@ class InnerTubeParserTest {
         assertTrue(com.tecymisut.player.player.PlayerController.computeEndFadeVolume(2_500L) in 0.25f..0.70f)
         assertEquals(0.04f, com.tecymisut.player.player.PlayerController.computeEndFadeVolume(300L), 0.001f)
 
+        // Chuẩn hoá tìm bạn bè & xếp hạng thời lượng nghe nhạc
+        assertEquals("USR#ABCD12", com.tecymisut.player.data.SocialClient.normalizeFriendSearchQuery("  @USR#ABCD12(*)  "))
+        assertEquals("Nguyen Van", com.tecymisut.player.data.SocialClient.normalizeFriendSearchQuery("Nguyen,  (Van)"))
+        val lbRemote = listOf(
+            com.tecymisut.player.model.LeaderboardEntry("u1", "USR#1", "An", null, 7200L, 3600L, "2026-12", 40),
+            com.tecymisut.player.model.LeaderboardEntry("u2", "USR#2", "Binh", null, 9000L, 1200L, "2026-11", 50),
+        )
+        val lbMe = com.tecymisut.player.model.LeaderboardEntry("me", "USR#ME", "Cal", null, 5000L, 4800L, "2026-12", 30)
+        val rankedMonth = com.tecymisut.player.data.SocialClient.mergeAndRankLeaderboard(
+            remote = lbRemote,
+            selfEntry = lbMe,
+            tab = com.tecymisut.player.model.LeaderboardTab.MONTH,
+            currentMonth = "2026-12",
+        )
+        assertEquals(listOf("me", "u1", "u2"), rankedMonth.map { it.userId })
+        val rankedAll = com.tecymisut.player.data.SocialClient.mergeAndRankLeaderboard(
+            remote = lbRemote,
+            selfEntry = lbMe,
+            tab = com.tecymisut.player.model.LeaderboardTab.ALL,
+            currentMonth = "2026-12",
+        )
+        assertEquals(listOf("u2", "u1", "me"), rankedAll.map { it.userId })
+        val rankedFriends = com.tecymisut.player.data.SocialClient.mergeAndRankLeaderboard(
+            remote = lbRemote,
+            selfEntry = lbMe,
+            tab = com.tecymisut.player.model.LeaderboardTab.FRIENDS,
+            acceptedFriendIds = setOf("u1"),
+            currentMonth = "2026-12",
+        )
+        assertEquals(listOf("u1", "me"), rankedFriends.map { it.userId })
+
         assertTrue(PlatformImporter.isValidPlatformUrl(MusicPlatform.YOUTUBE_MUSIC, "https://music.youtube.com/playlist?list=PL1234567890abcdef"))
         assertEquals("PL1234567890abcdef", PlatformImporter.extractYouTubePlaylistId("https://music.youtube.com/playlist?list=PL1234567890abcdef&si=xyz"))
         assertTrue(PlatformImporter.isValidPlatformUrl(MusicPlatform.SPOTIFY, "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M"))

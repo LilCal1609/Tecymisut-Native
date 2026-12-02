@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Group
@@ -629,6 +630,7 @@ fun ProfileScreen(
     onChangeProfileCardColor: (Long) -> Unit,
     onEditGenres: () -> Unit,
     onOpenRecap: () -> Unit,
+    onOpenLeaderboard: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenCommunity: () -> Unit,
     onOpenFriends: () -> Unit,
@@ -1004,7 +1006,16 @@ fun ProfileScreen(
             }
         }
 
-        // Các mục tiện ích nổi bật: Audio Lab, Cộng đồng / Kho Beat, Bạn bè & Chia sẻ, Cài đặt
+        // Bảng xếp hạng thời lượng nghe nhạc + các mục tiện ích nổi bật
+        item(key = "card_leaderboard") {
+            ProfileNavTile(
+                icon = Icons.Rounded.EmojiEvents,
+                title = "Bảng xếp hạng thời lượng nghe",
+                subtitle = "Đua top thời gian nghe nhạc theo tháng, tất cả & cùng bạn bè",
+                onClick = onOpenLeaderboard,
+            )
+        }
+
         item(key = "card_audio_lab") {
             ProfileNavTile(
                 icon = Icons.Rounded.Equalizer,

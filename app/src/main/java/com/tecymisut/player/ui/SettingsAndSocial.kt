@@ -30,9 +30,12 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowBack
@@ -45,6 +48,7 @@ import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Group
@@ -56,6 +60,7 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.ScreenRotation
@@ -100,13 +105,16 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tecymisut.player.data.AuthSession
 import com.tecymisut.player.data.CloudUiState
 import com.tecymisut.player.data.LibrarySnapshot
+import com.tecymisut.player.data.LibraryStore
 import com.tecymisut.player.data.PinVerifyResult
 import com.tecymisut.player.data.SecurityManager
 import com.tecymisut.player.data.SocialClient
@@ -118,13 +126,17 @@ import com.tecymisut.player.model.CommunityKind
 import com.tecymisut.player.model.CommunityUpload
 import com.tecymisut.player.model.FriendEntry
 import com.tecymisut.player.model.LandscapePlayerStyle
+import com.tecymisut.player.model.LeaderboardEntry
+import com.tecymisut.player.model.LeaderboardTab
 import com.tecymisut.player.model.MusicPlatform
 import com.tecymisut.player.model.NotifArtStyle
+import com.tecymisut.player.model.RecapPeriod
 import com.tecymisut.player.model.SharedMusicItem
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.TrackReview
 import com.tecymisut.player.model.UiStyle
 import com.tecymisut.player.model.UserPlaylist
+import com.tecymisut.player.model.formatListenTotal
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Calendar
@@ -1534,6 +1546,7 @@ fun CommunityHubScreen(
 fun FriendsAndShareScreen(
     session: AuthSession?,
     userName: String,
+    avatarUrl: String? = null,
     onPlayTracks: (Track, List<Track>) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -1541,7 +1554,9 @@ fun FriendsAndShareScreen(
     val clipboard = LocalClipboardManager.current
     val str = LocalStrings.current
     var search by remember { mutableStateOf("") }
+    var searching by remember { mutableStateOf(false) }
     var searchResults by remember { mutableStateOf<List<FriendEntry>>(emptyList()) }
+    var suggestedUsers by remember { mutableStateOf<List<FriendEntry>>(emptyList()) }
     var friends by remember { mutableStateOf<List<FriendEntry>>(emptyList()) }
     var inbox by remember { mutableStateOf<List<SharedMusicItem>>(emptyList()) }
     var statusMsg by remember { mutableStateOf<String?>(null) }
@@ -1549,8 +1564,36 @@ fun FriendsAndShareScreen(
     fun reload() {
         val s = session ?: return
         scope.launch {
+            // Đảm bảo tài khoản hiện tại luôn có mặt trong danh bạ để bạn bè tìm thấy ngay
+            SocialClient.syncDirectoryEntry(s, userName, avatarUrl ?: s.avatarUrl)
             friends = SocialClient.fetchFriends(s)
             inbox = SocialClient.fetchSharedInbox(s)
+            val existingIds = friends.mapTo(HashSet()) { it.userId }
+            suggestedUsers = SocialClient.fetchSuggestedUsers(s, limit = 15)
+                .filterNot { it.userId in existingIds }
+        }
+    }
+
+    fun runSearch() {
+        val s = session ?: return
+        val q = SocialClient.normalizeFriendSearchQuery(search)
+        if (q.isEmpty()) {
+            searchResults = emptyList()
+            statusMsg = "Hãy nhập tên hiển thị hoặc mã USR# của bạn bè"
+            return
+        }
+        scope.launch {
+            searching = true
+            statusMsg = null
+            val res = SocialClient.searchDirectory(s, q)
+            searching = false
+            searchResults = res.users
+            statusMsg = when {
+                !res.error.isNullOrBlank() -> res.error
+                res.users.isNotEmpty() -> null
+                res.matchedSelf -> "Đây là mã/tên tài khoản của chính bạn!"
+                else -> "Không tìm thấy người dùng \"$q\". Hãy nhắc bạn bè mở app cập nhật bản mới để lên danh bạ nhé!"
+            }
         }
     }
 
@@ -1621,6 +1664,8 @@ fun FriendsAndShareScreen(
                                 value = search,
                                 onValueChange = { search = it },
                                 singleLine = true,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                keyboardActions = KeyboardActions(onSearch = { runSearch() }),
                                 placeholder = { Text("Tìm bạn theo tên hoặc mã USR#...", fontSize = 13.sp) },
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedBorderColor = OledColors.Accent,
@@ -1632,18 +1677,18 @@ fun FriendsAndShareScreen(
                                 modifier = Modifier.weight(1f),
                             )
                             IconButton(
-                                onClick = {
-                                    scope.launch {
-                                        searchResults = SocialClient.searchDirectory(session, search)
-                                        if (searchResults.isEmpty()) statusMsg = "Không tìm thấy người dùng nào"
-                                    }
-                                },
+                                onClick = { runSearch() },
+                                enabled = !searching,
                                 modifier = Modifier
                                     .size(48.dp)
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(OledColors.Accent),
                             ) {
-                                Icon(Icons.Rounded.Search, contentDescription = "Tìm", tint = Color.Black)
+                                if (searching) {
+                                    CircularProgressIndicator(color = Color.Black, strokeWidth = 2.2.dp, modifier = Modifier.size(20.dp))
+                                } else {
+                                    Icon(Icons.Rounded.Search, contentDescription = "Tìm", tint = Color.Black)
+                                }
                             }
                         }
                     }
@@ -1655,8 +1700,9 @@ fun FriendsAndShareScreen(
                     }
 
                     if (searchResults.isNotEmpty()) {
-                        item(key = "sr_h") { Text("Kết quả tìm kiếm", color = OledColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+                        item(key = "sr_h") { Text("Kết quả tìm kiếm (${searchResults.size})", color = OledColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
                         items(searchResults, key = { "sr:${it.userId}" }) { u ->
+                            val existing = friends.firstOrNull { it.userId == u.userId }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1670,10 +1716,53 @@ fun FriendsAndShareScreen(
                                     Text(u.displayName, color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                                     Text(u.friendCode, color = OledColors.TextSecondary, fontSize = 11.sp)
                                 }
+                                when {
+                                    existing?.status == "accepted" -> {
+                                        Text("Bạn bè", color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    existing != null && !existing.incoming -> {
+                                        Text("Đã gửi", color = OledColors.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                    else -> {
+                                        TextButton(onClick = {
+                                            scope.launch {
+                                                val res = SocialClient.sendFriendRequest(session, u.userId)
+                                                statusMsg = res.getOrElse { it.message }
+                                                reload()
+                                            }
+                                        }) {
+                                            Icon(Icons.Rounded.PersonAdd, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(if (existing?.incoming == true) "Chấp nhận" else "Kết bạn", color = OledColors.Accent, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (searchResults.isEmpty() && suggestedUsers.isNotEmpty()) {
+                        item(key = "sug_h") {
+                            Text("Người dùng trên Tecymisut", color = OledColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        }
+                        items(suggestedUsers.take(8), key = { "sug:${it.userId}" }) { u ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .glassSurface(cornerRadius = 14.dp)
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                AvatarCircle(avatarPath = u.avatarUrl, name = u.displayName, size = 38.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(u.displayName, color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(u.friendCode, color = OledColors.TextSecondary, fontSize = 11.sp)
+                                }
                                 TextButton(onClick = {
                                     scope.launch {
                                         val res = SocialClient.sendFriendRequest(session, u.userId)
-                                        statusMsg = if (res.isSuccess) "Đã gửi lời mời kết bạn tới ${u.displayName}" else res.exceptionOrNull()?.message
+                                        statusMsg = res.getOrElse { it.message }
                                         reload()
                                     }
                                 }) {
@@ -1920,4 +2009,406 @@ fun AddToPlaylistDialog(
             TextButton(onClick = onDismiss) { Text("Đóng", color = OledColors.TextSecondary) }
         },
     )
+}
+
+/**
+ * Màn Bảng xếp hạng thời lượng nghe nhạc (Tháng này · Tất cả · Bạn bè) phong cách Liquid Glass.
+ */
+@Composable
+fun ListeningLeaderboardScreen(
+    library: LibrarySnapshot,
+    session: AuthSession?,
+    onOpenFriends: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var activeTab by remember { mutableStateOf(LeaderboardTab.MONTH) }
+    var loading by remember { mutableStateOf(true) }
+    var remoteRows by remember { mutableStateOf<List<LeaderboardEntry>>(emptyList()) }
+    var friends by remember { mutableStateOf<List<FriendEntry>>(emptyList()) }
+    var actionMsg by remember { mutableStateOf<String?>(null) }
+
+    val monthRecap = remember(library.listenEvents) { LibraryStore.buildRecap(library.listenEvents, RecapPeriod.MONTH) }
+    val allRecap = remember(library.listenEvents) { LibraryStore.buildRecap(library.listenEvents, RecapPeriod.ALL) }
+    val topArtist = remember(allRecap) { allRecap.topArtists.firstOrNull()?.artist }
+
+    val selfEntry = remember(session?.userId, library.profile.name, library.profile.avatarPath, allRecap, monthRecap, topArtist) {
+        val uid = session?.userId ?: "local-guest"
+        LeaderboardEntry(
+            userId = uid,
+            friendCode = if (session != null) SocialClient.friendCodeOf(session.userId) else "LOCAL",
+            displayName = library.profile.name.ifBlank { session?.displayName ?: "Bạn" },
+            avatarUrl = library.profile.avatarPath?.takeIf { it.startsWith("http", ignoreCase = true) } ?: session?.avatarUrl,
+            totalSeconds = allRecap.totalSeconds.toLong(),
+            monthSeconds = monthRecap.totalSeconds.toLong(),
+            monthKey = SocialClient.currentMonthKey(),
+            totalPlays = allRecap.totalPlays,
+            topArtist = topArtist,
+        )
+    }
+
+    fun reload(tab: LeaderboardTab = activeTab) {
+        scope.launch {
+            loading = true
+            if (session != null) {
+                SocialClient.syncDirectoryEntry(session, selfEntry.displayName, selfEntry.avatarUrl)
+                SocialClient.syncListeningStats(
+                    session = session,
+                    displayName = selfEntry.displayName,
+                    avatarUrl = selfEntry.avatarUrl,
+                    totalSeconds = selfEntry.totalSeconds,
+                    monthSeconds = selfEntry.monthSeconds,
+                    totalPlays = selfEntry.totalPlays,
+                    topArtist = selfEntry.topArtist,
+                )
+                friends = SocialClient.fetchFriends(session)
+            }
+            remoteRows = SocialClient.fetchListeningLeaderboard(tab, limit = 50)
+            loading = false
+        }
+    }
+
+    LaunchedEffect(activeTab, session?.userId) { reload(activeTab) }
+
+    val acceptedFriendIds = remember(friends) {
+        friends.filter { it.status == "accepted" }.mapTo(HashSet()) { it.userId }
+    }
+    val ranked = remember(remoteRows, selfEntry, activeTab, acceptedFriendIds) {
+        SocialClient.mergeAndRankLeaderboard(
+            remote = remoteRows,
+            selfEntry = selfEntry,
+            tab = activeTab,
+            acceptedFriendIds = acceptedFriendIds,
+        )
+    }
+    val myRankIdx = remember(ranked, selfEntry.userId) {
+        ranked.indexOfFirst { it.userId == selfEntry.userId }
+    }
+
+    fun metricSeconds(entry: LeaderboardEntry): Long =
+        if (activeTab == LeaderboardTab.MONTH) entry.monthSeconds else entry.totalSeconds
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(OledColors.Bg)
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = OledColors.TextPrimary)
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Bảng xếp hạng nghe nhạc", color = OledColors.TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Xếp hạng theo tổng thời lượng thưởng thức", color = OledColors.TextSecondary, fontSize = 11.sp)
+                }
+                IconButton(onClick = { reload(activeTab) }) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = "Làm mới", tint = OledColors.Accent)
+                }
+            }
+
+            // 3 tab: Tháng này · Tất cả · Bạn bè
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                LeaderboardTab.entries.forEach { tab ->
+                    val selected = activeTab == tab
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (selected) OledColors.Accent else Color.White.copy(alpha = 0.08f))
+                            .clickable { activeTab = tab }
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = tab.label,
+                            color = if (selected) Color.Black else OledColors.TextPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 36.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                // Thẻ thứ hạng cá nhân nổi bật
+                item(key = "my_rank_card") {
+                    val mySec = metricSeconds(selfEntry)
+                    val rankLabel = if (myRankIdx >= 0) "#${myRankIdx + 1}" else "—"
+                    val chaseText = if (myRankIdx > 0) {
+                        val aboveSec = metricSeconds(ranked[myRankIdx - 1])
+                        val diffSec = (aboveSec - mySec).coerceAtLeast(60L)
+                        "Còn ${formatListenTotal(diffSec.toInt())} nữa để vượt hạng #$myRankIdx"
+                    } else if (myRankIdx == 0 && ranked.size > 1) {
+                        "Bạn đang dẫn đầu bảng xếp hạng!"
+                    } else if (session == null) {
+                        "Đăng nhập Google để ghi danh lên BXH cộng đồng"
+                    } else {
+                        "Tiếp tục nghe nhạc để nâng cao thứ hạng của bạn"
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(OledColors.Accent.copy(alpha = 0.22f), Color(0xFF101722))
+                                )
+                            )
+                            .border(1.dp, OledColors.Accent.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(OledColors.Accent.copy(alpha = 0.18f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(rankLabel, color = OledColors.Accent, fontSize = 18.sp, fontWeight = FontWeight.Black)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "${selfEntry.displayName} (Bạn)",
+                                color = OledColors.TextPrimary,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(chaseText, color = OledColors.TextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(formatListenTotal(mySec.toInt()), color = OledColors.Accent, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                            Text("${selfEntry.totalPlays} lượt", color = OledColors.TextSecondary, fontSize = 11.sp)
+                        }
+                    }
+                }
+
+                if (!actionMsg.isNullOrBlank()) {
+                    item(key = "lb_msg") {
+                        Text(actionMsg!!, color = OledColors.Accent, fontSize = 12.sp)
+                    }
+                }
+
+                if (loading) {
+                    item(key = "lb_loading") {
+                        Box(modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = OledColors.Accent, strokeWidth = 2.5.dp)
+                        }
+                    }
+                } else {
+                    // Bục vinh danh Top 3 (Huy chương Vàng · Bạc · Đồng)
+                    if (ranked.isNotEmpty()) {
+                        item(key = "lb_podium") {
+                            val first = ranked.getOrNull(0)
+                            val second = ranked.getOrNull(1)
+                            val third = ranked.getOrNull(2)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .glassSurface(cornerRadius = 22.dp, elevated = true)
+                                    .padding(horizontal = 10.dp, vertical = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.Bottom,
+                            ) {
+                                LeaderboardPodiumSlot(
+                                    entry = second,
+                                    rank = 2,
+                                    medalColor = Color(0xFFD0D7E2),
+                                    seconds = second?.let { metricSeconds(it) } ?: 0L,
+                                    elevated = false,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                LeaderboardPodiumSlot(
+                                    entry = first,
+                                    rank = 1,
+                                    medalColor = Color(0xFFFFD54F),
+                                    seconds = first?.let { metricSeconds(it) } ?: 0L,
+                                    elevated = true,
+                                    modifier = Modifier.weight(1.15f),
+                                )
+                                LeaderboardPodiumSlot(
+                                    entry = third,
+                                    rank = 3,
+                                    medalColor = Color(0xFFE09F67),
+                                    seconds = third?.let { metricSeconds(it) } ?: 0L,
+                                    elevated = false,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+
+                    if (activeTab == LeaderboardTab.FRIENDS && ranked.size <= 1) {
+                        item(key = "lb_fr_hint") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .glassSurface(cornerRadius = 16.dp)
+                                    .clickable(onClick = onOpenFriends)
+                                    .padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(Icons.Rounded.PersonAdd, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(20.dp))
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    "Kết bạn thêm để đua thời lượng nghe nhạc cùng bạn bè →",
+                                    color = OledColors.TextPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                    }
+
+                    // Danh sách xếp hạng đầy đủ
+                    itemsIndexed(ranked, key = { _, e -> "lb:${activeTab.name}:${e.userId}" }) { idx, entry ->
+                        val isMe = entry.userId == selfEntry.userId
+                        val isFriend = entry.userId in acceptedFriendIds
+                        val medalTint = when (idx) {
+                            0 -> Color(0xFFFFD54F)
+                            1 -> Color(0xFFD0D7E2)
+                            2 -> Color(0xFFE09F67)
+                            else -> OledColors.TextSecondary
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .glassSurface(cornerRadius = 16.dp, elevated = isMe)
+                                .then(
+                                    if (isMe) Modifier.border(1.dp, OledColors.Accent.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+                                    else Modifier
+                                )
+                                .padding(horizontal = 12.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "#${idx + 1}",
+                                color = medalTint,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Black,
+                                modifier = Modifier.width(34.dp),
+                            )
+                            AvatarCircle(avatarPath = entry.avatarUrl, name = entry.displayName, size = 40.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (isMe) "${entry.displayName} (Bạn)" else entry.displayName,
+                                    color = OledColors.TextPrimary,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                val sub = buildString {
+                                    append("${entry.totalPlays} lượt")
+                                    if (!entry.topArtist.isNullOrBlank()) append(" · ${entry.topArtist}")
+                                }
+                                Text(sub, color = OledColors.TextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    text = formatListenTotal(metricSeconds(entry).toInt()),
+                                    color = if (idx < 3 || isMe) OledColors.Accent else OledColors.TextPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                )
+                                if (session != null && !isMe && !isFriend) {
+                                    Text(
+                                        text = "+ Kết bạn",
+                                        color = OledColors.Accent,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable {
+                                                scope.launch {
+                                                    val res = SocialClient.sendFriendRequest(session, entry.userId)
+                                                    actionMsg = res.getOrElse { it.message }
+                                                    friends = SocialClient.fetchFriends(session)
+                                                }
+                                            }
+                                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LeaderboardPodiumSlot(
+    entry: LeaderboardEntry?,
+    rank: Int,
+    medalColor: Color,
+    seconds: Long,
+    elevated: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.padding(top = if (elevated) 0.dp else 18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        if (elevated) {
+            Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = medalColor, modifier = Modifier.size(22.dp))
+        }
+        Box(
+            modifier = Modifier
+                .clip(CircleShape)
+                .border(2.dp, medalColor.copy(alpha = if (entry != null) 0.85f else 0.2f), CircleShape)
+                .padding(3.dp),
+        ) {
+            AvatarCircle(
+                avatarPath = entry?.avatarUrl,
+                name = entry?.displayName ?: "?",
+                size = if (elevated) 58.dp else 46.dp,
+            )
+        }
+        Text(
+            text = "#$rank",
+            color = medalColor,
+            fontSize = if (elevated) 14.sp else 12.sp,
+            fontWeight = FontWeight.Black,
+        )
+        Text(
+            text = entry?.displayName ?: "Trống",
+            color = if (entry != null) OledColors.TextPrimary else OledColors.TextSecondary,
+            fontSize = if (elevated) 13.sp else 12.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = if (entry != null) formatListenTotal(seconds.toInt()) else "—",
+            color = if (elevated) medalColor else OledColors.Accent,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.ExtraBold,
+            maxLines = 1,
+        )
+    }
 }

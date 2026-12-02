@@ -171,6 +171,32 @@ data class FriendEntry(
 )
 
 @Immutable
+data class DirectorySearchResult(
+    val users: List<FriendEntry>,
+    val matchedSelf: Boolean = false,
+    val error: String? = null,
+)
+
+enum class LeaderboardTab(val label: String) {
+    MONTH("Tháng này"),
+    ALL("Tất cả"),
+    FRIENDS("Bạn bè"),
+}
+
+@Immutable
+data class LeaderboardEntry(
+    val userId: String,
+    val friendCode: String,
+    val displayName: String,
+    val avatarUrl: String?,
+    val totalSeconds: Long,
+    val monthSeconds: Long,
+    val monthKey: String,
+    val totalPlays: Int,
+    val topArtist: String? = null,
+)
+
+@Immutable
 data class SharedMusicItem(
     val id: String,
     val senderName: String,
