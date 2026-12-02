@@ -79,6 +79,7 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.PlaylistAddCheck
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
@@ -103,6 +104,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -148,6 +150,7 @@ import com.tecymisut.player.model.LandscapePlayerStyle
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.TrackSource
 import com.tecymisut.player.model.UiStyle
+import com.tecymisut.player.model.UserPlaylist
 import com.tecymisut.player.model.formatDuration
 import com.tecymisut.player.player.LyricsUiState
 import com.tecymisut.player.player.PlaybackProgress
@@ -195,6 +198,16 @@ fun CoverArt(
     }
 }
 
+data class QuickPlaylistController(
+    val targetPlaylist: UserPlaylist?,
+    val targetTrackIds: Set<String>,
+    val onQuickToggleTrack: (Track) -> Unit,
+    val onOpenPicker: (Track?) -> Unit,
+    val onClearTarget: () -> Unit,
+)
+
+val LocalQuickPlaylist = compositionLocalOf<QuickPlaylistController?> { null }
+
 @Composable
 fun TrackRow(
     track: Track,
@@ -207,10 +220,15 @@ fun TrackRow(
     modifier: Modifier = Modifier,
 ) {
     val str = LocalStrings.current
+    val quickPl = LocalQuickPlaylist.current
+    val quickActive = quickPl?.targetPlaylist != null
+    val inQuickTarget = quickActive && track.id in quickPl!!.targetTrackIds
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clickable {
+                if (quickActive) quickPl!!.onQuickToggleTrack(track) else onClick()
+            }
             .padding(horizontal = 16.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -251,7 +269,26 @@ fun TrackRow(
                 )
             }
         }
-        if (onDislike != null) {
+        if (quickPl != null) {
+            IconButton(
+                onClick = {
+                    if (quickActive) quickPl.onQuickToggleTrack(track) else quickPl.onOpenPicker(track)
+                },
+                modifier = Modifier.size(36.dp),
+            ) {
+                Icon(
+                    imageVector = if (inQuickTarget) Icons.Rounded.PlaylistAddCheck else Icons.Rounded.PlaylistAdd,
+                    contentDescription = "Thêm nhanh vào playlist",
+                    tint = when {
+                        inQuickTarget -> OledColors.Accent
+                        quickActive -> Color.White.copy(alpha = 0.92f)
+                        else -> OledColors.TextSecondary.copy(alpha = 0.65f)
+                    },
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+        if (onDislike != null && !quickActive) {
             IconButton(onClick = onDislike, modifier = Modifier.size(36.dp)) {
                 Icon(
                     imageVector = Icons.Rounded.ThumbDownOffAlt,

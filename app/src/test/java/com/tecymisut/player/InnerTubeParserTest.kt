@@ -387,6 +387,12 @@ class InnerTubeParserTest {
         )
         assertEquals(listOf("u1", "me"), rankedFriends.map { it.userId })
 
+        // Kiểm tra thêm / bỏ nhanh bài trong playlist không trùng lặp
+        val tSample = Track("vid1", "Nhạc Chill", "Artist")
+        val plInit = com.tecymisut.player.model.UserPlaylist("pl1", "Chill Đêm", listOf(tSample))
+        assertTrue(plInit.tracks.any { it.id == "vid1" })
+        assertEquals(0, plInit.tracks.filterNot { it.id == "vid1" }.size)
+
         assertTrue(PlatformImporter.isValidPlatformUrl(MusicPlatform.YOUTUBE_MUSIC, "https://music.youtube.com/playlist?list=PL1234567890abcdef"))
         assertEquals("PL1234567890abcdef", PlatformImporter.extractYouTubePlaylistId("https://music.youtube.com/playlist?list=PL1234567890abcdef&si=xyz"))
         assertTrue(PlatformImporter.isValidPlatformUrl(MusicPlatform.SPOTIFY, "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M"))

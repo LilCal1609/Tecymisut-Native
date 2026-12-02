@@ -1,6 +1,7 @@
 package com.tecymisut.player.ui
 
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -63,6 +64,8 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.PlaylistAddCheck
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -244,6 +247,9 @@ fun AppRoot(
     var reviewTrack by remember { mutableStateOf<Track?>(null) }
     var shareTarget by remember { mutableStateOf<SharePayload?>(null) }
     var addToPlaylistTrack by remember { mutableStateOf<Track?>(null) }
+    var quickPlaylistId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showQuickPlaylistPicker by remember { mutableStateOf(false) }
+    var quickPendingTrack by remember { mutableStateOf<Track?>(null) }
     var linkingPlatform by remember { mutableStateOf<MusicPlatform?>(null) }
 
     var homeSections by remember { mutableStateOf<List<HomeSection>>(emptyList()) }
@@ -541,12 +547,38 @@ fun AppRoot(
         searchResults.filterNot { it.id in library.dislikedIds }
     }
 
-    val contentBottomInset = if (playback.currentTrack != null) 168.dp else 104.dp
+    val appCtx = LocalContext.current.applicationContext
+    val quickTargetPlaylist = remember(library.playlists, quickPlaylistId) {
+        library.playlists.firstOrNull { it.id == quickPlaylistId }
+    }
+    val quickTargetIds = remember(quickTargetPlaylist) {
+        quickTargetPlaylist?.tracks?.mapTo(HashSet()) { it.id }.orEmpty()
+    }
+    val quickPlaylistController = remember(quickTargetPlaylist, quickTargetIds) {
+        QuickPlaylistController(
+            targetPlaylist = quickTargetPlaylist,
+            targetTrackIds = quickTargetIds,
+            onQuickToggleTrack = { tr ->
+                val pl = quickTargetPlaylist ?: return@QuickPlaylistController
+                val added = libraryStore.toggleTrackInPlaylist(pl.id, tr)
+                val msg = if (added) "Đã thêm \"${tr.title}\" vào ${pl.name}" else "Đã bỏ \"${tr.title}\" khỏi ${pl.name}"
+                Toast.makeText(appCtx, msg, Toast.LENGTH_SHORT).show()
+            },
+            onOpenPicker = { pending ->
+                quickPendingTrack = pending
+                showQuickPlaylistPicker = true
+            },
+            onClearTarget = { quickPlaylistId = null },
+        )
+    }
+
+    val contentBottomInset = (if (playback.currentTrack != null) 168.dp else 104.dp) + (if (quickTargetPlaylist != null) 56.dp else 0.dp)
 
     CompositionLocalProvider(
         LocalUiStyle provides uiStyle,
         LocalLowSpecMode provides lowSpec,
         LocalStrings provides strings,
+        LocalQuickPlaylist provides quickPlaylistController,
     ) {
         // Hộp thoại Liên kết nền tảng nhạc thật (thêm nhiều Album / Playlist cùng lúc)
         linkingPlatform?.let { plat ->
@@ -589,6 +621,41 @@ fun AppRoot(
                 onAdd = { plId, t -> libraryStore.addTrackToPlaylist(plId, t) },
                 onCreate = { name, t -> libraryStore.createPlaylist(name, t) },
                 onDismiss = { addToPlaylistTrack = null },
+            )
+        }
+
+        // Hộp thoại chọn hoặc tạo mới playlist cho chế độ Thêm nhanh 1 chạm
+        if (showQuickPlaylistPicker) {
+            QuickPlaylistPickerDialog(
+                playlists = library.playlists,
+                activePlaylistId = quickTargetPlaylist?.id,
+                pendingTrack = quickPendingTrack,
+                onSelect = { pl ->
+                    quickPlaylistId = pl.id
+                    quickPendingTrack?.let { tr ->
+                        libraryStore.addTrackToPlaylist(pl.id, tr)
+                        Toast.makeText(appCtx, "Đã thêm \"${tr.title}\" vào ${pl.name}", Toast.LENGTH_SHORT).show()
+                    }
+                    quickPendingTrack = null
+                },
+                onCreateAndSelect = { name ->
+                    val pending = quickPendingTrack
+                    val created = libraryStore.createPlaylist(name, pending)
+                    if (created != null) {
+                        quickPlaylistId = created.id
+                        val msg = if (pending != null) {
+                            "Đã tạo \"${created.name}\" & thêm \"${pending.title}\""
+                        } else {
+                            "Đã tạo \"${created.name}\" — chạm vào bài để thêm nhanh!"
+                        }
+                        Toast.makeText(appCtx, msg, Toast.LENGTH_SHORT).show()
+                    }
+                    quickPendingTrack = null
+                },
+                onDismiss = {
+                    quickPendingTrack = null
+                    showQuickPlaylistPicker = false
+                },
             )
         }
 
@@ -769,6 +836,61 @@ fun AppRoot(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth(),
             ) {
+                quickTargetPlaylist?.let { targetPl ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xE6101B26))
+                            .border(1.dp, OledColors.Accent.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.PlaylistAddCheck, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Thêm nhanh → ${targetPl.name} (${targetPl.tracks.size})",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "Chạm vào bài bất kỳ để tự thêm vào playlist",
+                                color = Color.White.copy(alpha = 0.68f),
+                                fontSize = 10.sp,
+                                maxLines = 1,
+                            )
+                        }
+                        Text(
+                            text = "Đổi",
+                            color = OledColors.Accent,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    quickPendingTrack = null
+                                    showQuickPlaylistPicker = true
+                                }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                        Text(
+                            text = "Xong",
+                            color = Color.Black,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(99.dp))
+                                .background(OledColors.Accent)
+                                .clickable { quickPlaylistId = null }
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                }
                 MiniPlayerBar(
                     playback = playback,
                     progress = progress,
@@ -1219,6 +1341,14 @@ private fun HomeScreen(
                             Text(greeting, color = OledColors.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
                             Text("${str.helloUser} $profileName", color = Color.White.copy(alpha = 0.72f), fontSize = 12.sp)
                         }
+                        val homeQuick = LocalQuickPlaylist.current
+                        IconButton(onClick = { homeQuick?.onOpenPicker?.invoke(null) }) {
+                            Icon(
+                                imageVector = if (homeQuick?.targetPlaylist != null) Icons.Rounded.PlaylistAddCheck else Icons.Rounded.PlaylistAdd,
+                                contentDescription = "Thêm playlist nhanh",
+                                tint = if (homeQuick?.targetPlaylist != null) OledColors.Accent else OledColors.TextPrimary,
+                            )
+                        }
                         IconButton(onClick = onOpenCommunity) {
                             Icon(Icons.Rounded.CloudUpload, contentDescription = str.communityMusic, tint = OledColors.Accent)
                         }
@@ -1528,13 +1658,38 @@ private fun QuickCard(
     onClick: () -> Unit,
 ) {
     val str = LocalStrings.current
+    val quickPl = LocalQuickPlaylist.current
+    val quickActive = quickPl?.targetPlaylist != null
+    val inQuickTarget = quickActive && track.id in quickPl!!.targetTrackIds
     Column(
         modifier = Modifier
             .width(126.dp)
             .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick),
+            .clickable {
+                if (quickActive) quickPl!!.onQuickToggleTrack(track) else onClick()
+            },
     ) {
-        CoverArt(url = track.highResThumb(260), size = 126.dp, cornerRadius = 14.dp)
+        Box {
+            CoverArt(url = track.highResThumb(260), size = 126.dp, cornerRadius = 14.dp)
+            if (quickActive) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(if (inQuickTarget) OledColors.Accent else Color(0xB80A0D12)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (inQuickTarget) Icons.Rounded.PlaylistAddCheck else Icons.Rounded.PlaylistAdd,
+                        contentDescription = "Thêm nhanh",
+                        tint = if (inQuickTarget) Color.Black else Color.White,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
         Spacer(Modifier.height(6.dp))
         Text(
             text = track.title,
@@ -1882,7 +2037,15 @@ private fun LibraryScreen(
                     fontSize = 11.sp,
                 )
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val libQuick = LocalQuickPlaylist.current
+                IconButton(onClick = { libQuick?.onOpenPicker?.invoke(null) }) {
+                    Icon(
+                        imageVector = if (libQuick?.targetPlaylist != null) Icons.Rounded.PlaylistAddCheck else Icons.Rounded.PlaylistAdd,
+                        contentDescription = "Thêm playlist nhanh",
+                        tint = if (libQuick?.targetPlaylist != null) OledColors.Accent else OledColors.TextPrimary,
+                    )
+                }
                 if (library.liked.isNotEmpty()) {
                     IconButton(onClick = { onPlay(library.liked.random(), library.liked, QueueOrigin.LIKED) }) {
                         Icon(Icons.Rounded.Shuffle, contentDescription = "Shuffle", tint = OledColors.Accent)

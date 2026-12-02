@@ -257,9 +257,9 @@ class LibraryStore(private val context: Context) {
         )
     }
 
-    fun createPlaylist(name: String, initialTrack: Track? = null) {
+    fun createPlaylist(name: String, initialTrack: Track? = null): UserPlaylist? {
         val clean = name.trim().take(48)
-        if (clean.isEmpty()) return
+        if (clean.isEmpty()) return null
         val cur = _state.value
         val pl = UserPlaylist(
             id = "pl_${System.currentTimeMillis()}",
@@ -267,6 +267,7 @@ class LibraryStore(private val context: Context) {
             tracks = listOfNotNull(initialTrack),
         )
         commit(cur.copy(playlists = listOf(pl) + cur.playlists))
+        return pl
     }
 
     fun addTrackToPlaylist(playlistId: String, track: Track) {
@@ -277,6 +278,24 @@ class LibraryStore(private val context: Context) {
             } else pl
         }
         commit(cur.copy(playlists = next))
+    }
+
+    /** Thêm bài vào playlist (hoặc bỏ ra nếu đã có). Trả về true nếu vừa thêm, false nếu vừa bỏ. */
+    fun toggleTrackInPlaylist(playlistId: String, track: Track): Boolean {
+        val cur = _state.value
+        var added = false
+        val next = cur.playlists.map { pl ->
+            if (pl.id != playlistId) pl
+            else if (pl.tracks.any { it.id == track.id }) {
+                added = false
+                pl.copy(tracks = pl.tracks.filterNot { it.id == track.id })
+            } else {
+                added = true
+                pl.copy(tracks = pl.tracks + track)
+            }
+        }
+        commit(cur.copy(playlists = next))
+        return added
     }
 
     fun deletePlaylist(playlistId: String) {

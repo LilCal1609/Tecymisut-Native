@@ -2012,6 +2012,122 @@ fun AddToPlaylistDialog(
 }
 
 /**
+ * Hộp thoại chọn hoặc đặt tên tạo mới Playlist cho chế độ Thêm nhanh 1 chạm.
+ */
+@Composable
+fun QuickPlaylistPickerDialog(
+    playlists: List<UserPlaylist>,
+    activePlaylistId: String?,
+    pendingTrack: Track?,
+    onSelect: (UserPlaylist) -> Unit,
+    onCreateAndSelect: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var newName by remember { mutableStateOf("") }
+    fun submitCreate() {
+        val clean = newName.trim()
+        if (clean.isNotEmpty()) {
+            onCreateAndSelect(clean)
+            onDismiss()
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = OledColors.SurfaceElevated,
+        title = { Text("Thêm playlist nhanh", color = OledColors.TextPrimary, fontWeight = FontWeight.ExtraBold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = if (pendingTrack != null) {
+                        "Chọn playlist (hoặc tạo mới) để thêm ngay \"${pendingTrack.title}\" và bật thêm nhanh 1 chạm:"
+                    } else {
+                        "Chọn playlist muốn thêm trước — sau đó chỉ cần chạm vào bài hát là tự thêm vào luôn!"
+                    },
+                    color = OledColors.TextSecondary,
+                    fontSize = 12.sp,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = newName,
+                        onValueChange = { newName = it },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { submitCreate() }),
+                        placeholder = { Text("Đặt tên playlist mới...", fontSize = 13.sp) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(
+                        enabled = newName.isNotBlank(),
+                        onClick = { submitCreate() },
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (newName.isNotBlank()) OledColors.Accent else Color.White.copy(alpha = 0.1f)),
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = "Tạo & Chọn", tint = Color.Black)
+                    }
+                }
+                if (playlists.isEmpty()) {
+                    Text(
+                        "Chưa có playlist nào — hãy nhập tên ở ô trên để tạo mới và thêm nhanh luôn!",
+                        color = OledColors.Accent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 260.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        playlists.forEach { pl ->
+                            val isActive = pl.id == activePlaylistId
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (isActive) OledColors.Accent.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.06f))
+                                    .border(
+                                        1.dp,
+                                        if (isActive) OledColors.Accent.copy(alpha = 0.55f) else Color.Transparent,
+                                        RoundedCornerShape(12.dp),
+                                    )
+                                    .clickable {
+                                        onSelect(pl)
+                                        onDismiss()
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = if (isActive) Icons.Rounded.Check else Icons.Rounded.PlaylistAdd,
+                                    contentDescription = null,
+                                    tint = OledColors.Accent,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(pl.name, color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${pl.tracks.size} bài hát", color = OledColors.TextSecondary, fontSize = 11.sp)
+                                }
+                                if (isActive) {
+                                    Text("Đang chọn", color = OledColors.Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Đóng", color = OledColors.TextSecondary) }
+        },
+    )
+}
+
+/**
  * Màn Bảng xếp hạng thời lượng nghe nhạc (Tháng này · Tất cả · Bạn bè) phong cách Liquid Glass.
  */
 @Composable
