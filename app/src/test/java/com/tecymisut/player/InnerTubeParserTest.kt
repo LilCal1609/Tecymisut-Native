@@ -349,6 +349,12 @@ class InnerTubeParserTest {
             """.trimIndent()
         )
         assertEquals("https://cdn.example/18.mp4", InnerTubeClient.parseProgressiveMp4Url(playerJson))
+        assertEquals(0f, com.tecymisut.player.data.VinylLyricsExporter.appleEase(0f), 0.001f)
+        assertEquals(1f, com.tecymisut.player.data.VinylLyricsExporter.appleEase(1f), 0.001f)
+        assertTrue(com.tecymisut.player.data.VinylLyricsExporter.appleEase(0.5f) > 0.7f)
+        assertEquals(1f, com.tecymisut.player.player.PlayerController.computeEndFadeVolume(6_000L), 0.001f)
+        assertTrue(com.tecymisut.player.player.PlayerController.computeEndFadeVolume(2_500L) in 0.25f..0.70f)
+        assertEquals(0.04f, com.tecymisut.player.player.PlayerController.computeEndFadeVolume(300L), 0.001f)
 
         assertTrue(PlatformImporter.isValidPlatformUrl(MusicPlatform.YOUTUBE_MUSIC, "https://music.youtube.com/playlist?list=PL1234567890abcdef"))
         assertEquals("PL1234567890abcdef", PlatformImporter.extractYouTubePlaylistId("https://music.youtube.com/playlist?list=PL1234567890abcdef&si=xyz"))
@@ -368,6 +374,7 @@ class InnerTubeParserTest {
             profile = UserProfile(
                 landscapeStyle = LandscapePlayerStyle.MINIMAL_ZEN,
                 landscapeLyricsOnLeft = true,
+                smoothEndFade = false,
             ),
         )
         val decoded = LibraryStore.decodeSnapshot(LibraryStore.encodeSnapshot(snap))
@@ -375,5 +382,6 @@ class InnerTubeParserTest {
         assertEquals(listOf("Album A", "Album B"), decoded.linkedCollections.map { it.title })
         assertEquals(LandscapePlayerStyle.MINIMAL_ZEN, decoded.profile.landscapeStyle)
         assertTrue(decoded.profile.landscapeLyricsOnLeft)
+        assertEquals(false, decoded.profile.smoothEndFade)
     }
 }

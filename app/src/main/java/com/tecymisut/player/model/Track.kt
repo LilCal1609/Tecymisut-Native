@@ -211,6 +211,7 @@ data class UserProfile(
     val dynamicIslandEnabled: Boolean = true,
     val landscapeStyle: LandscapePlayerStyle = LandscapePlayerStyle.STANDARD,
     val landscapeLyricsOnLeft: Boolean = false,
+    val smoothEndFade: Boolean = true,
     val profileCardColorHex: Long = 0xFF142E27,
     val audioLab: AudioLabSettings = AudioLabSettings(),
 )

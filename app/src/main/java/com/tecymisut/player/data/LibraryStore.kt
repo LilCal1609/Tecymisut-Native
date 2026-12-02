@@ -202,6 +202,12 @@ class LibraryStore(private val context: Context) {
         commit(cur.copy(profile = cur.profile.copy(landscapeLyricsOnLeft = onLeft)))
     }
 
+    fun updateSmoothEndFade(enabled: Boolean) {
+        val cur = _state.value
+        if (cur.profile.smoothEndFade == enabled) return
+        commit(cur.copy(profile = cur.profile.copy(smoothEndFade = enabled)))
+    }
+
     fun updateProfileCardColor(colorHex: Long) {
         val cur = _state.value
         if (cur.profile.profileCardColorHex == colorHex) return
@@ -402,6 +408,7 @@ class LibraryStore(private val context: Context) {
                 dynamicIslandEnabled = lp.dynamicIslandEnabled,
                 landscapeStyle = lp.landscapeStyle,
                 landscapeLyricsOnLeft = lp.landscapeLyricsOnLeft,
+                smoothEndFade = lp.smoothEndFade,
                 profileCardColorHex = lp.profileCardColorHex,
                 audioLab = lp.audioLab,
             ),
@@ -480,6 +487,7 @@ class LibraryStore(private val context: Context) {
                 .put("dynamicIslandEnabled", snapshot.profile.dynamicIslandEnabled)
                 .put("landscapeStyle", snapshot.profile.landscapeStyle.name)
                 .put("landscapeLyricsOnLeft", snapshot.profile.landscapeLyricsOnLeft)
+                .put("smoothEndFade", snapshot.profile.smoothEndFade)
                 .put("profileCardColorHex", snapshot.profile.profileCardColorHex)
                 .put("audioLab", labJson)
 
@@ -557,6 +565,7 @@ class LibraryStore(private val context: Context) {
                     dynamicIslandEnabled = profObj.optBoolean("dynamicIslandEnabled", true),
                     landscapeStyle = landStyle,
                     landscapeLyricsOnLeft = profObj.optBoolean("landscapeLyricsOnLeft", false),
+                    smoothEndFade = profObj.optBoolean("smoothEndFade", true),
                     profileCardColorHex = profObj.optLong("profileCardColorHex", 0xFF142E27),
                     audioLab = lab,
                 )

@@ -102,7 +102,10 @@ class PlayerController(
     private var progressJob: Job? = null
     private var sleepJob: Job? = null
     private var autoplayJob: Job? = null
+    private var fadeInJob: Job? = null
     private var queueOrigin: QueueOrigin = QueueOrigin.AUTO_RADIO
+    private var endFadeTriggered: Boolean = false
+    private var pendingFadeIn: Boolean = false
 
     // Theo dõi thời gian nghe thật của bài đang phát để ghi vào thống kê / Recap
     private var trackedSong: Track? = null
@@ -128,6 +131,12 @@ class PlayerController(
                 Player.STATE_BUFFERING -> _uiState.update { it.copy(isBuffering = true) }
                 Player.STATE_READY -> {
                     _uiState.update { it.copy(isBuffering = false, error = null) }
+                    if (pendingFadeIn) {
+                        pendingFadeIn = false
+                        startGentleFadeIn()
+                    } else {
+                        controller?.volume = 1f
+                    }
                     syncProgressOnce()
                     prefetchNextTrack()
                 }
@@ -242,6 +251,9 @@ class PlayerController(
         accumulatedListenMs = 0L
         playingSinceMs = 0L
         completedCurrentRun = false
+        endFadeTriggered = false
+        fadeInJob?.cancel()
+        if (!pendingFadeIn) controller?.volume = 1f
 
         _uiState.update {
             it.copy(
@@ -332,6 +344,8 @@ class PlayerController(
     fun seekTo(positionMs: Long) {
         val c = controller ?: return
         val clamped = positionMs.coerceAtLeast(0L)
+        endFadeTriggered = false
+        c.volume = 1f
         c.seekTo(clamped)
         _progress.update { it.copy(positionMs = clamped) }
     }
@@ -485,19 +499,32 @@ class PlayerController(
                     }
                 }
                 _uiState.update { it.copy(audioBadge = badge) }
-                val metadata = buildTrackMetadata(track)
+                // Phát NGAY lập tức với metadata nhẹ (không chặn tải ảnh PNG thông báo) để bấm bài lên tiếng tức thì
+                val artUrl = track.highResThumb(544)
+                val quickMeta = MediaMetadata.Builder()
+                    .setTitle(track.title)
+                    .setDisplayTitle(track.title)
+                    .setArtist(track.artist)
+                    .setSubtitle(track.artist)
+                    .setAlbumTitle("Tecymisut")
+                    .setIsPlayable(true)
+                    .apply { if (!artUrl.isNullOrBlank()) setArtworkUri(Uri.parse(artUrl)) }
+                    .build()
                 val itemBuilder = MediaItem.Builder()
                     .setMediaId(track.id)
                     .setUri(mediaUri)
-                    .setMediaMetadata(metadata)
+                    .setMediaMetadata(quickMeta)
                 if (isHls) {
                     itemBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
                 }
 
                 c.setMediaItem(itemBuilder.build())
+                c.volume = if (pendingFadeIn) 0.12f else 1f
                 applyAudioLab(libraryStore.state.value.profile.audioLab)
                 c.prepare()
                 c.play()
+                // Nâng cấp ảnh nhúng PNG cho thanh thông báo / Atomic Island chạy nền song song
+                refreshNotificationArtwork()
             } catch (e: Exception) {
                 if (track.source == TrackSource.YOUTUBE) {
                     InnerTubeClient.invalidateCachedStream(track.id)
@@ -659,18 +686,50 @@ class PlayerController(
         }
     }
 
+    private fun startGentleFadeIn() {
+        fadeInJob?.cancel()
+        fadeInJob = scope.launch {
+            val steps = 10
+            for (i in 1..steps) {
+                val frac = i.toFloat() / steps.toFloat()
+                controller?.volume = (0.12f + 0.88f * frac).coerceIn(0.12f, 1f)
+                delay(55L)
+            }
+            controller?.volume = 1f
+        }
+    }
+
     private fun startProgressLoop() {
         if (progressJob?.isActive == true) return
         progressJob = scope.launch {
             while (isActive) {
                 syncProgressOnce()
-                // Cộng dồn thời gian nghe liên tục để dù app bị tắt đột ngột vẫn không mất thống kê
                 val now = SystemClock.elapsedRealtime()
                 if (playingSinceMs > 0L) {
                     accumulatedListenMs += (now - playingSinceMs).coerceIn(0L, 2_000L)
                     playingSinceMs = now
                 }
-                delay(400L)
+                val c = controller
+                val prog = _progress.value
+                val fadeEnabled = libraryStore.state.value.profile.smoothEndFade
+                val remaining = if (prog.durationMs > 0L) prog.durationMs - prog.positionMs else Long.MAX_VALUE
+                if (c != null && fadeEnabled && _uiState.value.repeatMode != RepeatMode.ONE &&
+                    prog.durationMs >= 20_000L && prog.positionMs > 5_000L && remaining in 1L..END_FADE_WINDOW_MS
+                ) {
+                    c.volume = computeEndFadeVolume(remaining)
+                    if (remaining <= 550L && !endFadeTriggered) {
+                        endFadeTriggered = true
+                        pendingFadeIn = true
+                        flushListenSession(endedNaturally = true)
+                        handleTrackEnded()
+                    }
+                    delay(180L)
+                } else {
+                    if (c != null && fadeInJob?.isActive != true && c.volume < 0.99f) {
+                        c.volume = 1f
+                    }
+                    delay(if (remaining in 1L..8_000L) 200L else 400L)
+                }
             }
         }
     }
@@ -692,6 +751,7 @@ class PlayerController(
     fun release() {
         flushListenSession()
         progressJob?.cancel()
+        fadeInJob?.cancel()
         sleepJob?.cancel()
         autoplayJob?.cancel()
         loadJob?.cancel()
@@ -706,5 +766,17 @@ class PlayerController(
         controller?.release()
         controller = null
         scope.cancel()
+    }
+
+    companion object {
+        const val END_FADE_WINDOW_MS: Long = 5_000L
+
+        /** Tính âm lượng giảm dần êm mượt ở 5 giây cuối bài hát trước khi chuyển bài tiếp theo. */
+        internal fun computeEndFadeVolume(remainingMs: Long, fadeWindowMs: Long = END_FADE_WINDOW_MS): Float {
+            if (remainingMs >= fadeWindowMs) return 1f
+            if (remainingMs <= 450L) return 0.04f
+            val t = ((remainingMs - 450L).toFloat() / (fadeWindowMs - 450L).toFloat()).coerceIn(0f, 1f)
+            return (0.04f + 0.96f * t * kotlin.math.sqrt(t)).coerceIn(0.04f, 1f)
+        }
     }
 }

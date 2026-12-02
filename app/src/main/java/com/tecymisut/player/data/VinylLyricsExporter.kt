@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -28,6 +29,8 @@ import com.tecymisut.player.model.LyricsData
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.TrackSource
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -90,6 +93,22 @@ object VinylLyricsExporter {
         return "Tecymisut_${slug}_${ratioTag}_$stamp.$ext"
     }
 
+    /** Đường cong CubicBezier(0.22, 1.0, 0.36, 1.0) giống 100% animation cuộn & nổi chữ trong SyncedLyricsPanel. */
+    fun appleEase(x: Float): Float {
+        val target = x.coerceIn(0f, 1f)
+        if (target <= 0f || target >= 1f) return target
+        var t = target
+        for (step in 0 until 5) {
+            val inv = 1f - t
+            val bx = 3f * inv * inv * t * 0.22f + 3f * inv * t * t * 0.36f + t * t * t
+            val dbx = 3f * inv * inv * 0.22f + 6f * inv * t * (0.36f - 0.22f) + 3f * t * t * (1f - 0.36f)
+            if (abs(dbx) < 1e-5f) break
+            t = (t - (bx - target) / dbx).coerceIn(0f, 1f)
+        }
+        val inv = 1f - t
+        return (3f * inv * inv * t * 1.0f + 3f * inv * t * t * 1.0f + t * t * t).coerceIn(0f, 1f)
+    }
+
     suspend fun exportSnapshotPng(
         context: Context,
         track: Track,
@@ -98,6 +117,7 @@ object VinylLyricsExporter {
         offsetMs: Long,
         aspect: ExportAspect,
         lyricsOnLeft: Boolean,
+        accentColor: Int = Color.rgb(29, 53, 43),
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val cover = loadCoverBitmap(track.thumbUrl)
@@ -116,8 +136,12 @@ object VinylLyricsExporter {
                 synced = synced,
                 posMs = positionMs + offsetMs,
                 smoothIdx = act.toFloat(),
+                activeIdx = act,
+                prevActiveIdx = act,
+                transProgress = 1f,
                 angleDeg = ((positionMs % 14_000L) / 14_000f) * 360f,
                 lyricsOnLeft = lyricsOnLeft,
+                accentColor = accentColor,
             )
             val name = safeExportFileName(track.title, aspect.tag, "png")
             val saved = savePngToGallery(context, bmp, name)
@@ -136,7 +160,8 @@ object VinylLyricsExporter {
         durationSec: Int,
         aspect: ExportAspect,
         lyricsOnLeft: Boolean,
-        onProgress: (Float) -> Unit,
+        accentColor: Int = Color.rgb(29, 53, 43),
+        onProgress: (Float, String) -> Unit,
     ): Result<VideoExportResult> = withContext(Dispatchers.Default) {
         runCatching {
             val fps = 60
@@ -145,25 +170,34 @@ object VinylLyricsExporter {
             val safeDurSec = durationSec.coerceIn(3, 30)
             val totalFrames = safeDurSec * fps
             val durationUs = safeDurSec * 1_000_000L
-            val cover = withContext(Dispatchers.IO) { loadCoverBitmap(track.thumbUrl) }
             val tempFile = File(context.cacheDir, "export_tmp_${System.currentTimeMillis()}.mp4")
-            val tempAudioFile = File(context.cacheDir, "export_aud_${System.currentTimeMillis()}.mp4")
             val lines = lyrics?.lines.orEmpty()
             val synced = lyrics?.synced == true
 
-            // 1. Chuẩn bị nguồn âm thanh gốc (AAC/MP4 hoặc nhạc trên máy) để ghép trực tiếp vào MP4
-            withContext(Dispatchers.Main) { onProgress(0.04f) }
+            // 1. Tải SONG SONG ảnh bìa + âm thanh gốc (có cache 3 bài gần nhất & tiến độ tải trực tiếp, không đứng ở 4%)
+            withContext(Dispatchers.Main) { onProgress(0.03f, "Đang chuẩn bị âm thanh gốc...") }
+            var cover: Bitmap? = null
             var audioExtractor: MediaExtractor? = null
             var audioFormat: MediaFormat? = null
             var audioSourceIndex = -1
-            withContext(Dispatchers.IO) {
-                val prepared = prepareAudioExtractor(context, track, tempAudioFile)
+            coroutineScope {
+                val coverDeferred = async(Dispatchers.IO) { loadCoverBitmap(track.thumbUrl) }
+                val audioDeferred = async(Dispatchers.IO) {
+                    prepareAudioExtractor(context, track) { frac ->
+                        val p = 0.03f + frac.coerceIn(0f, 1f) * 0.15f
+                        val pct = (frac.coerceIn(0f, 1f) * 100f).toInt()
+                        onProgress(p, "Đang tải âm thanh gốc... $pct%")
+                    }
+                }
+                cover = coverDeferred.await()
+                val prepared = audioDeferred.await()
                 if (prepared != null) {
                     audioExtractor = prepared.first
                     audioSourceIndex = prepared.second
                     audioFormat = prepared.third
                 }
             }
+            withContext(Dispatchers.Main) { onProgress(0.18f, "Đang xuất MP4 1080p 60fps... 18%") }
 
             val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, w, h).apply {
                 setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
@@ -225,14 +259,30 @@ object VinylLyricsExporter {
                 val inputSurface = codec.createInputSurface()
                 codec.start()
 
-                var smoothIdx = if (synced) activeLyricIndex(lines, startPosMs + offsetMs).coerceAtLeast(0).toFloat() else 0f
-                val dt = 1f / fps
+                val initialAct = if (synced) activeLyricIndex(lines, startPosMs + offsetMs).coerceAtLeast(0) else 0
+                var currentAct = initialAct
+                var prevAct = initialAct
+                var scrollFromIdx = initialAct.toFloat()
+                var scrollToIdx = initialAct.toFloat()
+                var transStartPosMs = startPosMs
 
                 for (f in 0 until totalFrames) {
                     coroutineContext.ensureActive()
                     val posMs = startPosMs + (f * 1000L) / fps
-                    val act = if (synced) activeLyricIndex(lines, posMs + offsetMs).coerceAtLeast(0) else 0
-                    smoothIdx += (act - smoothIdx) * min(1f, dt * 8.5f)
+                    val adjustedMs = posMs + offsetMs
+                    val act = if (synced) activeLyricIndex(lines, adjustedMs).coerceAtLeast(0) else 0
+                    if (act != currentAct) {
+                        val elapsedScroll = ((posMs - transStartPosMs).toFloat() / 720f).coerceIn(0f, 1f)
+                        val curSmooth = scrollFromIdx + (scrollToIdx - scrollFromIdx) * appleEase(elapsedScroll)
+                        prevAct = currentAct
+                        currentAct = act
+                        scrollFromIdx = curSmooth
+                        scrollToIdx = act.toFloat()
+                        transStartPosMs = posMs
+                    }
+                    val scrollT = appleEase(((posMs - transStartPosMs).toFloat() / 720f).coerceIn(0f, 1f))
+                    val styleT = appleEase(((posMs - transStartPosMs).toFloat() / 480f).coerceIn(0f, 1f))
+                    val smoothIdx = scrollFromIdx + (scrollToIdx - scrollFromIdx) * scrollT
                     val angleDeg = ((posMs % 14_000L) / 14_000f) * 360f
 
                     val canvas = inputSurface.lockCanvas(null)
@@ -245,24 +295,30 @@ object VinylLyricsExporter {
                             cover = cover,
                             lines = lines,
                             synced = synced,
-                            posMs = posMs + offsetMs,
+                            posMs = adjustedMs,
                             smoothIdx = smoothIdx,
+                            activeIdx = currentAct,
+                            prevActiveIdx = prevAct,
+                            transProgress = styleT,
                             angleDeg = angleDeg,
                             lyricsOnLeft = lyricsOnLeft,
+                            accentColor = accentColor,
                         )
                     } finally {
                         inputSurface.unlockCanvasAndPost(canvas)
                     }
                     drain(endOfStream = false)
                     if (f % 12 == 0 || f == totalFrames - 1) {
-                        val prog = 0.08f + ((f + 1).toFloat() / totalFrames.toFloat()) * 0.84f
-                        withContext(Dispatchers.Main) { onProgress(prog) }
+                        val prog = 0.18f + ((f + 1).toFloat() / totalFrames.toFloat()) * 0.76f
+                        val pct = (prog * 100f).toInt()
+                        withContext(Dispatchers.Main) { onProgress(prog, "Đang xuất MP4 1080p 60fps... $pct%") }
                     }
                 }
                 drain(endOfStream = true)
                 inputSurface.release()
 
                 // 2. Ghép đoạn âm thanh gốc (startPosMs .. startPosMs + durationSec) khớp 100% thời lượng vào MP4
+                withContext(Dispatchers.Main) { onProgress(0.95f, "Đang ghép nhạc gốc vào MP4...") }
                 val ext = audioExtractor
                 val m = muxer
                 if (ext != null && m != null && muxerStarted && audioMuxTrackIndex >= 0 && audioSourceIndex >= 0) {
@@ -299,7 +355,7 @@ object VinylLyricsExporter {
                     }
                 }
                 Log.i(TAG, "Export finished: frames=$encodedFrames audioSamples=$audioSamplesWritten audioTrackIdx=$audioMuxTrackIndex")
-                withContext(Dispatchers.Main) { onProgress(0.98f) }
+                withContext(Dispatchers.Main) { onProgress(0.98f, "Đang lưu vào Album...") }
             } finally {
                 runCatching { codec.stop() }
                 runCatching { codec.release() }
@@ -307,7 +363,6 @@ object VinylLyricsExporter {
                 runCatching { muxer?.release() }
                 runCatching { audioExtractor?.release() }
                 cover?.recycle()
-                runCatching { tempAudioFile.delete() }
             }
 
             val name = safeExportFileName(track.title, aspect.tag, "mp4")
@@ -329,12 +384,18 @@ object VinylLyricsExporter {
         return null
     }
 
+    private fun pruneAudioCache(cacheDir: File, keepFile: File) {
+        val files = cacheDir.listFiles()?.sortedByDescending { it.lastModified() }.orEmpty()
+        files.drop(3).forEach { f -> if (f != keepFile) runCatching { f.delete() } }
+    }
+
     private suspend fun prepareAudioExtractor(
         context: Context,
         track: Track,
-        tempAudioFile: File,
+        onDownloadProgress: suspend (Float) -> Unit,
     ): Triple<MediaExtractor, Int, MediaFormat>? {
         if (track.source == TrackSource.LOCAL && !track.localUri.isNullOrBlank()) {
+            withContext(Dispatchers.Main) { onDownloadProgress(1f) }
             return runCatching {
                 val extractor = MediaExtractor()
                 extractor.setDataSource(context, Uri.parse(track.localUri), null)
@@ -348,6 +409,30 @@ object VinylLyricsExporter {
             }.onFailure { Log.w(TAG, "Local audio extractor failed: ${it.message}") }.getOrNull()
         }
 
+        // Tận dụng cache ổ đĩa cho bài vừa tải (xuất lại hoặc chỉnh đoạn cắt chỉ mất ~0.01s)
+        val cacheDir = File(context.cacheDir, "export_audio_cache").apply { mkdirs() }
+        val safeKey = track.id.replace(Regex("[^a-zA-Z0-9_-]"), "_").take(48).ifBlank { "track" }
+        val cachedFile = File(cacheDir, "$safeKey.mp4")
+        if (cachedFile.exists() && cachedFile.length() > 8_192L) {
+            val reused = runCatching {
+                val extractor = MediaExtractor()
+                extractor.setDataSource(cachedFile.absolutePath)
+                val found = extractSupportedAudioTrack(extractor)
+                if (found != null) {
+                    cachedFile.setLastModified(System.currentTimeMillis())
+                    Log.i(TAG, "Reused cached audio (${cachedFile.length()} bytes)")
+                    Triple(extractor, found.first, found.second)
+                } else {
+                    extractor.release()
+                    null
+                }
+            }.getOrNull()
+            if (reused != null) {
+                withContext(Dispatchers.Main) { onDownloadProgress(1f) }
+                return reused
+            }
+        }
+
         val candidates: List<Pair<String, String>> = when {
             track.source == TrackSource.COMMUNITY && !track.localUri.isNullOrBlank() ->
                 listOf(track.localUri to "Mozilla/5.0")
@@ -358,6 +443,7 @@ object VinylLyricsExporter {
             return null
         }
 
+        val tmpDownload = File(cacheDir, "$safeKey.part")
         for ((idx, pair) in candidates.withIndex()) {
             val (url, ua) = pair
             val ok = runCatching {
@@ -368,19 +454,44 @@ object VinylLyricsExporter {
                         return@runCatching false
                     }
                     val body = resp.body ?: return@runCatching false
-                    FileOutputStream(tempAudioFile).use { out -> body.byteStream().copyTo(out) }
-                    tempAudioFile.length() > 1024L
+                    val total = body.contentLength()
+                    val buf = ByteArray(16 * 1024)
+                    var readTotal = 0L
+                    var lastReportMs = 0L
+                    body.byteStream().use { input ->
+                        FileOutputStream(tmpDownload).use { out ->
+                            while (true) {
+                                val n = input.read(buf)
+                                if (n < 0) break
+                                out.write(buf, 0, n)
+                                readTotal += n
+                                val nowMs = System.currentTimeMillis()
+                                if (nowMs - lastReportMs >= 120L) {
+                                    lastReportMs = nowMs
+                                    val frac = if (total > 0L) (readTotal.toFloat() / total.toFloat()).coerceIn(0f, 0.98f)
+                                    else (readTotal.toFloat() / (readTotal + 2_000_000f)).coerceIn(0f, 0.92f)
+                                    withContext(Dispatchers.Main) { onDownloadProgress(frac) }
+                                }
+                            }
+                        }
+                    }
+                    tmpDownload.length() > 1024L
                 }
             }.onFailure { Log.w(TAG, "Audio candidate #$idx download error: ${it.message}") }.getOrDefault(false)
 
             if (!ok) continue
 
+            if (cachedFile.exists()) cachedFile.delete()
+            val readyFile = if (tmpDownload.renameTo(cachedFile)) cachedFile else tmpDownload
+            pruneAudioCache(cacheDir, readyFile)
+
             val extracted = runCatching {
                 val extractor = MediaExtractor()
-                extractor.setDataSource(tempAudioFile.absolutePath)
+                extractor.setDataSource(readyFile.absolutePath)
                 val found = extractSupportedAudioTrack(extractor)
                 if (found != null) {
-                    Log.i(TAG, "Audio candidate #$idx ready (${tempAudioFile.length()} bytes, mime=${found.second.getString(MediaFormat.KEY_MIME)})")
+                    Log.i(TAG, "Audio candidate #$idx ready (${readyFile.length()} bytes, mime=${found.second.getString(MediaFormat.KEY_MIME)})")
+                    withContext(Dispatchers.Main) { onDownloadProgress(1f) }
                     Triple(extractor, found.first, found.second)
                 } else {
                     extractor.release()
@@ -391,6 +502,7 @@ object VinylLyricsExporter {
             if (extracted != null) return extracted
         }
 
+        runCatching { tmpDownload.delete() }
         Log.w(TAG, "All ${candidates.size} audio candidates failed for track ${track.id}")
         return null
     }
@@ -407,6 +519,43 @@ object VinylLyricsExporter {
         }.getOrNull()
     }
 
+    private fun blendColor(a: Int, b: Int, fraction: Float): Int {
+        val f = fraction.coerceIn(0f, 1f)
+        val r = (Color.red(a) + (Color.red(b) - Color.red(a)) * f).toInt().coerceIn(0, 255)
+        val g = (Color.green(a) + (Color.green(b) - Color.green(a)) * f).toInt().coerceIn(0, 255)
+        val bl = (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * f).toInt().coerceIn(0, 255)
+        return Color.rgb(r, g, bl)
+    }
+
+    private fun lyricTargetAlpha(synced: Boolean, idx: Int, activeIdx: Int): Float {
+        if (!synced) return 0.90f
+        if (idx == activeIdx) return 1f
+        val isPast = idx < activeIdx
+        val dist = abs(idx - activeIdx)
+        return when {
+            isPast && dist == 1 -> 0.16f
+            isPast -> 0.09f
+            dist == 1 -> 0.34f
+            dist == 2 -> 0.22f
+            dist == 3 -> 0.16f
+            else -> 0.11f
+        }
+    }
+
+    private fun lyricTargetBlur(synced: Boolean, idx: Int, activeIdx: Int): Float {
+        if (!synced || idx == activeIdx) return 0f
+        val isPast = idx < activeIdx
+        val dist = abs(idx - activeIdx)
+        return when {
+            isPast && dist == 1 -> 5.0f
+            isPast -> 8.5f
+            dist == 1 -> 4.0f
+            dist == 2 -> 6.8f
+            dist == 3 -> 9.2f
+            else -> 11.2f
+        }
+    }
+
     private fun drawFrame(
         canvas: Canvas,
         w: Int,
@@ -417,25 +566,32 @@ object VinylLyricsExporter {
         synced: Boolean,
         posMs: Long,
         smoothIdx: Float,
+        activeIdx: Int,
+        prevActiveIdx: Int,
+        transProgress: Float,
         angleDeg: Float,
         lyricsOnLeft: Boolean,
+        accentColor: Int,
     ) {
         val isPort = h > w
         val wf = w.toFloat()
         val hf = h.toFloat()
 
-        // 1. Nền Liquid Glass xám đen mịn (không vệt cắt, không thanh trạng thái)
+        // 1. Nền Liquid Glass đồng nhất 100% theo màu chủ đạo ảnh bìa như trong app
+        val topBg = blendColor(Color.rgb(10, 22, 19), accentColor, 0.56f)
+        val midBg = blendColor(Color.rgb(11, 16, 23), accentColor, 0.30f)
+        val botBg = Color.rgb(5, 8, 13)
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = RadialGradient(
-                wf * 0.35f, hf * 0.30f, max(wf, hf) * 0.85f,
-                intArrayOf(Color.rgb(28, 36, 48), Color.rgb(13, 16, 22), Color.rgb(7, 8, 11)),
-                floatArrayOf(0f, 0.55f, 1f),
+            shader = LinearGradient(
+                0f, 0f, 0f, hf,
+                intArrayOf(topBg, midBg, botBg),
+                floatArrayOf(0f, 0.52f, 1f),
                 Shader.TileMode.CLAMP,
             )
         }
         canvas.drawRect(0f, 0f, wf, hf, bgPaint)
 
-        // 2. Vị trí Đĩa nhạc & Lyrics
+        // 2. Vị trí Đĩa nhạc (giữ nguyên kích thước vừa vặn) & Vùng Lyrics chuẩn theo SyncedLyricsPanel
         val vx: Float
         val vy: Float
         val vr: Float
@@ -445,13 +601,13 @@ object VinylLyricsExporter {
         val lMaxW: Float
         if (isPort) {
             vx = wf * 0.50f; vy = hf * 0.31f; vr = 268f
-            lx = wf * 0.50f; lyTop = hf * 0.56f; lyBot = hf * 0.90f; lMaxW = wf - 128f
+            lx = wf * 0.50f; lyTop = hf * 0.54f; lyBot = hf * 0.92f; lMaxW = wf - 124f
         } else {
             vx = if (lyricsOnLeft) wf * 0.72f else wf * 0.28f
             vy = hf * 0.46f
             vr = 290f
             lx = if (lyricsOnLeft) wf * 0.28f else wf * 0.72f
-            lyTop = hf * 0.10f; lyBot = hf * 0.90f; lMaxW = wf * 0.43f
+            lyTop = hf * 0.08f; lyBot = hf * 0.92f; lMaxW = wf * 0.44f
         }
 
         // 3. Đĩa Vinyl xoay sắc nét
@@ -459,18 +615,28 @@ object VinylLyricsExporter {
         canvas.translate(vx, vy)
         canvas.rotate(angleDeg)
 
-        val discPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(17, 20, 26) }
+        val discPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(
+                0f, 0f, vr,
+                intArrayOf(
+                    Color.rgb(21, 23, 29),
+                    Color.rgb(10, 11, 15),
+                    Color.rgb(26, 30, 38),
+                    Color.argb(140, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)),
+                ),
+                floatArrayOf(0f, 0.70f, 0.96f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
         canvas.drawCircle(0f, 0f, vr, discPaint)
 
         val groovePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 1.6f
-            color = Color.argb(14, 255, 255, 255)
+            strokeWidth = 2.2f
+            color = Color.argb(20, 255, 255, 255)
         }
-        var rr = vr * 0.62f
-        while (rr < vr - 4f) {
-            canvas.drawCircle(0f, 0f, rr, groovePaint)
-            rr += 8f
+        listOf(0.88f, 0.78f, 0.68f).forEach { frac ->
+            canvas.drawCircle(0f, 0f, vr * frac, groovePaint)
         }
 
         val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -483,7 +649,7 @@ object VinylLyricsExporter {
         }
         canvas.drawCircle(0f, 0f, vr, sheenPaint)
 
-        val cr = vr * 0.56f
+        val cr = vr * 0.58f
         canvas.save()
         val clipPath = Path().apply { addCircle(0f, 0f, cr, Path.Direction.CW) }
         canvas.clipPath(clipPath)
@@ -505,7 +671,7 @@ object VinylLyricsExporter {
         canvas.drawCircle(0f, 0f, cr, rimPaint)
         canvas.drawCircle(0f, 0f, vr - 1.5f, Paint(rimPaint).apply { strokeWidth = 3f; color = Color.argb(46, 255, 255, 255) })
         canvas.drawCircle(0f, 0f, vr * 0.10f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(8, 9, 12) })
-        canvas.drawCircle(0f, 0f, vr * 0.10f, Paint(rimPaint).apply { strokeWidth = 3f; color = Color.argb(75, 255, 255, 255) })
+        canvas.drawCircle(0f, 0f, vr * 0.10f, Paint(rimPaint).apply { strokeWidth = 3f; color = Color.argb(90, 255, 255, 255) })
         canvas.restore()
 
         // Tên bài hát + Nghệ sĩ tinh gọn dưới đĩa
@@ -527,43 +693,124 @@ object VinylLyricsExporter {
         canvas.drawText(titleShow, vx, metaY, titlePaint)
         canvas.drawText(artistShow, vx, metaY + if (isPort) 42f else 34f, artistPaint)
 
-        // 4. Lời bài hát đồng bộ phát sáng
-        val act = if (synced) activeLyricIndex(lines, posMs).coerceAtLeast(0) else 0
-        val centerY = (lyTop + lyBot) / 2f
-        val lineGap = if (isPort) 114f else 108f
+        // 4. Lời bài hát đồng bộ giống 100% SyncedLyricsPanel:
+        //    - Neo dòng đang hát ở ~34% từ trên xuống, cuộn Apple-ease (720ms)
+        //    - Dòng đang hát phóng 1.04x ExtraBold + ánh sáng lướt ngang mượt từng ký tự (alpha 0.36 → 1.0)
+        //    - Dòng trước/sau mờ dần theo khoảng cách + hiệu ứng độ sâu BlurMaskFilter
+        val anchorY = lyTop + (lyBot - lyTop) * if (isPort) 0.38f else 0.34f
+        val lineGap = if (isPort) 128f else 124f
+        val activeBaseSize = if (isPort) 52f else 54f
+        val inactiveBaseSize = if (isPort) 46f else 48f
+        val extraBoldFace = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            Typeface.create(Typeface.SANS_SERIF, 800, false)
+        } else {
+            Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+        val boldFace = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
 
         canvas.save()
-        canvas.clipRect(lx - lMaxW / 2f - 40f, lyTop, lx + lMaxW / 2f + 40f, lyBot)
+        canvas.clipRect(lx - lMaxW / 2f - 48f, lyTop, lx + lMaxW / 2f + 48f, lyBot)
 
         if (lines.isEmpty()) {
             val emptyP = Paint(artistPaint).apply { textSize = 32f; alpha = 150 }
-            canvas.drawText("Chưa có lời bài hát", lx, centerY, emptyP)
+            canvas.drawText("Chưa có lời bài hát", lx, (lyTop + lyBot) / 2f, emptyP)
         } else {
-            val startIdx = max(0, act - 4)
-            val endIdx = min(lines.lastIndex, act + 4)
+            val startIdx = max(0, activeIdx - 3)
+            val endIdx = min(lines.lastIndex, activeIdx + 5)
             for (i in startIdx..endIdx) {
-                val dist = i - smoothIdx
-                val y = centerY + dist * lineGap
-                if (y < lyTop - 90f || y > lyBot + 90f) continue
-                val isAct = i == act
-                val alpha = if (isAct) 255 else (max(0.14f, 0.42f - abs(dist) * 0.10f) * 255f).toInt()
-                val fSize = if (isAct) (if (isPort) 48f else 50f) else (if (isPort) 34f else 35f)
+                val distF = i - smoothIdx
+                val y = anchorY + distF * lineGap
+                if (y < lyTop - 110f || y > lyBot + 110f) continue
+
+                val isAct = !synced || i == activeIdx
+                val fromAlpha = lyricTargetAlpha(synced, i, prevActiveIdx)
+                val toAlpha = lyricTargetAlpha(synced, i, activeIdx)
+                val curAlpha = fromAlpha + (toAlpha - fromAlpha) * transProgress
+
+                val fromBlur = lyricTargetBlur(synced, i, prevActiveIdx)
+                val toBlur = lyricTargetBlur(synced, i, activeIdx)
+                val curBlur = fromBlur + (toBlur - fromBlur) * transProgress
+
+                val fromScale = if (synced && i == prevActiveIdx) 1.04f else 0.97f
+                val toScale = if (synced && isAct) 1.04f else 0.97f
+                val curScale = fromScale + (toScale - fromScale) * transProgress
+
+                val baseSize = if (isAct) activeBaseSize else inactiveBaseSize
+                val fSize = baseSize * curScale
                 val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = Color.argb(alpha, 255, 255, 255)
                     textSize = fSize
-                    typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                    typeface = if (isAct) extraBoldFace else boldFace
                     textAlign = Paint.Align.CENTER
-                    if (isAct) setShadowLayer(22f, 0f, 0f, Color.argb(110, 255, 255, 255))
                 }
-                val wrapped = wrapText(lines[i].text, p, lMaxW).take(2)
-                val lh = fSize * 1.24f
+
+                val text = lines[i].text
+                val wrapped = wrapText(text, p, lMaxW).take(2)
+                val lh = fSize * 1.34f
                 val y0 = y - ((wrapped.size - 1) * lh) / 2f + fSize * 0.34f
-                wrapped.forEachIndexed { wi, wl ->
-                    canvas.drawText(wl, lx, y0 + wi * lh, p)
+
+                if (synced && isAct) {
+                    // Ánh sáng lướt ngang liên tục từng ký tự (dải mềm ~5.5 ký tự) giống buildContinuousSweepLine
+                    val nextStart = lines.getOrNull(i + 1)?.timeMs ?: (lines[i].timeMs + 4200L)
+                    val lineDurMs = (nextStart - lines[i].timeMs).coerceIn(1400L, 7500L)
+                    val sweepProg = ((posMs - lines[i].timeMs).toFloat() / (lineDurMs * 0.90f)).coerceIn(0f, 1f)
+                    val totalChars = wrapped.sumOf { it.length }.coerceAtLeast(1)
+                    var charCursor = 0
+                    wrapped.forEachIndexed { wi, wl ->
+                        val subStart = charCursor.toFloat() / totalChars.toFloat()
+                        val subEnd = (charCursor + wl.length).toFloat() / totalChars.toFloat()
+                        charCursor += wl.length
+                        val subSpan = (subEnd - subStart).coerceAtLeast(0.01f)
+                        val subProg = ((sweepProg - subStart) / subSpan).coerceIn(0f, 1f)
+                        val tw = p.measureText(wl).coerceAtLeast(1f)
+                        val leftX = lx - tw / 2f
+                        val rightX = lx + tw / 2f
+                        val featherPx = (tw * (5.5f / wl.length.coerceAtLeast(6).toFloat())).coerceAtLeast(24f)
+                        val headX = leftX + subProg * (tw + featherPx)
+                        val brightStop = ((headX - featherPx - leftX) / tw).coerceIn(0f, 1f)
+                        val dimStop = ((headX - leftX) / tw).coerceIn(brightStop, 1f)
+                        val brightCol = Color.argb(255, 255, 255, 255)
+                        val dimCol = Color.argb(92, 255, 255, 255)
+                        p.shader = LinearGradient(
+                            leftX, 0f, rightX, 0f,
+                            intArrayOf(brightCol, brightCol, dimCol, dimCol),
+                            floatArrayOf(0f, brightStop, dimStop, 1f),
+                            Shader.TileMode.CLAMP,
+                        )
+                        canvas.drawText(wl, lx, y0 + wi * lh, p)
+                    }
+                    p.shader = null
+                } else {
+                    p.color = Color.argb((curAlpha.coerceIn(0f, 1f) * 255f).toInt(), 255, 255, 255)
+                    if (curBlur > 0.6f) {
+                        p.maskFilter = BlurMaskFilter(curBlur, BlurMaskFilter.Blur.NORMAL)
+                    }
+                    wrapped.forEachIndexed { wi, wl ->
+                        canvas.drawText(wl, lx, y0 + wi * lh, p)
+                    }
+                    p.maskFilter = null
                 }
             }
         }
         canvas.restore()
+
+        // Lớp mờ dịu ở mép trên & dưới vùng lyrics (giống lyricsTopBg / lyricsBotBg trong app)
+        val fadeH = (lyBot - lyTop) * 0.14f
+        val topMaskCol = blendColor(topBg, midBg, (lyTop / hf).coerceIn(0f, 1f))
+        val botMaskCol = blendColor(midBg, botBg, ((lyBot / hf - 0.52f) / 0.48f).coerceIn(0f, 1f))
+        val maskLeft = lx - lMaxW / 2f - 48f
+        val maskRight = lx + lMaxW / 2f + 48f
+        canvas.drawRect(
+            maskLeft, lyTop, maskRight, lyTop + fadeH,
+            Paint().apply {
+                shader = LinearGradient(0f, lyTop, 0f, lyTop + fadeH, topMaskCol, Color.TRANSPARENT, Shader.TileMode.CLAMP)
+            },
+        )
+        canvas.drawRect(
+            maskLeft, lyBot - fadeH, maskRight, lyBot,
+            Paint().apply {
+                shader = LinearGradient(0f, lyBot - fadeH, 0f, lyBot, Color.TRANSPARENT, botMaskCol, Shader.TileMode.CLAMP)
+            },
+        )
     }
 
     private fun wrapText(text: String, paint: Paint, maxW: Float): List<String> {

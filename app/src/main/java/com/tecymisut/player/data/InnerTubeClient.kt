@@ -477,12 +477,52 @@ object InnerTubeClient {
         "nhac viet", "v-pop", "rap viet",
     )
 
+    /** Gọi nhanh InnerTube ANDROID (~200ms) để lấy luồng MP4 progressive (itag 18, AAC 44.1kHz stereo, không dính 403 poToken). */
+    private fun fetchAndroidProgressiveMp4(videoId: String): ResolvedStream? = runCatching {
+        val androidUa = "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip"
+        val androidBody = JSONObject()
+            .put("videoId", videoId)
+            .put(
+                "context",
+                JSONObject().put(
+                    "client",
+                    JSONObject()
+                        .put("clientName", "ANDROID")
+                        .put("clientVersion", "20.10.38")
+                        .put("androidSdkVersion", 34)
+                        .put("hl", "vi")
+                        .put("gl", "VN")
+                )
+            )
+            .put("contentCheckOk", true)
+            .put("racyCheckOk", true)
+        val root = postJson(
+            url = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
+            body = androidBody,
+            headers = mapOf(
+                "User-Agent" to androidUa,
+                "X-YouTube-Client-Name" to "3",
+                "X-YouTube-Client-Version" to "20.10.38",
+            ),
+        )
+        parseProgressiveMp4Url(root)?.let { url ->
+            ResolvedStream(url = url, userAgent = androidUa, mimeType = "audio/mp4", isHls = false)
+        }
+    }.getOrNull()
+
     suspend fun resolveStream(videoId: String): ResolvedStream = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         streamCache[videoId]?.let { cached ->
             if (now - cached.atMs < STREAM_TTL_MS) return@withContext cached.stream
         }
 
+        // Đường nhanh (~200ms): lấy trực tiếp luồng AAC/MP4 qua InnerTube ANDROID (ExoPlayer tự tắt giải mã video)
+        fetchAndroidProgressiveMp4(videoId)?.let { fast ->
+            streamCache[videoId] = CachedStream(fast, now)
+            return@withContext fast
+        }
+
+        // Dự phòng đầy đủ qua NewPipe Extractor nếu bài yêu cầu giải mã chữ ký riêng
         ensureNewPipe()
         val info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$videoId")
 
@@ -552,44 +592,22 @@ object InnerTubeClient {
     /** Lấy danh sách ứng viên luồng MP4/AAC tải trọn tệp ổn định (không bị HTTP 403 poToken) để ghép tiếng vào video xuất. */
     suspend fun resolveMp4AudioCandidates(videoId: String): List<ResolvedStream> = withContext(Dispatchers.IO) {
         val candidates = mutableListOf<ResolvedStream>()
+        val now = System.currentTimeMillis()
 
-        // 1. Ưu tiên InnerTube ANDROID (itag 18 MP4 progressive: AAC 44.1kHz stereo, tải trọn tệp HTTP 200 trong ~0.3s, không dính 403 poToken)
-        runCatching {
-            val androidUa = "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip"
-            val androidBody = JSONObject()
-                .put("videoId", videoId)
-                .put(
-                    "context",
-                    JSONObject().put(
-                        "client",
-                        JSONObject()
-                            .put("clientName", "ANDROID")
-                            .put("clientVersion", "20.10.38")
-                            .put("androidSdkVersion", 34)
-                            .put("hl", "vi")
-                            .put("gl", "VN")
-                    )
-                )
-                .put("contentCheckOk", true)
-                .put("racyCheckOk", true)
-            val root = postJson(
-                url = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
-                body = androidBody,
-                headers = mapOf(
-                    "User-Agent" to androidUa,
-                    "X-YouTube-Client-Name" to "3",
-                    "X-YouTube-Client-Version" to "20.10.38",
-                ),
-            )
-            parseProgressiveMp4Url(root)?.let { url ->
-                candidates += ResolvedStream(url = url, userAgent = androidUa, mimeType = "video/mp4", isHls = false)
+        // 1. Tái sử dụng ngay luồng MP4/AAC đang cache (0ms, không phải gọi lại YouTube API)
+        streamCache[videoId]?.let { cached ->
+            if (now - cached.atMs < STREAM_TTL_MS && !cached.stream.isHls &&
+                (cached.stream.mimeType.contains("mp4", true) || cached.stream.mimeType.contains("m4a", true))
+            ) {
+                candidates += cached.stream
             }
         }
 
-        // 2. Dự phòng: luồng MP4/M4A trong cache (nếu ExoPlayer vừa giải mã sẵn)
-        streamCache[videoId]?.stream?.let { cached ->
-            if (!cached.isHls && (cached.mimeType.contains("mp4", true) || cached.mimeType.contains("m4a", true))) {
-                candidates += cached
+        // 2. InnerTube ANDROID (itag 18 MP4 progressive: AAC 44.1kHz stereo, tải trọn tệp HTTP 200 ~0.3s)
+        if (candidates.isEmpty()) {
+            fetchAndroidProgressiveMp4(videoId)?.let {
+                streamCache[videoId] = CachedStream(it, now)
+                candidates += it
             }
         }
 

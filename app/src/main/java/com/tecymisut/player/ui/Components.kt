@@ -27,6 +27,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -118,6 +122,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -787,9 +792,10 @@ fun FullPlayerSheet(
                                             durationSec = safeDurSec,
                                             aspect = exportAspect,
                                             lyricsOnLeft = landscapeLyricsOnLeft,
-                                            onProgress = { p ->
+                                            accentColor = playback.accentTint.toArgb(),
+                                            onProgress = { p, label ->
                                                 exportProgress = p
-                                                exportStatus = "Đang xuất MP4 1080p 60fps... ${(p * 100).toInt()}%"
+                                                exportStatus = label
                                             },
                                         )
                                         exporting = false
@@ -827,6 +833,7 @@ fun FullPlayerSheet(
                                             offsetMs = lyricsOffsetMs,
                                             aspect = exportAspect,
                                             lyricsOnLeft = landscapeLyricsOnLeft,
+                                            accentColor = playback.accentTint.toArgb(),
                                         )
                                         exporting = false
                                         res.onSuccess { path ->
@@ -1033,25 +1040,6 @@ fun FullPlayerSheet(
                                         .size(34.dp)
                                         .clip(CircleShape)
                                         .background(Color(0x99121A26))
-                                        .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
-                                        .clickable {
-                                            bumpZen()
-                                            exportAspect = ExportAspect.LANDSCAPE_16_9
-                                            exportStartSec = (progress.positionMs / 1000L).toInt()
-                                            exportPreviewPosMs = progress.positionMs
-                                            exportPreviewPlaying = false
-                                            exportStatus = null
-                                            showExportDialog = true
-                                        },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(Icons.Rounded.Download, contentDescription = "Lưu Đĩa & Lyrics", tint = Color.White, modifier = Modifier.size(18.dp))
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0x99121A26))
                                         .border(1.dp, OledColors.Accent.copy(alpha = 0.65f), CircleShape)
                                         .clickable(onClick = toggleLandscape),
                                     contentAlignment = Alignment.Center,
@@ -1097,6 +1085,12 @@ fun FullPlayerSheet(
                             artUrl = track.highResThumb(600),
                             isPlaying = playback.isPlaying,
                             accent = tint,
+                            onSingleTap = if (landscapeStyle == LandscapePlayerStyle.MINIMAL_ZEN) {
+                                {
+                                    zenControlsVisible = !zenControlsVisible
+                                    if (zenControlsVisible) zenTouchTick += 1
+                                }
+                            } else null,
                             modifier = Modifier.size(discSize),
                         )
                     }
@@ -1391,35 +1385,8 @@ fun FullPlayerSheet(
                             Text(str.lyrics, color = OledColors.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
 
-                        // Nhóm nút góc trên bên phải: Lưu MXH (1080p) · Xoay ngang · Ổ Công cụ Liquid Glass
+                        // Nhóm nút góc trên bên phải: Xoay ngang · Ổ Công cụ Liquid Glass (nút Tải gom gọn 1 chỗ bên trong)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xA6121A26))
-                                    .border(
-                                        1.dp,
-                                        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.40f), Color.White.copy(alpha = 0.10f))),
-                                        CircleShape,
-                                    )
-                                    .clickable {
-                                        exportAspect = ExportAspect.PORTRAIT_9_16
-                                        exportStartSec = (progress.positionMs / 1000L).toInt()
-                                        exportPreviewPosMs = progress.positionMs
-                                        exportPreviewPlaying = false
-                                        exportStatus = null
-                                        showExportDialog = true
-                                    },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Download,
-                                    contentDescription = "Lưu Đĩa & Lyrics",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(19.dp),
-                                )
-                            }
                             Box(
                                 modifier = Modifier
                                     .size(40.dp)
@@ -1867,17 +1834,24 @@ private fun SmallPlayerPill(
     }
 }
 
-/** Đĩa nhạc xoay Vinyl sống động: xoay liên tục khi phát, dừng êm tại góc hiện tại khi tạm dừng. */
+/** Đĩa nhạc xoay Vinyl sống động: xoay liên tục khi phát, hỗ trợ chụm 2 ngón phóng to/thu nhỏ hoặc chạm đúp để zoom nhanh. */
 @Composable
 private fun VinylDiscStage(
     artUrl: String?,
     isPlaying: Boolean,
     accent: Color,
+    onSingleTap: (() -> Unit)? = null,
     modifier: Modifier = Modifier
         .fillMaxWidth(0.84f)
         .aspectRatio(1f),
 ) {
     var angle by remember { mutableFloatStateOf(0f) }
+    var targetScale by remember { mutableFloatStateOf(1f) }
+    val smoothScale by animateFloatAsState(
+        targetValue = targetScale,
+        animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow),
+        label = "vinylZoom",
+    )
     val lowSpec = LocalLowSpecMode.current
     LaunchedEffect(isPlaying, lowSpec) {
         if (!isPlaying) return@LaunchedEffect
@@ -1894,7 +1868,35 @@ private fun VinylDiscStage(
 
     Box(
         modifier = modifier
-            .graphicsLayer { rotationZ = angle },
+            // Chỉ bắt cử chỉ phóng to/thu nhỏ khi có 2 ngón chạm để không cản vuốt 1 ngón đóng trình phát
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    do {
+                        val event = awaitPointerEvent()
+                        if (event.changes.count { it.pressed } >= 2) {
+                            val zoom = event.calculateZoom()
+                            if (zoom != 1f) {
+                                targetScale = (targetScale * zoom).coerceIn(0.72f, 1.35f)
+                                event.changes.forEach { it.consume() }
+                            }
+                        }
+                    } while (event.changes.any { it.pressed })
+                }
+            }
+            .pointerInput(onSingleTap) {
+                detectTapGestures(
+                    onTap = { onSingleTap?.invoke() },
+                    onDoubleTap = {
+                        targetScale = if (targetScale > 1.08f || targetScale < 0.92f) 1f else 1.22f
+                    },
+                )
+            }
+            .graphicsLayer {
+                rotationZ = angle
+                scaleX = smoothScale
+                scaleY = smoothScale
+            },
         contentAlignment = Alignment.Center,
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {

@@ -252,6 +252,7 @@ fun SettingsScreen(
     onToggleDynamicIsland: (Boolean) -> Unit,
     onChangeLandscapeStyle: (LandscapePlayerStyle) -> Unit,
     onChangeLandscapeLyricsOnLeft: (Boolean) -> Unit,
+    onToggleSmoothEndFade: (Boolean) -> Unit,
     onOpenLinkPlatform: (MusicPlatform) -> Unit,
     onOpenAudioLab: () -> Unit,
     onRestoreDisliked: (Track) -> Unit,
@@ -707,6 +708,35 @@ fun SettingsScreen(
                                     fontSize = 11.sp,
                                 )
                             }
+                        }
+
+                        // Bật/tắt chuyển bài mượt (mờ dần 5s cuối rồi tự qua bài mới)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color.White.copy(alpha = 0.06f))
+                                .clickable { onToggleSmoothEndFade(!profile.smoothEndFade) }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Chuyển bài mượt (mờ dần cuối bài)", color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                Text(
+                                    "Tự nhỏ dần 5 giây cuối rồi chuyển êm sang bài tiếp theo",
+                                    color = OledColors.TextSecondary,
+                                    fontSize = 11.sp,
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Switch(
+                                checked = profile.smoothEndFade,
+                                onCheckedChange = onToggleSmoothEndFade,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.Black,
+                                    checkedTrackColor = OledColors.Accent,
+                                ),
+                            )
                         }
                     }
                 }

@@ -797,6 +797,7 @@ fun AppRoot(
                     },
                     onChangeLandscapeStyle = { libraryStore.updateLandscapeStyle(it) },
                     onChangeLandscapeLyricsOnLeft = { libraryStore.updateLandscapeLyricsOnLeft(it) },
+                    onToggleSmoothEndFade = { libraryStore.updateSmoothEndFade(it) },
                     onOpenLinkPlatform = { plat -> linkingPlatform = plat },
                     onOpenAudioLab = { audioLabOpen = true },
                     onRestoreDisliked = { libraryStore.toggleDislike(it) },
