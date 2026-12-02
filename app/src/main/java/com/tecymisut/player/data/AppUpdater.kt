@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import okhttp3.CacheControl
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
@@ -96,36 +97,52 @@ class AppUpdater(private val context: Context) {
         }
         scope.launch {
             try {
-                val req = Request.Builder()
-                    .url(RELEASES_LIST_API)
-                    .header("User-Agent", "Tecymisut-Android/${BuildConfig.VERSION_NAME}")
-                    .header("Accept", "application/vnd.github+json")
-                    .build()
-                http.newCall(req).execute().use { resp ->
-                    val raw = resp.body?.string().orEmpty()
-                    if (!resp.isSuccessful) error("Không kiểm tra được cập nhật (${resp.code})")
-                    val info = parseLatestAndroidRelease(JSONArray(raw))
-                    if (info != null && info.buildNumber > BuildConfig.VERSION_CODE) {
-                        val mutedToday = isDismissedToday(readDismissedDate(), todayKey())
-                        _state.update {
-                            it.copy(
-                                checking = false,
-                                available = info,
-                                showStartupDialog = manual || !mutedToday,
-                                statusMessage = null,
-                                error = null,
-                            )
-                        }
-                    } else {
-                        _state.update {
-                            it.copy(
-                                checking = false,
-                                available = null,
-                                showStartupDialog = false,
-                                statusMessage = if (manual) "Bạn đang dùng bản mới nhất (${BuildConfig.VERSION_NAME})" else null,
-                                error = null,
-                            )
-                        }
+                // Ưu tiên /releases/latest (không bị GitHub CDN cache chậm như danh sách /releases?per_page=30)
+                val latestInfo = runCatching {
+                    val reqLatest = Request.Builder()
+                        .url(RELEASE_LATEST_API)
+                        .cacheControl(CacheControl.FORCE_NETWORK)
+                        .header("User-Agent", "Tecymisut-Android/${BuildConfig.VERSION_NAME}")
+                        .header("Accept", "application/vnd.github+json")
+                        .build()
+                    http.newCall(reqLatest).execute().use { resp ->
+                        if (resp.isSuccessful) parseLatestRelease(JSONObject(resp.body?.string().orEmpty())) else null
+                    }
+                }.getOrNull()
+
+                val info = latestInfo ?: run {
+                    val req = Request.Builder()
+                        .url(RELEASES_LIST_API)
+                        .cacheControl(CacheControl.FORCE_NETWORK)
+                        .header("User-Agent", "Tecymisut-Android/${BuildConfig.VERSION_NAME}")
+                        .header("Accept", "application/vnd.github+json")
+                        .build()
+                    http.newCall(req).execute().use { resp ->
+                        val raw = resp.body?.string().orEmpty()
+                        if (!resp.isSuccessful) error("Không kiểm tra được cập nhật (${resp.code})")
+                        parseLatestAndroidRelease(JSONArray(raw))
+                    }
+                }
+                if (info != null && info.buildNumber > BuildConfig.VERSION_CODE) {
+                    val mutedToday = isDismissedToday(readDismissedDate(), todayKey())
+                    _state.update {
+                        it.copy(
+                            checking = false,
+                            available = info,
+                            showStartupDialog = manual || !mutedToday,
+                            statusMessage = null,
+                            error = null,
+                        )
+                    }
+                } else {
+                    _state.update {
+                        it.copy(
+                            checking = false,
+                            available = null,
+                            showStartupDialog = false,
+                            statusMessage = if (manual) "Bạn đang dùng bản mới nhất (${BuildConfig.VERSION_NAME})" else null,
+                            error = null,
+                        )
                     }
                 }
             } catch (e: Exception) {
@@ -256,6 +273,8 @@ class AppUpdater(private val context: Context) {
     }
 
     companion object {
+        private const val RELEASE_LATEST_API =
+            "https://api.github.com/repos/LilCal1609/Tecymisut-Native/releases/latest"
         private const val RELEASES_LIST_API =
             "https://api.github.com/repos/LilCal1609/Tecymisut-Native/releases?per_page=30"
 

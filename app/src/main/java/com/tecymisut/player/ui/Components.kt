@@ -291,14 +291,22 @@ fun TrackRow(
             }
         }
         if (onRemoveFromPlaylist != null) {
-            IconButton(onClick = onRemoveFromPlaylist, modifier = Modifier.size(36.dp)) {
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(Color(0x28FF6B6B))
+                    .clickable(onClick = onRemoveFromPlaylist),
+                contentAlignment = Alignment.Center,
+            ) {
                 Icon(
                     imageVector = Icons.Rounded.Close,
                     contentDescription = "Bỏ khỏi playlist",
                     tint = Color(0xFFFF8A80),
-                    modifier = Modifier.size(19.dp),
+                    modifier = Modifier.size(17.dp),
                 )
             }
+            Spacer(Modifier.width(4.dp))
         }
         if (onDislike != null && !quickActive && onRemoveFromPlaylist == null) {
             IconButton(onClick = onDislike, modifier = Modifier.size(36.dp)) {

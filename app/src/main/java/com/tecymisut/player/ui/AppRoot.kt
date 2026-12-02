@@ -1958,6 +1958,10 @@ private fun LibraryScreen(
 
     var selectedArtist by remember { mutableStateOf<String?>(null) }
     var selectedPlaylistId by remember { mutableStateOf<String?>(null) }
+    BackHandler(enabled = selectedPlaylistId != null || selectedArtist != null) {
+        if (selectedPlaylistId != null) selectedPlaylistId = null
+        else if (selectedArtist != null) selectedArtist = null
+    }
     var albumQuery by rememberSaveable { mutableStateOf("Sơn Tùng M-TP") }
     var albums by remember { mutableStateOf<List<AlbumItem>>(emptyList()) }
     var albumsLoading by remember { mutableStateOf(false) }
@@ -2076,8 +2080,8 @@ private fun LibraryScreen(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            LibraryBentoCard(str.albums, albums.size, filter == LibraryFilter.ALBUMS, { filter = LibraryFilter.ALBUMS }, Modifier.weight(1f))
-            LibraryBentoCard(str.playlists, library.playlists.size, filter == LibraryFilter.PLAYLISTS, { filter = LibraryFilter.PLAYLISTS }, Modifier.weight(1f))
+            LibraryBentoCard(str.albums, albums.size, filter == LibraryFilter.ALBUMS, { filter = LibraryFilter.ALBUMS; selectedPlaylistId = null }, Modifier.weight(1f))
+            LibraryBentoCard(str.playlists, library.playlists.size, filter == LibraryFilter.PLAYLISTS, { filter = LibraryFilter.PLAYLISTS; selectedPlaylistId = null }, Modifier.weight(1f))
         }
         Spacer(Modifier.height(8.dp))
 
