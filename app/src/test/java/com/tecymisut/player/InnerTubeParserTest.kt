@@ -9,6 +9,7 @@ import com.tecymisut.player.data.PlatformImporter
 import com.tecymisut.player.data.SecurityManager
 import com.tecymisut.player.data.SocialClient
 import com.tecymisut.player.data.SupabaseSync
+import com.tecymisut.player.data.YouTubeWatchSync
 import com.tecymisut.player.model.GENRE_QUERIES
 import com.tecymisut.player.model.LandscapePlayerStyle
 import com.tecymisut.player.model.LinkedCollection
@@ -433,6 +434,23 @@ class InnerTubeParserTest {
 
         assertTrue("R&B Việt" in com.tecymisut.player.model.GENRE_QUERIES)
         assertTrue("Bolero & Trữ Tình" in com.tecymisut.player.model.GENRE_QUERIES)
+
+        // Đồng bộ lịch sử & thời gian nghe YouTube (SAPISIDHASH + watchtime URL)
+        assertEquals("abc123/xyz", YouTubeWatchSync.extractSapisid("HSID=1; SAPISID=abc123/xyz; SID=2"))
+        val hash = YouTubeWatchSync.buildSapisidHash("test_sapisid", "https://music.youtube.com", 1700000000L)
+        assertTrue(hash.startsWith("SAPISIDHASH 1700000000_") && hash.length == "SAPISIDHASH 1700000000_".length + 40)
+        assertTrue(YouTubeWatchSync.isYouTubeVideoId("dQw4w9WgXcQ"))
+        assertEquals(false, YouTubeWatchSync.isYouTubeVideoId("local_12345"))
+        val wtUrl = YouTubeWatchSync.buildWatchtimeUrl(
+            baseUrl = YouTubeWatchSync.normalizeStatsHost("https://s.youtube.com/api/stats/watchtime?docid=dQw4w9WgXcQ"),
+            cpn = "AbCdEfGhIjKlMnOp",
+            startSec = 0f,
+            endSec = 30.5f,
+            durationSec = 212,
+            playing = true,
+        )
+        assertTrue(wtUrl.startsWith("https://music.youtube.com/api/stats/watchtime?"))
+        assertTrue(wtUrl.contains("st=0.000&et=30.500&cmt=30.500&len=212&state=playing"))
 
         assertTrue(PlatformImporter.isValidPlatformUrl(MusicPlatform.YOUTUBE_MUSIC, "https://music.youtube.com/playlist?list=PL1234567890abcdef"))
         assertEquals("PL1234567890abcdef", PlatformImporter.extractYouTubePlaylistId("https://music.youtube.com/playlist?list=PL1234567890abcdef&si=xyz"))

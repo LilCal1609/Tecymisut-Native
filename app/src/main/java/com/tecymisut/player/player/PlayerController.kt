@@ -27,6 +27,7 @@ import com.tecymisut.player.data.InnerTubeClient
 import com.tecymisut.player.data.LibraryStore
 import com.tecymisut.player.data.LyricsClient
 import com.tecymisut.player.data.SocialClient
+import com.tecymisut.player.data.YouTubeWatchSync
 import com.tecymisut.player.model.AudioLabSettings
 import com.tecymisut.player.model.LyricsData
 import com.tecymisut.player.model.NotifArtStyle
@@ -80,6 +81,7 @@ data class LyricsUiState(
 class PlayerController(
     private val context: Context,
     private val libraryStore: LibraryStore,
+    private val youTubeWatchSync: YouTubeWatchSync? = null,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val imageLoader = ImageLoader(context)
@@ -122,6 +124,9 @@ class PlayerController(
             } else {
                 accumulateElapsed()
                 stopProgressLoop()
+                _uiState.value.currentTrack?.let { cur ->
+                    youTubeWatchSync?.onProgressTick(cur.id, _progress.value.positionMs, isPlaying = false, durationSec = cur.durationSec)
+                }
             }
             _uiState.update { it.copy(isPlaying = isPlaying) }
         }
@@ -270,6 +275,7 @@ class PlayerController(
         extractCoverTint(track.highResThumb(256))
         loadLyricsFor(track)
         libraryStore.recordPlay(track)
+        youTubeWatchSync?.onTrackStarted(track.id, track.title, track.durationSec)
         syncNotificationButtons()
         startLoading(track)
     }
@@ -758,10 +764,19 @@ class PlayerController(
         val dur = c.duration.takeIf { it > 0L } ?: ((_uiState.value.currentTrack?.durationSec ?: 0) * 1000L)
         if (dur > 0L) trackedDurationMs = dur
         _progress.value = PlaybackProgress(positionMs = pos, durationMs = dur)
+        _uiState.value.currentTrack?.let { cur ->
+            youTubeWatchSync?.onProgressTick(
+                videoId = cur.id,
+                positionMs = pos,
+                isPlaying = c.isPlaying,
+                durationSec = (dur / 1000L).toInt().coerceAtLeast(cur.durationSec),
+            )
+        }
     }
 
     fun release() {
         flushListenSession()
+        youTubeWatchSync?.flushCurrentSession(final = true)
         progressJob?.cancel()
         fadeInJob?.cancel()
         sleepJob?.cancel()

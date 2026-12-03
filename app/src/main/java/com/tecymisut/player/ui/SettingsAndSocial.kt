@@ -120,6 +120,7 @@ import com.tecymisut.player.data.SecurityManager
 import com.tecymisut.player.data.SocialClient
 import com.tecymisut.player.data.SyncStatus
 import com.tecymisut.player.data.UpdateUiState
+import com.tecymisut.player.data.YouTubeSyncState
 import com.tecymisut.player.model.AppLanguage
 import com.tecymisut.player.model.ClockStyle
 import com.tecymisut.player.model.CommunityKind
@@ -251,10 +252,14 @@ fun SettingsScreen(
     library: LibrarySnapshot,
     cloud: CloudUiState,
     updateState: UpdateUiState,
+    ytSyncState: YouTubeSyncState,
     pinEnabled: Boolean,
     biometricEnabled: Boolean,
     hasNotifPermission: Boolean,
     onBack: () -> Unit,
+    onConnectYouTube: () -> Unit,
+    onToggleYouTubeSync: (Boolean) -> Unit,
+    onDisconnectYouTube: () -> Unit,
     onRequestNotifPermission: () -> Unit,
     onChangeLanguage: (AppLanguage) -> Unit,
     onChangeUiStyle: (UiStyle) -> Unit,
@@ -808,6 +813,94 @@ fun SettingsScreen(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(label, color = if (active) Color.Black else OledColors.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 2.5 Đồng bộ lịch sử phát & thời gian nghe trực tiếp lên tài khoản YouTube / YT Music
+                item(key = "set_yt_watch_sync") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .glassSurface(cornerRadius = 20.dp)
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CloudDone,
+                                    contentDescription = null,
+                                    tint = if (ytSyncState.connected) OledColors.Accent else Color(0xFFFF5252),
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = "Tính thời gian nghe vào YouTube",
+                                    color = OledColors.TextPrimary,
+                                    fontSize = 15.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (ytSyncState.connected) {
+                                Switch(
+                                    checked = ytSyncState.enabled,
+                                    onCheckedChange = onToggleYouTubeSync,
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = Color.Black,
+                                        checkedTrackColor = OledColors.Accent,
+                                    ),
+                                )
+                            }
+                        }
+                        Text(
+                            text = if (ytSyncState.connected) {
+                                val last = ytSyncState.lastSyncedTitle?.let { " · Gần nhất: $it" }.orEmpty()
+                                "Đã kết nối tài khoản YouTube Music (${ytSyncState.syncedPlays} lượt nghe đã ghi nhận$last). Cookie chỉ lưu cục bộ trên máy."
+                            } else {
+                                "Đăng nhập YouTube Music để mọi bài nghe trên Tecymisut vẫn được ghi vào Lịch sử xem, thời gian nghe & YouTube Music Recap của bạn."
+                            },
+                            color = OledColors.TextSecondary,
+                            fontSize = 12.sp,
+                        )
+                        ytSyncState.lastError?.let { err ->
+                            Text(text = err, color = Color(0xFFFF7A7A), fontSize = 11.5.sp)
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Button(
+                                onClick = onConnectYouTube,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (ytSyncState.connected) Color.White.copy(alpha = 0.12f) else OledColors.Accent,
+                                    contentColor = if (ytSyncState.connected) Color.White else Color.Black,
+                                ),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(
+                                    text = if (ytSyncState.connected) "Đăng nhập lại YT" else "Kết nối YouTube Music",
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                            if (ytSyncState.connected) {
+                                TextButton(onClick = onDisconnectYouTube) {
+                                    Text("Ngắt", color = Color(0xFFFF7A7A), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                                 }
                             }
                         }

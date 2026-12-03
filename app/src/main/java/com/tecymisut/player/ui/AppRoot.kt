@@ -2,6 +2,7 @@ package com.tecymisut.player.ui
 
 import android.content.res.Configuration
 import android.net.Uri
+import android.webkit.CookieManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -137,6 +138,7 @@ import com.tecymisut.player.data.InnerTubeClient
 import com.tecymisut.player.data.LibrarySnapshot
 import com.tecymisut.player.data.LibraryStore
 import com.tecymisut.player.data.PinVerifyResult
+import com.tecymisut.player.data.YouTubeWatchSync
 import com.tecymisut.player.data.SecurityManager
 import com.tecymisut.player.data.SocialClient
 import com.tecymisut.player.data.SupabaseSync
@@ -194,6 +196,7 @@ fun AppRoot(
     supabaseSync: SupabaseSync,
     securityManager: SecurityManager,
     appUpdater: AppUpdater,
+    youTubeWatchSync: YouTubeWatchSync,
     localTracks: List<Track>,
     hasLocalPermission: Boolean,
     hasNotifPermission: Boolean,
@@ -215,6 +218,8 @@ fun AppRoot(
     val library by libraryStore.state.collectAsStateWithLifecycle()
     val cloud by supabaseSync.state.collectAsStateWithLifecycle()
     val updateState by appUpdater.state.collectAsStateWithLifecycle()
+    val ytSyncState by youTubeWatchSync.state.collectAsStateWithLifecycle()
+    var showYouTubeLogin by remember { mutableStateOf(false) }
 
     val accountKey = cloud.session?.userId ?: "guest"
     var pinEnabled by remember(accountKey) { mutableStateOf(securityManager.isPinEnabled(accountKey)) }
@@ -590,6 +595,23 @@ fun AppRoot(
         LocalStrings provides strings,
         LocalQuickPlaylist provides quickPlaylistController,
     ) {
+        // Hộp thoại đăng nhập YouTube Music để tính thời gian nghe vào tài khoản YouTube
+        if (showYouTubeLogin) {
+            YouTubeLoginDialog(
+                onDismiss = { showYouTubeLogin = false },
+                onCookieCaptured = { cookie ->
+                    showYouTubeLogin = false
+                    val ok = youTubeWatchSync.saveCookie(cookie)
+                    Toast.makeText(
+                        appCtx,
+                        if (ok) "Đã kết nối YouTube Music — thời gian nghe sẽ được tính vào tài khoản YT!"
+                        else "Chưa lấy được phiên đăng nhập YouTube, thử lại nhé",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                },
+            )
+        }
+
         // Hộp thoại Liên kết nền tảng nhạc thật (thêm nhiều Album / Playlist cùng lúc)
         linkingPlatform?.let { plat ->
             LinkPlatformDialog(
@@ -953,10 +975,18 @@ fun AppRoot(
                     library = library,
                     cloud = cloud,
                     updateState = updateState,
+                    ytSyncState = ytSyncState,
                     pinEnabled = pinEnabled,
                     biometricEnabled = biometricEnabled,
                     hasNotifPermission = hasNotifPermission,
                     onBack = { settingsOpen = false },
+                    onConnectYouTube = { showYouTubeLogin = true },
+                    onToggleYouTubeSync = { youTubeWatchSync.setEnabled(it) },
+                    onDisconnectYouTube = {
+                        youTubeWatchSync.disconnect()
+                        runCatching { CookieManager.getInstance().removeAllCookies(null) }
+                        Toast.makeText(appCtx, "Đã ngắt đồng bộ thời gian nghe YouTube", Toast.LENGTH_SHORT).show()
+                    },
                     onRequestNotifPermission = onRequestNotifPermission,
                     onChangeLanguage = { libraryStore.updateLanguage(it) },
                     onChangeUiStyle = { libraryStore.updateUiStyle(it) },

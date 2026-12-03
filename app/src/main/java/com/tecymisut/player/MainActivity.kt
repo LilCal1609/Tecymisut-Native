@@ -27,6 +27,7 @@ import com.tecymisut.player.data.LibraryStore
 import com.tecymisut.player.data.LocalMusicScanner
 import com.tecymisut.player.data.SecurityManager
 import com.tecymisut.player.data.SupabaseSync
+import com.tecymisut.player.data.YouTubeWatchSync
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.player.PlayerController
 import com.tecymisut.player.ui.AppRoot
@@ -39,6 +40,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var securityManager: SecurityManager
     private lateinit var supabaseSync: SupabaseSync
     private lateinit var appUpdater: AppUpdater
+    private lateinit var youTubeWatchSync: YouTubeWatchSync
     private lateinit var playerController: PlayerController
 
     private var localTracks by mutableStateOf<List<Track>>(emptyList())
@@ -123,7 +125,8 @@ class MainActivity : ComponentActivity() {
         securityManager = SecurityManager(applicationContext)
         supabaseSync = SupabaseSync(applicationContext, libraryStore, securityManager)
         appUpdater = AppUpdater(applicationContext)
-        playerController = PlayerController(applicationContext, libraryStore)
+        youTubeWatchSync = YouTubeWatchSync(applicationContext)
+        playerController = PlayerController(applicationContext, libraryStore, youTubeWatchSync)
 
         // Xử lý callback nếu app được mở lại từ trình duyệt đăng nhập Google
         supabaseSync.handleAuthCallback(intent?.data)
@@ -147,6 +150,7 @@ class MainActivity : ComponentActivity() {
                     supabaseSync = supabaseSync,
                     securityManager = securityManager,
                     appUpdater = appUpdater,
+                    youTubeWatchSync = youTubeWatchSync,
                     localTracks = localTracks,
                     hasLocalPermission = hasAudioPermission,
                     hasNotifPermission = hasNotifPermission,
@@ -209,6 +213,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         supabaseSync.flushOnBackground()
+        youTubeWatchSync.flushCurrentSession(final = false)
         super.onStop()
     }
 
