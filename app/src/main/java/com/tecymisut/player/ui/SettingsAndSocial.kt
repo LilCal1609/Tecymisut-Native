@@ -260,6 +260,8 @@ fun SettingsScreen(
     onConnectYouTube: () -> Unit,
     onToggleYouTubeSync: (Boolean) -> Unit,
     onDisconnectYouTube: () -> Unit,
+    onConnectSpotify: () -> Unit,
+    onDisconnectSpotify: () -> Unit,
     onRequestNotifPermission: () -> Unit,
     onChangeLanguage: (AppLanguage) -> Unit,
     onChangeUiStyle: (UiStyle) -> Unit,
@@ -819,88 +821,193 @@ fun SettingsScreen(
                     }
                 }
 
-                // 2.5 Đồng bộ lịch sử phát & thời gian nghe trực tiếp lên tài khoản YouTube / YT Music
+                // 2.5 Kết nối tài khoản YouTube Music (tính thời gian nghe thật) & Spotify (gọn đẹp, icon riêng dễ phân biệt)
                 item(key = "set_yt_watch_sync") {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .glassSurface(cornerRadius = 20.dp)
                             .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                        Text(
+                            text = "Kết nối dịch vụ nghe nhạc",
+                            color = OledColors.TextPrimary,
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+
+                        // --- YouTube Music ---
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Color.White.copy(alpha = 0.05f))
+                                .border(
+                                    1.dp,
+                                    if (ytSyncState.connected) Color(0x55FF0033) else Color.White.copy(alpha = 0.10f),
+                                    RoundedCornerShape(16.dp),
+                                )
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Row(
-                                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.CloudDone,
-                                    contentDescription = null,
-                                    tint = if (ytSyncState.connected) OledColors.Accent else Color(0xFFFF5252),
-                                    modifier = Modifier.size(20.dp),
-                                )
-                                Spacer(Modifier.width(8.dp))
+                                Row(
+                                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    YouTubeMusicBrandIcon(size = 34.dp)
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "YouTube Music",
+                                            color = OledColors.TextPrimary,
+                                            fontSize = 14.5.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = if (ytSyncState.connected) {
+                                                "Đã kết nối · ${ytSyncState.syncedPlays} lượt nghe đã tính"
+                                            } else {
+                                                "Tính lịch sử & thời gian nghe vào YT"
+                                            },
+                                            color = if (ytSyncState.connected) OledColors.Accent else OledColors.TextSecondary,
+                                            fontSize = 11.5.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                                if (ytSyncState.connected) {
+                                    Switch(
+                                        checked = ytSyncState.enabled,
+                                        onCheckedChange = onToggleYouTubeSync,
+                                        colors = SwitchDefaults.colors(
+                                            checkedThumbColor = Color.Black,
+                                            checkedTrackColor = OledColors.Accent,
+                                        ),
+                                    )
+                                }
+                            }
+                            ytSyncState.lastSyncedTitle?.takeIf { ytSyncState.connected }?.let { last ->
                                 Text(
-                                    text = "Tính thời gian nghe vào YouTube",
-                                    color = OledColors.TextPrimary,
-                                    fontSize = 15.5.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    text = "Gần nhất: $last",
+                                    color = OledColors.TextSecondary,
+                                    fontSize = 11.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            if (ytSyncState.connected) {
-                                Switch(
-                                    checked = ytSyncState.enabled,
-                                    onCheckedChange = onToggleYouTubeSync,
-                                    colors = SwitchDefaults.colors(
-                                        checkedThumbColor = Color.Black,
-                                        checkedTrackColor = OledColors.Accent,
-                                    ),
-                                )
+                            ytSyncState.lastError?.let { err ->
+                                Text(text = err, color = Color(0xFFFF7A7A), fontSize = 11.5.sp)
                             }
-                        }
-                        Text(
-                            text = if (ytSyncState.connected) {
-                                val last = ytSyncState.lastSyncedTitle?.let { " · Gần nhất: $it" }.orEmpty()
-                                "Đã kết nối tài khoản YouTube Music (${ytSyncState.syncedPlays} lượt nghe đã ghi nhận$last). Cookie chỉ lưu cục bộ trên máy."
-                            } else {
-                                "Đăng nhập YouTube Music để mọi bài nghe trên Tecymisut vẫn được ghi vào Lịch sử xem, thời gian nghe & YouTube Music Recap của bạn."
-                            },
-                            color = OledColors.TextSecondary,
-                            fontSize = 12.sp,
-                        )
-                        ytSyncState.lastError?.let { err ->
-                            Text(text = err, color = Color(0xFFFF7A7A), fontSize = 11.5.sp)
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Button(
-                                onClick = onConnectYouTube,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (ytSyncState.connected) Color.White.copy(alpha = 0.12f) else OledColors.Accent,
-                                    contentColor = if (ytSyncState.connected) Color.White else Color.Black,
-                                ),
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.weight(1f),
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(
-                                    text = if (ytSyncState.connected) "Đăng nhập lại YT" else "Kết nối YouTube Music",
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 13.sp,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
+                                Button(
+                                    onClick = onConnectYouTube,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (ytSyncState.connected) Color.White.copy(alpha = 0.12f) else Color(0xFFFF0033),
+                                        contentColor = Color.White,
+                                    ),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text(
+                                        text = if (ytSyncState.connected) "Đổi / Đăng nhập lại" else "Kết nối YouTube",
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 12.5.sp,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                                if (ytSyncState.connected) {
+                                    TextButton(onClick = onDisconnectYouTube) {
+                                        Text("Ngắt", color = Color(0xFFFF7A7A), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                                    }
+                                }
                             }
-                            if (ytSyncState.connected) {
-                                TextButton(onClick = onDisconnectYouTube) {
-                                    Text("Ngắt", color = Color(0xFFFF7A7A), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        }
+
+                        // --- Spotify ---
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Color.White.copy(alpha = 0.05f))
+                                .border(
+                                    1.dp,
+                                    if (ytSyncState.spotifyConnected) Color(0x661DB954) else Color.White.copy(alpha = 0.10f),
+                                    RoundedCornerShape(16.dp),
+                                )
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                SpotifyBrandIcon(size = 34.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Spotify",
+                                        color = OledColors.TextPrimary,
+                                        fontSize = 14.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = if (ytSyncState.spotifyConnected) {
+                                            "Đã kết nối · Sẵn sàng nhập Playlist & Album"
+                                        } else {
+                                            "Kết nối để nhập nhanh Playlist / Album Spotify"
+                                        },
+                                        color = if (ytSyncState.spotifyConnected) Color(0xFF1DB954) else OledColors.TextSecondary,
+                                        fontSize = 11.5.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Button(
+                                    onClick = onConnectSpotify,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (ytSyncState.spotifyConnected) Color.White.copy(alpha = 0.12f) else Color(0xFF1DB954),
+                                        contentColor = if (ytSyncState.spotifyConnected) Color.White else Color.Black,
+                                    ),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text(
+                                        text = if (ytSyncState.spotifyConnected) "Đổi tài khoản" else "Kết nối Spotify",
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 12.5.sp,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                                if (ytSyncState.spotifyConnected) {
+                                    TextButton(onClick = { onOpenLinkPlatform(MusicPlatform.SPOTIFY) }) {
+                                        Text("Nhập nhạc", color = Color(0xFF1DB954), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                                    }
+                                    TextButton(onClick = onDisconnectSpotify) {
+                                        Text("Ngắt", color = Color(0xFFFF7A7A), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                                    }
                                 }
                             }
                         }

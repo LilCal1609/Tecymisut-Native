@@ -451,6 +451,10 @@ class InnerTubeParserTest {
         )
         assertTrue(wtUrl.startsWith("https://music.youtube.com/api/stats/watchtime?"))
         assertTrue(wtUrl.contains("st=0.000&et=30.500&cmt=30.500&len=212&state=playing"))
+        val mergedCk = YouTubeWatchSync.mergeCookies("SID=1; SAPISID=old", "SAPISID=new; HSID=2")
+        assertEquals("new", YouTubeWatchSync.extractSapisid(mergedCk))
+        assertTrue(YouTubeWatchSync.isValidSpotifyCookie("sp_dc=AQD123; sp_t=xyz"))
+        assertEquals(false, YouTubeWatchSync.isValidSpotifyCookie("foo=bar"))
 
         assertTrue(PlatformImporter.isValidPlatformUrl(MusicPlatform.YOUTUBE_MUSIC, "https://music.youtube.com/playlist?list=PL1234567890abcdef"))
         assertEquals("PL1234567890abcdef", PlatformImporter.extractYouTubePlaylistId("https://music.youtube.com/playlist?list=PL1234567890abcdef&si=xyz"))

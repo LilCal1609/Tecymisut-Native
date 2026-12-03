@@ -220,6 +220,7 @@ fun AppRoot(
     val updateState by appUpdater.state.collectAsStateWithLifecycle()
     val ytSyncState by youTubeWatchSync.state.collectAsStateWithLifecycle()
     var showYouTubeLogin by remember { mutableStateOf(false) }
+    var showSpotifyLogin by remember { mutableStateOf(false) }
 
     val accountKey = cloud.session?.userId ?: "guest"
     var pinEnabled by remember(accountKey) { mutableStateOf(securityManager.isPinEnabled(accountKey)) }
@@ -612,6 +613,23 @@ fun AppRoot(
             )
         }
 
+        // Hộp thoại đăng nhập Spotify để kết nối tài khoản & nhập Playlist/Album Spotify
+        if (showSpotifyLogin) {
+            SpotifyLoginDialog(
+                onDismiss = { showSpotifyLogin = false },
+                onCookieCaptured = { cookie ->
+                    showSpotifyLogin = false
+                    val ok = youTubeWatchSync.saveSpotifyCookie(cookie)
+                    Toast.makeText(
+                        appCtx,
+                        if (ok) "Đã kết nối tài khoản Spotify!"
+                        else "Chưa lấy được phiên đăng nhập Spotify, thử lại nhé",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                },
+            )
+        }
+
         // Hộp thoại Liên kết nền tảng nhạc thật (thêm nhiều Album / Playlist cùng lúc)
         linkingPlatform?.let { plat ->
             LinkPlatformDialog(
@@ -986,6 +1004,11 @@ fun AppRoot(
                         youTubeWatchSync.disconnect()
                         runCatching { CookieManager.getInstance().removeAllCookies(null) }
                         Toast.makeText(appCtx, "Đã ngắt đồng bộ thời gian nghe YouTube", Toast.LENGTH_SHORT).show()
+                    },
+                    onConnectSpotify = { showSpotifyLogin = true },
+                    onDisconnectSpotify = {
+                        youTubeWatchSync.disconnectSpotify()
+                        Toast.makeText(appCtx, "Đã ngắt kết nối Spotify", Toast.LENGTH_SHORT).show()
                     },
                     onRequestNotifPermission = onRequestNotifPermission,
                     onChangeLanguage = { libraryStore.updateLanguage(it) },
