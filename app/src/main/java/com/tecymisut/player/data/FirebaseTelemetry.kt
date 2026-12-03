@@ -76,7 +76,7 @@ object FirebaseTelemetry {
 
         // 4. Analytics: đánh dấu phiên mở app
         runCatching {
-            FirebaseAnalytics.getInstance(context).logEvent(FirebaseAnalytics.Event.APP_OPEN, null)
+            Firebase.analytics.logEvent(FirebaseAnalytics.Event.APP_OPEN, null)
         }
     }
 

@@ -1,6 +1,7 @@
 package com.tecymisut.player.data
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -25,6 +26,7 @@ class TecymisutMessagingService : FirebaseMessagingService() {
         // Token FCM mới sẽ tự dùng khi thiết bị nhận thông báo qua topic tecymisut_updates
     }
 
+    @SuppressLint("MissingPermission")
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
         val title = message.notification?.title ?: message.data["title"] ?: "Tecymisut"
