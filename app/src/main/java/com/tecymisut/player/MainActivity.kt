@@ -30,6 +30,7 @@ import com.tecymisut.player.data.SupabaseSync
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.player.PlayerController
 import com.tecymisut.player.ui.AppRoot
+import com.tecymisut.player.ui.AvatarCropDialog
 import com.tecymisut.player.ui.TecymisutTheme
 import kotlinx.coroutines.launch
 
@@ -45,6 +46,7 @@ class MainActivity : ComponentActivity() {
     private var hasNotifPermission by mutableStateOf(true)
     private var biometricUnlockSignal by mutableIntStateOf(0)
     private var pickedCommunityAudioUri by mutableStateOf<Uri?>(null)
+    private var pendingAvatarCropUri by mutableStateOf<Uri?>(null)
 
     private val audioPermission: String
         get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -70,7 +72,7 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            libraryStore.saveAvatarFromUri(uri, supabaseSync.state.value.session?.userId)
+            pendingAvatarCropUri = uri
         }
     }
 
@@ -171,6 +173,19 @@ class MainActivity : ComponentActivity() {
                         appUpdater.downloadAndInstall(this)
                     },
                 )
+                pendingAvatarCropUri?.let { cropUri ->
+                    AvatarCropDialog(
+                        imageUri = cropUri,
+                        onDismiss = { pendingAvatarCropUri = null },
+                        onConfirmCroppedBytes = { jpegBytes ->
+                            pendingAvatarCropUri = null
+                            libraryStore.saveCroppedAvatarBytes(
+                                jpegBytes = jpegBytes,
+                                cloudUserId = supabaseSync.state.value.session?.userId,
+                            )
+                        },
+                    )
+                }
             }
         }
     }

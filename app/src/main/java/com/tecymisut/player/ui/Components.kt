@@ -1291,6 +1291,7 @@ fun FullPlayerSheet(
                         lyricsOffsetMs = lyricsOffsetMs,
                         isPlaying = playback.isPlaying,
                         onSeek = onSeek,
+                        onChangeLyricsOffset = onChangeLyricsOffset,
                     )
                 }
             }
@@ -1385,6 +1386,7 @@ fun FullPlayerSheet(
                             lyricsOffsetMs = lyricsOffsetMs,
                             isPlaying = playback.isPlaying,
                             onSeek = onSeek,
+                            onChangeLyricsOffset = onChangeLyricsOffset,
                         )
                         Box(
                             modifier = Modifier
@@ -2015,6 +2017,7 @@ private fun SyncedLyricsPanel(
     lyricsOffsetMs: Long,
     isPlaying: Boolean,
     onSeek: (Long) -> Unit,
+    onChangeLyricsOffset: (Long) -> Unit,
 ) {
     if (lyricsState.loading) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -2074,13 +2077,14 @@ private fun SyncedLyricsPanel(
         }
     }
 
-    LazyColumn(
-        state = listState,
-        modifier = Modifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 40.dp, bottom = 220.dp),
-        verticalArrangement = Arrangement.spacedBy(26.dp),
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 40.dp, bottom = 220.dp),
+            verticalArrangement = Arrangement.spacedBy(26.dp),
+        ) {
         itemsIndexed(data.lines, key = { i, l -> "${l.timeMs}:$i" }) { index, line ->
             val isActive = !data.synced || index == activeIdx
             val isPast = data.synced && activeIdx >= 0 && index < activeIdx
@@ -2156,6 +2160,63 @@ private fun SyncedLyricsPanel(
                     }
                     .padding(vertical = 2.dp),
             )
+        }
+        }
+
+        // Thanh chỉnh nhịp lời nhanh 1 chạm (-0.5s / Đặt lại / +0.5s) cho MV có intro lệch
+        if (data.synced) {
+            val offsetSecLabel = remember(lyricsOffsetMs) {
+                if (lyricsOffsetMs == 0L) "Nhịp chuẩn"
+                else String.format("%+.1fs", lyricsOffsetMs / 1000f)
+            }
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 14.dp, bottom = 14.dp)
+                    .clip(RoundedCornerShape(99.dp))
+                    .background(Color(0x990D141E))
+                    .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(99.dp))
+                    .padding(horizontal = 6.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = "-0.5s",
+                    color = Color.White.copy(alpha = 0.85f),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(99.dp))
+                        .clickable { onChangeLyricsOffset(lyricsOffsetMs - 500L) }
+                        .padding(horizontal = 7.dp, vertical = 4.dp),
+                )
+                Text(
+                    text = offsetSecLabel,
+                    color = if (lyricsOffsetMs != 0L) OledColors.Accent else Color.White.copy(alpha = 0.65f),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(99.dp))
+                        .clickable { if (lyricsOffsetMs != 0L) onChangeLyricsOffset(0L) }
+                        .padding(horizontal = 5.dp, vertical = 4.dp),
+                )
+                Text(
+                    text = "+0.5s",
+                    color = Color.White.copy(alpha = 0.85f),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(99.dp))
+                        .clickable { onChangeLyricsOffset(lyricsOffsetMs + 500L) }
+                        .padding(horizontal = 7.dp, vertical = 4.dp),
+                )
+            }
         }
     }
 }

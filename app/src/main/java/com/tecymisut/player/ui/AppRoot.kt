@@ -1,5 +1,6 @@
 package com.tecymisut.player.ui
 
+import android.content.res.Configuration
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -27,15 +28,22 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -112,6 +120,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
@@ -660,6 +669,13 @@ fun AppRoot(
             )
         }
 
+        val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val effectiveBottomInset = if (isLandscape) {
+            if (playback.currentTrack != null) 92.dp else 20.dp
+        } else {
+            contentBottomInset
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -703,7 +719,17 @@ fun AppRoot(
                 )
             }
 
-            AnimatedContent(
+            Row(modifier = Modifier.fillMaxSize()) {
+                if (isLandscape) {
+                    LandscapeNavRail(
+                        current = currentTab,
+                        accentTint = activeAccent,
+                        onSelect = { currentTab = it },
+                    )
+                }
+
+                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    AnimatedContent(
                 targetState = currentTab,
                 transitionSpec = {
                     if (lowSpec) {
@@ -740,7 +766,7 @@ fun AppRoot(
                             activeTrackId = playback.currentTrack?.id,
                             likedIds = library.likedIds,
                             playCountOf = library::playCountOf,
-                            bottomInset = contentBottomInset,
+                            bottomInset = effectiveBottomInset,
                             onOpenProfile = { currentTab = NavTab.PROFILE },
                             onEditGenres = { editingGenres = true },
                             onOpenPlayer = { if (playback.currentTrack != null) playerExpanded = true },
@@ -783,7 +809,7 @@ fun AppRoot(
                         activeTrackId = playback.currentTrack?.id,
                         likedIds = library.likedIds,
                         playCountOf = library::playCountOf,
-                        bottomInset = contentBottomInset,
+                        bottomInset = effectiveBottomInset,
                         onPlay = { t, list -> playerController.playTrack(t, list, QueueOrigin.AUTO_RADIO) },
                         onToggleLike = ::toggleLikeSynced,
                         onDislike = { playerController.dislikeTrack(it) },
@@ -794,7 +820,7 @@ fun AppRoot(
                         localTracks = visibleLocal,
                         hasLocalPermission = hasLocalPermission,
                         activeTrackId = playback.currentTrack?.id,
-                        bottomInset = contentBottomInset,
+                        bottomInset = effectiveBottomInset,
                         onRequestPermission = onRequestLocalPermission,
                         onRefreshLocal = onRefreshLocal,
                         onToggleClockStyle = {
@@ -828,7 +854,7 @@ fun AppRoot(
                         onSignInGoogle = onSignInGoogle,
                         onSyncNow = { supabaseSync.syncNow() },
                         onSignOut = { supabaseSync.signOut(globalAllDevices = false) },
-                        bottomInset = contentBottomInset,
+                        bottomInset = effectiveBottomInset,
                     )
                 }
             }
@@ -836,7 +862,7 @@ fun AppRoot(
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .fillMaxWidth(),
+                    .let { m -> if (isLandscape) m.widthIn(max = 560.dp).fillMaxWidth() else m.fillMaxWidth() },
             ) {
                 quickTargetPlaylist?.let { targetPl ->
                     Row(
@@ -872,6 +898,8 @@ fun AppRoot(
                             color = OledColors.Accent,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable {
@@ -885,6 +913,8 @@ fun AppRoot(
                             color = Color.Black,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            softWrap = false,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(99.dp))
                                 .background(OledColors.Accent)
@@ -900,11 +930,17 @@ fun AppRoot(
                     onTogglePlay = { playerController.togglePlayPause() },
                     onNext = { playerController.next() },
                 )
-                BottomNavBar(
-                    current = currentTab,
-                    accentTint = activeAccent,
-                    onSelect = { currentTab = it },
-                )
+                if (!isLandscape) {
+                    BottomNavBar(
+                        current = currentTab,
+                        accentTint = activeAccent,
+                        onSelect = { currentTab = it },
+                    )
+                } else {
+                    Spacer(Modifier.height(6.dp))
+                }
+            }
+                }
             }
 
             // Màn Cài đặt (Ngôn ngữ, Máy yếu, Đồng hồ, Thông báo & Dynamic Island, Liên kết nhạc thật, Sao lưu, PIN, Nhạc ẩn)
@@ -1225,9 +1261,93 @@ private fun BottomNavBar(
                     ) {
                         Icon(tab.icon, contentDescription = label, tint = tint, modifier = Modifier.size(22.dp))
                         Spacer(Modifier.height(2.dp))
-                        Text(label, color = tint, fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                        Text(
+                            text = label,
+                            color = tint,
+                            fontSize = 10.5.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Thanh điều hướng dọc gọn gàng bên trái khi xoay ngang màn hình,
+ * nhường toàn bộ chiều cao cho nội dung Trang chủ / Thư viện / Tìm kiếm / Hồ sơ.
+ */
+@Composable
+private fun LandscapeNavRail(
+    current: NavTab,
+    accentTint: Color,
+    onSelect: (NavTab) -> Unit,
+) {
+    val isGlass = LocalUiStyle.current == UiStyle.LIQUID_GLASS
+    val str = LocalStrings.current
+    val tabs = NavTab.entries
+    fun tabLabel(tab: NavTab): String = when (tab) {
+        NavTab.HOME -> str.tabHome
+        NavTab.SEARCH -> str.tabSearch
+        NavTab.LIBRARY -> str.tabLibrary
+        NavTab.PROFILE -> str.tabProfile
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxHeight()
+            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Start))
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(start = 10.dp, top = 10.dp, bottom = 10.dp, end = 4.dp)
+            .width(74.dp)
+            .let { m ->
+                if (isGlass) m.glassSurface(cornerRadius = 24.dp, elevated = true, tint = accentTint)
+                else m.clip(RoundedCornerShape(24.dp)).background(Color(0xF209090C)).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(24.dp))
+            }
+            .padding(vertical = 10.dp, horizontal = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+    ) {
+        tabs.forEach { tab ->
+            val selected = tab == current
+            val label = tabLabel(tab)
+            val tint = when {
+                selected && isGlass -> Color.White
+                selected -> OledColors.Accent
+                isGlass -> Color.White.copy(alpha = 0.65f)
+                else -> OledColors.TextSecondary
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .let { m ->
+                        if (selected) {
+                            m.background(if (isGlass) Color.White.copy(alpha = 0.18f) else OledColors.Accent.copy(alpha = 0.16f))
+                                .border(0.8.dp, if (isGlass) Color.White.copy(alpha = 0.28f) else OledColors.Accent.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+                        } else m
+                    }
+                    .clickable { onSelect(tab) }
+                    .padding(vertical = 10.dp, horizontal = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(tab.icon, contentDescription = label, tint = tint, modifier = Modifier.size(21.dp))
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = label,
+                    color = tint,
+                    fontSize = 10.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -1275,12 +1395,173 @@ private fun HomeScreen(
     val heroTrack = playback.currentTrack ?: sections.firstOrNull()?.tracks?.firstOrNull() ?: recent.firstOrNull()
     val heroIsCurrent = playback.currentTrack != null
     val linkedTracks = remember(linkedCollections) { linkedCollections.flatMap { it.tracks }.distinctBy { it.id }.take(16) }
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = bottomInset),
     ) {
         item(key = "hero_header") {
+            if (isLandscape) {
+                // Giao diện Trang chủ nằm ngang gọn đẹp: thẻ Hero ngang 2 cột (Ảnh vuông bên trái · Chào hỏi + Phát nhạc bên phải)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp)
+                        .height(if (heroTrack != null) 168.dp else 72.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(Color(0x66121A24))
+                        .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(22.dp))
+                        .clickable(enabled = heroTrack != null) {
+                            if (heroIsCurrent) onOpenPlayer()
+                            else if (heroTrack != null) onPlay(heroTrack, sections.firstOrNull()?.tracks ?: listOf(heroTrack), QueueOrigin.AUTO_RADIO)
+                        },
+                ) {
+                    val heroArt = heroTrack?.highResThumb(600)
+                    if (!heroArt.isNullOrBlank()) {
+                        AsyncImage(
+                            model = ImageRequest.Builder(ctx).data(heroArt).crossfade(180).build(),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.horizontalGradient(
+                                        0f to Color(0xCC090E15),
+                                        0.45f to Color(0xD90A1018),
+                                        1f to Color(0xB3090E15),
+                                    )
+                                )
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        if (heroTrack != null) {
+                            CoverArt(
+                                url = heroTrack.highResThumb(360),
+                                size = 132.dp,
+                                cornerRadius = 16.dp,
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            verticalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                    Text(
+                                        text = greeting,
+                                        color = OledColors.TextPrimary,
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = "${str.helloUser} $profileName",
+                                        color = Color.White.copy(alpha = 0.72f),
+                                        fontSize = 11.5.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                val homeQuick = LocalQuickPlaylist.current
+                                IconButton(onClick = { homeQuick?.onOpenPicker?.invoke(null) }, modifier = Modifier.size(36.dp)) {
+                                    Icon(
+                                        imageVector = if (homeQuick?.targetPlaylist != null) Icons.Rounded.PlaylistAddCheck else Icons.Rounded.PlaylistAdd,
+                                        contentDescription = "Thêm playlist nhanh",
+                                        tint = if (homeQuick?.targetPlaylist != null) OledColors.Accent else OledColors.TextPrimary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                IconButton(onClick = onOpenCommunity, modifier = Modifier.size(36.dp)) {
+                                    Icon(Icons.Rounded.CloudUpload, contentDescription = str.communityMusic, tint = OledColors.Accent, modifier = Modifier.size(20.dp))
+                                }
+                                IconButton(onClick = onRefresh, modifier = Modifier.size(36.dp)) {
+                                    Icon(Icons.Rounded.Refresh, contentDescription = "Refresh", tint = OledColors.TextPrimary, modifier = Modifier.size(20.dp))
+                                }
+                                Spacer(Modifier.width(4.dp))
+                                AvatarCircle(
+                                    avatarPath = avatarPath,
+                                    name = profileName,
+                                    size = 34.dp,
+                                    onClick = onOpenProfile,
+                                )
+                            }
+
+                            if (heroTrack != null) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                        Text(
+                                            text = if (heroIsCurrent) str.nowPlaying else str.recommendedForYou,
+                                            color = OledColors.Accent,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                        )
+                                        Text(
+                                            text = "${heroTrack.title} · ${heroTrack.artist}",
+                                            color = Color.White,
+                                            fontSize = 16.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(22.dp))
+                                            .background(OledColors.Accent)
+                                            .clickable {
+                                                if (heroIsCurrent) onTogglePlay()
+                                                else onPlay(heroTrack, sections.firstOrNull()?.tracks ?: listOf(heroTrack), QueueOrigin.AUTO_RADIO)
+                                            }
+                                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Icon(
+                                            imageVector = if (heroIsCurrent && playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                            contentDescription = null,
+                                            tint = Color.Black,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(
+                                            text = when {
+                                                heroIsCurrent && playback.isPlaying -> str.pause
+                                                heroIsCurrent -> str.resume
+                                                else -> str.playNow
+                                            },
+                                            color = Color.Black,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1339,9 +1620,22 @@ private fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(greeting, color = OledColors.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-                            Text("${str.helloUser} $profileName", color = Color.White.copy(alpha = 0.72f), fontSize = 12.sp)
+                        Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
+                            Text(
+                                text = greeting,
+                                color = OledColors.TextPrimary,
+                                fontSize = 21.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "${str.helloUser} $profileName",
+                                color = Color.White.copy(alpha = 0.72f),
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                         val homeQuick = LocalQuickPlaylist.current
                         IconButton(onClick = { homeQuick?.onOpenPicker?.invoke(null) }) {
@@ -1413,11 +1707,14 @@ private fun HomeScreen(
                                     color = Color.White,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
                             }
                         }
                     }
                 }
+            }
             }
         }
 
@@ -1857,12 +2154,18 @@ private fun SearchScreen(
                 item(key = "genres_grid") {
                     val genreCards = remember {
                         listOf(
+                            MoodCard("V-Pop", GENRE_QUERIES["V-Pop"]?.firstOrNull() ?: "V-Pop hit mới nhất", 0xFF422638, "vpop"),
+                            MoodCard("R&B Việt", GENRE_QUERIES["R&B Việt"]?.firstOrNull() ?: "R&B Việt chill", 0xFF28344B, "night"),
+                            MoodCard("Rap Việt", GENRE_QUERIES["Rap Việt"]?.firstOrNull() ?: "Rap Việt underground", 0xFF3E311E, "hiphop"),
+                            MoodCard("Indie Việt", GENRE_QUERIES["Indie Việt"]?.firstOrNull() ?: "Indie Việt chill", 0xFF2A3B28, "indie"),
+                            MoodCard("Ballad Việt", GENRE_QUERIES["Ballad Việt"]?.firstOrNull() ?: "Ballad Việt buồn", 0xFF382744, "love"),
+                            MoodCard("Bolero & Trữ Tình", GENRE_QUERIES["Bolero & Trữ Tình"]?.firstOrNull() ?: "Bolero trữ tình hay nhất", 0xFF473022, "rain"),
+                            MoodCard("Remix / Vinahouse", GENRE_QUERIES["Remix / Vinahouse"]?.firstOrNull() ?: "nhạc remix TikTok hot nhất", 0xFF1F3C44, "party"),
                             MoodCard("New Wave", GENRE_QUERIES["New Wave"]?.firstOrNull() ?: "Kiddi Lil Liem", 0xFF1F3B36, "wave"),
                             MoodCard("Cloud Rap", GENRE_QUERIES["Cloud Rap"]?.firstOrNull() ?: "Lil Liem Kiddi", 0xFF2B2848, "cloud"),
-                            MoodCard("V-Pop", GENRE_QUERIES["V-Pop"]?.firstOrNull() ?: "V-Pop hit", 0xFF422638, "vpop"),
-                            MoodCard("Hip-Hop", GENRE_QUERIES["Hip-Hop"]?.firstOrNull() ?: "Rap Việt", 0xFF3E311E, "hiphop"),
-                            MoodCard("K-Pop", GENRE_QUERIES["K-Pop"]?.firstOrNull() ?: "K-Pop top", 0xFF1F334B, "kpop"),
-                            MoodCard("Indie", GENRE_QUERIES["Indie"]?.firstOrNull() ?: "Indie Việt", 0xFF2A3B28, "indie"),
+                            MoodCard("Lo-Fi / Tập Trung", GENRE_QUERIES["Lo-Fi / Tập Trung"]?.firstOrNull() ?: "Lo-Fi Việt chill", 0xFF243934, "focus"),
+                            MoodCard("K-Pop", GENRE_QUERIES["K-Pop"]?.firstOrNull() ?: "K-Pop top songs", 0xFF1F334B, "kpop"),
+                            MoodCard("US-UK Pop", GENRE_QUERIES["US-UK Pop"]?.firstOrNull() ?: "US UK Pop hits", 0xFF3D2434, "vpop"),
                         )
                     }
                     MoodCardGrid(
@@ -2504,18 +2807,19 @@ private fun MoodCardGrid(
     cards: List<MoodCard>,
     onPick: (MoodCard) -> Unit,
 ) {
+    val cols = if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) 4 else 2
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        cards.chunked(2).forEach { pair ->
+        cards.chunked(cols).forEach { rowCards ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                pair.forEach { card ->
+                rowCards.forEach { card ->
                     val base = Color(card.colorHex)
                     Box(
                         modifier = Modifier
@@ -2525,12 +2829,12 @@ private fun MoodCardGrid(
                             .background(Brush.linearGradient(listOf(base, lerp(base, Color.Black, 0.35f))))
                             .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(16.dp))
                             .clickable { onPick(card) }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                            .padding(horizontal = 13.dp, vertical = 10.dp),
                     ) {
                         Box(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
-                                .size(40.dp)
+                                .size(38.dp)
                                 .rotate(14f)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(Color.White.copy(alpha = 0.14f)),
@@ -2540,19 +2844,23 @@ private fun MoodCardGrid(
                                 imageVector = moodIconFor(card.iconKey),
                                 contentDescription = null,
                                 tint = Color.White.copy(alpha = 0.88f),
-                                modifier = Modifier.size(22.dp),
+                                modifier = Modifier.size(20.dp),
                             )
                         }
                         Text(
                             text = card.title,
                             color = Color.White,
-                            fontSize = 15.sp,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            modifier = Modifier.align(Alignment.CenterStart),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .padding(end = 40.dp),
                         )
                     }
                 }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                repeat(cols - rowCards.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }

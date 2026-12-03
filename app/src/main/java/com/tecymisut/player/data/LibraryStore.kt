@@ -331,27 +331,41 @@ class LibraryStore(private val context: Context) {
     fun saveAvatarFromUri(sourceUri: Uri, cloudUserId: String? = null) {
         scope.launch {
             try {
-                // Đặt tên kèm timestamp để Coil tải ngay ảnh mới không dính cache cũ
-                val outFile = File(context.filesDir, "avatar_${System.currentTimeMillis()}.jpg")
                 val rawBytes = context.contentResolver.openInputStream(sourceUri)?.use { it.readBytes() }
                     ?: return@launch
-                outFile.writeBytes(rawBytes)
-
-                // Dọn ảnh avatar cũ của app trong filesDir
-                val oldPath = _state.value.profile.avatarPath
-                commit(_state.value.copy(profile = _state.value.profile.copy(avatarPath = outFile.absolutePath)))
-                if (!oldPath.isNullOrBlank() && oldPath != outFile.absolutePath && !oldPath.startsWith("http", ignoreCase = true)) {
-                    runCatching { File(oldPath).delete() }
-                }
-
-                // Tải ảnh đại diện lên đám mây (nếu đã đăng nhập Google) để không bao giờ mất ảnh khi cập nhật / cài lại
-                if (!cloudUserId.isNullOrBlank()) {
-                    val publicUrl = SocialClient.uploadProfileAvatar(cloudUserId, rawBytes)
-                    if (!publicUrl.isNullOrBlank()) {
-                        commit(_state.value.copy(profile = _state.value.profile.copy(avatarPath = publicUrl)))
-                    }
-                }
+                saveCroppedAvatarBytesInternal(rawBytes, cloudUserId)
             } catch (_: Exception) {
+            }
+        }
+    }
+
+    fun saveCroppedAvatarBytes(jpegBytes: ByteArray, cloudUserId: String? = null) {
+        if (jpegBytes.isEmpty()) return
+        scope.launch {
+            try {
+                saveCroppedAvatarBytesInternal(jpegBytes, cloudUserId)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private suspend fun saveCroppedAvatarBytesInternal(rawBytes: ByteArray, cloudUserId: String?) {
+        // Đặt tên kèm timestamp để Coil tải ngay ảnh mới không dính cache cũ
+        val outFile = File(context.filesDir, "avatar_${System.currentTimeMillis()}.jpg")
+        outFile.writeBytes(rawBytes)
+
+        // Dọn ảnh avatar cũ của app trong filesDir
+        val oldPath = _state.value.profile.avatarPath
+        commit(_state.value.copy(profile = _state.value.profile.copy(avatarPath = outFile.absolutePath)))
+        if (!oldPath.isNullOrBlank() && oldPath != outFile.absolutePath && !oldPath.startsWith("http", ignoreCase = true)) {
+            runCatching { File(oldPath).delete() }
+        }
+
+        // Tải ảnh đại diện lên đám mây (nếu đã đăng nhập Google) để không bao giờ mất ảnh khi cập nhật / cài lại
+        if (!cloudUserId.isNullOrBlank()) {
+            val publicUrl = SocialClient.uploadProfileAvatar(cloudUserId, rawBytes)
+            if (!publicUrl.isNullOrBlank()) {
+                commit(_state.value.copy(profile = _state.value.profile.copy(avatarPath = publicUrl)))
             }
         }
     }

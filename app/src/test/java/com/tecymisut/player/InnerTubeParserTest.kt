@@ -416,6 +416,24 @@ class InnerTubeParserTest {
         val shufNext = com.tecymisut.player.player.PlayerController.pickNextIndexInLockedList(2, listOf(0, 1, 2), shuffle = true)
         assertTrue(shufNext == 0 || shufNext == 1)
 
+        // Chuẩn hoá tên bài + nghệ sĩ kiểu MV YouTube Việt & chọn ứng viên lyrics khớp thời lượng nhất
+        val norm1 = LyricsClient.normalizeTitleAndArtist(
+            "tlinh - nếu lúc đó (ft. 2pillz) | OFFICIAL MV",
+            "tlinh Official",
+        )
+        assertEquals("nếu lúc đó", norm1.title)
+        assertEquals("tlinh", norm1.artist)
+        assertEquals("neu luc do", LyricsClient.foldAscii(norm1.title))
+
+        val candidates = org.json.JSONArray()
+            .put(org.json.JSONObject().put("trackName", "nếu lúc đó").put("artistName", "tlinh").put("duration", 300.0).put("syncedLyrics", "[00:40.00]Bản MV lệch intro"))
+            .put(org.json.JSONObject().put("trackName", "nếu lúc đó").put("artistName", "tlinh").put("duration", 242.0).put("syncedLyrics", "[00:12.00]Bản khớp nhịp"))
+        val picked = LyricsClient.pickBestCandidate(candidates, "nếu lúc đó", "tlinh", 241)
+        assertEquals("Bản khớp nhịp", picked?.lines?.firstOrNull()?.text)
+
+        assertTrue("R&B Việt" in com.tecymisut.player.model.GENRE_QUERIES)
+        assertTrue("Bolero & Trữ Tình" in com.tecymisut.player.model.GENRE_QUERIES)
+
         assertTrue(PlatformImporter.isValidPlatformUrl(MusicPlatform.YOUTUBE_MUSIC, "https://music.youtube.com/playlist?list=PL1234567890abcdef"))
         assertEquals("PL1234567890abcdef", PlatformImporter.extractYouTubePlaylistId("https://music.youtube.com/playlist?list=PL1234567890abcdef&si=xyz"))
         assertTrue(PlatformImporter.isValidPlatformUrl(MusicPlatform.SPOTIFY, "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M"))

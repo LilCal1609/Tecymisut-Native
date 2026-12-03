@@ -304,22 +304,28 @@ enum class RecapPeriod(val label: String) {
     ALL("Tất cả"),
 }
 
-// Danh sách thể loại kèm nhiều cụm tìm kiếm phong phú để đề xuất dày dặn và đúng gu đã chọn
+// Danh sách thể loại hướng tới người nghe Việt Nam (lấy cảm hứng từ YouTube Music & Spotify VN)
 val GENRE_QUERIES: Map<String, List<String>> = mapOf(
-    "V-Pop" to listOf("V-Pop hit mới nhất", "nhạc trẻ Việt Nam hay nhất", "Sơn Tùng Wren Evans tlinh"),
-    "Hip-Hop" to listOf("Rap Việt underground hip hop", "MCK Obito Wxrdie", "Low G B Ray Andree Right Hand"),
-    "K-Pop" to listOf("K-Pop top songs", "K-Pop hits mới nhất", "NewJeans aespa BLACKPINK BTS"),
+    "V-Pop" to listOf("V-Pop hit mới nhất", "nhạc trẻ Việt Nam hay nhất", "Sơn Tùng M-TP SOOBIN Wren Evans HIEUTHUHAI"),
+    "R&B Việt" to listOf("R&B Việt chill hay nhất", "tlinh VSTRA Grey D JustaTee Wren Evans", "nhạc R&B Việt Nam nhẹ nhàng"),
+    "R&B / Soul" to listOf("R&B Soul chill hits", "SZA The Weeknd Frank Ocean Daniel Caesar", "smooth R&B late night"),
+    "Rap Việt" to listOf("Rap Việt underground hip hop", "MCK Obito Wxrdie HIEUTHUHAI", "Low G B Ray Andree Right Hand Karik"),
+    "Indie Việt" to listOf("Indie Việt chill hay nhất", "Vũ Ngọt Chillies Cá Hồi Hoang", "Thịnh Suy Madihu nhạc indie Việt"),
+    "Ballad Việt" to listOf("Ballad Việt buồn hay nhất", "Hà Anh Tuấn Quân AP Phan Mạnh Quỳnh", "Hòa Minzy Erik Đức Phúc ballad"),
+    "Nhạc Buồn" to listOf("nhạc buồn tâm trạng đêm khuya Việt", "ballad suy lofi buồn Việt Nam", "nhạc Việt nghe lúc buồn"),
     "New Wave" to listOf("Kiddi Lil Liem", "Hoo Eren nhạc", "BIG WIND Lil Liem", "new wave việt underground"),
     "Cloud Rap" to listOf("Lil Liem Kiddi cloud rap", "Eren Hoo Dangrangto", "cloud rap việt", "melodic rap việt chill"),
-    "R&B" to listOf("R&B Việt chill", "tlinh VSTRA Grey D Wren Evans", "Vietnamese R&B soul"),
-    "Indie" to listOf("Indie Việt chill", "Vũ Ngọt Chillies Cá Hồi Hoang", "nhạc indie Việt hay nhất"),
-    "US-UK" to listOf("US UK Pop hits", "The Weeknd Billie Eilish SZA", "Billboard top pop songs"),
-    "Lo-Fi" to listOf("Lo-Fi Việt chill beats", "lofi chill nhạc Việt nhẹ nhàng", "lofi hip hop study beats"),
-    "Ballad" to listOf("Ballad Việt buồn", "nhạc ballad Việt Nam hay nhất", "Quân AP Hà Anh Tuấn Phan Mạnh Quỳnh"),
-    "EDM" to listOf("EDM Vinahouse remix", "Alan Walker Martin Garrix Avicii", "nhạc EDM remix hay nhất"),
-    "J-Pop" to listOf("J-Pop anime hits", "YOASOBI Kenshi Yonezu Fujii Kaze", "Japanese city pop hits"),
-    "Phonk" to listOf("Phonk drift", "Brazilian phonk bass boosted", "memphis phonk gym"),
-    "Rock" to listOf("Rock Việt alternative", "Bức Tường Ngọt Cá Hồi Hoang", "alternative rock hits"),
+    "Bolero & Trữ Tình" to listOf("Bolero trữ tình hay nhất", "Lệ Quyên Quang Lê Mạnh Quỳnh Như Quỳnh", "nhạc vàng nhạc xưa trữ tình"),
+    "Remix / Vinahouse" to listOf("nhạc remix TikTok hot nhất Việt Nam", "Vinahouse cực căng remix hay nhất", "nhạc trẻ remix sôi động"),
+    "Acoustic" to listOf("Acoustic Việt cover hay nhất", "nhạc mộc guitar chill Việt Nam", "acoustic phòng trà nhẹ nhàng"),
+    "Lo-Fi / Tập Trung" to listOf("Lo-Fi Việt chill beats", "lofi chill nhạc Việt học bài làm việc", "lofi hip hop study beats"),
+    "Nhạc Phim (OST)" to listOf("nhạc phim Việt Nam OST hay nhất", "OST phim Hàn Quốc hay nhất", "anime OST emotional hits"),
+    "K-Pop" to listOf("K-Pop top songs", "K-Pop hits mới nhất", "NewJeans aespa BLACKPINK BTS BIGBANG"),
+    "US-UK Pop" to listOf("US UK Pop hits", "The Weeknd Billie Eilish Taylor Swift Bruno Mars", "Billboard top pop songs"),
+    "EDM" to listOf("EDM dance hits", "Alan Walker Martin Garrix Avicii Illenium", "nhạc EDM sôi động hay nhất"),
+    "J-Pop / City Pop" to listOf("J-Pop anime hits", "YOASOBI Kenshi Yonezu Fujii Kaze", "Japanese city pop chill"),
+    "Rock" to listOf("Rock Việt alternative", "Bức Tường Ngọt Cá Hồi Hoang", "Linkin Park alternative rock hits"),
+    "Phonk / Gym" to listOf("Phonk drift", "Brazilian phonk bass boosted", "nhạc tập gym phonk cực cháy"),
 )
 
 val GENRE_LIST: List<String> = GENRE_QUERIES.keys.toList()

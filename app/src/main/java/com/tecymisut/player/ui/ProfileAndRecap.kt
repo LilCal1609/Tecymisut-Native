@@ -747,21 +747,34 @@ fun ProfileScreen(
                         Text(
                             text = if (cloud.session != null) "HỒ SƠ THÀNH VIÊN · ĐÃ BẢO MẬT" else "HỒ SƠ KHÁCH",
                             color = Color.White.copy(alpha = 0.72f),
-                            fontSize = 11.sp,
+                            fontSize = 10.5.sp,
                             fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.2.sp,
+                            letterSpacing = 1.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp),
                         )
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(Color.White.copy(alpha = 0.12f))
+                                .background(Color.White.copy(alpha = 0.14f))
+                                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
                                 .clickable { showColorPicker = !showColorPicker }
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                                .padding(horizontal = 9.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(Icons.Rounded.Palette, contentDescription = "Đổi màu nền thẻ", tint = OledColors.Accent, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Màu nền", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = "Màu nền",
+                                color = Color.White,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
                         }
                     }
                     Spacer(Modifier.height(14.dp))
@@ -1065,14 +1078,22 @@ fun ProfileScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("Thể loại yêu thích", color = OledColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "Thể loại yêu thích",
+                            color = OledColors.TextPrimary,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
                         TextButton(onClick = onEditGenres) {
-                            Text("Đổi gu", color = OledColors.Accent, fontWeight = FontWeight.Bold)
+                            Text("Đổi gu", color = OledColors.Accent, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                         }
                     }
                     if (profile.selectedGenres.isEmpty()) {
                         Text(
-                            text = "Chưa chọn thể loại nào. Bấm 'Đổi gu' để chọn V-Pop, New Wave, Cloud Rap...",
+                            text = "Chưa chọn thể loại nào. Bấm 'Đổi gu' để chọn V-Pop, R&B Việt, Rap Việt, Indie, Ballad...",
                             color = OledColors.TextSecondary,
                             fontSize = 13.sp,
                         )
