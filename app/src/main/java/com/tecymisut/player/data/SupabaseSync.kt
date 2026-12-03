@@ -202,8 +202,9 @@ class SupabaseSync(
             )
         }
         saveStoredState(_state.value)
-        libraryStore.applyGoogleAccountDefaults(session.displayName, session.avatarUrl, session.joinedAtMs)
+        // Kéo dữ liệu đã sao lưu từ đám mây TRƯỚC rồi mới điền tên/ảnh mặc định Google (tránh ghi đè tên/avatar đã đổi!)
         autoSyncOnStart(session)
+        libraryStore.applyGoogleAccountDefaults(session.displayName, session.avatarUrl, session.joinedAtMs)
     }
 
     private suspend fun autoSyncOnStart(initial: AuthSession) {
@@ -228,7 +229,7 @@ class SupabaseSync(
     private fun scheduleUpload(immediate: Boolean) {
         uploadJob?.cancel()
         uploadJob = scope.launch {
-            if (!immediate) delay(12_000L)
+            if (!immediate) delay(2_500L)
             uploadNow()
         }
     }
@@ -273,35 +274,67 @@ class SupabaseSync(
         }
     }
 
-    private fun uploadInternal(session: AuthSession) {
+    private suspend fun uploadInternal(session: AuthSession) {
+        // Nếu người dùng đã đổi ảnh đại diện cục bộ trên máy → tải lên kho ảnh công khai trước khi sao lưu đám mây
+        val currentAvatar = libraryStore.state.value.profile.avatarPath
+        if (!currentAvatar.isNullOrBlank() && !currentAvatar.startsWith("http", ignoreCase = true)) {
+            val localFile = File(currentAvatar)
+            if (localFile.exists() && localFile.length() in 1L..(4 * 1024 * 1024L)) {
+                val uploadedUrl = runCatching {
+                    SocialClient.uploadProfileAvatar(session.userId, localFile.readBytes())
+                }.getOrNull()
+                if (!uploadedUrl.isNullOrBlank()) {
+                    libraryStore.updateAvatarUrl(uploadedUrl)
+                }
+            }
+        }
+
         // Giữ nguyên các khóa của bản zyx cũ (nếu có) và chỉ cập nhật nhánh "native"
         val mergedData = JSONObject(serverRootCache.toString())
         val nativeJson = libraryStore.exportSnapshotJson()
-        // Không đẩy đường dẫn file nội bộ máy (/data/user/...) lên cloud; chỉ giữ URL ảnh công khai nếu có
+        // Chỉ đẩy URL ảnh công khai lên cloud (nếu vẫn còn đường dẫn nội bộ chưa upload được thì giữ nguyên ảnh cloud cũ nếu có)
         nativeJson.optJSONObject("profile")?.let { prof ->
             val av = prof.optString("avatarPath")
             if (av.isNotBlank() && !av.startsWith("http", ignoreCase = true)) {
-                prof.put("avatarPath", session.avatarUrl ?: JSONObject.NULL)
+                val prevCloudAv = serverRootCache.optJSONObject("native")?.optJSONObject("profile")?.optString("avatarPath")
+                    ?.takeIf { it.startsWith("http", ignoreCase = true) }
+                prof.put("avatarPath", prevCloudAv ?: session.avatarUrl ?: JSONObject.NULL)
             }
         }
         mergedData.put("native", nativeJson)
 
-        // Không gửi cột user_id vì RLS bảng library_backups chỉ cấp quyền insert/update(data, updated_at) và tự điền default auth.uid()
         val payload = JSONObject()
             .put("data", mergedData)
             .put("updated_at", Instant.now().toString())
+        val bodyStr = payload.toString()
 
-        val req = Request.Builder()
-            .url("$SUPABASE_URL/rest/v1/library_backups?on_conflict=user_id")
-            .post(payload.toString().toRequestBody(JSON_MEDIA))
+        // Dùng PATCH (chỉ ghi 2 cột data, updated_at được cấp GRANT UPDATE) trước → nếu chưa có dòng nào mới POST,
+        // tránh hoàn toàn lỗi HTTP 403 (42501) khi PostgREST chạy ON CONFLICT DO UPDATE!
+        val encUid = URLEncoder.encode(session.userId, "UTF-8")
+        val patchReq = Request.Builder()
+            .url("$SUPABASE_URL/rest/v1/library_backups?user_id=eq.$encUid&select=user_id")
+            .patch(bodyStr.toRequestBody(JSON_MEDIA))
             .header("apikey", SUPABASE_KEY)
             .header("Authorization", "Bearer ${session.accessToken}")
-            .header("Prefer", "resolution=merge-duplicates,return=minimal")
+            .header("Prefer", "return=representation")
             .build()
-        http.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) error("Sao lưu đám mây lỗi (HTTP ${resp.code})")
-            serverRootCache = mergedData
+        val updatedExisting = http.newCall(patchReq).execute().use { resp ->
+            if (!resp.isSuccessful) error("Sao lưu đám mây lỗi (PATCH HTTP ${resp.code})")
+            JSONArray(resp.body?.string().orEmpty()).length() > 0
         }
+        if (!updatedExisting) {
+            val postReq = Request.Builder()
+                .url("$SUPABASE_URL/rest/v1/library_backups")
+                .post(bodyStr.toRequestBody(JSON_MEDIA))
+                .header("apikey", SUPABASE_KEY)
+                .header("Authorization", "Bearer ${session.accessToken}")
+                .header("Prefer", "return=minimal")
+                .build()
+            http.newCall(postReq).execute().use { resp ->
+                if (!resp.isSuccessful) error("Sao lưu đám mây lỗi (POST HTTP ${resp.code})")
+            }
+        }
+        serverRootCache = mergedData
     }
 
     private fun exchangePkceCode(code: String): AuthSession {

@@ -398,6 +398,18 @@ class InnerTubeParserTest {
         assertEquals(listOf("vid2"), afterRemove.playlists.first().tracks.map { it.id })
         assertEquals(0, afterRemove.disliked.size)
 
+        // Gộp playlist cục bộ + cloud giữ nguyên bản cục bộ khi trùng ID và không mất playlist mới tạo
+        val mergedPls = LibraryStore.mergePlaylists(
+            local = listOf(com.tecymisut.player.model.UserPlaylist("pl1", "Chill Mới", listOf(tKeep))),
+            cloud = listOf(
+                com.tecymisut.player.model.UserPlaylist("pl1", "Chill Cũ", listOf(tSample, tKeep)),
+                com.tecymisut.player.model.UserPlaylist("pl2", "Rap Việt", listOf(tSample)),
+            ),
+        )
+        assertEquals(listOf("pl1", "pl2"), mergedPls.map { it.id })
+        assertEquals("Chill Mới", mergedPls.first().name)
+        assertEquals(listOf("vid2"), mergedPls.first().tracks.map { it.id })
+
         // Khi đang phát Playlist / Danh sách yêu thích: hết bài cuối phải quay vòng trong danh sách, không nhảy ra ngoài
         assertEquals(0, com.tecymisut.player.player.PlayerController.pickNextIndexInLockedList(2, listOf(0, 1, 2), shuffle = false))
         assertEquals(2, com.tecymisut.player.player.PlayerController.pickNextIndexInLockedList(1, listOf(0, 1, 2), shuffle = false))

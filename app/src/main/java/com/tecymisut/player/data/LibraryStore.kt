@@ -328,24 +328,39 @@ class LibraryStore(private val context: Context) {
         )
     }
 
-    fun saveAvatarFromUri(sourceUri: Uri) {
+    fun saveAvatarFromUri(sourceUri: Uri, cloudUserId: String? = null) {
         scope.launch {
             try {
                 // Đặt tên kèm timestamp để Coil tải ngay ảnh mới không dính cache cũ
                 val outFile = File(context.filesDir, "avatar_${System.currentTimeMillis()}.jpg")
-                context.contentResolver.openInputStream(sourceUri)?.use { input ->
-                    outFile.outputStream().use { output -> input.copyTo(output) }
-                } ?: return@launch
+                val rawBytes = context.contentResolver.openInputStream(sourceUri)?.use { it.readBytes() }
+                    ?: return@launch
+                outFile.writeBytes(rawBytes)
 
                 // Dọn ảnh avatar cũ của app trong filesDir
                 val oldPath = _state.value.profile.avatarPath
                 commit(_state.value.copy(profile = _state.value.profile.copy(avatarPath = outFile.absolutePath)))
-                if (!oldPath.isNullOrBlank() && oldPath != outFile.absolutePath) {
+                if (!oldPath.isNullOrBlank() && oldPath != outFile.absolutePath && !oldPath.startsWith("http", ignoreCase = true)) {
                     runCatching { File(oldPath).delete() }
+                }
+
+                // Tải ảnh đại diện lên đám mây (nếu đã đăng nhập Google) để không bao giờ mất ảnh khi cập nhật / cài lại
+                if (!cloudUserId.isNullOrBlank()) {
+                    val publicUrl = SocialClient.uploadProfileAvatar(cloudUserId, rawBytes)
+                    if (!publicUrl.isNullOrBlank()) {
+                        commit(_state.value.copy(profile = _state.value.profile.copy(avatarPath = publicUrl)))
+                    }
                 }
             } catch (_: Exception) {
             }
         }
+    }
+
+    fun updateAvatarUrl(publicUrl: String) {
+        if (publicUrl.isBlank()) return
+        val cur = _state.value
+        if (cur.profile.avatarPath == publicUrl) return
+        commit(cur.copy(profile = cur.profile.copy(avatarPath = publicUrl)))
     }
 
     fun addSearchHistory(query: String) {
@@ -393,21 +408,27 @@ class LibraryStore(private val context: Context) {
 
         val cp = cloud.profile
         val lp = cur.profile
-        val localAvatarExists = lp.avatarPath?.let { path ->
-            path.startsWith("http", ignoreCase = true) || File(path).exists()
-        } ?: false
+        val localIsCustomFile = !lp.avatarPath.isNullOrBlank() &&
+            !lp.avatarPath.startsWith("http", ignoreCase = true) &&
+            File(lp.avatarPath).exists()
+        val localIsCustomCloud = lp.avatarPath?.contains("/community_audio/avatars/", ignoreCase = true) == true
+        val cloudIsCustomCloud = cp.avatarPath?.contains("/community_audio/avatars/", ignoreCase = true) == true
         val mergedAvatar = when {
-            localAvatarExists -> lp.avatarPath
+            localIsCustomFile || localIsCustomCloud -> lp.avatarPath
+            cloudIsCustomCloud -> cp.avatarPath
+            !lp.avatarPath.isNullOrBlank() -> lp.avatarPath
             !cp.avatarPath.isNullOrBlank() -> cp.avatarPath
             else -> lp.avatarPath
         }
-        val mergedName = if (lp.name == "Cal" && cp.name.isNotBlank() && cp.name != "Cal") cp.name else lp.name
+        val localIsDefaultName = lp.name.isBlank() || lp.name == "Cal" || Regex("^user\\d{8}$").matches(lp.name)
+        val cloudIsCustomName = cp.name.isNotBlank() && cp.name != "Cal" && !Regex("^user\\d{8}$").matches(cp.name)
+        val mergedName = if (localIsDefaultName && cloudIsCustomName) cp.name else lp.name
         val mergedGenres = (lp.selectedGenres + cp.selectedGenres).distinct()
         val mergedOnboarded = lp.onboardingDone || cp.onboardingDone || mergedGenres.isNotEmpty()
         val mergedUiStyle = if (lp.uiStyle == UiStyle.DEFAULT && cp.uiStyle != UiStyle.DEFAULT) cp.uiStyle else lp.uiStyle
         val mergedJoined = listOf(lp.joinedAtMs, cp.joinedAtMs).filter { it > 0L }.minOrNull() ?: System.currentTimeMillis()
 
-        val mergedPlaylists = (cur.playlists + cloud.playlists).distinctBy { it.id }
+        val mergedPlaylists = mergePlaylists(cur.playlists, cloud.playlists)
         val mergedLinked = (cur.linkedCollections + cloud.linkedCollections).distinctBy { it.sourceUrl.trim().lowercase() }
         val next = LibrarySnapshot(
             liked = mergedLiked.filterNot { it.id in dislikedSet },
@@ -481,6 +502,16 @@ class LibraryStore(private val context: Context) {
     }
 
     companion object {
+        /** Gộp danh sách phát từ máy & đám mây: ưu tiên bản cục bộ khi trùng ID và giữ nguyên toàn bộ playlist đã tạo. */
+        internal fun mergePlaylists(local: List<UserPlaylist>, cloud: List<UserPlaylist>): List<UserPlaylist> {
+            val map = LinkedHashMap<String, UserPlaylist>()
+            local.forEach { map[it.id] = it }
+            cloud.forEach { cp ->
+                if (cp.id !in map) map[cp.id] = cp
+            }
+            return map.values.toList()
+        }
+
         /** Pure helper: gỡ đúng 1 bài ra khỏi playlist chỉ định mà giữ nguyên danh sách disliked/liked. */
         internal fun removeTrackFromPlaylistSnapshot(
             snapshot: LibrarySnapshot,

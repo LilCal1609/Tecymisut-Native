@@ -69,7 +69,9 @@ class MainActivity : ComponentActivity() {
     private val avatarPicker = registerForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
-        if (uri != null) libraryStore.saveAvatarFromUri(uri)
+        if (uri != null) {
+            libraryStore.saveAvatarFromUri(uri, supabaseSync.state.value.session?.userId)
+        }
     }
 
     private val communityAudioPicker = registerForActivityResult(
@@ -164,7 +166,10 @@ class MainActivity : ComponentActivity() {
                     onClearPickedCommunityAudio = { pickedCommunityAudioUri = null },
                     onSignInGoogle = { supabaseSync.launchGoogleSignIn(this) },
                     onRequestBiometricUnlock = ::launchDeviceCredentialUnlock,
-                    onInstallUpdate = { appUpdater.downloadAndInstall(this) },
+                    onInstallUpdate = {
+                        supabaseSync.flushOnBackground()
+                        appUpdater.downloadAndInstall(this)
+                    },
                 )
             }
         }

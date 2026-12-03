@@ -143,6 +143,26 @@ object SocialClient {
             }.getOrDefault(false)
         }
 
+    /** Tải ảnh đại diện (JPEG đã nén nhẹ) lên kho công khai để giữ nguyên avatar sau mỗi lần cập nhật / đổi máy. */
+    suspend fun uploadProfileAvatar(userId: String, jpegBytes: ByteArray): String? = withContext(Dispatchers.IO) {
+        if (jpegBytes.isEmpty() || jpegBytes.size > 4 * 1024 * 1024) return@withContext null
+        val token = ensureSocialToken() ?: return@withContext null
+        val safeUid = userId.replace(Regex("[^a-zA-Z0-9_-]"), "").ifBlank { "user" }
+        val storagePath = "avatars/${safeUid}_${System.currentTimeMillis()}.jpg"
+        runCatching {
+            val req = Request.Builder()
+                .url("$SOCIAL_URL/storage/v1/object/community_audio/$storagePath")
+                .post(jpegBytes.toRequestBody("image/jpeg".toMediaType()))
+                .header("apikey", SOCIAL_KEY)
+                .header("Authorization", "Bearer $token")
+                .header("x-upsert", "true")
+                .build()
+            http.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) "$SOCIAL_URL/storage/v1/object/public/community_audio/$storagePath" else null
+            }
+        }.getOrNull()
+    }
+
     // ---- 1. Nhạc cộng đồng & Kho Beat ----
     suspend fun fetchCommunityTracks(kind: CommunityKind? = null, limit: Int = 30): List<CommunityUpload> =
         withContext(Dispatchers.IO) {
