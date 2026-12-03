@@ -315,7 +315,8 @@ class YouTubeWatchSync(context: Context) {
         private val YT_ID_REGEX = Regex("^[A-Za-z0-9_-]{11}$")
         private val rng = SecureRandom()
 
-        internal fun isYouTubeVideoId(id: String): Boolean = YT_ID_REGEX.matches(id)
+        internal fun isYouTubeVideoId(id: String): Boolean =
+            !id.startsWith("local_") && !id.startsWith("comm_") && YT_ID_REGEX.matches(id)
 
         internal fun extractSapisid(cookieHeader: String): String? {
             if (cookieHeader.isBlank()) return null
