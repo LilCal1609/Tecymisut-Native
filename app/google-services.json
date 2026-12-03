@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "978156040427",
+    "project_id": "tecymisut-player-app-acf50",
+    "storage_bucket": "tecymisut-player-app-acf50.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:978156040427:android:3929bfdf1b2e135a5f4eae",
+        "android_client_info": {
+          "package_name": "com.tecymisut.player"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAuWgo-cJJ16oXbvVKEgwtSzxWieBoukCI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

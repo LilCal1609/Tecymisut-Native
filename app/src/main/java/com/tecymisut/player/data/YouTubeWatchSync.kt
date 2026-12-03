@@ -253,6 +253,8 @@ class YouTubeWatchSync(context: Context) {
      * kèm đầy đủ playbackTracking (videostatsPlaybackUrl + videostatsWatchtimeUrl), không bị UNPLAYABLE như WEB_REMIX.
      */
     private fun fetchTrackingUrls(videoId: String, cookie: String, sapisid: String): TrackingUrls? {
+        val androidVer = FirebaseTelemetry.ytAndroidClientVersion()
+        val androidUa = "com.google.android.youtube/$androidVer (Linux; U; Android 14) gzip"
         val body = JSONObject()
             .put("videoId", videoId)
             .put(
@@ -261,7 +263,7 @@ class YouTubeWatchSync(context: Context) {
                     "client",
                     JSONObject()
                         .put("clientName", "ANDROID")
-                        .put("clientVersion", ANDROID_CLIENT_VERSION)
+                        .put("clientVersion", androidVer)
                         .put("androidSdkVersion", 34)
                         .put("hl", "vi")
                         .put("gl", "VN"),
@@ -275,8 +277,8 @@ class YouTubeWatchSync(context: Context) {
                 .url("$YT_WWW_ORIGIN/youtubei/v1/player?prettyPrint=false")
                 .post(body.toRequestBody(JSON_MEDIA))
                 .header("X-YouTube-Client-Name", "3")
-                .header("X-YouTube-Client-Version", ANDROID_CLIENT_VERSION)
-                .header("User-Agent", ANDROID_UA)
+                .header("X-YouTube-Client-Version", androidVer)
+                .header("User-Agent", androidUa)
             if (withAuth) {
                 reqBuilder
                     .header("Cookie", cookie)

@@ -84,5 +84,14 @@
                 <action android:name="com.vivo.musicwidgetmix.support.service" />
             </intent-filter>
         </service>
+
+        <!-- Firebase Cloud Messaging (nhận thông báo đẩy khi app đã đóng) -->
+        <service
+            android:name=".data.TecymisutMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

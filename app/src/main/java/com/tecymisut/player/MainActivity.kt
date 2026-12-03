@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.tecymisut.player.data.AppUpdater
+import com.tecymisut.player.data.FirebaseTelemetry
 import com.tecymisut.player.data.LibraryStore
 import com.tecymisut.player.data.LocalMusicScanner
 import com.tecymisut.player.data.SecurityManager
@@ -121,6 +122,7 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        FirebaseTelemetry.init(applicationContext)
         libraryStore = LibraryStore(applicationContext)
         securityManager = SecurityManager(applicationContext)
         supabaseSync = SupabaseSync(applicationContext, libraryStore, securityManager)

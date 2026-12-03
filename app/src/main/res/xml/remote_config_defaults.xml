@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<defaultsMap>
+    <entry>
+        <key>yt_android_client_version</key>
+        <value>20.10.38</value>
+    </entry>
+    <entry>
+        <key>yt_web_remix_version</key>
+        <value>1.20261101.01.00</value>
+    </entry>
+    <entry>
+        <key>announcement_banner</key>
+        <value></value>
+    </entry>
+</defaultsMap>
