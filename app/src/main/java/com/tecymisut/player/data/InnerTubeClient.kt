@@ -62,8 +62,9 @@ object InnerTubeClient {
     internal fun sortAddressesIpv4First(addresses: List<InetAddress>): List<InetAddress> =
         addresses.sortedBy { if (it is Inet4Address) 0 else 1 }
 
-    private val ipv4FirstDns = Dns { hostname ->
-        sortAddressesIpv4First(Dns.SYSTEM.lookup(hostname))
+    private val ipv4FirstDns = object : Dns {
+        override fun lookup(hostname: String): List<InetAddress> =
+            sortAddressesIpv4First(Dns.SYSTEM.lookup(hostname))
     }
 
     val httpClient: OkHttpClient = OkHttpClient.Builder()
