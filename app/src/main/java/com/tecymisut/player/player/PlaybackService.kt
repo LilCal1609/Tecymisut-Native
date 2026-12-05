@@ -2,6 +2,7 @@ package com.tecymisut.player.player
 
 import android.app.Notification
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.os.IBinder
@@ -11,7 +12,14 @@ import androidx.media3.common.C
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.database.StandaloneDatabaseProvider
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.CacheWriter
+import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
+import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
@@ -29,8 +37,12 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.tecymisut.player.MainActivity
 import com.tecymisut.player.R
 import com.tecymisut.player.data.InnerTubeClient
+import com.tecymisut.player.data.ResolvedStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Request
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -45,6 +57,78 @@ object StreamHeaderRegistry {
     }
 
     fun userAgentFor(url: String): String = map[url] ?: InnerTubeClient.DEFAULT_USER_AGENT
+}
+
+/**
+ * Bộ nhớ đệm âm thanh 50 MB (LRU) dùng chung giữa ExoPlayer và tiến trình làm ấm bài kế tiếp:
+ * - Tải sẵn 384 KB đầu (~5 giây nhạc + header MP4) của bài kế tiếp trong danh sách ngay lúc bài hiện tại đang phát.
+ * - Khi chuyển bài / bấm Next, ExoPlayer đọc thẳng từ bộ nhớ máy (< 50ms) thay vì đợi mạng.
+ */
+@OptIn(UnstableApi::class)
+object PlaybackAudioCache {
+    private const val MAX_CACHE_BYTES = 50L * 1024L * 1024L
+    private const val PREWARM_BYTES = 384L * 1024L
+
+    @Volatile
+    private var simpleCache: SimpleCache? = null
+
+    fun cacheKeyFor(videoId: String): String = "yt_v1_$videoId"
+
+    @Synchronized
+    private fun getCache(context: Context): SimpleCache {
+        simpleCache?.let { return it }
+        val appCtx = context.applicationContext
+        val dir = File(appCtx.cacheDir, "audio_stream_cache")
+        return SimpleCache(
+            dir,
+            LeastRecentlyUsedCacheEvictor(MAX_CACHE_BYTES),
+            StandaloneDatabaseProvider(appCtx),
+        ).also { simpleCache = it }
+    }
+
+    fun buildOkHttpUpstream(context: Context): DataSource.Factory {
+        val dynamicCallFactory = Call.Factory { request: Request ->
+            val ua = StreamHeaderRegistry.userAgentFor(request.url.toString())
+            val req = request.newBuilder().header("User-Agent", ua).build()
+            InnerTubeClient.playbackHttpClient.newCall(req)
+        }
+        val httpFactory = OkHttpDataSource.Factory(dynamicCallFactory)
+        return DefaultDataSource.Factory(context.applicationContext, httpFactory)
+    }
+
+    fun buildCacheDataSourceFactory(context: Context, upstreamFactory: DataSource.Factory): CacheDataSource.Factory =
+        CacheDataSource.Factory()
+            .setCache(getCache(context))
+            .setUpstreamDataSourceFactory(upstreamFactory)
+            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+
+    fun evict(context: Context, videoId: String) {
+        runCatching {
+            getCache(context).removeResource(cacheKeyFor(videoId))
+        }
+    }
+
+    /** Tải sẵn 384 KB đầu của bài kế tiếp vào SimpleCache (bỏ qua ngay nếu đã nằm sẵn trong cache). */
+    suspend fun prewarmTrack(context: Context, videoId: String, stream: ResolvedStream) {
+        if (stream.isHls) return
+        withContext(Dispatchers.IO) {
+            runCatching {
+                StreamHeaderRegistry.register(stream.url, stream.userAgent)
+                val cache = getCache(context)
+                val key = cacheKeyFor(videoId)
+                if (cache.getCachedBytes(key, 0L, PREWARM_BYTES) >= PREWARM_BYTES) return@runCatching
+                val dataSource = buildCacheDataSourceFactory(context, buildOkHttpUpstream(context))
+                    .createDataSourceForDownloading()
+                val spec = DataSpec.Builder()
+                    .setUri(stream.url)
+                    .setKey(key)
+                    .setPosition(0L)
+                    .setLength(PREWARM_BYTES)
+                    .build()
+                CacheWriter(dataSource, spec, ByteArray(16 * 1024), null).cache()
+            }
+        }
+    }
 }
 
 /**
@@ -120,26 +204,22 @@ class PlaybackService : MediaSessionService() {
         }
         setMediaNotificationProvider(islandAwareProvider)
 
-        val dynamicCallFactory = Call.Factory { request: Request ->
-            val ua = StreamHeaderRegistry.userAgentFor(request.url.toString())
-            val req = request.newBuilder().header("User-Agent", ua).build()
-            InnerTubeClient.httpClient.newCall(req)
-        }
-        val httpFactory = OkHttpDataSource.Factory(dynamicCallFactory)
-        val dataSourceFactory = DefaultDataSource.Factory(this, httpFactory)
+        val upstreamFactory = PlaybackAudioCache.buildOkHttpUpstream(this)
+        val cacheDataSourceFactory = PlaybackAudioCache.buildCacheDataSourceFactory(this, upstreamFactory)
 
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
 
-        // Giảm ngưỡng đệm khởi phát (600ms thay vì 2500ms mặc định) + tắt giải mã video để bấm bài phát tức thì
+        // Giảm ngưỡng đệm khởi phát (450ms thay vì 2500ms mặc định) + đọc qua SimpleCache 50MB + tắt giải mã video để chuyển bài tức thì
         val fastLoadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(15_000, 50_000, 600, 1_200)
+            .setBufferDurationsMs(15_000, 50_000, 450, 1_000)
+            .setPrioritizeTimeOverSizeThresholds(true)
             .build()
 
         val exoPlayer = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(cacheDataSourceFactory))
             .setLoadControl(fastLoadControl)
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)

@@ -112,6 +112,8 @@ class PlayerController(
     private var pendingFadeIn: Boolean = false
     private var loadingTrackId: String? = null
     private var handledEndForTrackId: String? = null
+    private var plannedNextIndex: Int? = null
+    private var retriedErrorTrackId: String? = null
 
     // Theo dõi thời gian nghe thật của bài đang phát để ghi vào thống kê / Recap
     private var trackedSong: Track? = null
@@ -176,8 +178,17 @@ class PlayerController(
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            _uiState.value.currentTrack?.let { t ->
-                if (t.source == TrackSource.YOUTUBE) InnerTubeClient.invalidateCachedStream(t.id)
+            val cur = _uiState.value.currentTrack
+            if (cur != null && cur.source == TrackSource.YOUTUBE) {
+                InnerTubeClient.invalidateCachedStream(cur.id)
+                PlaybackAudioCache.evict(context, cur.id)
+                // Tự thử lại 1 lần âm thầm với link mới nếu link cũ hết hạn / đổi mạng Wi-Fi ↔ 4G bị 403
+                if (retriedErrorTrackId != cur.id) {
+                    retriedErrorTrackId = cur.id
+                    _uiState.update { it.copy(isBuffering = true, error = null) }
+                    startLoading(cur)
+                    return
+                }
             }
             _uiState.update {
                 it.copy(
@@ -321,6 +332,8 @@ class PlayerController(
         autoplayJob = null
         loadingTrackId = track.id
         handledEndForTrackId = null
+        plannedNextIndex = null
+        retriedErrorTrackId = null
         // Khoá fade cuối bài cho đến khi bài mới thực sự nạp vào ExoPlayer (tránh bài cũ kích chuyển bài 2-3 lần)
         endFadeTriggered = true
         trackedSong = track
@@ -395,12 +408,14 @@ class PlayerController(
         val disliked = libraryStore.state.value.dislikedIds
         val candidates = st.queue.indices.filter { st.queue[it].id !in disliked }
         if (candidates.isEmpty()) return
-        val nextIdx = if (st.shuffle && candidates.size > 1) {
+        val preplanned = plannedNextIndex?.takeIf { it in candidates && (candidates.size == 1 || it != st.currentIndex) }
+        val nextIdx = preplanned ?: if (st.shuffle && candidates.size > 1) {
             val others = candidates.filter { it != st.currentIndex }
             others[Random.nextInt(others.size)]
         } else {
             candidates.firstOrNull { it > st.currentIndex } ?: candidates.first()
         }
+        plannedNextIndex = null
         playAtIndex(nextIdx)
     }
 
@@ -429,7 +444,9 @@ class PlayerController(
     }
 
     fun toggleShuffle() {
+        plannedNextIndex = null
         _uiState.update { it.copy(shuffle = !it.shuffle) }
+        prefetchNextTrack()
     }
 
     fun cycleRepeatMode() {
@@ -481,11 +498,13 @@ class PlayerController(
                 val eligible = st.queue.indices.filter { st.queue[it].id !in disliked }
                 // Khi đang phát Playlist / Yêu thích / Album: TUYỆT ĐỐI giữ nguyên trong danh sách, không bao giờ nhảy bài ngoài!
                 if (queueOrigin != QueueOrigin.AUTO_RADIO) {
-                    val lockedNext = pickNextIndexInLockedList(
+                    val preplanned = plannedNextIndex?.takeIf { it in eligible && (eligible.size == 1 || it != st.currentIndex) }
+                    val lockedNext = preplanned ?: pickNextIndexInLockedList(
                         currentIndex = st.currentIndex,
                         eligibleIndices = eligible,
                         shuffle = st.shuffle,
                     )
+                    plannedNextIndex = null
                     if (lockedNext != null) {
                         playAtIndex(lockedNext)
                     } else {
@@ -611,6 +630,8 @@ class PlayerController(
                     .setMediaMetadata(quickMeta)
                 if (isHls) {
                     itemBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
+                } else if (track.source == TrackSource.YOUTUBE) {
+                    itemBuilder.setCustomCacheKey(PlaybackAudioCache.cacheKeyFor(track.id))
                 }
 
                 c.setMediaItem(itemBuilder.build())
@@ -749,11 +770,44 @@ class PlayerController(
     private fun prefetchNextTrack() {
         val st = _uiState.value
         val disliked = libraryStore.state.value.dislikedIds
-        val nextTrack = st.queue.drop(st.currentIndex + 1).firstOrNull { it.id !in disliked } ?: return
-        if (nextTrack.source != TrackSource.YOUTUBE) return
+        val eligible = st.queue.indices.filter { st.queue[it].id !in disliked }
+        if (eligible.isEmpty()) return
+
+        // Nếu đang bật trộn bài: chọn sẵn trước chỉ mục bài tiếp theo để prefetch + pre-warm đúng bài đó (0ms khi chuyển!)
+        if (st.shuffle && eligible.size > 1) {
+            val validPlanned = plannedNextIndex?.takeIf { it in eligible && it != st.currentIndex }
+            plannedNextIndex = validPlanned ?: eligible.filter { it != st.currentIndex }.let { others ->
+                others[Random.nextInt(others.size)]
+            }
+        } else {
+            plannedNextIndex = null
+        }
+
+        val upcomingIndices = planUpcomingIndices(
+            currentIndex = st.currentIndex,
+            eligibleIndices = eligible,
+            shuffle = st.shuffle,
+            lockedList = queueOrigin != QueueOrigin.AUTO_RADIO || st.repeatMode == RepeatMode.ALL,
+            plannedShuffleIndex = plannedNextIndex,
+            maxCount = 2,
+        )
+        val upcomingTracks = upcomingIndices
+            .mapNotNull { st.queue.getOrNull(it) }
+            .filter { it.source == TrackSource.YOUTUBE }
+        if (upcomingTracks.isEmpty()) return
+
         prefetchJob?.cancel()
         prefetchJob = scope.launch(Dispatchers.IO) {
-            runCatching { InnerTubeClient.resolveStream(nextTrack.id) }
+            // Bài kế tiếp #1: giải mã link + tải sẵn 384 KB đầu vào SimpleCache để chuyển bài lên tiếng tức thì (< 50ms)
+            val first = upcomingTracks.first()
+            val firstStream = runCatching { InnerTubeClient.resolveStream(first.id) }.getOrNull()
+            if (firstStream != null) {
+                PlaybackAudioCache.prewarmTrack(context, first.id, firstStream)
+            }
+            // Bài kế tiếp #2: giải mã sẵn URL vào streamCache để bấm Next liên tục không bị khựng
+            upcomingTracks.getOrNull(1)?.let { second ->
+                runCatching { InnerTubeClient.resolveStream(second.id) }
+            }
         }
     }
 
@@ -896,6 +950,34 @@ class PlayerController(
             if (playerMediaId != currentTrackId) return false
             if (handledEndForTrackId == currentTrackId) return false
             return true
+        }
+
+        /** Lên danh sách tối đa 2 chỉ mục bài kế tiếp để prefetch & làm ấm cache (hỗ trợ cả trộn bài & quay vòng cuối playlist). */
+        internal fun planUpcomingIndices(
+            currentIndex: Int,
+            eligibleIndices: List<Int>,
+            shuffle: Boolean,
+            lockedList: Boolean,
+            plannedShuffleIndex: Int?,
+            maxCount: Int = 2,
+        ): List<Int> {
+            if (eligibleIndices.isEmpty() || maxCount <= 0) return emptyList()
+            val out = LinkedHashSet<Int>()
+            if (shuffle && plannedShuffleIndex != null && plannedShuffleIndex in eligibleIndices && plannedShuffleIndex != currentIndex) {
+                out.add(plannedShuffleIndex)
+            }
+            val after = eligibleIndices.filter { it > currentIndex }
+            for (idx in after) {
+                if (out.size >= maxCount) break
+                out.add(idx)
+            }
+            if (lockedList && out.size < maxCount) {
+                for (idx in eligibleIndices) {
+                    if (out.size >= maxCount) break
+                    if (idx != currentIndex) out.add(idx)
+                }
+            }
+            return out.toList()
         }
 
         /** Chọn chỉ mục bài kế tiếp khi đang phát trong Playlist / Yêu thích / Album (luôn ở trong danh sách, không nhảy ra ngoài). */

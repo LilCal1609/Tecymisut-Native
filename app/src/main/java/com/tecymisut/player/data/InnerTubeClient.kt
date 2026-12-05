@@ -4,11 +4,15 @@ import com.tecymisut.player.model.AlbumItem
 import com.tecymisut.player.model.HomeSection
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.TrackSource
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
+import okhttp3.Dns
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -24,6 +28,8 @@ import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import java.io.IOException
+import java.net.Inet4Address
+import java.net.InetAddress
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -45,17 +51,50 @@ object InnerTubeClient {
         "Mozilla/5.0 (Windows NT 10.0; rv:128.0) Gecko/20100101 Firefox/128.0"
 
     private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
-    private const val STREAM_TTL_MS = 2L * 60L * 60L * 1000L
+    private const val STREAM_TTL_MS = 90L * 60L * 1000L
 
     private data class CachedStream(val stream: ResolvedStream, val atMs: Long)
 
+    /**
+     * Ưu tiên IPv4 trước IPv6 (vẫn giữ IPv6 làm dự phòng cho mạng thuần IPv6) để tránh lỗi
+     * nhiều node CDN *.googlevideo.com tại VN treo 10–15s khi kết nối IPv6 trước khi fallback sang IPv4 (~30ms).
+     */
+    internal fun sortAddressesIpv4First(addresses: List<InetAddress>): List<InetAddress> =
+        addresses.sortedBy { if (it is Inet4Address) 0 else 1 }
+
+    private val ipv4FirstDns = Dns { hostname ->
+        sortAddressesIpv4First(Dns.SYSTEM.lookup(hostname))
+    }
+
     val httpClient: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
+        .dns(ipv4FirstDns)
+        .dispatcher(Dispatcher().apply {
+            maxRequests = 64
+            maxRequestsPerHost = 16
+        })
+        .connectionPool(ConnectionPool(12, 5, TimeUnit.MINUTES))
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(12, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
+        .followRedirects(true)
+        .build()
+
+    /** Client tách riêng cho ExoPlayer & pre-warm nhạc để lyrics / ảnh bìa / sync nền không bao giờ giành slot kết nối. */
+    val playbackHttpClient: OkHttpClient = OkHttpClient.Builder()
+        .dns(ipv4FirstDns)
+        .dispatcher(Dispatcher().apply {
+            maxRequests = 32
+            maxRequestsPerHost = 12
+        })
+        .connectionPool(ConnectionPool(10, 5, TimeUnit.MINUTES))
+        .connectTimeout(4, TimeUnit.SECONDS)
+        .readTimeout(12, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
         .followRedirects(true)
         .build()
 
     private val streamCache = ConcurrentHashMap<String, CachedStream>()
+    private val inFlightResolves = ConcurrentHashMap<String, CompletableDeferred<ResolvedStream>>()
 
     @Volatile
     private var newPipeInitialized = false
@@ -537,50 +576,76 @@ object InnerTubeClient {
         "nhac viet", "v-pop", "rap viet",
     )
 
-    /** Gọi nhanh InnerTube ANDROID (~200ms) để lấy luồng MP4 progressive (itag 18, AAC 44.1kHz stereo, không dính 403 poToken). */
-    private fun fetchAndroidProgressiveMp4(videoId: String): ResolvedStream? = runCatching {
-        val androidUa = "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip"
-        val androidBody = JSONObject()
-            .put("videoId", videoId)
-            .put(
-                "context",
-                JSONObject().put(
-                    "client",
-                    JSONObject()
-                        .put("clientName", "ANDROID")
-                        .put("clientVersion", "20.10.38")
-                        .put("androidSdkVersion", 34)
-                        .put("hl", "vi")
-                        .put("gl", "VN")
+    /** Gọi nhanh InnerTube ANDROID (~250ms) để lấy luồng MP4 progressive (itag 18, AAC 44.1kHz stereo, không dính 403 poToken). */
+    private fun fetchAndroidProgressiveMp4(videoId: String): ResolvedStream? {
+        val ver = FirebaseTelemetry.ytAndroidClientVersion()
+        val androidUa = "com.google.android.youtube/$ver (Linux; U; Android 14) gzip"
+        // Đôi lúc phản hồi đầu của ANDROID thiếu streamingData.formats; thử lại nhanh 1 lần (~250ms) trước khi rơi xuống NewPipe (5–12s)
+        repeat(2) {
+            val found = runCatching {
+                val androidBody = JSONObject()
+                    .put("videoId", videoId)
+                    .put(
+                        "context",
+                        JSONObject().put(
+                            "client",
+                            JSONObject()
+                                .put("clientName", "ANDROID")
+                                .put("clientVersion", ver)
+                                .put("androidSdkVersion", 34)
+                                .put("hl", "vi")
+                                .put("gl", "VN")
+                        )
+                    )
+                    .put("contentCheckOk", true)
+                    .put("racyCheckOk", true)
+                val root = postJson(
+                    url = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
+                    body = androidBody,
+                    headers = mapOf(
+                        "User-Agent" to androidUa,
+                        "X-YouTube-Client-Name" to "3",
+                        "X-YouTube-Client-Version" to ver,
+                    ),
                 )
-            )
-            .put("contentCheckOk", true)
-            .put("racyCheckOk", true)
-        val root = postJson(
-            url = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
-            body = androidBody,
-            headers = mapOf(
-                "User-Agent" to androidUa,
-                "X-YouTube-Client-Name" to "3",
-                "X-YouTube-Client-Version" to "20.10.38",
-            ),
-        )
-        parseProgressiveMp4Url(root)?.let { url ->
-            ResolvedStream(url = url, userAgent = androidUa, mimeType = "audio/mp4", isHls = false)
+                parseProgressiveMp4Url(root)?.let { url ->
+                    ResolvedStream(url = url, userAgent = androidUa, mimeType = "audio/mp4", isHls = false)
+                }
+            }.getOrNull()
+            if (found != null) return found
         }
-    }.getOrNull()
+        return null
+    }
 
-    suspend fun resolveStream(videoId: String): ResolvedStream = withContext(Dispatchers.IO) {
+    suspend fun resolveStream(videoId: String): ResolvedStream {
         val now = System.currentTimeMillis()
         streamCache[videoId]?.let { cached ->
-            if (now - cached.atMs < STREAM_TTL_MS) return@withContext cached.stream
+            if (now - cached.atMs < STREAM_TTL_MS) return cached.stream
         }
 
-        // Đường nhanh (~200ms): lấy trực tiếp luồng AAC/MP4 qua InnerTube ANDROID (ExoPlayer tự tắt giải mã video)
-        fetchAndroidProgressiveMp4(videoId)?.let { fast ->
-            streamCache[videoId] = CachedStream(fast, now)
-            return@withContext fast
+        // Gộp các yêu cầu trùng lặp (vd prefetch đang tải bài kế thì người dùng bấm Next đúng bài đó → chờ chung 1 kết quả, không tải 2 lần!)
+        val newDeferred = CompletableDeferred<ResolvedStream>()
+        val existing = inFlightResolves.putIfAbsent(videoId, newDeferred)
+        if (existing != null) {
+            return existing.await()
         }
+
+        return try {
+            val resolved = withContext(Dispatchers.IO) { resolveStreamUncached(videoId) }
+            streamCache[videoId] = CachedStream(resolved, System.currentTimeMillis())
+            newDeferred.complete(resolved)
+            resolved
+        } catch (t: Throwable) {
+            newDeferred.completeExceptionally(t)
+            throw t
+        } finally {
+            inFlightResolves.remove(videoId, newDeferred)
+        }
+    }
+
+    private fun resolveStreamUncached(videoId: String): ResolvedStream {
+        // Đường nhanh (~250ms): lấy trực tiếp luồng AAC/MP4 qua InnerTube ANDROID (ExoPlayer tự tắt giải mã video)
+        fetchAndroidProgressiveMp4(videoId)?.let { return it }
 
         // Dự phòng đầy đủ qua NewPipe Extractor nếu bài yêu cầu giải mã chữ ký riêng
         ensureNewPipe()
@@ -595,7 +660,7 @@ object InnerTubeClient {
                 s.averageBitrate * 1000 + bonus
             }
 
-        val resolved = when {
+        return when {
             bestAudio != null -> ResolvedStream(
                 url = bestAudio.content,
                 userAgent = DEFAULT_USER_AGENT,
@@ -623,9 +688,6 @@ object InnerTubeClient {
             )
             else -> throw IOException("Không tìm thấy luồng phát khả dụng cho bài này")
         }
-
-        streamCache[videoId] = CachedStream(resolved, now)
-        resolved
     }
 
     /** Trích URL MP4 progressive có sẵn luồng âm thanh AAC (ưu tiên itag 18 nhẹ nhất) từ phản hồi InnerTube player. */

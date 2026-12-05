@@ -481,6 +481,21 @@ class InnerTubeParserTest {
         assertEquals(false, com.tecymisut.player.player.PlayerController.shouldHandleTrackEnd(null, "vid1", "vid2", null))
         assertEquals(false, com.tecymisut.player.player.PlayerController.shouldHandleTrackEnd(null, "vid1", "vid1", "vid1"))
 
+        // Ưu tiên IPv4 trước IPv6 cho DNS (chống treo 15s IPv6 trên CDN googlevideo VN) + lập lịch prefetch 2 bài (trộn bài & quay vòng cuối playlist)
+        val ipv6 = java.net.InetAddress.getByName("2405:4800:100:1c::c")
+        val ipv4 = java.net.InetAddress.getByName("42.119.210.204")
+        val sortedAddrs = InnerTubeClient.sortAddressesIpv4First(listOf(ipv6, ipv4))
+        assertEquals(ipv4, sortedAddrs.first())
+        assertEquals(ipv6, sortedAddrs.last())
+        assertEquals(
+            listOf(0, 1),
+            com.tecymisut.player.player.PlayerController.planUpcomingIndices(2, listOf(0, 1, 2), shuffle = false, lockedList = true, plannedShuffleIndex = null),
+        )
+        assertEquals(
+            listOf(4, 2),
+            com.tecymisut.player.player.PlayerController.planUpcomingIndices(1, listOf(0, 1, 2, 3, 4), shuffle = true, lockedList = true, plannedShuffleIndex = 4),
+        )
+
         // Giới hạn 200 bài cho Playlist & Tuyển tập + trích continuation token phân trang YouTube + bỏ bài không thích khỏi Tuyển tập
         assertEquals(200, LibraryStore.MAX_PLAYLIST_TRACKS)
         assertEquals(200, LibraryStore.MAX_COLLECTION_TRACKS)
