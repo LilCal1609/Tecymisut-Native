@@ -873,9 +873,10 @@ fun SettingsScreen(
                                         )
                                         Text(
                                             text = if (ytSyncState.connected) {
-                                                "Đã kết nối · ${ytSyncState.syncedPlays} lượt nghe đã tính"
+                                                val acc = ytSyncState.accountName?.let { "$it · " }.orEmpty()
+                                                "Đã kết nối · $acc${ytSyncState.syncedPlays} lượt nghe đã tính"
                                             } else {
-                                                "Tính lịch sử & thời gian nghe vào YT"
+                                                "Ghi lịch sử & thời gian nghe vào tài khoản YT"
                                             },
                                             color = if (ytSyncState.connected) OledColors.Accent else OledColors.TextSecondary,
                                             fontSize = 11.5.sp,
@@ -968,9 +969,9 @@ fun SettingsScreen(
                                     )
                                     Text(
                                         text = if (ytSyncState.spotifyConnected) {
-                                            "Đã kết nối · Sẵn sàng nhập Playlist & Album"
+                                            "Đã kết nối · Nhập tới 200 bài từ Playlist / Album Spotify"
                                         } else {
-                                            "Kết nối để nhập nhanh Playlist / Album Spotify"
+                                            "Kết nối để nhập nhanh tới 200 bài từ Spotify"
                                         },
                                         color = if (ytSyncState.spotifyConnected) Color(0xFF1DB954) else OledColors.TextSecondary,
                                         fontSize = 11.5.sp,
@@ -979,6 +980,12 @@ fun SettingsScreen(
                                     )
                                 }
                             }
+                            Text(
+                                text = "Lưu ý: Spotify chỉ tính giờ Wrapped khi phát trực tiếp trên app Spotify (quy định DRM bản quyền). Thời gian nghe bài Spotify trên Tecymisut vẫn được tính đủ 100% vào Recap Tháng/Năm & Bảng xếp hạng Tecymisut.",
+                                color = OledColors.TextSecondary,
+                                fontSize = 11.sp,
+                                lineHeight = 15.sp,
+                            )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),

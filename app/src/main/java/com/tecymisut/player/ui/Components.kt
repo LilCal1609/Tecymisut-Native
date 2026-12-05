@@ -1504,13 +1504,25 @@ fun FullPlayerSheet(
                     ) { stage ->
                         if (stage == PlayerMode.QUEUE) {
                             Column(modifier = Modifier.fillMaxSize()) {
-                                Text(
-                                    text = "${str.queue} (${playback.queue.size})",
-                                    color = OledColors.TextPrimary,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(vertical = 8.dp),
-                                )
+                                Column(modifier = Modifier.padding(vertical = 8.dp)) {
+                                    Text(
+                                        text = "${str.queue} (${playback.queue.size})",
+                                        color = OledColors.TextPrimary,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    val sourceBadge = playback.queueLabel?.takeIf { it.isNotBlank() }
+                                    if (sourceBadge != null) {
+                                        Text(
+                                            text = "Đang khóa phát trong: $sourceBadge",
+                                            color = OledColors.Accent,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
                                 LazyColumn(
                                     modifier = Modifier.weight(1f),
                                     contentPadding = PaddingValues(bottom = 12.dp),

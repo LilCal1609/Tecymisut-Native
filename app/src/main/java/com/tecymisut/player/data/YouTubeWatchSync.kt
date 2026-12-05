@@ -22,14 +22,17 @@ data class YouTubeSyncState(
     val enabled: Boolean = true,
     val syncedPlays: Int = 0,
     val lastSyncedTitle: String? = null,
+    val accountName: String? = null,
     val lastError: String? = null,
     val spotifyConnected: Boolean = false,
 )
 
 /**
- * Đồng bộ lịch sử phát & thời gian nghe (Watch History + Watchtime) trực tiếp lên tài khoản YouTube / YouTube Music
- * qua InnerTube ANDROID player (lấy playbackTracking chắc chắn OK) + ping stats có xác thực Cookie & SAPISIDHASH.
- * Đồng thời quản lý trạng thái kết nối tài khoản Spotify (lưu cookie cục bộ trên máy, không gửi lên cloud).
+ * Đồng bộ Lịch sử phát & Thời gian nghe (Watch History + Watchtime) trực tiếp lên tài khoản YouTube / YouTube Music:
+ * - Dùng đầy đủ Cookie + Authorization 3 lớp (SAPISIDHASH + SAPISID1PHASH + SAPISID3PHASH) + X-Goog-Visitor-Id + dataSyncId.
+ * - Ưu tiên gọi WEB_REMIX /player có xác thực (trả playbackTracking gắn đúng tài khoản), dự phòng WEB rồi ANDROID.
+ * - Gửi /api/stats/playback khi bắt đầu bài và /api/stats/watchtime sớm ở mốc 10s, sau đó mỗi 25s / tạm dừng / tua / hết bài kèm tham số rt thực tế.
+ * - Quản lý kết nối Spotify (lưu cookie cục bộ để nhập tới 200 bài từ playlist Spotify kể cả riêng tư).
  */
 class YouTubeWatchSync(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -41,13 +44,40 @@ class YouTubeWatchSync(context: Context) {
     @Volatile
     private var activeSession: ActiveTrackingSession? = null
 
+    data class YouTubeAuthCapture(
+        val cookie: String,
+        val visitorData: String? = null,
+        val dataSyncId: String? = null,
+        val clientVersion: String? = null,
+        val authUser: String = "0",
+    )
+
+    private data class StoredYouTubeAuth(
+        val cookie: String,
+        val visitorData: String?,
+        val dataSyncId: String?,
+        val clientVersion: String,
+        val authUser: String,
+    )
+
+    private data class TrackingInfo(
+        val playbackUrl: String,
+        val watchtimeUrl: String,
+        val origin: String,
+        val clientName: String,
+        val clientId: String,
+        val clientVersion: String,
+    )
+
     private data class ActiveTrackingSession(
         val videoId: String,
         val title: String,
         val durationSec: Int,
         val cpn: String,
-        @Volatile var watchtimeBaseUrl: String? = null,
+        val startedWallMs: Long,
+        @Volatile var tracking: TrackingInfo? = null,
         @Volatile var playbackPinged: Boolean = false,
+        @Volatile var firstWatchtimePinged: Boolean = false,
         @Volatile var segmentStartSec: Float = -1f,
         @Volatile var lastPositionSec: Float = 0f,
         @Volatile var lastReportedEndSec: Float = 0f,
@@ -64,19 +94,60 @@ class YouTubeWatchSync(context: Context) {
             enabled = prefs.getBoolean(KEY_ENABLED, true),
             syncedPlays = prefs.getInt(KEY_SYNCED_PLAYS, 0),
             lastSyncedTitle = prefs.getString(KEY_LAST_TITLE, null),
+            accountName = prefs.getString(KEY_ACCOUNT_NAME, null),
             spotifyConnected = isValidSpotifyCookie(spCookie),
         )
     }
 
-    fun saveCookie(rawCookie: String): Boolean {
-        val sapisid = extractSapisid(rawCookie) ?: return false
+    private fun readStoredAuth(): StoredYouTubeAuth? {
+        val cookie = prefs.getString(KEY_COOKIE, "").orEmpty()
+        if (extractSapisid(cookie) == null) return null
+        val rawVersion = prefs.getString(KEY_CLIENT_VERSION, "").orEmpty().trim()
+        val safeVersion = if (rawVersion.startsWith("1.20")) rawVersion else DEFAULT_WEB_REMIX_VERSION
+        return StoredYouTubeAuth(
+            cookie = cookie,
+            visitorData = prefs.getString(KEY_VISITOR_DATA, null)?.takeIf { it.isNotBlank() },
+            dataSyncId = normalizeDataSyncId(prefs.getString(KEY_DATASYNC_ID, null)),
+            clientVersion = safeVersion,
+            authUser = prefs.getString(KEY_AUTH_USER, "0").orEmpty().ifBlank { "0" },
+        )
+    }
+
+    fun saveCookie(rawCookie: String): Boolean = saveSession(YouTubeAuthCapture(cookie = rawCookie))
+
+    fun saveSession(capture: YouTubeAuthCapture): Boolean {
+        val sapisid = extractSapisid(capture.cookie) ?: return false
         if (sapisid.isBlank()) return false
-        prefs.edit()
-            .putString(KEY_COOKIE, rawCookie.trim())
+        val editor = prefs.edit()
+            .putString(KEY_COOKIE, capture.cookie.trim())
             .putBoolean(KEY_ENABLED, true)
-            .apply()
+            .putString(KEY_AUTH_USER, capture.authUser.ifBlank { "0" })
+        if (!capture.visitorData.isNullOrBlank()) {
+            editor.putString(KEY_VISITOR_DATA, capture.visitorData.trim())
+        }
+        val cleanSyncId = normalizeDataSyncId(capture.dataSyncId)
+        if (!cleanSyncId.isNullOrBlank()) {
+            editor.putString(KEY_DATASYNC_ID, cleanSyncId)
+        }
+        if (!capture.clientVersion.isNullOrBlank() && capture.clientVersion.startsWith("1.20")) {
+            editor.putString(KEY_CLIENT_VERSION, capture.clientVersion.trim())
+        }
+        editor.apply()
         _state.update { it.copy(connected = true, enabled = true, lastError = null) }
+        verifyAccountAsync()
         return true
+    }
+
+    /** Xác minh phiên YouTube thật qua account_menu để lấy tên kênh YouTube & kiểm tra cookie còn hiệu lực. */
+    fun verifyAccountAsync() {
+        scope.launch {
+            val auth = readStoredAuth() ?: return@launch
+            val name = fetchAccountName(auth)
+            if (!name.isNullOrBlank()) {
+                prefs.edit().putString(KEY_ACCOUNT_NAME, name).apply()
+                _state.update { it.copy(accountName = name, lastError = null) }
+            }
+        }
     }
 
     fun setEnabled(enabled: Boolean) {
@@ -91,9 +162,16 @@ class YouTubeWatchSync(context: Context) {
         activeSession = null
         prefs.edit()
             .remove(KEY_COOKIE)
+            .remove(KEY_VISITOR_DATA)
+            .remove(KEY_DATASYNC_ID)
+            .remove(KEY_CLIENT_VERSION)
+            .remove(KEY_AUTH_USER)
+            .remove(KEY_ACCOUNT_NAME)
             .remove(KEY_LAST_TITLE)
             .apply()
-        _state.update { it.copy(connected = false, lastSyncedTitle = null, lastError = null) }
+        _state.update {
+            it.copy(connected = false, accountName = null, lastSyncedTitle = null, lastError = null)
+        }
     }
 
     fun saveSpotifyCookie(rawCookie: String): Boolean {
@@ -102,6 +180,9 @@ class YouTubeWatchSync(context: Context) {
         _state.update { it.copy(spotifyConnected = true) }
         return true
     }
+
+    fun getSpotifyCookie(): String? =
+        prefs.getString(KEY_SPOTIFY_COOKIE, null)?.takeIf { isValidSpotifyCookie(it) }
 
     fun disconnectSpotify() {
         prefs.edit().remove(KEY_SPOTIFY_COOKIE).apply()
@@ -113,32 +194,38 @@ class YouTubeWatchSync(context: Context) {
         flushCurrentSession(final = true)
         if (!isSyncActive() || !isYouTubeVideoId(videoId)) return
 
-        val cookie = prefs.getString(KEY_COOKIE, "").orEmpty()
-        val sapisid = extractSapisid(cookie) ?: return
+        val auth = readStoredAuth() ?: return
+        val now = System.currentTimeMillis()
         val cpn = generateCpn()
         val session = ActiveTrackingSession(
             videoId = videoId,
             title = title,
             durationSec = durationSec.coerceAtLeast(1),
             cpn = cpn,
+            startedWallMs = now,
             segmentStartSec = 0f,
             lastPositionSec = 0f,
-            lastPingWallMs = System.currentTimeMillis(),
+            lastPingWallMs = now,
         )
         activeSession = session
 
         scope.launch {
             try {
-                val urls = fetchTrackingUrls(videoId, cookie, sapisid)
+                val tracking = fetchTrackingInfo(videoId, auth)
                 if (activeSession !== session) return@launch
-                if (urls == null) {
-                    // Không kết luận vội là hết hạn phiên nếu chỉ do lỗi mạng tạm thời
-                    return@launch
-                }
-                session.watchtimeBaseUrl = urls.watchtimeUrl
-                // 1. Ping videostatsPlaybackUrl để ghi ngay vào Lịch sử xem YouTube / YT Music
-                val playbackReqUrl = buildPlaybackUrl(urls.playbackUrl, cpn, session.durationSec)
-                val statusCode = sendAuthenticatedStatsGet(playbackReqUrl, cookie, sapisid)
+                if (tracking == null) return@launch
+                session.tracking = tracking
+                // 1. Ping /api/stats/playback để ghi nhận ngay vào Lịch sử xem YouTube / YT Music
+                val rtSec = ((System.currentTimeMillis() - session.startedWallMs) / 1000f).coerceAtLeast(0.5f)
+                val playbackReqUrl = buildPlaybackUrl(
+                    baseUrl = tracking.playbackUrl,
+                    cpn = cpn,
+                    durationSec = session.durationSec,
+                    clientName = tracking.clientName,
+                    clientVersion = tracking.clientVersion,
+                    rtSec = rtSec,
+                )
+                val statusCode = executeStatsGet(playbackReqUrl, tracking, auth)
                 if (statusCode in 200..299) {
                     session.playbackPinged = true
                     if (!session.countCredited) {
@@ -190,11 +277,15 @@ class YouTubeWatchSync(context: Context) {
         session.lastPositionSec = posSec
         val now = System.currentTimeMillis()
         val playedDelta = posSec - session.segmentStartSec
-        if (playedDelta >= 25f && now - session.lastPingWallMs >= 15_000L) {
+        // Gửi ping đầu sớm ở mốc 10 giây (khớp lịch trình YouTube Music) để ghi chắc chắn vào Lịch sử, sau đó mỗi 25s
+        val thresholdSec = if (!session.firstWatchtimePinged) 10f else 25f
+        val minWallGapMs = if (!session.firstWatchtimePinged) 8_000L else 15_000L
+        if (playedDelta >= thresholdSec && now - session.lastPingWallMs >= minWallGapMs) {
             val st = session.segmentStartSec
             val et = posSec
             session.segmentStartSec = et
             session.lastPingWallMs = now
+            session.firstWatchtimePinged = true
             dispatchWatchtimeSegment(session, st, et, playing = true, overrideDuration = durationSec)
         }
     }
@@ -219,22 +310,27 @@ class YouTubeWatchSync(context: Context) {
         overrideDuration: Int = session.durationSec,
         isFinal: Boolean = false,
     ) {
-        val baseUrl = session.watchtimeBaseUrl ?: return
-        val cookie = prefs.getString(KEY_COOKIE, "").orEmpty()
-        val sapisid = extractSapisid(cookie) ?: return
+        val tracking = session.tracking ?: return
+        val auth = readStoredAuth() ?: return
         val dur = overrideDuration.coerceAtLeast(session.durationSec).coerceAtLeast(1)
+        val rtSec = ((System.currentTimeMillis() - session.startedWallMs) / 1000f)
+            .coerceAtLeast(endSec - startSec)
+            .coerceAtLeast(1f)
         val url = buildWatchtimeUrl(
-            baseUrl = baseUrl,
+            baseUrl = tracking.watchtimeUrl,
             cpn = session.cpn,
             startSec = startSec,
             endSec = endSec,
             durationSec = dur,
             playing = playing,
             isFinal = isFinal,
+            clientName = tracking.clientName,
+            clientVersion = tracking.clientVersion,
+            rtSec = rtSec,
         )
         session.lastReportedEndSec = endSec
         scope.launch {
-            sendAuthenticatedStatsGet(url, cookie, sapisid)
+            executeStatsGet(url, tracking, auth)
         }
     }
 
@@ -243,16 +339,70 @@ class YouTubeWatchSync(context: Context) {
         return s.connected && s.enabled
     }
 
-    private data class TrackingUrls(
-        val playbackUrl: String,
-        val watchtimeUrl: String,
-    )
+    private fun fetchAccountName(auth: StoredYouTubeAuth): String? = runCatching {
+        val ctxClient = JSONObject()
+            .put("clientName", "WEB_REMIX")
+            .put("clientVersion", auth.clientVersion)
+            .put("hl", "vi")
+            .put("gl", "VN")
+            .apply { if (!auth.visitorData.isNullOrBlank()) put("visitorData", auth.visitorData) }
+        val ctxObj = JSONObject().put("client", ctxClient)
+        if (!auth.dataSyncId.isNullOrBlank()) {
+            ctxObj.put("user", JSONObject().put("onBehalfOfUser", auth.dataSyncId))
+        }
+        val body = JSONObject().put("context", ctxObj).toString()
+        val reqBuilder = Request.Builder()
+            .url("$YT_MUSIC_ORIGIN/youtubei/v1/account/account_menu?prettyPrint=false")
+            .post(body.toRequestBody(JSON_MEDIA))
+            .header("Cookie", auth.cookie)
+            .header("Authorization", buildMultiSapisidAuth(auth.cookie, YT_MUSIC_ORIGIN))
+            .header("Origin", YT_MUSIC_ORIGIN)
+            .header("X-Origin", YT_MUSIC_ORIGIN)
+            .header("Referer", "$YT_MUSIC_ORIGIN/")
+            .header("X-Goog-AuthUser", auth.authUser)
+            .header("X-Goog-Api-Format-Version", "1")
+            .header("X-YouTube-Client-Name", "67")
+            .header("X-YouTube-Client-Version", auth.clientVersion)
+            .header("User-Agent", WEB_UA)
+        if (!auth.visitorData.isNullOrBlank()) {
+            reqBuilder.header("X-Goog-Visitor-Id", auth.visitorData)
+        }
+        InnerTubeClient.httpClient.newCall(reqBuilder.build()).execute().use { resp ->
+            if (!resp.isSuccessful) return@use null
+            val text = resp.body?.string().orEmpty()
+            val match = Regex(""""accountName"\s*:\s*\{\s*"runs"\s*:\s*\[\s*\{\s*"text"\s*:\s*"([^"]+)"""").find(text)
+            match?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
+        }
+    }.getOrNull()
 
     /**
-     * Dùng client ANDROID (20.10.38) trên www.youtube.com/youtubei/v1/player — luôn trả HTTP 200 OK
-     * kèm đầy đủ playbackTracking (videostatsPlaybackUrl + videostatsWatchtimeUrl), không bị UNPLAYABLE như WEB_REMIX.
+     * Lấy URL playbackTracking có gắn đúng phiên tài khoản người dùng:
+     * 1. Ưu tiên WEB_REMIX có xác thực trên music.youtube.com (chính xác nhất cho Lịch sử YT Music & YouTube).
+     * 2. Dự phòng WEB có xác thực trên www.youtube.com.
+     * 3. Dự phòng cuối ANDROID nếu cả hai đều không trả playbackTracking.
      */
-    private fun fetchTrackingUrls(videoId: String, cookie: String, sapisid: String): TrackingUrls? {
+    private fun fetchTrackingInfo(videoId: String, auth: StoredYouTubeAuth): TrackingInfo? {
+        // 1. Authenticated WEB_REMIX (music.youtube.com)
+        fetchWebPlayerTracking(
+            videoId = videoId,
+            origin = YT_MUSIC_ORIGIN,
+            clientName = "WEB_REMIX",
+            clientId = "67",
+            clientVersion = auth.clientVersion,
+            auth = auth,
+        )?.let { return it }
+
+        // 2. Authenticated WEB (www.youtube.com)
+        fetchWebPlayerTracking(
+            videoId = videoId,
+            origin = YT_WWW_ORIGIN,
+            clientName = "WEB",
+            clientId = "1",
+            clientVersion = DEFAULT_WEB_VERSION,
+            auth = auth,
+        )?.let { return it }
+
+        // 3. Fallback ANDROID
         val androidVer = FirebaseTelemetry.ytAndroidClientVersion()
         val androidUa = "com.google.android.youtube/$androidVer (Linux; U; Android 14) gzip"
         val body = JSONObject()
@@ -270,67 +420,110 @@ class YouTubeWatchSync(context: Context) {
                 ),
             )
             .toString()
-
-        // Thử có Cookie + SAPISIDHASH trước để YouTube gắn đúng phiên tài khoản; nếu lỗi thì thử lấy URL tracking không kèm cookie
-        for (withAuth in listOf(true, false)) {
-            val reqBuilder = Request.Builder()
-                .url("$YT_WWW_ORIGIN/youtubei/v1/player?prettyPrint=false")
-                .post(body.toRequestBody(JSON_MEDIA))
-                .header("X-YouTube-Client-Name", "3")
-                .header("X-YouTube-Client-Version", androidVer)
-                .header("User-Agent", androidUa)
-            if (withAuth) {
-                reqBuilder
-                    .header("Cookie", cookie)
-                    .header("Authorization", buildSapisidHash(sapisid, YT_WWW_ORIGIN))
-                    .header("Origin", YT_WWW_ORIGIN)
-                    .header("X-Origin", YT_WWW_ORIGIN)
-                    .header("X-Goog-AuthUser", "0")
-            }
-            val parsed = try {
-                InnerTubeClient.httpClient.newCall(reqBuilder.build()).execute().use { resp ->
-                    if (!resp.isSuccessful) return@use null
-                    val root = JSONObject(resp.body?.string().orEmpty())
-                    val tracking = root.optJSONObject("playbackTracking") ?: return@use null
-                    val pb = tracking.optJSONObject("videostatsPlaybackUrl")?.optString("baseUrl").orEmpty()
-                    val wt = tracking.optJSONObject("videostatsWatchtimeUrl")?.optString("baseUrl").orEmpty()
-                    if (pb.isBlank() || wt.isBlank()) null
-                    else TrackingUrls(
-                        playbackUrl = normalizeStatsHost(pb),
-                        watchtimeUrl = normalizeStatsHost(wt),
-                    )
-                }
-            } catch (_: Exception) {
-                null
-            }
-            if (parsed != null) return parsed
-        }
-        return null
-    }
-
-    /** Gửi stats/playback hoặc stats/watchtime tới music.youtube.com (dự phòng www.youtube.com). */
-    private fun sendAuthenticatedStatsGet(url: String, cookie: String, sapisid: String): Int {
-        val musicCode = executeStatsGet(url, YT_MUSIC_ORIGIN, cookie, sapisid)
-        if (musicCode in 200..299) return musicCode
-        val wwwUrl = url.replace("$YT_MUSIC_ORIGIN/", "$YT_WWW_ORIGIN/")
-        return executeStatsGet(wwwUrl, YT_WWW_ORIGIN, cookie, sapisid)
-    }
-
-    private fun executeStatsGet(url: String, origin: String, cookie: String, sapisid: String): Int {
-        val auth = buildSapisidHash(sapisid, origin)
         val req = Request.Builder()
-            .url(url)
-            .get()
-            .header("Cookie", cookie)
-            .header("Authorization", auth)
+            .url("$YT_WWW_ORIGIN/youtubei/v1/player?prettyPrint=false")
+            .post(body.toRequestBody(JSON_MEDIA))
+            .header("X-YouTube-Client-Name", "3")
+            .header("X-YouTube-Client-Version", androidVer)
+            .header("User-Agent", androidUa)
+            .build()
+        return runCatching {
+            InnerTubeClient.httpClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                val root = JSONObject(resp.body?.string().orEmpty())
+                val tracking = root.optJSONObject("playbackTracking") ?: return@use null
+                val pb = tracking.optJSONObject("videostatsPlaybackUrl")?.optString("baseUrl").orEmpty()
+                val wt = tracking.optJSONObject("videostatsWatchtimeUrl")?.optString("baseUrl").orEmpty()
+                if (pb.isBlank() || wt.isBlank()) null
+                else TrackingInfo(
+                    playbackUrl = normalizeStatsHost(pb, YT_MUSIC_ORIGIN),
+                    watchtimeUrl = normalizeStatsHost(wt, YT_MUSIC_ORIGIN),
+                    origin = YT_MUSIC_ORIGIN,
+                    clientName = "WEB_REMIX",
+                    clientId = "67",
+                    clientVersion = auth.clientVersion,
+                )
+            }
+        }.getOrNull()
+    }
+
+    private fun fetchWebPlayerTracking(
+        videoId: String,
+        origin: String,
+        clientName: String,
+        clientId: String,
+        clientVersion: String,
+        auth: StoredYouTubeAuth,
+    ): TrackingInfo? = runCatching {
+        val ctxClient = JSONObject()
+            .put("clientName", clientName)
+            .put("clientVersion", clientVersion)
+            .put("hl", "vi")
+            .put("gl", "VN")
+            .apply { if (!auth.visitorData.isNullOrBlank()) put("visitorData", auth.visitorData) }
+        val ctxObj = JSONObject().put("client", ctxClient)
+        if (!auth.dataSyncId.isNullOrBlank()) {
+            ctxObj.put("user", JSONObject().put("onBehalfOfUser", auth.dataSyncId))
+        }
+        val body = JSONObject()
+            .put("videoId", videoId)
+            .put("context", ctxObj)
+            .put("contentCheckOk", true)
+            .put("racyCheckOk", true)
+            .toString()
+        val reqBuilder = Request.Builder()
+            .url("$origin/youtubei/v1/player?prettyPrint=false")
+            .post(body.toRequestBody(JSON_MEDIA))
+            .header("Cookie", auth.cookie)
+            .header("Authorization", buildMultiSapisidAuth(auth.cookie, origin))
             .header("Origin", origin)
             .header("X-Origin", origin)
-            .header("X-Goog-AuthUser", "0")
             .header("Referer", "$origin/")
+            .header("X-Goog-AuthUser", auth.authUser)
+            .header("X-Goog-Api-Format-Version", "1")
+            .header("X-YouTube-Client-Name", clientId)
+            .header("X-YouTube-Client-Version", clientVersion)
             .header("User-Agent", WEB_UA)
-            .build()
+        if (!auth.visitorData.isNullOrBlank()) {
+            reqBuilder.header("X-Goog-Visitor-Id", auth.visitorData)
+        }
+        InnerTubeClient.httpClient.newCall(reqBuilder.build()).execute().use { resp ->
+            if (!resp.isSuccessful) return@use null
+            val root = JSONObject(resp.body?.string().orEmpty())
+            val tracking = root.optJSONObject("playbackTracking") ?: return@use null
+            val pb = tracking.optJSONObject("videostatsPlaybackUrl")?.optString("baseUrl").orEmpty()
+            val wt = tracking.optJSONObject("videostatsWatchtimeUrl")?.optString("baseUrl").orEmpty()
+            if (pb.isBlank() || wt.isBlank()) null
+            else TrackingInfo(
+                playbackUrl = normalizeStatsHost(pb, origin),
+                watchtimeUrl = normalizeStatsHost(wt, origin),
+                origin = origin,
+                clientName = clientName,
+                clientId = clientId,
+                clientVersion = clientVersion,
+            )
+        }
+    }.getOrNull()
+
+    private fun executeStatsGet(url: String, tracking: TrackingInfo, auth: StoredYouTubeAuth): Int {
+        val reqBuilder = Request.Builder()
+            .url(url)
+            .get()
+            .header("Cookie", auth.cookie)
+            .header("Authorization", buildMultiSapisidAuth(auth.cookie, tracking.origin))
+            .header("Origin", tracking.origin)
+            .header("X-Origin", tracking.origin)
+            .header("Referer", "${tracking.origin}/")
+            .header("X-Goog-AuthUser", auth.authUser)
+            .header("X-Goog-Api-Format-Version", "1")
+            .header("X-YouTube-Client-Name", tracking.clientId)
+            .header("X-YouTube-Client-Version", tracking.clientVersion)
+            .header("User-Agent", WEB_UA)
+        if (!auth.visitorData.isNullOrBlank()) {
+            reqBuilder.header("X-Goog-Visitor-Id", auth.visitorData)
+        }
         return try {
-            InnerTubeClient.httpClient.newCall(req).execute().use { it.code }
+            InnerTubeClient.httpClient.newCall(reqBuilder.build()).execute().use { it.code }
         } catch (_: Exception) {
             -1
         }
@@ -339,6 +532,11 @@ class YouTubeWatchSync(context: Context) {
     companion object {
         private const val PREFS_NAME = "tecymisut_yt_watch_sync"
         private const val KEY_COOKIE = "yt_cookie"
+        private const val KEY_VISITOR_DATA = "yt_visitor_data"
+        private const val KEY_DATASYNC_ID = "yt_datasync_id"
+        private const val KEY_CLIENT_VERSION = "yt_client_version"
+        private const val KEY_AUTH_USER = "yt_auth_user"
+        private const val KEY_ACCOUNT_NAME = "yt_account_name"
         private const val KEY_ENABLED = "yt_sync_enabled"
         private const val KEY_SYNCED_PLAYS = "yt_synced_plays"
         private const val KEY_LAST_TITLE = "yt_last_title"
@@ -346,9 +544,8 @@ class YouTubeWatchSync(context: Context) {
 
         const val YT_MUSIC_ORIGIN = "https://music.youtube.com"
         const val YT_WWW_ORIGIN = "https://www.youtube.com"
-        private const val ANDROID_CLIENT_VERSION = "20.10.38"
-        private const val ANDROID_UA = "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip"
-        private const val WEB_REMIX_VERSION = "1.20261101.01.00"
+        const val DEFAULT_WEB_REMIX_VERSION = "1.20250210.01.00"
+        private const val DEFAULT_WEB_VERSION = "2.20250210.01.00"
         private const val WEB_UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
         private val CPN_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
@@ -364,6 +561,9 @@ class YouTubeWatchSync(context: Context) {
                 cookieHeader.contains("sp_t=", ignoreCase = true)
         }
 
+        internal fun normalizeDataSyncId(raw: String?): String? =
+            raw?.substringBefore("||")?.trim()?.takeIf { it.isNotBlank() }
+
         internal fun mergeCookies(vararg cookieStrings: String): String {
             val map = LinkedHashMap<String, String>()
             cookieStrings.forEach { raw ->
@@ -378,19 +578,27 @@ class YouTubeWatchSync(context: Context) {
             return map.entries.joinToString("; ") { "${it.key}=${it.value}" }
         }
 
-        internal fun extractSapisid(cookieHeader: String): String? {
-            if (cookieHeader.isBlank()) return null
-            var fallback: String? = null
+        internal fun parseCookieMap(cookieHeader: String): Map<String, String> {
+            val map = LinkedHashMap<String, String>()
             cookieHeader.split(';').forEach { part ->
                 val idx = part.indexOf('=')
                 if (idx <= 0) return@forEach
-                val key = part.substring(0, idx).trim()
-                val value = part.substring(idx + 1).trim()
-                if (value.isBlank()) return@forEach
-                if (key == "SAPISID") return value
-                if (key == "__Secure-3PAPISID" && fallback == null) fallback = value
+                val k = part.substring(0, idx).trim()
+                val v = part.substring(idx + 1).trim()
+                if (k.isNotEmpty() && v.isNotEmpty()) map[k] = v
             }
-            return fallback
+            return map
+        }
+
+        internal fun extractSapisid(cookieHeader: String): String? {
+            if (cookieHeader.isBlank()) return null
+            val map = parseCookieMap(cookieHeader)
+            return map["SAPISID"] ?: map["__Secure-3PAPISID"] ?: map["__Secure-1PAPISID"]
+        }
+
+        private fun sha1Hex(input: String): String {
+            val digest = MessageDigest.getInstance("SHA-1").digest(input.toByteArray(Charsets.UTF_8))
+            return digest.joinToString("") { "%02x".format(it) }
         }
 
         internal fun buildSapisidHash(
@@ -398,22 +606,46 @@ class YouTubeWatchSync(context: Context) {
             origin: String = YT_MUSIC_ORIGIN,
             epochSec: Long = System.currentTimeMillis() / 1000L,
         ): String {
-            val raw = "$epochSec $sapisid $origin"
-            val digest = MessageDigest.getInstance("SHA-1").digest(raw.toByteArray(Charsets.UTF_8))
-            val hex = digest.joinToString("") { "%02x".format(it) }
+            val hex = sha1Hex("$epochSec $sapisid $origin")
             return "SAPISIDHASH ${epochSec}_$hex"
+        }
+
+        /** Tạo đủ 3 mã SAPISIDHASH + SAPISID1PHASH + SAPISID3PHASH giống hệt Chrome / YouTube Music chính chủ. */
+        internal fun buildMultiSapisidAuth(
+            cookieHeader: String,
+            origin: String = YT_MUSIC_ORIGIN,
+            epochSec: Long = System.currentTimeMillis() / 1000L,
+        ): String {
+            val map = parseCookieMap(cookieHeader)
+            val base = map["SAPISID"] ?: map["__Secure-3PAPISID"] ?: map["__Secure-1PAPISID"] ?: return ""
+            val p1 = map["__Secure-1PAPISID"] ?: base
+            val p3 = map["__Secure-3PAPISID"] ?: base
+            val h0 = sha1Hex("$epochSec $base $origin")
+            val h1 = sha1Hex("$epochSec $p1 $origin")
+            val h3 = sha1Hex("$epochSec $p3 $origin")
+            return "SAPISIDHASH ${epochSec}_$h0 SAPISID1PHASH ${epochSec}_$h1 SAPISID3PHASH ${epochSec}_$h3"
         }
 
         internal fun generateCpn(): String = buildString(16) {
             repeat(16) { append(CPN_CHARS[rng.nextInt(CPN_CHARS.length)]) }
         }
 
-        internal fun normalizeStatsHost(url: String): String =
-            url.replace("https://s.youtube.com/", "$YT_MUSIC_ORIGIN/")
+        internal fun normalizeStatsHost(url: String, targetOrigin: String = YT_MUSIC_ORIGIN): String =
+            url.replace("https://s.youtube.com/", "$targetOrigin/")
 
-        internal fun buildPlaybackUrl(baseUrl: String, cpn: String, durationSec: Int): String {
+        internal fun buildPlaybackUrl(
+            baseUrl: String,
+            cpn: String,
+            durationSec: Int,
+            clientName: String = "WEB_REMIX",
+            clientVersion: String = DEFAULT_WEB_REMIX_VERSION,
+            rtSec: Float = 0.5f,
+        ): String {
             val sep = if (baseUrl.contains("?")) "&" else "?"
-            return "${baseUrl}${sep}cpn=$cpn&ver=2&c=WEB_REMIX&cver=$WEB_REMIX_VERSION&len=$durationSec"
+            val hasLen = baseUrl.contains("len=")
+            val lenPart = if (hasLen) "" else "&len=$durationSec"
+            val rt = String.format(Locale.US, "%.3f", rtSec.coerceAtLeast(0.1f))
+            return "${baseUrl}${sep}cpn=$cpn&ver=2&c=$clientName&cver=$clientVersion&cmt=0.000&rt=$rt$lenPart"
         }
 
         internal fun buildWatchtimeUrl(
@@ -424,13 +656,19 @@ class YouTubeWatchSync(context: Context) {
             durationSec: Int,
             playing: Boolean,
             isFinal: Boolean = false,
+            clientName: String = "WEB_REMIX",
+            clientVersion: String = DEFAULT_WEB_REMIX_VERSION,
+            rtSec: Float = (endSec - startSec).coerceAtLeast(1f),
         ): String {
             val st = String.format(Locale.US, "%.3f", startSec.coerceAtLeast(0f))
             val et = String.format(Locale.US, "%.3f", endSec.coerceAtLeast(startSec))
+            val rt = String.format(Locale.US, "%.3f", rtSec.coerceAtLeast(0.5f))
             val stateStr = if (playing) "playing" else "paused"
             val finalParam = if (isFinal) "&final=1" else ""
+            val hasLen = baseUrl.contains("len=")
+            val lenPart = if (hasLen) "" else "&len=$durationSec"
             val sep = if (baseUrl.contains("?")) "&" else "?"
-            return "${baseUrl}${sep}cpn=$cpn&ver=2&c=WEB_REMIX&cver=$WEB_REMIX_VERSION&st=$st&et=$et&cmt=$et&len=$durationSec&state=$stateStr$finalParam"
+            return "${baseUrl}${sep}cpn=$cpn&ver=2&c=$clientName&cver=$clientVersion&st=$st&et=$et&cmt=$et&rt=$rt$lenPart&state=$stateStr$finalParam"
         }
     }
 }

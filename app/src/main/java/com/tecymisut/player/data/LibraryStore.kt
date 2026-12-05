@@ -10,6 +10,7 @@ import com.tecymisut.player.model.LandscapePlayerStyle
 import com.tecymisut.player.model.LinkedCollection
 import com.tecymisut.player.model.ListenEvent
 import com.tecymisut.player.model.NotifArtStyle
+import com.tecymisut.player.model.RecapMonthKey
 import com.tecymisut.player.model.RecapPeriod
 import com.tecymisut.player.model.RecapSummary
 import com.tecymisut.player.model.Track
@@ -111,7 +112,7 @@ class LibraryStore(private val context: Context) {
     fun recordPlay(track: Track) {
         val cur = _state.value
         if (track.id in cur.dislikedIds) return
-        val nextRecent = (listOf(track) + cur.recent.filterNot { it.id == track.id }).take(40)
+        val nextRecent = (listOf(track) + cur.recent.filterNot { it.id == track.id }).take(60)
         commit(cur.copy(recent = nextRecent))
     }
 
@@ -222,8 +223,9 @@ class LibraryStore(private val context: Context) {
     fun saveLinkedCollection(collection: LinkedCollection) {
         val cur = _state.value
         val key = collection.sourceUrl.trim().lowercase()
-        // Giữ nguyên tất cả các album/playlist đã liên kết trước đó, chỉ cập nhật nếu trùng đúng URL
-        val nextCols = listOf(collection) + cur.linkedCollections.filterNot { it.sourceUrl.trim().lowercase() == key }
+        val capped = collection.copy(tracks = collection.tracks.distinctBy { it.id }.take(MAX_COLLECTION_TRACKS))
+        // Giữ nguyên tất cả các album/playlist đã liên kết trước đó, chỉ cập nhật nếu trùng đúng URL (tối đa 200 bài/tuyển tập)
+        val nextCols = listOf(capped) + cur.linkedCollections.filterNot { it.sourceUrl.trim().lowercase() == key }
         val nextPlats = nextCols.map { it.platform }.distinct()
         commit(
             cur.copy(
@@ -231,6 +233,12 @@ class LibraryStore(private val context: Context) {
                 profile = cur.profile.copy(linkedPlatforms = nextPlats),
             )
         )
+    }
+
+    /** Bỏ 1 bài không yêu thích khỏi tuyển tập YT/Spotify (hoặc toàn bộ tuyển tập khi sourceUrl == null). */
+    fun removeTrackFromCollection(sourceUrl: String?, trackId: String) {
+        val cur = _state.value
+        commit(removeTrackFromCollectionSnapshot(cur, sourceUrl, trackId))
     }
 
     fun removeLinkedCollection(sourceUrl: String) {
@@ -270,31 +278,38 @@ class LibraryStore(private val context: Context) {
         return pl
     }
 
-    fun addTrackToPlaylist(playlistId: String, track: Track) {
+    /** Thêm bài vào playlist (tối đa 200 bài/playlist). Trả về true nếu vừa thêm thành công. */
+    fun addTrackToPlaylist(playlistId: String, track: Track): Boolean {
         val cur = _state.value
+        var added = false
         val next = cur.playlists.map { pl ->
-            if (pl.id == playlistId && pl.tracks.none { it.id == track.id }) {
+            if (pl.id == playlistId && pl.tracks.none { it.id == track.id } && pl.tracks.size < MAX_PLAYLIST_TRACKS) {
+                added = true
                 pl.copy(tracks = pl.tracks + track)
             } else pl
         }
-        commit(cur.copy(playlists = next))
+        if (added) commit(cur.copy(playlists = next))
+        return added
     }
 
-    /** Thêm bài vào playlist (hoặc bỏ ra nếu đã có). Trả về true nếu vừa thêm, false nếu vừa bỏ. */
+    /** Thêm bài vào playlist (hoặc bỏ ra nếu đã có; giới hạn 200 bài/playlist). Trả về true nếu vừa thêm, false nếu vừa bỏ hoặc đã đầy. */
     fun toggleTrackInPlaylist(playlistId: String, track: Track): Boolean {
         val cur = _state.value
         var added = false
+        var changed = false
         val next = cur.playlists.map { pl ->
             if (pl.id != playlistId) pl
             else if (pl.tracks.any { it.id == track.id }) {
                 added = false
+                changed = true
                 pl.copy(tracks = pl.tracks.filterNot { it.id == track.id })
-            } else {
+            } else if (pl.tracks.size < MAX_PLAYLIST_TRACKS) {
                 added = true
+                changed = true
                 pl.copy(tracks = pl.tracks + track)
-            }
+            } else pl
         }
-        commit(cur.copy(playlists = next))
+        if (changed) commit(cur.copy(playlists = next))
         return added
     }
 
@@ -411,7 +426,7 @@ class LibraryStore(private val context: Context) {
         val mergedRecent = (cur.recent + cloud.recent)
             .distinctBy { it.id }
             .filterNot { it.id in dislikedSet }
-            .take(40)
+            .take(60)
         val mergedHistory = (cur.searchHistory + cloud.searchHistory)
             .distinctBy { it.lowercase() }
             .take(12)
@@ -516,6 +531,9 @@ class LibraryStore(private val context: Context) {
     }
 
     companion object {
+        const val MAX_PLAYLIST_TRACKS = 200
+        const val MAX_COLLECTION_TRACKS = 200
+
         /** Gộp danh sách phát từ máy & đám mây: ưu tiên bản cục bộ khi trùng ID và giữ nguyên toàn bộ playlist đã tạo. */
         internal fun mergePlaylists(local: List<UserPlaylist>, cloud: List<UserPlaylist>): List<UserPlaylist> {
             val map = LinkedHashMap<String, UserPlaylist>()
@@ -536,6 +554,21 @@ class LibraryStore(private val context: Context) {
                 if (pl.id == playlistId) pl.copy(tracks = pl.tracks.filterNot { it.id == trackId }) else pl
             }
             return snapshot.copy(playlists = next)
+        }
+
+        /** Pure helper: bỏ 1 bài không yêu thích khỏi tuyển tập YT/Spotify (sourceUrl == null sẽ bỏ ở mọi tuyển tập chứa bài đó). */
+        internal fun removeTrackFromCollectionSnapshot(
+            snapshot: LibrarySnapshot,
+            sourceUrl: String?,
+            trackId: String,
+        ): LibrarySnapshot {
+            val targetKey = sourceUrl?.trim()?.lowercase()
+            val next = snapshot.linkedCollections.map { col ->
+                if (targetKey == null || col.sourceUrl.trim().lowercase() == targetKey) {
+                    col.copy(tracks = col.tracks.filterNot { it.id == trackId })
+                } else col
+            }
+            return snapshot.copy(linkedCollections = next)
         }
 
         fun generateGuestName(): String =
@@ -837,10 +870,50 @@ class LibraryStore(private val context: Context) {
             return (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } }
         }
 
-        fun buildRecap(events: List<ListenEvent>, period: RecapPeriod, nowMs: Long = System.currentTimeMillis()): RecapSummary {
+        /** Danh sách các tháng có lịch sử nghe (luôn gồm tháng hiện tại), sắp xếp mới nhất trước. */
+        fun availableRecapMonths(events: List<ListenEvent>, nowMs: Long = System.currentTimeMillis()): List<RecapMonthKey> {
+            val nowCal = Calendar.getInstance().apply { timeInMillis = nowMs }
+            val set = LinkedHashSet<RecapMonthKey>()
+            set.add(RecapMonthKey(nowCal.get(Calendar.YEAR), nowCal.get(Calendar.MONTH) + 1))
+            events.forEach { e ->
+                if (e.timestampMs > 0L) {
+                    val c = Calendar.getInstance().apply { timeInMillis = e.timestampMs }
+                    set.add(RecapMonthKey(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1))
+                }
+            }
+            return set.sortedWith(compareByDescending<RecapMonthKey> { it.year }.thenByDescending { it.month })
+        }
+
+        /** Danh sách các năm có lịch sử nghe (luôn gồm năm hiện tại), sắp xếp mới nhất trước. */
+        fun availableRecapYears(events: List<ListenEvent>, nowMs: Long = System.currentTimeMillis()): List<Int> {
+            val nowCal = Calendar.getInstance().apply { timeInMillis = nowMs }
+            val set = LinkedHashSet<Int>()
+            set.add(nowCal.get(Calendar.YEAR))
+            events.forEach { e ->
+                if (e.timestampMs > 0L) {
+                    val c = Calendar.getInstance().apply { timeInMillis = e.timestampMs }
+                    set.add(c.get(Calendar.YEAR))
+                }
+            }
+            return set.sortedDescending()
+        }
+
+        fun buildRecap(
+            events: List<ListenEvent>,
+            period: RecapPeriod,
+            nowMs: Long = System.currentTimeMillis(),
+            targetYear: Int? = null,
+            targetMonth: Int? = null, // 1..12
+        ): RecapSummary {
             val cal = Calendar.getInstance().apply { timeInMillis = nowMs }
-            val year = cal.get(Calendar.YEAR)
-            val month = cal.get(Calendar.MONTH)
+            val year = targetYear ?: cal.get(Calendar.YEAR)
+            val monthZeroBased = ((targetMonth ?: (cal.get(Calendar.MONTH) + 1)) - 1).coerceIn(0, 11)
+
+            val periodLabel = when (period) {
+                RecapPeriod.MONTH -> "Tháng ${monthZeroBased + 1}/$year"
+                RecapPeriod.YEAR -> "Năm $year"
+                RecapPeriod.ALL -> "Tất cả thời gian"
+            }
 
             val filtered = when (period) {
                 RecapPeriod.ALL -> events
@@ -850,7 +923,7 @@ class LibraryStore(private val context: Context) {
                 }
                 RecapPeriod.MONTH -> events.filter {
                     val c = Calendar.getInstance().apply { timeInMillis = it.timestampMs }
-                    c.get(Calendar.YEAR) == year && c.get(Calendar.MONTH) == month
+                    c.get(Calendar.YEAR) == year && c.get(Calendar.MONTH) == monthZeroBased
                 }
             }
 
@@ -876,19 +949,117 @@ class LibraryStore(private val context: Context) {
                         artist = artist,
                         playCount = list.count { it.completed },
                         totalSec = list.sumOf { it.listenedSec },
+                        thumbUrl = list.firstOrNull { !it.thumbUrl.isNullOrBlank() }?.thumbUrl,
                     )
                 }
                 .filter { it.playCount > 0 }
                 .sortedWith(compareByDescending<ArtistStat> { it.totalSec }.thenByDescending { it.playCount })
 
+            val totalSeconds = filtered.sumOf { it.listenedSec }
+            val hourBuckets = IntArray(24)
+            val todBuckets = IntArray(4) // 0: Sáng 5-11, 1: Chiều 12-17, 2: Tối 18-21, 3: Đêm 22-4
+            val monthBuckets = IntArray(12)
+            val weekdayBuckets = IntArray(7) // 0=T2..6=CN
+            val activeDayEpochDays = HashSet<Long>()
+
+            filtered.forEach { e ->
+                if (e.timestampMs <= 0L) return@forEach
+                val c = Calendar.getInstance().apply { timeInMillis = e.timestampMs }
+                val sec = e.listenedSec.coerceAtLeast(0)
+                val hr = c.get(Calendar.HOUR_OF_DAY)
+                hourBuckets[hr] += sec
+                val todIdx = when (hr) {
+                    in 5..11 -> 0
+                    in 12..17 -> 1
+                    in 18..21 -> 2
+                    else -> 3
+                }
+                todBuckets[todIdx] += sec
+                monthBuckets[c.get(Calendar.MONTH)] += sec
+                val dow = c.get(Calendar.DAY_OF_WEEK) // Sunday=1, Monday=2..Saturday=7
+                val monFirstIdx = if (dow == Calendar.SUNDAY) 6 else (dow - Calendar.MONDAY)
+                weekdayBuckets[monFirstIdx] += sec
+                // Quy đổi sang ngày liên tục (epoch day theo múi giờ cục bộ) để tính chuỗi ngày chính xác cả khi giao thừa
+                val utcDay = (e.timestampMs + c.timeZone.getOffset(e.timestampMs)) / 86_400_000L
+                activeDayEpochDays.add(utcDay)
+            }
+
+            val sortedDays = activeDayEpochDays.sorted()
+            var longestStreak = if (sortedDays.isEmpty()) 0 else 1
+            var curStreak = longestStreak
+            for (i in 1 until sortedDays.size) {
+                if (sortedDays[i] == sortedDays[i - 1] + 1L) {
+                    curStreak++
+                    if (curStreak > longestStreak) longestStreak = curStreak
+                } else {
+                    curStreak = 1
+                }
+            }
+
+            val peakHour = if (totalSeconds > 0) hourBuckets.indices.maxByOrNull { hourBuckets[it] } ?: -1 else -1
+            val topArtistSec = byArtist.firstOrNull()?.totalSec ?: 0
+            val topArtistSharePct = if (totalSeconds > 0 && topArtistSec > 0) {
+                ((topArtistSec * 100L) / totalSeconds).toInt().coerceIn(1, 100)
+            } else 0
+
+            val (breakdownLabels, breakdownSeconds) = when (period) {
+                RecapPeriod.MONTH -> listOf("T2", "T3", "T4", "T5", "T6", "T7", "CN") to weekdayBuckets.toList()
+                RecapPeriod.YEAR, RecapPeriod.ALL -> (1..12).map { "T$it" } to monthBuckets.toList()
+            }
+
+            val (personaTitle, personaDesc) = computeListeningPersona(
+                totalPlays = completedEvents.size,
+                uniqueTracks = byTrack.size,
+                topArtistName = byArtist.firstOrNull()?.artist,
+                topArtistSharePct = topArtistSharePct,
+                todBuckets = todBuckets,
+            )
+
             return RecapSummary(
-                totalSeconds = filtered.sumOf { it.listenedSec },
+                totalSeconds = totalSeconds,
                 totalPlays = completedEvents.size,
                 uniqueTracks = byTrack.size,
                 uniqueArtists = byArtist.size,
                 topTracks = byTrack.take(10),
                 topArtists = byArtist.take(8),
+                periodLabel = periodLabel,
+                activeDays = activeDayEpochDays.size,
+                longestStreakDays = longestStreak,
+                peakHour = peakHour,
+                timeOfDaySeconds = todBuckets.toList(),
+                breakdownLabels = breakdownLabels,
+                breakdownSeconds = breakdownSeconds,
+                personaTitle = personaTitle,
+                personaDesc = personaDesc,
+                topArtistSharePct = topArtistSharePct,
             )
+        }
+
+        private fun computeListeningPersona(
+            totalPlays: Int,
+            uniqueTracks: Int,
+            topArtistName: String?,
+            topArtistSharePct: Int,
+            todBuckets: IntArray,
+        ): Pair<String, String> {
+            val totalTod = todBuckets.sum()
+            val nightShare = if (totalTod > 0) (todBuckets[3] * 100) / totalTod else 0
+            val morningShare = if (totalTod > 0) (todBuckets[0] * 100) / totalTod else 0
+            val repeatRatio = if (uniqueTracks > 0) totalPlays.toFloat() / uniqueTracks.toFloat() else 0f
+            return when {
+                topArtistSharePct >= 40 && !topArtistName.isNullOrBlank() ->
+                    "Fan Cứng Chính Hiệu" to "$topArtistName chiếm tới $topArtistSharePct% thời lượng nghe của bạn!"
+                nightShare >= 42 ->
+                    "Cú Đêm Sâu Lắng" to "Âm nhạc đồng hành cùng bạn nhiều nhất vào khung giờ đêm muộn (22h–04h)."
+                morningShare >= 40 ->
+                    "Năng Lượng Sáng Sớm" to "Bạn luôn mở đầu ngày mới bằng những giai điệu đầy cảm hứng."
+                repeatRatio >= 3.0f && totalPlays >= 6 ->
+                    "Kẻ Chung Tình" to "Đã mê bài nào là bạn bật lặp đi lặp lại không biết chán."
+                uniqueTracks >= 15 && repeatRatio <= 1.5f ->
+                    "Nhà Thám Hiểm Âm Nhạc" to "Bạn luôn tìm tòi nhiều bài hát & màu sắc mới mẻ mỗi ngày."
+                else ->
+                    "Người Yêu Nhạc Toàn Diện" to "Gu nghe cân bằng, kết hợp hài hoà giữa bài tủ và giai điệu mới."
+            }
         }
     }
 }

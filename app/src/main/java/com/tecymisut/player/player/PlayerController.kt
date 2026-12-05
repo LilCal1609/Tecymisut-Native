@@ -57,6 +57,8 @@ data class PlaybackUiState(
     val currentTrack: Track? = null,
     val queue: List<Track> = emptyList(),
     val currentIndex: Int = -1,
+    val queueOrigin: QueueOrigin = QueueOrigin.AUTO_RADIO,
+    val queueLabel: String? = null,
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
     val shuffle: Boolean = false,
@@ -108,6 +110,8 @@ class PlayerController(
     private var queueOrigin: QueueOrigin = QueueOrigin.AUTO_RADIO
     private var endFadeTriggered: Boolean = false
     private var pendingFadeIn: Boolean = false
+    private var loadingTrackId: String? = null
+    private var handledEndForTrackId: String? = null
 
     // Theo dõi thời gian nghe thật của bài đang phát để ghi vào thống kê / Recap
     private var trackedSong: Track? = null
@@ -136,6 +140,16 @@ class PlayerController(
                 Player.STATE_BUFFERING -> _uiState.update { it.copy(isBuffering = true) }
                 Player.STATE_READY -> {
                     _uiState.update { it.copy(isBuffering = false, error = null) }
+                    val curId = _uiState.value.currentTrack?.id
+                    if (curId != null && controller?.currentMediaItem?.mediaId == curId) {
+                        loadingTrackId = null
+                        val c = controller
+                        val dur = c?.duration ?: 0L
+                        val pos = c?.currentPosition ?: 0L
+                        if (dur <= 0L || dur - pos > END_FADE_WINDOW_MS) {
+                            endFadeTriggered = false
+                        }
+                    }
                     if (pendingFadeIn) {
                         pendingFadeIn = false
                         startGentleFadeIn()
@@ -146,6 +160,13 @@ class PlayerController(
                     prefetchNextTrack()
                 }
                 Player.STATE_ENDED -> {
+                    val curId = _uiState.value.currentTrack?.id
+                    val playerMediaId = controller?.currentMediaItem?.mediaId
+                    if (!shouldHandleTrackEnd(loadingTrackId, playerMediaId, curId, handledEndForTrackId)) {
+                        return
+                    }
+                    handledEndForTrackId = curId
+                    endFadeTriggered = true
                     flushListenSession(endedNaturally = true)
                     _uiState.update { it.copy(isBuffering = false) }
                     handleTrackEnded()
@@ -233,14 +254,59 @@ class PlayerController(
         }
     }
 
-    fun playTrack(track: Track, list: List<Track> = listOf(track), origin: QueueOrigin = QueueOrigin.AUTO_RADIO) {
+    fun playTrack(
+        track: Track,
+        list: List<Track> = listOf(track),
+        origin: QueueOrigin = QueueOrigin.AUTO_RADIO,
+        queueLabel: String? = null,
+    ) {
         flushListenSession()
+        autoplayJob?.cancel()
+        autoplayJob = null
         queueOrigin = origin
         val disliked = libraryStore.state.value.dislikedIds
-        val filtered = list.filter { it.id == track.id || it.id !in disliked }
+        val deduped = list.distinctBy { it.id }
+        val filtered = deduped.filter { it.id == track.id || it.id !in disliked }
         val queue = if (filtered.any { it.id == track.id }) filtered else listOf(track) + filtered
         val idx = queue.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
+        val label = when {
+            !queueLabel.isNullOrBlank() -> queueLabel
+            origin == QueueOrigin.PLAYLIST -> "Danh sách phát"
+            origin == QueueOrigin.LIKED -> "Bài hát yêu thích"
+            origin == QueueOrigin.ALBUM -> "Tuyển tập / Album"
+            else -> null
+        }
+        _uiState.update { it.copy(queueOrigin = origin, queueLabel = label) }
         activateTrack(track, queue, idx)
+    }
+
+    /** Gỡ bài khỏi hàng đợi đang phát ngay khi người dùng bấm bỏ bài khỏi playlist / tuyển tập. */
+    fun removeTrackFromActiveQueue(trackId: String) {
+        val st = _uiState.value
+        if (st.queue.none { it.id == trackId }) return
+        val newQueue = st.queue.filterNot { it.id == trackId }
+        if (st.currentTrack?.id == trackId) {
+            flushListenSession()
+            if (newQueue.isEmpty()) {
+                controller?.stop()
+                loadingTrackId = null
+                _uiState.update {
+                    it.copy(
+                        currentTrack = null,
+                        queue = emptyList(),
+                        currentIndex = -1,
+                        isPlaying = false,
+                        isBuffering = false,
+                    )
+                }
+            } else {
+                val nextIdx = st.currentIndex.coerceIn(0, newQueue.lastIndex)
+                activateTrack(newQueue[nextIdx], newQueue, nextIdx)
+            }
+        } else {
+            val newIdx = st.currentTrack?.let { cur -> newQueue.indexOfFirst { it.id == cur.id } } ?: -1
+            _uiState.update { it.copy(queue = newQueue, currentIndex = newIdx) }
+        }
     }
 
     fun playAtIndex(index: Int) {
@@ -253,12 +319,15 @@ class PlayerController(
     private fun activateTrack(track: Track, queue: List<Track>, index: Int) {
         autoplayJob?.cancel()
         autoplayJob = null
+        loadingTrackId = track.id
+        handledEndForTrackId = null
+        // Khoá fade cuối bài cho đến khi bài mới thực sự nạp vào ExoPlayer (tránh bài cũ kích chuyển bài 2-3 lần)
+        endFadeTriggered = true
         trackedSong = track
         trackedDurationMs = track.durationSec * 1000L
         accumulatedListenMs = 0L
         playingSinceMs = 0L
         completedCurrentRun = false
-        endFadeTriggered = false
         fadeInJob?.cancel()
         if (!pendingFadeIn) controller?.volume = 1f
 
@@ -267,6 +336,7 @@ class PlayerController(
                 queue = queue,
                 currentIndex = index,
                 currentTrack = track,
+                queueOrigin = queueOrigin,
                 isBuffering = true,
                 error = null,
             )
@@ -400,6 +470,8 @@ class PlayerController(
                 trackedSong = cur
                 accumulatedListenMs = 0L
                 completedCurrentRun = false
+                handledEndForTrackId = null
+                endFadeTriggered = false
                 controller?.seekTo(0L)
                 controller?.play()
             }
@@ -437,8 +509,13 @@ class PlayerController(
                     autoplayJob = scope.launch {
                         val recentIds = libraryStore.state.value.recent.take(15).mapTo(HashSet()) { it.id }
                         val more = InnerTubeClient.findAutoplayNext(cur, recentIds, disliked)
+                        // Nếu người dùng đã chuyển sang Playlist / Tuyển tập trong lúc đang tải gợi ý thì huỷ bỏ ngay
+                        if (queueOrigin != QueueOrigin.AUTO_RADIO || _uiState.value.currentTrack?.id != cur.id) {
+                            NotificationActionBridge.isTransitioningTrack = false
+                            return@launch
+                        }
                         if (more.isNotEmpty()) {
-                            val mergedQueue = (st.queue + more).distinctBy { it.id }
+                            val mergedQueue = (_uiState.value.queue + more).distinctBy { it.id }
                             val firstNew = more.first()
                             val idx = mergedQueue.indexOfFirst { it.id == firstNew.id }.coerceAtLeast(0)
                             activateTrack(firstNew, mergedQueue, idx)
@@ -541,9 +618,14 @@ class PlayerController(
                 applyAudioLab(libraryStore.state.value.profile.audioLab)
                 c.prepare()
                 c.play()
+                if (_uiState.value.currentTrack?.id == track.id) {
+                    loadingTrackId = null
+                    endFadeTriggered = false
+                }
                 // Nâng cấp ảnh nhúng PNG cho thanh thông báo / Atomic Island chạy nền song song
                 refreshNotificationArtwork()
             } catch (e: Exception) {
+                if (loadingTrackId == track.id) loadingTrackId = null
                 if (track.source == TrackSource.YOUTUBE) {
                     InnerTubeClient.invalidateCachedStream(track.id)
                 }
@@ -729,14 +811,17 @@ class PlayerController(
                 }
                 val c = controller
                 val prog = _progress.value
+                val curId = _uiState.value.currentTrack?.id
+                val mediaMatches = c != null && curId != null && loadingTrackId == null && c.currentMediaItem?.mediaId == curId
                 val fadeEnabled = libraryStore.state.value.profile.smoothEndFade
                 val remaining = if (prog.durationMs > 0L) prog.durationMs - prog.positionMs else Long.MAX_VALUE
-                if (c != null && fadeEnabled && _uiState.value.repeatMode != RepeatMode.ONE &&
+                if (mediaMatches && fadeEnabled && _uiState.value.repeatMode != RepeatMode.ONE &&
                     prog.durationMs >= 20_000L && prog.positionMs > 5_000L && remaining in 1L..END_FADE_WINDOW_MS
                 ) {
-                    c.volume = computeEndFadeVolume(remaining)
-                    if (remaining <= 550L && !endFadeTriggered) {
+                    c!!.volume = computeEndFadeVolume(remaining)
+                    if (remaining <= 550L && !endFadeTriggered && handledEndForTrackId != curId) {
                         endFadeTriggered = true
+                        handledEndForTrackId = curId
                         pendingFadeIn = true
                         flushListenSession(endedNaturally = true)
                         handleTrackEnded()
@@ -760,18 +845,19 @@ class PlayerController(
 
     private fun syncProgressOnce() {
         val c = controller ?: return
+        val cur = _uiState.value.currentTrack ?: return
+        // Chỉ đọc tiến độ khi ExoPlayer thực sự đang nạp đúng bài hiện tại (tránh bài cũ kích chuyển bài mới)
+        if (loadingTrackId != null || c.currentMediaItem?.mediaId != cur.id) return
         val pos = c.currentPosition.coerceAtLeast(0L)
-        val dur = c.duration.takeIf { it > 0L } ?: ((_uiState.value.currentTrack?.durationSec ?: 0) * 1000L)
+        val dur = c.duration.takeIf { it > 0L } ?: (cur.durationSec * 1000L)
         if (dur > 0L) trackedDurationMs = dur
         _progress.value = PlaybackProgress(positionMs = pos, durationMs = dur)
-        _uiState.value.currentTrack?.let { cur ->
-            youTubeWatchSync?.onProgressTick(
-                videoId = cur.id,
-                positionMs = pos,
-                isPlaying = c.isPlaying,
-                durationSec = (dur / 1000L).toInt().coerceAtLeast(cur.durationSec),
-            )
-        }
+        youTubeWatchSync?.onProgressTick(
+            videoId = cur.id,
+            positionMs = pos,
+            isPlaying = c.isPlaying,
+            durationSec = (dur / 1000L).toInt().coerceAtLeast(cur.durationSec),
+        )
     }
 
     fun release() {
@@ -797,6 +883,20 @@ class PlayerController(
 
     companion object {
         const val END_FADE_WINDOW_MS: Long = 5_000L
+
+        /** Chỉ cho phép xử lý kết thúc bài khi đúng bài đang phát đã nạp xong và chưa được xử lý trước đó. */
+        internal fun shouldHandleTrackEnd(
+            loadingTrackId: String?,
+            playerMediaId: String?,
+            currentTrackId: String?,
+            handledEndForTrackId: String?,
+        ): Boolean {
+            if (currentTrackId.isNullOrBlank()) return false
+            if (loadingTrackId != null) return false
+            if (playerMediaId != currentTrackId) return false
+            if (handledEndForTrackId == currentTrackId) return false
+            return true
+        }
 
         /** Chọn chỉ mục bài kế tiếp khi đang phát trong Playlist / Yêu thích / Album (luôn ở trong danh sách, không nhảy ra ngoài). */
         internal fun pickNextIndexInLockedList(

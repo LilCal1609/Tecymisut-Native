@@ -1,5 +1,15 @@
 package com.tecymisut.player.ui
 
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -9,6 +19,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +28,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,6 +38,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.horizontalScroll
@@ -35,11 +48,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoGraph
 import androidx.compose.material.icons.rounded.Backspace
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.CloudSync
@@ -49,10 +64,14 @@ import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -79,6 +98,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -88,6 +108,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.FileProvider
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.tecymisut.player.data.CloudUiState
@@ -100,11 +123,13 @@ import com.tecymisut.player.data.UpdateUiState
 import com.tecymisut.player.model.GENRE_LIST
 import com.tecymisut.player.model.PROFILE_CARD_PALETTE
 import com.tecymisut.player.model.RecapPeriod
+import com.tecymisut.player.model.RecapSummary
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.TrackSource
 import com.tecymisut.player.model.UiStyle
 import com.tecymisut.player.model.formatListenTotal
 import java.io.File
+import java.io.FileOutputStream
 import java.util.Calendar
 
 @Composable
@@ -1160,17 +1185,70 @@ private fun ProfileNavTile(
 fun RecapScreen(
     library: LibrarySnapshot,
     onBack: () -> Unit,
-    onPlayTrack: (Track) -> Unit,
+    onPlayTrack: (Track, List<Track>) -> Unit,
 ) {
+    val ctx = LocalContext.current
     var period by rememberSaveable { mutableStateOf(RecapPeriod.MONTH) }
-    val summary = remember(library.listenEvents, period) {
-        LibraryStore.buildRecap(library.listenEvents, period)
+    val availableMonths = remember(library.listenEvents) { LibraryStore.availableRecapMonths(library.listenEvents) }
+    val availableYears = remember(library.listenEvents) { LibraryStore.availableRecapYears(library.listenEvents) }
+
+    var selectedMonthIndex by rememberSaveable { mutableIntStateOf(0) }
+    var selectedYearIndex by rememberSaveable { mutableIntStateOf(0) }
+    var storyOpen by rememberSaveable { mutableStateOf(false) }
+
+    val activeMonth = availableMonths.getOrNull(selectedMonthIndex.coerceIn(0, availableMonths.lastIndex))
+    val activeYear = availableYears.getOrNull(selectedYearIndex.coerceIn(0, availableYears.lastIndex))
+
+    val summary = remember(library.listenEvents, period, activeMonth, activeYear) {
+        when (period) {
+            RecapPeriod.MONTH -> LibraryStore.buildRecap(
+                events = library.listenEvents,
+                period = RecapPeriod.MONTH,
+                targetYear = activeMonth?.year,
+                targetMonth = activeMonth?.month,
+            )
+            RecapPeriod.YEAR -> LibraryStore.buildRecap(
+                events = library.listenEvents,
+                period = RecapPeriod.YEAR,
+                targetYear = activeYear,
+            )
+            RecapPeriod.ALL -> LibraryStore.buildRecap(
+                events = library.listenEvents,
+                period = RecapPeriod.ALL,
+            )
+        }
     }
-    val cal = remember { Calendar.getInstance() }
-    val subtitle = when (period) {
-        RecapPeriod.MONTH -> "Tháng ${cal.get(Calendar.MONTH) + 1}/${cal.get(Calendar.YEAR)}"
-        RecapPeriod.YEAR -> "Năm ${cal.get(Calendar.YEAR)}"
-        RecapPeriod.ALL -> "Từ lúc bắt đầu dùng Tecymisut"
+    val subtitle = summary.periodLabel.ifBlank { period.label }
+    val topPlaylistTracks = remember(summary.topTracks) {
+        summary.topTracks.map { stat ->
+            Track(
+                id = stat.trackId,
+                title = stat.title,
+                artist = stat.artist,
+                thumbUrl = stat.thumbUrl,
+                source = when {
+                    stat.trackId.startsWith("local:") -> TrackSource.LOCAL
+                    stat.trackId.startsWith("comm:") -> TrackSource.COMMUNITY
+                    else -> TrackSource.YOUTUBE
+                },
+            )
+        }
+    }
+
+    if (storyOpen && (summary.totalPlays > 0 || summary.totalSeconds > 0)) {
+        RecapStoryDialog(
+            userName = library.profile.name,
+            summary = summary,
+            period = period,
+            onPlayTopTrack = {
+                topPlaylistTracks.firstOrNull()?.let { first ->
+                    storyOpen = false
+                    onPlayTrack(first, topPlaylistTracks)
+                }
+            },
+            onSharePoster = { shareRecapPoster(ctx, library.profile.name, summary) },
+            onDismiss = { storyOpen = false },
+        )
     }
 
     Box(
@@ -1180,7 +1258,7 @@ fun RecapScreen(
             .background(
                 Brush.verticalGradient(
                     0f to Color(0xFF14352A),
-                    0.42f to OledColors.Bg,
+                    0.35f to Color(0xFF0E1420),
                     1f to OledColors.Bg,
                 )
             )
@@ -1198,17 +1276,29 @@ fun RecapScreen(
                 IconButton(onClick = onBack) {
                     Icon(Icons.Rounded.ArrowBack, contentDescription = "Quay lại", tint = OledColors.TextPrimary)
                 }
-                Column {
-                    Text("Recap âm nhạc", color = OledColors.TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (period == RecapPeriod.YEAR) "Recap & Wrapped" else "Recap âm nhạc",
+                        color = OledColors.TextPrimary,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                     Text(subtitle, color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+                if (summary.totalPlays > 0 || summary.totalSeconds > 0) {
+                    IconButton(onClick = { shareRecapPoster(ctx, library.profile.name, summary) }) {
+                        Icon(Icons.Rounded.Share, contentDescription = "Chia sẻ thẻ Recap", tint = OledColors.Accent)
+                    }
                 }
             }
 
-            // Chọn Tháng / Năm / Tất cả
+            // Chọn Theo tháng / Theo năm / Tất cả
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
                     .glassSurface(cornerRadius = 14.dp, elevated = true, showBorderInDefault = false)
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -1227,9 +1317,74 @@ fun RecapScreen(
                         Text(
                             text = p.label,
                             color = if (selected) Color.Black else OledColors.TextPrimary,
-                            fontSize = 13.sp,
+                            fontSize = 12.5.sp,
                             fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
                         )
+                    }
+                }
+            }
+
+            // Thanh chọn từng tháng cụ thể hoặc từng năm cụ thể (giống YT Music Recap & Spotify Wrapped)
+            if (period == RecapPeriod.MONTH && availableMonths.isNotEmpty()) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    itemsIndexed(availableMonths, key = { _, mk -> "${mk.year}-${mk.month}" }) { idx, mk ->
+                        val sel = idx == selectedMonthIndex.coerceIn(0, availableMonths.lastIndex)
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(99.dp))
+                                .background(if (sel) Color(0xFF1DB954) else Color.White.copy(alpha = 0.08f))
+                                .border(
+                                    1.dp,
+                                    if (sel) Color(0xFF1DB954) else Color.White.copy(alpha = 0.14f),
+                                    RoundedCornerShape(99.dp),
+                                )
+                                .clickable { selectedMonthIndex = idx }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                text = mk.label,
+                                color = if (sel) Color.Black else OledColors.TextPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
+                }
+            } else if (period == RecapPeriod.YEAR && availableYears.isNotEmpty()) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    itemsIndexed(availableYears, key = { _, yr -> "yr_$yr" }) { idx, yr ->
+                        val sel = idx == selectedYearIndex.coerceIn(0, availableYears.lastIndex)
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(99.dp))
+                                .background(if (sel) Color(0xFFFF4D8D) else Color.White.copy(alpha = 0.08f))
+                                .border(
+                                    1.dp,
+                                    if (sel) Color(0xFFFF4D8D) else Color.White.copy(alpha = 0.14f),
+                                    RoundedCornerShape(99.dp),
+                                )
+                                .clickable { selectedYearIndex = idx }
+                                .padding(horizontal = 14.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                text = "Năm $yr",
+                                color = if (sel) Color.Black else OledColors.TextPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
                     }
                 }
             }
@@ -1242,113 +1397,275 @@ fun RecapScreen(
             ) { data ->
                 if (data.totalPlays == 0 && data.totalSeconds == 0) {
                     Box(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().padding(24.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = "Nghe trọn bài hát để hiện thống kê $subtitle nhé!",
+                            text = "Nghe trọn bài hát để hiện thống kê & Recap Story cho $subtitle nhé!",
                             color = OledColors.TextSecondary,
                             fontSize = 14.sp,
+                            textAlign = TextAlign.Center,
                         )
                     }
                 } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        item(key = "hero") {
-                            Box(
+                        // 1. Thẻ mở Recap Story 6 trang (kiểu Spotify Wrapped & YT Music Recap)
+                        item(key = "story_banner") {
+                            val bannerBrush = if (period == RecapPeriod.YEAR) {
+                                Brush.linearGradient(listOf(Color(0xFF7B2FF7), Color(0xFFF107A3), Color(0xFFFF6B35)))
+                            } else {
+                                Brush.linearGradient(listOf(Color(0xFF1DB954), Color(0xFF0E7C66), Color(0xFF132F4C)))
+                            }
+                            Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .glassSurface(cornerRadius = 20.dp),
+                                    .clip(RoundedCornerShape(22.dp))
+                                    .background(bannerBrush)
+                                    .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(22.dp))
+                                    .clickable { storyOpen = true }
+                                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Column(modifier = Modifier.padding(18.dp)) {
-                                    Text("TỔNG THỜI GIAN NGHE", color = OledColors.TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(formatListenTotal(data.totalSeconds), color = OledColors.Accent, fontSize = 36.sp, fontWeight = FontWeight.ExtraBold)
-                                    Spacer(Modifier.height(14.dp))
-                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        MiniStat("Lượt trọn bài", "${data.totalPlays}")
-                                        MiniStat("Bài hát", "${data.uniqueTracks}")
-                                        MiniStat("Nghệ sĩ", "${data.uniqueArtists}")
+                                Box(
+                                    modifier = Modifier
+                                        .size(46.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.Black.copy(alpha = 0.26f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (period == RecapPeriod.YEAR) "Mở Wrapped $subtitle" else "Mở Recap Story · $subtitle",
+                                        color = Color.White,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = "6 thẻ câu chuyện · Gu nhạc · Top #1 · Chia sẻ ảnh",
+                                        color = Color.White.copy(alpha = 0.88f),
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+                            }
+                        }
+
+                        // 2. Hero tổng thời gian + Gu âm nhạc (Persona) + Chuỗi ngày + Nút phát Top
+                        item(key = "hero") {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .glassSurface(cornerRadius = 20.dp)
+                                    .padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.Top,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "TỔNG THỜI GIAN NGHE · ${subtitle.uppercase()}",
+                                            color = OledColors.TextSecondary,
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 1.1.sp,
+                                        )
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(
+                                            text = formatListenTotal(data.totalSeconds),
+                                            color = OledColors.Accent,
+                                            fontSize = 34.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                        )
+                                    }
+                                    if (topPlaylistTracks.isNotEmpty()) {
+                                        Row(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(99.dp))
+                                                .background(OledColors.Accent)
+                                                .clickable { onPlayTrack(topPlaylistTracks.first(), topPlaylistTracks) }
+                                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(3.dp))
+                                            Text("Phát Top", color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+                                        }
+                                    }
+                                }
+
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    MiniStat("Lượt trọn bài", "${data.totalPlays}")
+                                    MiniStat("Ngày nghe", "${data.activeDays}")
+                                    MiniStat("Chuỗi dài nhất", "${data.longestStreakDays} ngày")
+                                    MiniStat("Nghệ sĩ", "${data.uniqueArtists}")
+                                }
+
+                                if (data.personaTitle.isNotBlank()) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(Color.White.copy(alpha = 0.06f))
+                                            .border(1.dp, OledColors.Accent.copy(alpha = 0.30f), RoundedCornerShape(14.dp))
+                                            .padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Icon(Icons.Rounded.LocalFireDepartment, contentDescription = null, tint = Color(0xFFFFB74D), modifier = Modifier.size(22.dp))
+                                        Spacer(Modifier.width(10.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "Gu nghe của bạn: ${data.personaTitle}",
+                                                color = OledColors.TextPrimary,
+                                                fontSize = 13.5.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                            )
+                                            Text(
+                                                text = data.personaDesc,
+                                                color = OledColors.TextSecondary,
+                                                fontSize = 12.sp,
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
 
+                        // 3. Biểu đồ nhịp nghe (12 tháng cho Năm / 7 ngày trong tuần cho Tháng) + Khung giờ vàng
+                        if (data.breakdownLabels.isNotEmpty() && data.breakdownSeconds.any { it > 0 }) {
+                            item(key = "rhythm_chart") {
+                                RecapRhythmCard(
+                                    title = if (period == RecapPeriod.MONTH) "Nhịp nghe theo thứ trong tuần" else "Nhịp nghe theo 12 tháng",
+                                    labels = data.breakdownLabels,
+                                    seconds = data.breakdownSeconds,
+                                    peakHour = data.peakHour,
+                                    todSeconds = data.timeOfDaySeconds,
+                                )
+                            }
+                        }
+
+                        // 4. Top bài hát
                         if (data.topTracks.isNotEmpty()) {
                             item(key = "top_tracks_h") {
-                                Text("Nghe nhiều nhất", color = OledColors.TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+                                Text("Top bài hát · $subtitle", color = OledColors.TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
                             }
-
+                            val maxTrackPlays = data.topTracks.first().playCount.coerceAtLeast(1)
                             itemsIndexed(data.topTracks, key = { _, s -> "rt:${s.trackId}" }) { idx, stat ->
+                                val ratio = (stat.playCount.toFloat() / maxTrackPlays.toFloat()).coerceIn(0.12f, 1f)
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .glassSurface(cornerRadius = 14.dp, showBorderInDefault = false)
                                         .clickable {
-                                            val isLocal = stat.trackId.startsWith("local:")
-                                            onPlayTrack(
-                                                Track(
-                                                    id = stat.trackId,
-                                                    title = stat.title,
-                                                    artist = stat.artist,
-                                                    thumbUrl = stat.thumbUrl,
-                                                    source = if (isLocal) TrackSource.LOCAL else TrackSource.YOUTUBE,
-                                                )
-                                            )
+                                            val chosen = topPlaylistTracks.getOrNull(idx) ?: return@clickable
+                                            onPlayTrack(chosen, topPlaylistTracks)
                                         },
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            text = "#${idx + 1}",
-                                            color = if (idx < 3) OledColors.Accent else OledColors.TextSecondary,
-                                            fontSize = 15.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            modifier = Modifier.width(30.dp),
-                                        )
-                                        CoverArt(url = stat.thumbUrl, size = 46.dp, cornerRadius = 8.dp)
-                                        Spacer(Modifier.width(12.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(stat.title, color = OledColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            Text(stat.artist, color = OledColors.TextSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                text = "#${idx + 1}",
+                                                color = if (idx < 3) OledColors.Accent else OledColors.TextSecondary,
+                                                fontSize = 15.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                modifier = Modifier.width(30.dp),
+                                            )
+                                            CoverArt(url = stat.thumbUrl, size = 46.dp, cornerRadius = 8.dp)
+                                            Spacer(Modifier.width(12.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(stat.title, color = OledColors.TextPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                Text(stat.artist, color = OledColors.TextSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
+                                            Column(horizontalAlignment = Alignment.End) {
+                                                Text("${stat.playCount} lượt", color = OledColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                                Text(formatListenTotal(stat.totalSec), color = OledColors.TextSecondary, fontSize = 11.sp)
+                                            }
                                         }
-                                        Column(horizontalAlignment = Alignment.End) {
-                                            Text("${stat.playCount} lượt", color = OledColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                            Text(formatListenTotal(stat.totalSec), color = OledColors.TextSecondary, fontSize = 11.sp)
+                                        Spacer(Modifier.height(7.dp))
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(4.dp)
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(Color.White.copy(alpha = 0.08f)),
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth(ratio)
+                                                    .fillMaxHeight()
+                                                    .clip(RoundedCornerShape(4.dp))
+                                                    .background(if (idx == 0) OledColors.Accent else Color(0xFF4CC9F0)),
+                                            )
                                         }
                                     }
                                 }
                             }
                         }
 
+                        // 5. Top nghệ sĩ kèm ảnh đại diện & % thời lượng
                         if (data.topArtists.isNotEmpty()) {
                             item(key = "top_artists_h") {
-                                Text("Top nghệ sĩ", color = OledColors.TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+                                Text("Top nghệ sĩ · $subtitle", color = OledColors.TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
                             }
+                            val maxArtSec = data.topArtists.first().totalSec.coerceAtLeast(1)
                             itemsIndexed(data.topArtists, key = { _, a -> "ra:${a.artist}" }) { idx, art ->
-                                Box(
+                                val sharePct = if (data.totalSeconds > 0) ((art.totalSec * 100L) / data.totalSeconds).toInt().coerceIn(1, 100) else 0
+                                val barFrac = (art.totalSec.toFloat() / maxArtSec.toFloat()).coerceIn(0.12f, 1f)
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .glassSurface(cornerRadius = 14.dp, showBorderInDefault = false),
+                                        .glassSurface(cornerRadius = 14.dp, showBorderInDefault = false)
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
                                             text = "${idx + 1}",
                                             color = if (idx < 3) OledColors.Accent else OledColors.TextSecondary,
                                             fontSize = 15.sp,
                                             fontWeight = FontWeight.ExtraBold,
-                                            modifier = Modifier.width(26.dp),
+                                            modifier = Modifier.width(24.dp),
                                         )
-                                        Text(art.artist, color = OledColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text("${art.playCount} lượt · ${formatListenTotal(art.totalSec)}", color = OledColors.TextSecondary, fontSize = 12.sp)
+                                        CoverArt(url = art.thumbUrl, size = 40.dp, cornerRadius = 20.dp)
+                                        Spacer(Modifier.width(10.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(art.artist, color = OledColors.TextPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text("${art.playCount} lượt · ${formatListenTotal(art.totalSec)}", color = OledColors.TextSecondary, fontSize = 11.5.sp)
+                                        }
+                                        Text(
+                                            text = "$sharePct%",
+                                            color = if (idx == 0) OledColors.Accent else OledColors.TextPrimary,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                        )
+                                    }
+                                    Spacer(Modifier.height(7.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(4.dp)
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(Color.White.copy(alpha = 0.08f)),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(barFrac)
+                                                .fillMaxHeight()
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(if (idx == 0) Color(0xFFFF4D8D) else OledColors.Accent),
+                                        )
                                     }
                                 }
                             }
@@ -1361,9 +1678,618 @@ fun RecapScreen(
 }
 
 @Composable
+private fun RecapRhythmCard(
+    title: String,
+    labels: List<String>,
+    seconds: List<Int>,
+    peakHour: Int,
+    todSeconds: List<Int>,
+) {
+    val maxSec = seconds.maxOrNull()?.coerceAtLeast(1) ?: 1
+    val peakIdx = seconds.indices.maxByOrNull { seconds[it] } ?: 0
+    val todLabels = listOf("Sáng", "Chiều", "Tối", "Đêm")
+    val todTotal = todSeconds.sum().coerceAtLeast(1)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .glassSurface(cornerRadius = 20.dp)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, color = OledColors.TextPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
+            if (peakHour in 0..23) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Schedule, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Giờ vàng ${peakHour}h", color = OledColors.Accent, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(92.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            labels.forEachIndexed { idx, lbl ->
+                val sec = seconds.getOrElse(idx) { 0 }
+                val frac = (sec.toFloat() / maxSec.toFloat()).coerceIn(0.06f, 1f)
+                val isPeak = idx == peakIdx && sec > 0
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Bottom,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.72f)
+                            .height((66f * frac).dp)
+                            .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
+                            .background(
+                                if (isPeak) OledColors.Accent
+                                else if (sec > 0) Color.White.copy(alpha = 0.28f)
+                                else Color.White.copy(alpha = 0.08f)
+                            ),
+                    )
+                    Spacer(Modifier.height(5.dp))
+                    Text(
+                        text = lbl,
+                        color = if (isPeak) OledColors.Accent else OledColors.TextSecondary,
+                        fontSize = 10.sp,
+                        fontWeight = if (isPeak) FontWeight.ExtraBold else FontWeight.Medium,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+        if (todSeconds.size == 4 && todSeconds.any { it > 0 }) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                todLabels.forEachIndexed { i, lbl ->
+                    val pct = (todSeconds[i] * 100) / todTotal
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color.White.copy(alpha = 0.06f))
+                            .padding(vertical = 6.dp, horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text("$pct%", color = OledColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                        Text(lbl, color = OledColors.TextSecondary, fontSize = 10.5.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Trình xem Recap Story 6 trang toàn màn hình (lấy cảm hứng từ YouTube Music Recap & Spotify Wrapped):
+ * Chạm bên trái để lùi, chạm bên phải để sang trang, kèm nút chia sẻ thẻ Poster PNG.
+ */
+@Composable
+private fun RecapStoryDialog(
+    userName: String,
+    summary: RecapSummary,
+    period: RecapPeriod,
+    onPlayTopTrack: () -> Unit,
+    onSharePoster: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val totalSlides = 6
+    var slide by rememberSaveable { mutableIntStateOf(0) }
+    val slideGradients = listOf(
+        listOf(Color(0xFF0E3B2C), Color(0xFF08141E), Color(0xFF06080D)),
+        listOf(Color(0xFF3E1656), Color(0xFF141833), Color(0xFF080A12)),
+        listOf(Color(0xFF561830), Color(0xFF1B1228), Color(0xFF090A10)),
+        listOf(Color(0xFF10374F), Color(0xFF0C1C2E), Color(0xFF060A11)),
+        listOf(Color(0xFF44290E), Color(0xFF1C1310), Color(0xFF08080A)),
+        listOf(Color(0xFF124634), Color(0xFF2B1345), Color(0xFF0A0B12)),
+    )
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Brush.verticalGradient(slideGradients[slide.coerceIn(0, slideGradients.lastIndex)]))
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .pointerInput(totalSlides) {
+                    detectTapGestures { offset ->
+                        if (offset.x < size.width * 0.32f) {
+                            if (slide > 0) slide -= 1
+                        } else {
+                            if (slide < totalSlides - 1) slide += 1 else onDismiss()
+                        }
+                    }
+                },
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 22.dp, vertical = 14.dp),
+            ) {
+                // Thanh tiến độ 6 trang kiểu Story
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    repeat(totalSlides) { idx ->
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(3.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(
+                                    if (idx <= slide) Color.White else Color.White.copy(alpha = 0.24f)
+                                ),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column {
+                        Text(
+                            text = "TECYMISUT RECAP",
+                            color = OledColors.Accent,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 1.8.sp,
+                        )
+                        Text(
+                            text = "${summary.periodLabel} · $userName",
+                            color = Color.White.copy(alpha = 0.8f),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Đóng", tint = Color.White)
+                    }
+                }
+
+                // Nội dung từng trang Story
+                AnimatedContent(
+                    targetState = slide,
+                    transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(150)) },
+                    label = "recapSlide",
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                ) { cur ->
+                    when (cur) {
+                        0 -> {
+                            val totalMin = (summary.totalSeconds / 60).coerceAtLeast(1)
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalArrangement = Arrangement.Center,
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text("Trong ${summary.periodLabel}, bạn đã nghe", color = Color.White.copy(alpha = 0.8f), fontSize = 16.sp, textAlign = TextAlign.Center)
+                                Spacer(Modifier.height(14.dp))
+                                Text(formatListenTotal(summary.totalSeconds), color = OledColors.Accent, fontSize = 48.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
+                                Spacer(Modifier.height(6.dp))
+                                Text("($totalMin phút đắm chìm trong âm nhạc)", color = Color.White.copy(alpha = 0.72f), fontSize = 14.sp)
+                                Spacer(Modifier.height(28.dp))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .background(Color.White.copy(alpha = 0.08f))
+                                        .padding(18.dp),
+                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                ) {
+                                    MiniStat("Lượt trọn bài", "${summary.totalPlays}")
+                                    MiniStat("Ngày nghe", "${summary.activeDays}")
+                                    MiniStat("Chuỗi dài nhất", "${summary.longestStreakDays}d")
+                                }
+                            }
+                        }
+
+                        1 -> {
+                            val todNames = listOf("Sáng (5–11h)", "Chiều (12–17h)", "Tối (18–21h)", "Đêm (22–4h)")
+                            val todSum = summary.timeOfDaySeconds.sum().coerceAtLeast(1)
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalArrangement = Arrangement.Center,
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text("CHÂN DUNG GU ÂM NHẠC", color = Color(0xFFE0A3FF), fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 1.6.sp)
+                                Spacer(Modifier.height(12.dp))
+                                Text(
+                                    text = summary.personaTitle.ifBlank { "Người Yêu Nhạc" },
+                                    color = Color.White,
+                                    fontSize = 32.sp,
+                                    lineHeight = 38.sp,
+                                    fontWeight = FontWeight.Black,
+                                    textAlign = TextAlign.Center,
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                Text(
+                                    text = summary.personaDesc,
+                                    color = Color.White.copy(alpha = 0.82f),
+                                    fontSize = 15.sp,
+                                    lineHeight = 22.sp,
+                                    textAlign = TextAlign.Center,
+                                )
+                                Spacer(Modifier.height(24.dp))
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(18.dp))
+                                        .background(Color.White.copy(alpha = 0.08f))
+                                        .padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    todNames.forEachIndexed { i, label ->
+                                        val pct = (summary.timeOfDaySeconds.getOrElse(i) { 0 } * 100) / todSum
+                                        Column {
+                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                Text(label, color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                                                Text("$pct%", color = OledColors.Accent, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                                            }
+                                            Spacer(Modifier.height(4.dp))
+                                            LinearProgressIndicator(
+                                                progress = { (pct / 100f).coerceIn(0.03f, 1f) },
+                                                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(4.dp)),
+                                                color = OledColors.Accent,
+                                                trackColor = Color.White.copy(alpha = 0.14f),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        2 -> {
+                            val topArt = summary.topArtists.firstOrNull()
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalArrangement = Arrangement.Center,
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text("NGHỆ SĨ #1 CỦA BẠN", color = Color(0xFFFF80AB), fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 1.6.sp)
+                                Spacer(Modifier.height(16.dp))
+                                CoverArt(url = topArt?.thumbUrl, size = 146.dp, cornerRadius = 73.dp)
+                                Spacer(Modifier.height(16.dp))
+                                Text(
+                                    text = topArt?.artist ?: "Chưa có dữ liệu",
+                                    color = Color.White,
+                                    fontSize = 30.sp,
+                                    fontWeight = FontWeight.Black,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (topArt != null) {
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(
+                                        text = "${topArt.playCount} lượt · ${formatListenTotal(topArt.totalSec)} · chiếm ${summary.topArtistSharePct}% tổng thời gian",
+                                        color = Color.White.copy(alpha = 0.82f),
+                                        fontSize = 13.5.sp,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                }
+                                if (summary.topArtists.size > 1) {
+                                    Spacer(Modifier.height(22.dp))
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(Color.White.copy(alpha = 0.08f))
+                                            .padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        summary.topArtists.drop(1).take(4).forEachIndexed { idx, a ->
+                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                Text("#${idx + 2}  ${a.artist}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                                Text(formatListenTotal(a.totalSec), color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        3 -> {
+                            val topSong = summary.topTracks.firstOrNull()
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalArrangement = Arrangement.Center,
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text("BÀI HÁT CÀY NHIỀU NHẤT", color = Color(0xFF4CC9F0), fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 1.6.sp)
+                                Spacer(Modifier.height(18.dp))
+                                CoverArt(url = topSong?.thumbUrl, size = 186.dp, cornerRadius = 22.dp)
+                                Spacer(Modifier.height(18.dp))
+                                Text(
+                                    text = topSong?.title ?: "Chưa có dữ liệu",
+                                    color = Color.White,
+                                    fontSize = 25.sp,
+                                    fontWeight = FontWeight.Black,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (topSong != null) {
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(topSong.artist, color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(
+                                        text = "${topSong.playCount} lượt nghe trọn bài · ${formatListenTotal(topSong.totalSec)}",
+                                        color = OledColors.Accent,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Spacer(Modifier.height(18.dp))
+                                    Button(
+                                        onClick = onPlayTopTrack,
+                                        colors = ButtonDefaults.buttonColors(containerColor = OledColors.Accent, contentColor = Color.Black),
+                                        shape = RoundedCornerShape(99.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Phát bài này ngay", fontWeight = FontWeight.ExtraBold)
+                                    }
+                                }
+                            }
+                        }
+
+                        4 -> {
+                            val peakIdx = summary.breakdownSeconds.indices.maxByOrNull { summary.breakdownSeconds[it] } ?: 0
+                            val peakLabel = summary.breakdownLabels.getOrElse(peakIdx) { "" }
+                            val peakSec = summary.breakdownSeconds.getOrElse(peakIdx) { 0 }
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalArrangement = Arrangement.Center,
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text("NHỊP ĐIỆU ÂM NHẠC", color = Color(0xFFFFB74D), fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 1.6.sp)
+                                Spacer(Modifier.height(10.dp))
+                                Text(
+                                    text = if (period == RecapPeriod.MONTH) "Đỉnh cao vào $peakLabel" else "Tháng bùng nổ nhất: $peakLabel",
+                                    color = Color.White,
+                                    fontSize = 26.sp,
+                                    fontWeight = FontWeight.Black,
+                                    textAlign = TextAlign.Center,
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = "${formatListenTotal(peakSec)} nghe nhạc · Giờ vàng ${if (summary.peakHour >= 0) "${summary.peakHour}:00" else "—"}",
+                                    color = Color.White.copy(alpha = 0.8f),
+                                    fontSize = 13.5.sp,
+                                )
+                                Spacer(Modifier.height(22.dp))
+                                RecapRhythmCard(
+                                    title = if (period == RecapPeriod.MONTH) "Thứ 2 → Chủ Nhật" else "Tháng 1 → Tháng 12",
+                                    labels = summary.breakdownLabels,
+                                    seconds = summary.breakdownSeconds,
+                                    peakHour = summary.peakHour,
+                                    todSeconds = summary.timeOfDaySeconds,
+                                )
+                            }
+                        }
+
+                        else -> {
+                            // Slide 5: Thẻ Poster Tổng kết kiểu Spotify Wrapped / YT Music Recap
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalArrangement = Arrangement.Center,
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(24.dp))
+                                        .background(
+                                            Brush.linearGradient(
+                                                listOf(Color(0xFF153B2E), Color(0xFF1C1638), Color(0xFF0E111A))
+                                            )
+                                        )
+                                        .border(1.2.dp, OledColors.Accent.copy(alpha = 0.55f), RoundedCornerShape(24.dp))
+                                        .padding(18.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Text("TECYMISUT RECAP", color = OledColors.Accent, fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 1.6.sp)
+                                        Text(summary.periodLabel, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text("TOP NGHỆ SĨ", color = Color.White.copy(alpha = 0.65f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                            Spacer(Modifier.height(4.dp))
+                                            summary.topArtists.take(5).forEachIndexed { idx, a ->
+                                                Text("${idx + 1}. ${a.artist}", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
+                                        }
+                                        Spacer(Modifier.width(12.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text("TOP BÀI HÁT", color = Color.White.copy(alpha = 0.65f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                            Spacer(Modifier.height(4.dp))
+                                            summary.topTracks.take(5).forEachIndexed { idx, t ->
+                                                Text("${idx + 1}. ${t.title}", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
+                                        }
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(Color.White.copy(alpha = 0.08f))
+                                            .padding(12.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column {
+                                            Text("THỜI GIAN NGHE", color = Color.White.copy(alpha = 0.65f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                            Text(formatListenTotal(summary.totalSeconds), color = OledColors.Accent, fontSize = 20.sp, fontWeight = FontWeight.Black)
+                                        }
+                                        Column(horizontalAlignment = Alignment.End) {
+                                            Text("GU ÂM NHẠC", color = Color.White.copy(alpha = 0.65f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                            Text(summary.personaTitle, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                                        }
+                                    }
+                                }
+                                Spacer(Modifier.height(18.dp))
+                                Button(
+                                    onClick = onSharePoster,
+                                    colors = ButtonDefaults.buttonColors(containerColor = OledColors.Accent, contentColor = Color.Black),
+                                    shape = RoundedCornerShape(99.dp),
+                                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                                ) {
+                                    Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Chia sẻ ảnh Recap Story", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Thanh chỉ dẫn chạm dưới cùng
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = if (slide > 0) "← Chạm trái để lùi" else "",
+                        color = Color.White.copy(alpha = 0.55f),
+                        fontSize = 11.5.sp,
+                    )
+                    Text(
+                        text = "${slide + 1}/$totalSlides · ${if (slide < totalSlides - 1) "Chạm phải để tiếp →" else "Chạm để đóng"}",
+                        color = Color.White.copy(alpha = 0.72f),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Kết xuất thẻ Poster Recap 1080×1920 sắc nét bằng Canvas và mở hộp thoại chia sẻ Android. */
+private fun shareRecapPoster(context: Context, userName: String, summary: RecapSummary) {
+    runCatching {
+        val w = 1080
+        val h = 1920
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, 0f, w.toFloat(), h.toFloat(),
+                intArrayOf(0xFF0E3B2C.toInt(), 0xFF1A1436.toInt(), 0xFF090B11.toInt()),
+                floatArrayOf(0f, 0.55f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), bgPaint)
+
+        val accentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF2EE6A6.toInt()
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            textSize = 36f
+            letterSpacing = 0.12f
+        }
+        val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFFFFFFF.toInt()
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            textSize = 72f
+        }
+        val bigStatPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF2EE6A6.toInt()
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            textSize = 112f
+        }
+        val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xCCFFFFFF.toInt()
+            textSize = 38f
+        }
+        val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xAAFFFFFF.toInt()
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            textSize = 30f
+            letterSpacing = 0.08f
+        }
+        val itemPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFFFFFFF.toInt()
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            textSize = 40f
+        }
+        val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0x1AFFFFFF
+        }
+
+        canvas.drawText("TECYMISUT RECAP", 80f, 150f, accentPaint)
+        canvas.drawText(summary.periodLabel, 80f, 240f, titlePaint)
+        canvas.drawText("Hồ sơ của $userName · ${summary.personaTitle}", 80f, 308f, subPaint)
+
+        // Khung tổng thời gian
+        canvas.drawRoundRect(RectF(72f, 370f, w - 72f, 640f), 42f, 42f, cardPaint)
+        canvas.drawText("TỔNG THỜI GIAN NGHE", 116f, 440f, labelPaint)
+        canvas.drawText(formatListenTotal(summary.totalSeconds), 116f, 558f, bigStatPaint)
+        canvas.drawText(
+            "${summary.totalPlays} lượt trọn bài  ·  ${summary.activeDays} ngày nghe  ·  Chuỗi ${summary.longestStreakDays} ngày",
+            116f, 610f, subPaint.apply { textSize = 32f },
+        )
+
+        // Top 5 bài hát
+        canvas.drawRoundRect(RectF(72f, 690f, w - 72f, 1180f), 42f, 42f, cardPaint)
+        canvas.drawText("TOP BÀI HÁT", 116f, 760f, labelPaint)
+        summary.topTracks.take(5).forEachIndexed { idx, t ->
+            val y = 838f + idx * 72f
+            val line = "${idx + 1}. ${t.title}".take(34)
+            canvas.drawText(line, 116f, y, itemPaint)
+        }
+
+        // Top 5 nghệ sĩ
+        canvas.drawRoundRect(RectF(72f, 1230f, w - 72f, 1710f), 42f, 42f, cardPaint)
+        canvas.drawText("TOP NGHỆ SĨ", 116f, 1300f, labelPaint)
+        summary.topArtists.take(5).forEachIndexed { idx, a ->
+            val y = 1378f + idx * 72f
+            val line = "${idx + 1}. ${a.artist}".take(34)
+            canvas.drawText(line, 116f, y, itemPaint)
+        }
+
+        canvas.drawText("Nghe trên Tecymisut", 80f, 1830f, accentPaint)
+
+        val dir = File(context.cacheDir, "recap").apply { mkdirs() }
+        val outFile = File(dir, "tecymisut_recap_${System.currentTimeMillis()}.png")
+        FileOutputStream(outFile).use { fos -> bmp.compress(Bitmap.CompressFormat.PNG, 95, fos) }
+        bmp.recycle()
+
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "image/png"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_TEXT, "Recap âm nhạc ${summary.periodLabel} trên Tecymisut!")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(shareIntent, "Chia sẻ ảnh Recap"))
+    }.onFailure {
+        Toast.makeText(context, "Không thể tạo ảnh Recap lúc này", Toast.LENGTH_SHORT).show()
+    }
+}
+
+@Composable
 private fun MiniStat(label: String, value: String) {
     Column {
-        Text(value, color = OledColors.TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
-        Text(label, color = OledColors.TextSecondary, fontSize = 12.sp)
+        Text(value, color = OledColors.TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+        Text(label, color = OledColors.TextSecondary, fontSize = 11.5.sp)
     }
 }

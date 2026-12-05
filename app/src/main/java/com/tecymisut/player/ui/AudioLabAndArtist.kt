@@ -40,6 +40,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -655,12 +656,14 @@ fun ArtistDetailScreen(
 
 /**
  * Hộp thoại Liên kết nền tảng thật (YouTube Music / Spotify / SoundCloud / Tidal):
- * Cho phép thêm NHIỀU Playlist / Album cùng lúc mà không ghi đè cái cũ, và xoá từng mục riêng lẻ.
+ * - Hỗ trợ nhập tối đa 200 bài hát mỗi tuyển tập (có tiến độ trực tiếp).
+ * - Cho phép duyệt & bấm ✕ bỏ những bài không yêu thích ngay khi đem về trước lúc lưu vào Tuyển tập.
  */
 @Composable
 fun LinkPlatformDialog(
     platform: MusicPlatform,
     existingList: List<LinkedCollection>,
+    spotifyCookie: String? = null,
     onLinked: (LinkedCollection) -> Unit,
     onRemove: (String) -> Unit,
     onDismiss: () -> Unit,
@@ -669,8 +672,10 @@ fun LinkPlatformDialog(
     val scope = rememberCoroutineScope()
     var urlInput by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var progressText by remember { mutableStateOf<String?>(null) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var successMsg by remember { mutableStateOf<String?>(null) }
+    var draftCollection by remember { mutableStateOf<LinkedCollection?>(null) }
 
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
@@ -679,77 +684,147 @@ fun LinkPlatformDialog(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Link, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Liên kết ${platform.label}", color = OledColors.TextPrimary, fontWeight = FontWeight.ExtraBold)
+                Text(
+                    text = if (draftCollection != null) "Lọc bài trước khi lưu" else "Liên kết ${platform.label}",
+                    color = OledColors.TextPrimary,
+                    fontWeight = FontWeight.ExtraBold,
+                )
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    "Dán link Playlist hoặc Album công khai từ ${platform.label} — bạn có thể thêm nhiều album/playlist cùng lúc mà không mất cái cũ.",
-                    color = OledColors.TextSecondary,
-                    fontSize = 13.sp,
-                )
-                Button(
-                    onClick = {
-                        runCatching {
-                            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PlatformImporter.platformHomeUrl(platform))))
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.12f), contentColor = OledColors.TextPrimary),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Mở ${platform.label}", fontWeight = FontWeight.Bold)
-                }
-
-                OutlinedTextField(
-                    value = urlInput,
-                    onValueChange = {
-                        urlInput = it
-                        errorMsg = null
-                        successMsg = null
-                    },
-                    singleLine = true,
-                    placeholder = { Text("Dán link album / playlist mới (https://...)", fontSize = 13.sp) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                if (!successMsg.isNullOrBlank()) {
-                    Text(successMsg!!, color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                }
-                if (!errorMsg.isNullOrBlank()) {
-                    Text(errorMsg!!, color = Color(0xFFFF7A7A), fontSize = 12.sp)
-                }
-
-                if (existingList.isNotEmpty()) {
-                    Text("Đã liên kết (${existingList.size}):", color = OledColors.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 160.dp)
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        existingList.forEach { col ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color.White.copy(alpha = 0.06f))
-                                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(col.title, color = OledColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text("${col.tracks.size} bài hát", color = OledColors.Accent, fontSize = 11.sp)
-                                }
-                                IconButton(
-                                    onClick = { onRemove(col.sourceUrl) },
-                                    modifier = Modifier.size(30.dp),
+            val pending = draftCollection
+            if (pending != null) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "${pending.title} · ${pending.tracks.size}/${PlatformImporter.MAX_IMPORT_TRACKS} bài",
+                        color = OledColors.Accent,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "Chạm nút ✕ bên phải để bỏ ngay những bài không yêu thích trước khi lưu vào Tuyển tập:",
+                        color = OledColors.TextSecondary,
+                        fontSize = 12.sp,
+                    )
+                    if (pending.tracks.isEmpty()) {
+                        Text(
+                            text = "Bạn đã bỏ hết bài trong danh sách này.",
+                            color = Color(0xFFFF7A7A),
+                            fontSize = 12.5.sp,
+                        )
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 260.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            items(pending.tracks, key = { "draft_${it.id}" }) { tr ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color.White.copy(alpha = 0.06f))
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Xoá mục này", tint = Color(0xFFFF7A7A), modifier = Modifier.size(18.dp))
+                                    CoverArt(url = tr.highResThumb(96), size = 36.dp, cornerRadius = 7.dp)
+                                    Spacer(Modifier.width(8.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(tr.title, color = OledColors.TextPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(tr.artist, color = OledColors.TextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0x28FF6B6B))
+                                            .clickable {
+                                                draftCollection = pending.copy(tracks = pending.tracks.filterNot { it.id == tr.id })
+                                            },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(Icons.Rounded.Close, contentDescription = "Bỏ bài không thích", tint = Color(0xFFFF8A80), modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Dán link Playlist hoặc Album từ ${platform.label} (lưu tối đa ${PlatformImporter.MAX_IMPORT_TRACKS} bài/tuyển tập — thêm nhiều mục không mất cái cũ).",
+                        color = OledColors.TextSecondary,
+                        fontSize = 13.sp,
+                    )
+                    Button(
+                        onClick = {
+                            runCatching {
+                                ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PlatformImporter.platformHomeUrl(platform))))
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.12f), contentColor = OledColors.TextPrimary),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Mở ${platform.label}", fontWeight = FontWeight.Bold)
+                    }
+
+                    OutlinedTextField(
+                        value = urlInput,
+                        onValueChange = {
+                            urlInput = it
+                            errorMsg = null
+                            successMsg = null
+                        },
+                        singleLine = true,
+                        placeholder = { Text("Dán link album / playlist mới (https://...)", fontSize = 13.sp) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    if (!progressText.isNullOrBlank()) {
+                        Text(progressText!!, color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    if (!successMsg.isNullOrBlank()) {
+                        Text(successMsg!!, color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    if (!errorMsg.isNullOrBlank()) {
+                        Text(errorMsg!!, color = Color(0xFFFF7A7A), fontSize = 12.sp)
+                    }
+
+                    if (existingList.isNotEmpty()) {
+                        Text("Đã liên kết (${existingList.size}):", color = OledColors.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 160.dp)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            existingList.forEach { col ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color.White.copy(alpha = 0.06f))
+                                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(col.title, color = OledColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text("${col.tracks.size}/${PlatformImporter.MAX_IMPORT_TRACKS} bài hát", color = OledColors.Accent, fontSize = 11.sp)
+                                    }
+                                    IconButton(
+                                        onClick = { onRemove(col.sourceUrl) },
+                                        modifier = Modifier.size(30.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Xoá mục này", tint = Color(0xFFFF7A7A), modifier = Modifier.size(18.dp))
+                                    }
                                 }
                             }
                         }
@@ -758,37 +833,67 @@ fun LinkPlatformDialog(
             }
         },
         confirmButton = {
-            Button(
-                enabled = !busy && urlInput.isNotBlank(),
-                onClick = {
-                    scope.launch {
-                        busy = true
-                        errorMsg = null
-                        successMsg = null
-                        val res = PlatformImporter.importFromUrl(platform, urlInput)
-                        busy = false
-                        res.onSuccess { col ->
-                            onLinked(col)
-                            urlInput = ""
-                            successMsg = "Đã thêm '${col.title}' (${col.tracks.size} bài)!"
-                        }.onFailure {
-                            errorMsg = it.message ?: "Liên kết thất bại"
-                        }
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = OledColors.Accent, contentColor = Color.Black),
-                shape = RoundedCornerShape(12.dp),
-            ) {
-                if (busy) {
-                    CircularProgressIndicator(color = Color.Black, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
+            val pending = draftCollection
+            if (pending != null) {
+                Button(
+                    enabled = pending.tracks.isNotEmpty(),
+                    onClick = {
+                        onLinked(pending)
+                        draftCollection = null
+                        urlInput = ""
+                        successMsg = "Đã lưu '${pending.title}' (${pending.tracks.size} bài)!"
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = OledColors.Accent, contentColor = Color.Black),
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Text("Lưu (${pending.tracks.size} bài)", fontWeight = FontWeight.ExtraBold)
                 }
-                Text(if (busy) "Đang thêm..." else "Thêm vào Tuyển tập", fontWeight = FontWeight.ExtraBold)
+            } else {
+                Button(
+                    enabled = !busy && urlInput.isNotBlank(),
+                    onClick = {
+                        scope.launch {
+                            busy = true
+                            errorMsg = null
+                            successMsg = null
+                            progressText = "Đang tải danh sách bài hát..."
+                            val res = PlatformImporter.importFromUrl(
+                                platform = platform,
+                                rawUrl = urlInput,
+                                spotifyCookie = spotifyCookie,
+                                onProgress = { done, total ->
+                                    progressText = "Đang khớp $done/$total bài hát..."
+                                },
+                            )
+                            busy = false
+                            progressText = null
+                            res.onSuccess { col ->
+                                draftCollection = col
+                            }.onFailure {
+                                errorMsg = it.message ?: "Liên kết thất bại"
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = OledColors.Accent, contentColor = Color.Black),
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    if (busy) {
+                        CircularProgressIndicator(color = Color.Black, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(if (busy) "Đang tải..." else "Tải về & lọc bài", fontWeight = FontWeight.ExtraBold)
+                }
             }
         },
         dismissButton = {
             if (!busy) {
-                TextButton(onClick = onDismiss) { Text("Xong", color = OledColors.TextSecondary) }
+                TextButton(
+                    onClick = {
+                        if (draftCollection != null) draftCollection = null else onDismiss()
+                    }
+                ) {
+                    Text(if (draftCollection != null) "Quay lại" else "Xong", color = OledColors.TextSecondary)
+                }
             }
         },
     )

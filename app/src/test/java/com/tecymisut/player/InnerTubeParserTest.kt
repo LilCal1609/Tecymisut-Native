@@ -435,12 +435,30 @@ class InnerTubeParserTest {
         assertTrue("R&B Việt" in com.tecymisut.player.model.GENRE_QUERIES)
         assertTrue("Bolero & Trữ Tình" in com.tecymisut.player.model.GENRE_QUERIES)
 
-        // Đồng bộ lịch sử & thời gian nghe YouTube (SAPISIDHASH + watchtime URL)
+        // Đồng bộ lịch sử & thời gian nghe YouTube (3-scheme SAPISIDHASH + dataSyncId + rt + watchtime URL)
         assertEquals("abc123/xyz", YouTubeWatchSync.extractSapisid("HSID=1; SAPISID=abc123/xyz; SID=2"))
         val hash = YouTubeWatchSync.buildSapisidHash("test_sapisid", "https://music.youtube.com", 1700000000L)
         assertTrue(hash.startsWith("SAPISIDHASH 1700000000_") && hash.length == "SAPISIDHASH 1700000000_".length + 40)
+        val multiAuth = YouTubeWatchSync.buildMultiSapisidAuth(
+            "SAPISID=base_val; __Secure-1PAPISID=p1_val; __Secure-3PAPISID=p3_val",
+            "https://music.youtube.com",
+            1700000000L,
+        )
+        assertTrue(multiAuth.contains("SAPISIDHASH 1700000000_"))
+        assertTrue(multiAuth.contains("SAPISID1PHASH 1700000000_"))
+        assertTrue(multiAuth.contains("SAPISID3PHASH 1700000000_"))
+        assertEquals("10987654321", YouTubeWatchSync.normalizeDataSyncId("10987654321||0"))
         assertTrue(YouTubeWatchSync.isYouTubeVideoId("dQw4w9WgXcQ"))
         assertEquals(false, YouTubeWatchSync.isYouTubeVideoId("local_12345"))
+        val pbUrl = YouTubeWatchSync.buildPlaybackUrl(
+            baseUrl = YouTubeWatchSync.normalizeStatsHost("https://s.youtube.com/api/stats/playback?docid=dQw4w9WgXcQ&len=214"),
+            cpn = "AbCdEfGhIjKlMnOp",
+            durationSec = 214,
+            rtSec = 0.6f,
+        )
+        assertTrue(pbUrl.startsWith("https://music.youtube.com/api/stats/playback?"))
+        assertTrue(pbUrl.contains("cmt=0.000&rt=0.600"))
+        assertEquals(1, Regex("len=").findAll(pbUrl).count())
         val wtUrl = YouTubeWatchSync.buildWatchtimeUrl(
             baseUrl = YouTubeWatchSync.normalizeStatsHost("https://s.youtube.com/api/stats/watchtime?docid=dQw4w9WgXcQ"),
             cpn = "AbCdEfGhIjKlMnOp",
@@ -448,13 +466,61 @@ class InnerTubeParserTest {
             endSec = 30.5f,
             durationSec = 212,
             playing = true,
+            rtSec = 31.0f,
         )
         assertTrue(wtUrl.startsWith("https://music.youtube.com/api/stats/watchtime?"))
-        assertTrue(wtUrl.contains("st=0.000&et=30.500&cmt=30.500&len=212&state=playing"))
+        assertTrue(wtUrl.contains("st=0.000&et=30.500&cmt=30.500&rt=31.000&len=212&state=playing"))
         val mergedCk = YouTubeWatchSync.mergeCookies("SID=1; SAPISID=old", "SAPISID=new; HSID=2")
         assertEquals("new", YouTubeWatchSync.extractSapisid(mergedCk))
         assertTrue(YouTubeWatchSync.isValidSpotifyCookie("sp_dc=AQD123; sp_t=xyz"))
         assertEquals(false, YouTubeWatchSync.isValidSpotifyCookie("foo=bar"))
+
+        // Chống nhảy bài kép / bài cũ kích STATE_ENDED khi đang nạp bài mới trong playlist
+        assertTrue(com.tecymisut.player.player.PlayerController.shouldHandleTrackEnd(null, "vid1", "vid1", null))
+        assertEquals(false, com.tecymisut.player.player.PlayerController.shouldHandleTrackEnd("vid2", "vid1", "vid2", null))
+        assertEquals(false, com.tecymisut.player.player.PlayerController.shouldHandleTrackEnd(null, "vid1", "vid2", null))
+        assertEquals(false, com.tecymisut.player.player.PlayerController.shouldHandleTrackEnd(null, "vid1", "vid1", "vid1"))
+
+        // Giới hạn 200 bài cho Playlist & Tuyển tập + trích continuation token phân trang YouTube + bỏ bài không thích khỏi Tuyển tập
+        assertEquals(200, LibraryStore.MAX_PLAYLIST_TRACKS)
+        assertEquals(200, LibraryStore.MAX_COLLECTION_TRACKS)
+        assertEquals(200, PlatformImporter.MAX_IMPORT_TRACKS)
+        val contSample = JSONObject("""{"continuations":[{"nextContinuationData":{"continuation":"4qmFsgI0EhhWTFBMNGZHU0kxcERKbjZwdUpkc2VIMg"}}]}""")
+        assertEquals("4qmFsgI0EhhWTFBMNGZHU0kxcERKbjZwdUpkc2VIMg", InnerTubeClient.extractContinuationToken(contSample))
+        val colSnap = LibrarySnapshot(
+            linkedCollections = listOf(
+                LinkedCollection("SPOTIFY", "Chill Mix", "https://open.spotify.com/playlist/1", listOf(tSample, tKeep)),
+                LinkedCollection("YOUTUBE_MUSIC", "YT Mix", "https://music.youtube.com/playlist?list=PL1", listOf(tSample)),
+            )
+        )
+        val afterColRemove = LibraryStore.removeTrackFromCollectionSnapshot(colSnap, "https://open.spotify.com/playlist/1", "vid1")
+        assertEquals(listOf("vid2"), afterColRemove.linkedCollections[0].tracks.map { it.id })
+        assertEquals(listOf("vid1"), afterColRemove.linkedCollections[1].tracks.map { it.id })
+
+        // Recap theo từng tháng & từng năm cụ thể (giống YT Music Recap & Spotify Wrapped)
+        val oct1 = Calendar.getInstance().apply { set(2026, Calendar.OCTOBER, 10, 23, 0, 0) }.timeInMillis
+        val oct2 = Calendar.getInstance().apply { set(2026, Calendar.OCTOBER, 11, 23, 30, 0) }.timeInMillis
+        val nov1 = Calendar.getInstance().apply { set(2026, Calendar.NOVEMBER, 5, 9, 0, 0) }.timeInMillis
+        val recapEvents = listOf(
+            ListenEvent("t1", "Đêm Khuya", "tlinh", "https://img/t1", oct1, 240, completed = true),
+            ListenEvent("t1", "Đêm Khuya", "tlinh", "https://img/t1", oct2, 240, completed = true),
+            ListenEvent("t2", "Sáng Sớm", "Wren Evans", "https://img/t2", nov1, 180, completed = true),
+        )
+        val months = LibraryStore.availableRecapMonths(recapEvents, nov1)
+        assertEquals(listOf("Tháng 11/2026", "Tháng 10/2026"), months.map { it.label })
+        val octRecap = LibraryStore.buildRecap(recapEvents, RecapPeriod.MONTH, nov1, targetYear = 2026, targetMonth = 10)
+        assertEquals("Tháng 10/2026", octRecap.periodLabel)
+        assertEquals(2, octRecap.activeDays)
+        assertEquals(2, octRecap.longestStreakDays)
+        assertEquals(23, octRecap.peakHour)
+        assertEquals(7, octRecap.breakdownLabels.size)
+        assertEquals("https://img/t1", octRecap.topArtists.first().thumbUrl)
+        assertTrue(octRecap.personaTitle.isNotBlank())
+        val yr2026 = LibraryStore.buildRecap(recapEvents, RecapPeriod.YEAR, nov1, targetYear = 2026)
+        assertEquals("Năm 2026", yr2026.periodLabel)
+        assertEquals(12, yr2026.breakdownLabels.size)
+        assertEquals(480, yr2026.breakdownSeconds[9]) // Tháng 10 = index 9
+        assertEquals(180, yr2026.breakdownSeconds[10]) // Tháng 11 = index 10
 
         assertTrue(PlatformImporter.isValidPlatformUrl(MusicPlatform.YOUTUBE_MUSIC, "https://music.youtube.com/playlist?list=PL1234567890abcdef"))
         assertEquals("PL1234567890abcdef", PlatformImporter.extractYouTubePlaylistId("https://music.youtube.com/playlist?list=PL1234567890abcdef&si=xyz"))

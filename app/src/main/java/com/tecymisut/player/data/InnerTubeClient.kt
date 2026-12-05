@@ -313,21 +313,23 @@ object InnerTubeClient {
         }.getOrDefault(emptyList())
     }
 
-    /** Tải danh sách bài hát thật từ một Playlist YouTube Music (browseId = VL<playlistId>). */
-    suspend fun fetchPlaylistTracks(playlistId: String): Pair<String, List<Track>> = withContext(Dispatchers.IO) {
+    /** Tải danh sách bài hát thật từ một Playlist YouTube Music (tự phân trang continuation tối đa 200 bài). */
+    suspend fun fetchPlaylistTracks(playlistId: String, maxTracks: Int = 200): Pair<String, List<Track>> = withContext(Dispatchers.IO) {
         val cleanId = playlistId.removePrefix("VL").trim()
         if (cleanId.isEmpty()) return@withContext "" to emptyList()
+        val limit = maxTracks.coerceIn(1, 200)
+        val headers = mapOf(
+            "User-Agent" to DEFAULT_USER_AGENT,
+            "Origin" to "https://music.youtube.com",
+            "Referer" to "https://music.youtube.com/",
+        )
         val body = JSONObject()
             .put("context", webRemixContext())
             .put("browseId", "VL$cleanId")
         val json = postJson(
             url = "https://music.youtube.com/youtubei/v1/browse?prettyPrint=false",
             body = body,
-            headers = mapOf(
-                "User-Agent" to DEFAULT_USER_AGENT,
-                "Origin" to "https://music.youtube.com",
-                "Referer" to "https://music.youtube.com/",
-            )
+            headers = headers,
         )
         val header = json.optJSONObject("header")
         val title = header?.optJSONObject("musicDetailHeaderRenderer")
@@ -338,7 +340,65 @@ object InnerTubeClient {
                 ?.optJSONObject("title")?.optJSONArray("runs")
                 ?.let { r -> (0 until r.length()).joinToString("") { r.optJSONObject(it)?.optString("text").orEmpty() } }
             ?: "Playlist YouTube Music"
-        title to parseTracksFromNode(json).take(40)
+
+        val collected = LinkedHashMap<String, Track>()
+        parseTracksFromNode(json).forEach { t ->
+            if (collected.size < limit) collected.putIfAbsent(t.id, t)
+        }
+
+        // Theo dõi continuation token nếu playlist có hơn 100 bài (tối đa 3 trang tiếp theo để chạm mốc 200 bài)
+        var nextToken = extractContinuationToken(json)
+        var pages = 0
+        while (!nextToken.isNullOrBlank() && collected.size < limit && pages < 3) {
+            pages++
+            val encToken = java.net.URLEncoder.encode(nextToken, "UTF-8")
+            val contBody = JSONObject()
+                .put("context", webRemixContext())
+                .put("continuation", nextToken)
+            val contJson = runCatching {
+                postJson(
+                    url = "https://music.youtube.com/youtubei/v1/browse?prettyPrint=false&ctoken=$encToken&continuation=$encToken&type=next",
+                    body = contBody,
+                    headers = headers,
+                )
+            }.getOrNull() ?: break
+            val before = collected.size
+            parseTracksFromNode(contJson).forEach { t ->
+                if (collected.size < limit) collected.putIfAbsent(t.id, t)
+            }
+            if (collected.size == before) break
+            val tokenAfter = extractContinuationToken(contJson)
+            if (tokenAfter == nextToken) break
+            nextToken = tokenAfter
+        }
+
+        title to collected.values.toList()
+    }
+
+    /** Trích continuation token từ phản hồi InnerTube browse (hỗ trợ cả nextContinuationData lẫn continuationCommand). */
+    internal fun extractContinuationToken(node: Any?): String? {
+        when (node) {
+            is JSONArray -> {
+                for (i in 0 until node.length()) {
+                    val found = extractContinuationToken(node.opt(i))
+                    if (!found.isNullOrBlank()) return found
+                }
+            }
+            is JSONObject -> {
+                val directNext = node.optJSONObject("nextContinuationData")?.optString("continuation").orEmpty()
+                if (directNext.length >= 16) return directNext
+                val directCmd = node.optJSONObject("continuationCommand")?.optString("token").orEmpty()
+                if (directCmd.length >= 16) return directCmd
+                val keys = node.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    if (k == "responseContext" || k == "header") continue
+                    val found = extractContinuationToken(node.opt(k))
+                    if (!found.isNullOrBlank()) return found
+                }
+            }
+        }
+        return null
     }
 
     /** Tìm kiếm album của nghệ sĩ / từ khoá trên YouTube Music để tín đồ nghe trọn album. */

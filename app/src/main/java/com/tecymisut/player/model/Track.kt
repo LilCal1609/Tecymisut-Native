@@ -286,7 +286,17 @@ data class ArtistStat(
     val artist: String,
     val playCount: Int,
     val totalSec: Int,
+    val thumbUrl: String? = null,
 )
+
+@Immutable
+data class RecapMonthKey(
+    val year: Int,
+    val month: Int, // 1..12
+) {
+    val label: String get() = "Tháng $month/$year"
+    val shortLabel: String get() = "T$month/$year"
+}
 
 @Immutable
 data class RecapSummary(
@@ -296,11 +306,23 @@ data class RecapSummary(
     val uniqueArtists: Int,
     val topTracks: List<TrackStat>,
     val topArtists: List<ArtistStat>,
+    val periodLabel: String = "",
+    val activeDays: Int = 0,
+    val longestStreakDays: Int = 0,
+    val peakHour: Int = -1,
+    // 4 khung giờ trong ngày (giây): Sáng (5-11), Chiều (12-17), Tối (18-21), Đêm (22-4)
+    val timeOfDaySeconds: List<Int> = listOf(0, 0, 0, 0),
+    // Biểu đồ nhịp nghe: 12 tháng (khi xem Năm) hoặc 7 ngày trong tuần T2..CN (khi xem Tháng)
+    val breakdownLabels: List<String> = emptyList(),
+    val breakdownSeconds: List<Int> = emptyList(),
+    val personaTitle: String = "",
+    val personaDesc: String = "",
+    val topArtistSharePct: Int = 0,
 )
 
 enum class RecapPeriod(val label: String) {
-    MONTH("Tháng này"),
-    YEAR("Năm nay"),
+    MONTH("Theo tháng"),
+    YEAR("Theo năm"),
     ALL("Tất cả"),
 }
 

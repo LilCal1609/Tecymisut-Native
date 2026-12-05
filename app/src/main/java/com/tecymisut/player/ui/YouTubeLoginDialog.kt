@@ -1,10 +1,12 @@
 package com.tecymisut.player.ui
 
 import android.annotation.SuppressLint
+import android.net.Uri
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import org.json.JSONObject
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -104,20 +106,31 @@ fun SpotifyBrandIcon(size: Dp = 32.dp) {
 }
 
 /**
- * Hộp thoại đăng nhập tài khoản YouTube Music trực tiếp qua WebView
- * (gộp đầy đủ cookie từ cả music.youtube.com và www.youtube.com để đồng bộ thời gian nghe chuẩn xác).
+ * Hộp thoại đăng nhập tài khoản YouTube Music trực tiếp qua WebView:
+ * - Chỉ bắt phiên khi đã thực sự vào music.youtube.com với LOGGED_IN = true (không bắt nhầm lúc redirect).
+ * - Trích đầy đủ Cookie (cả music & www), VISITOR_DATA, DATASYNC_ID, INNERTUBE_CLIENT_VERSION, SESSION_INDEX
+ *   để YouTube ghi nhận chuẩn xác từng bài vào Lịch sử xem & Thời gian nghe.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun YouTubeLoginDialog(
     onDismiss: () -> Unit,
-    onCookieCaptured: (String) -> Unit,
+    onSessionCaptured: (YouTubeWatchSync.YouTubeAuthCapture) -> Unit,
 ) {
     var loading by remember { mutableStateOf(true) }
     var captured by remember { mutableStateOf(false) }
+    var webViewRef by remember { mutableStateOf<WebView?>(null) }
 
-    fun tryCaptureCookie(): Boolean {
+    fun finishCapture(
+        visitorData: String? = null,
+        dataSyncId: String? = null,
+        clientVersion: String? = null,
+        authUser: String = "0",
+        requireLoggedInFlag: Boolean = false,
+        loggedInFlag: Boolean = true,
+    ): Boolean {
         if (captured) return true
+        if (requireLoggedInFlag && !loggedInFlag) return false
         val cm = CookieManager.getInstance()
         cm.flush()
         val merged = YouTubeWatchSync.mergeCookies(
@@ -126,10 +139,64 @@ fun YouTubeLoginDialog(
         )
         if (YouTubeWatchSync.extractSapisid(merged) != null) {
             captured = true
-            onCookieCaptured(merged)
+            onSessionCaptured(
+                YouTubeWatchSync.YouTubeAuthCapture(
+                    cookie = merged,
+                    visitorData = visitorData?.takeIf { it.isNotBlank() },
+                    dataSyncId = dataSyncId?.takeIf { it.isNotBlank() },
+                    clientVersion = clientVersion?.takeIf { it.isNotBlank() },
+                    authUser = authUser.ifBlank { "0" },
+                )
+            )
             return true
         }
         return false
+    }
+
+    fun inspectWebViewAndCapture(view: WebView?, requireLoggedIn: Boolean) {
+        if (captured) return
+        if (view == null) {
+            if (!requireLoggedIn) finishCapture()
+            return
+        }
+        val js = """
+            (function(){
+              try {
+                var c = window.ytcfg;
+                if (!c || typeof c.get !== 'function') return JSON.stringify({ok:false});
+                return JSON.stringify({
+                  ok: true,
+                  loggedIn: !!c.get('LOGGED_IN'),
+                  visitorData: c.get('VISITOR_DATA') || '',
+                  dataSyncId: c.get('DATASYNC_ID') || '',
+                  clientVersion: c.get('INNERTUBE_CLIENT_VERSION') || '',
+                  sessionIndex: String(c.get('SESSION_INDEX') != null ? c.get('SESSION_INDEX') : '0')
+                });
+              } catch(e) { return JSON.stringify({ok:false}); }
+            })();
+        """.trimIndent()
+        view.evaluateJavascript(js) { raw ->
+            val parsed = runCatching {
+                val unquoted = if (raw != null && raw.startsWith("\"") && raw.endsWith("\"")) {
+                    JSONObject("{\"v\":$raw}").optString("v")
+                } else raw.orEmpty()
+                if (unquoted.startsWith("{")) JSONObject(unquoted) else null
+            }.getOrNull()
+            val ok = parsed?.optBoolean("ok", false) == true
+            val loggedIn = parsed?.optBoolean("loggedIn", false) == true
+            if (ok) {
+                finishCapture(
+                    visitorData = parsed?.optString("visitorData"),
+                    dataSyncId = parsed?.optString("dataSyncId"),
+                    clientVersion = parsed?.optString("clientVersion"),
+                    authUser = parsed?.optString("sessionIndex", "0").orEmpty(),
+                    requireLoggedInFlag = requireLoggedIn,
+                    loggedInFlag = loggedIn,
+                )
+            } else if (!requireLoggedIn) {
+                finishCapture()
+            }
+        }
     }
 
     Dialog(
@@ -167,7 +234,7 @@ fun YouTubeLoginDialog(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = "Đăng nhập Google để tính thời gian nghe vào tài khoản YT",
+                            text = "Đăng nhập Google để ghi Lịch sử & Thời gian nghe YT",
                             color = Color.White.copy(alpha = 0.65f),
                             fontSize = 11.sp,
                             maxLines = 1,
@@ -180,7 +247,7 @@ fun YouTubeLoginDialog(
                         .clip(RoundedCornerShape(99.dp))
                         .background(OledColors.Accent)
                         .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(99.dp))
-                        .clickable { tryCaptureCookie() }
+                        .clickable { inspectWebViewAndCapture(webViewRef, requireLoggedIn = false) }
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                 ) {
                     Text(
@@ -206,6 +273,7 @@ fun YouTubeLoginDialog(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
                     WebView(ctx).apply {
+                        webViewRef = this
                         val cm = CookieManager.getInstance()
                         cm.setAcceptCookie(true)
                         cm.setAcceptThirdPartyCookies(this, true)
@@ -219,8 +287,12 @@ fun YouTubeLoginDialog(
 
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 loading = false
-                                if (url != null && url.contains("music.youtube.com")) {
-                                    tryCaptureCookie()
+                                val host = runCatching { Uri.parse(url.orEmpty()).host.orEmpty() }.getOrDefault("")
+                                if (host.equals("music.youtube.com", ignoreCase = true)) {
+                                    // Đợi ngắn 450ms để music.youtube.com khởi tạo xong ytcfg & cookie đầy đủ
+                                    view?.postDelayed({
+                                        inspectWebViewAndCapture(view, requireLoggedIn = true)
+                                    }, 450L)
                                 }
                             }
                         }

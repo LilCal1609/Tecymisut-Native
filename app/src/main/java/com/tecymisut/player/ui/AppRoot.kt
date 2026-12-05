@@ -576,8 +576,13 @@ fun AppRoot(
             targetTrackIds = quickTargetIds,
             onQuickToggleTrack = { tr ->
                 val pl = quickTargetPlaylist ?: return@QuickPlaylistController
+                val existed = pl.tracks.any { it.id == tr.id }
                 val added = libraryStore.toggleTrackInPlaylist(pl.id, tr)
-                val msg = if (added) "Đã thêm \"${tr.title}\" vào ${pl.name}" else "Đã bỏ \"${tr.title}\" khỏi ${pl.name}"
+                val msg = when {
+                    added -> "Đã thêm \"${tr.title}\" vào ${pl.name}"
+                    existed -> "Đã bỏ \"${tr.title}\" khỏi ${pl.name}"
+                    else -> "${pl.name} đã đạt tối đa ${LibraryStore.MAX_PLAYLIST_TRACKS} bài"
+                }
                 Toast.makeText(appCtx, msg, Toast.LENGTH_SHORT).show()
             },
             onOpenPicker = { pending ->
@@ -596,16 +601,16 @@ fun AppRoot(
         LocalStrings provides strings,
         LocalQuickPlaylist provides quickPlaylistController,
     ) {
-        // Hộp thoại đăng nhập YouTube Music để tính thời gian nghe vào tài khoản YouTube
+        // Hộp thoại đăng nhập YouTube Music để ghi Lịch sử & Thời gian nghe vào tài khoản YouTube
         if (showYouTubeLogin) {
             YouTubeLoginDialog(
                 onDismiss = { showYouTubeLogin = false },
-                onCookieCaptured = { cookie ->
+                onSessionCaptured = { capture ->
                     showYouTubeLogin = false
-                    val ok = youTubeWatchSync.saveCookie(cookie)
+                    val ok = youTubeWatchSync.saveSession(capture)
                     Toast.makeText(
                         appCtx,
-                        if (ok) "Đã kết nối YouTube Music — thời gian nghe sẽ được tính vào tài khoản YT!"
+                        if (ok) "Đã kết nối YouTube Music — lịch sử & thời gian nghe sẽ tự đồng bộ lên YT!"
                         else "Chưa lấy được phiên đăng nhập YouTube, thử lại nhé",
                         Toast.LENGTH_LONG,
                     ).show()
@@ -613,7 +618,7 @@ fun AppRoot(
             )
         }
 
-        // Hộp thoại đăng nhập Spotify để kết nối tài khoản & nhập Playlist/Album Spotify
+        // Hộp thoại đăng nhập Spotify để kết nối tài khoản & nhập Playlist/Album Spotify (tới 200 bài)
         if (showSpotifyLogin) {
             SpotifyLoginDialog(
                 onDismiss = { showSpotifyLogin = false },
@@ -630,11 +635,12 @@ fun AppRoot(
             )
         }
 
-        // Hộp thoại Liên kết nền tảng nhạc thật (thêm nhiều Album / Playlist cùng lúc)
+        // Hộp thoại Liên kết nền tảng nhạc thật (nhập tối đa 200 bài + lọc bỏ bài không thích trước khi lưu)
         linkingPlatform?.let { plat ->
             LinkPlatformDialog(
                 platform = plat,
                 existingList = library.linkedCollections.filter { it.platform == plat.name },
+                spotifyCookie = youTubeWatchSync.getSpotifyCookie(),
                 onLinked = { col -> libraryStore.saveLinkedCollection(col) },
                 onRemove = { url -> libraryStore.removeLinkedCollection(url) },
                 onDismiss = { linkingPlatform = null },
@@ -668,7 +674,13 @@ fun AppRoot(
             AddToPlaylistDialog(
                 track = tr,
                 playlists = library.playlists,
-                onAdd = { plId, t -> libraryStore.addTrackToPlaylist(plId, t) },
+                onAdd = { plId, t ->
+                    val target = library.playlists.firstOrNull { it.id == plId }
+                    val ok = libraryStore.addTrackToPlaylist(plId, t)
+                    if (!ok && target != null && target.tracks.size >= LibraryStore.MAX_PLAYLIST_TRACKS) {
+                        Toast.makeText(appCtx, "${target.name} đã đạt tối đa ${LibraryStore.MAX_PLAYLIST_TRACKS} bài", Toast.LENGTH_SHORT).show()
+                    }
+                },
                 onCreate = { name, t -> libraryStore.createPlaylist(name, t) },
                 onDismiss = { addToPlaylistTrack = null },
             )
@@ -683,8 +695,11 @@ fun AppRoot(
                 onSelect = { pl ->
                     quickPlaylistId = pl.id
                     quickPendingTrack?.let { tr ->
-                        libraryStore.addTrackToPlaylist(pl.id, tr)
-                        Toast.makeText(appCtx, "Đã thêm \"${tr.title}\" vào ${pl.name}", Toast.LENGTH_SHORT).show()
+                        val ok = libraryStore.addTrackToPlaylist(pl.id, tr)
+                        val msg = if (ok) "Đã thêm \"${tr.title}\" vào ${pl.name}"
+                        else if (pl.tracks.size >= LibraryStore.MAX_PLAYLIST_TRACKS) "${pl.name} đã đạt tối đa ${LibraryStore.MAX_PLAYLIST_TRACKS} bài"
+                        else "\"${tr.title}\" đã có trong ${pl.name}"
+                        Toast.makeText(appCtx, msg, Toast.LENGTH_SHORT).show()
                     }
                     quickPendingTrack = null
                 },
@@ -869,11 +884,18 @@ fun AppRoot(
                         },
                         onCreatePlaylist = { name -> libraryStore.createPlaylist(name) },
                         onDeletePlaylist = { id -> libraryStore.deletePlaylist(id) },
-                        onRemoveTrackFromPlaylist = { plId, tr -> libraryStore.removeTrackFromPlaylist(plId, tr.id) },
+                        onRemoveTrackFromPlaylist = { plId, tr ->
+                            libraryStore.removeTrackFromPlaylist(plId, tr.id)
+                            playerController.removeTrackFromActiveQueue(tr.id)
+                        },
+                        onRemoveTrackFromCollection = { srcUrl, tr ->
+                            libraryStore.removeTrackFromCollection(srcUrl, tr.id)
+                            playerController.removeTrackFromActiveQueue(tr.id)
+                        },
                         onSharePlaylist = { kind, title, sub, tracks ->
                             shareTarget = SharePayload(kind, title, sub, tracks)
                         },
-                        onPlay = { t, list, origin -> playerController.playTrack(t, list, origin) },
+                        onPlay = { t, list, origin, label -> playerController.playTrack(t, list, origin, label) },
                         onToggleLike = ::toggleLikeSynced,
                         onDislike = { playerController.dislikeTrack(it) },
                     )
@@ -1123,9 +1145,10 @@ fun AppRoot(
                 RecapScreen(
                     library = library,
                     onBack = { recapOpen = false },
-                    onPlayTrack = { t ->
-                        val resolved = localTracks.firstOrNull { it.id == t.id } ?: t
-                        playerController.playTrack(resolved, listOf(resolved), QueueOrigin.AUTO_RADIO)
+                    onPlayTrack = { t, list ->
+                        val resolvedList = list.map { item -> localTracks.firstOrNull { it.id == item.id } ?: item }
+                        val resolved = resolvedList.firstOrNull { it.id == t.id } ?: (localTracks.firstOrNull { it.id == t.id } ?: t)
+                        playerController.playTrack(resolved, resolvedList, QueueOrigin.PLAYLIST, "Recap Top")
                         recapOpen = false
                     },
                 )
@@ -2290,8 +2313,9 @@ private fun LibraryScreen(
     onCreatePlaylist: (String) -> Unit,
     onDeletePlaylist: (String) -> Unit,
     onRemoveTrackFromPlaylist: (String, Track) -> Unit,
+    onRemoveTrackFromCollection: (String?, Track) -> Unit,
     onSharePlaylist: (String, String, String, List<Track>) -> Unit,
-    onPlay: (Track, List<Track>, QueueOrigin) -> Unit,
+    onPlay: (Track, List<Track>, QueueOrigin, String?) -> Unit,
     onToggleLike: (Track) -> Unit,
     onDislike: (Track) -> Unit,
 ) {
@@ -2412,7 +2436,7 @@ private fun LibraryScreen(
                     )
                 }
                 if (library.liked.isNotEmpty()) {
-                    IconButton(onClick = { onPlay(library.liked.random(), library.liked, QueueOrigin.LIKED) }) {
+                    IconButton(onClick = { onPlay(library.liked.random(), library.liked, QueueOrigin.LIKED, "Bài hát yêu thích") }) {
                         Icon(Icons.Rounded.Shuffle, contentDescription = "Shuffle", tint = OledColors.Accent)
                     }
                 }
@@ -2478,7 +2502,7 @@ private fun LibraryScreen(
                                 isActive = track.id == activeTrackId,
                                 isLiked = true,
                                 playCount = library.playCountOf(track.id),
-                                onClick = { onPlay(track, library.liked, QueueOrigin.LIKED) },
+                                onClick = { onPlay(track, library.liked, QueueOrigin.LIKED, "Bài hát yêu thích") },
                                 onToggleLike = { onToggleLike(track) },
                                 onDislike = { onDislike(track) },
                             )
@@ -2507,7 +2531,7 @@ private fun LibraryScreen(
                                 isActive = track.id == activeTrackId,
                                 isLiked = track.id in library.likedIds,
                                 playCount = library.playCountOf(track.id),
-                                onClick = { onPlay(track, activeArtistTracks, QueueOrigin.PLAYLIST) },
+                                onClick = { onPlay(track, activeArtistTracks, QueueOrigin.PLAYLIST, selectedArtist) },
                                 onToggleLike = { onToggleLike(track) },
                                 onDislike = { onDislike(track) },
                             )
@@ -2586,7 +2610,7 @@ private fun LibraryScreen(
                                     .clickable {
                                         scope.launch {
                                             val tracks = InnerTubeClient.searchSongs(alb.query, extended = false)
-                                            if (tracks.isNotEmpty()) onPlay(tracks.first(), tracks, QueueOrigin.ALBUM)
+                                            if (tracks.isNotEmpty()) onPlay(tracks.first(), tracks, QueueOrigin.ALBUM, alb.title)
                                         }
                                     }
                                     .padding(12.dp),
@@ -2615,13 +2639,13 @@ private fun LibraryScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(openPl.name, color = OledColors.Accent, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${openPl.tracks.size} bài · bấm ✕ để bỏ chọn khỏi playlist", color = OledColors.TextSecondary, fontSize = 11.sp)
+                            Text("${openPl.tracks.size}/${LibraryStore.MAX_PLAYLIST_TRACKS} bài · bấm ✕ để bỏ chọn khỏi playlist", color = OledColors.TextSecondary, fontSize = 11.sp)
                         }
                         if (openPl.tracks.isNotEmpty()) {
-                            IconButton(onClick = { onPlay(openPl.tracks.first(), openPl.tracks, QueueOrigin.PLAYLIST) }) {
+                            IconButton(onClick = { onPlay(openPl.tracks.first(), openPl.tracks, QueueOrigin.PLAYLIST, openPl.name) }) {
                                 Icon(Icons.Rounded.PlayArrow, contentDescription = "Phát tất cả", tint = OledColors.Accent)
                             }
-                            IconButton(onClick = { onPlay(openPl.tracks.random(), openPl.tracks.shuffled(), QueueOrigin.PLAYLIST) }) {
+                            IconButton(onClick = { onPlay(openPl.tracks.random(), openPl.tracks.shuffled(), QueueOrigin.PLAYLIST, openPl.name) }) {
                                 Icon(Icons.Rounded.Shuffle, contentDescription = "Trộn bài", tint = OledColors.TextPrimary, modifier = Modifier.size(20.dp))
                             }
                         }
@@ -2641,7 +2665,7 @@ private fun LibraryScreen(
                                     isActive = track.id == activeTrackId,
                                     isLiked = track.id in library.likedIds,
                                     playCount = library.playCountOf(track.id),
-                                    onClick = { onPlay(track, openPl.tracks, QueueOrigin.PLAYLIST) },
+                                    onClick = { onPlay(track, openPl.tracks, QueueOrigin.PLAYLIST, openPl.name) },
                                     onToggleLike = { onToggleLike(track) },
                                     onDislike = null,
                                     onRemoveFromPlaylist = {
@@ -2696,10 +2720,10 @@ private fun LibraryScreen(
                                     Spacer(Modifier.width(12.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(pl.name, color = OledColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text("${pl.tracks.size} bài hát · chạm để xem & bỏ chọn", color = OledColors.TextSecondary, fontSize = 12.sp, maxLines = 1)
+                                        Text("${pl.tracks.size}/${LibraryStore.MAX_PLAYLIST_TRACKS} bài hát · chạm để xem & bỏ chọn", color = OledColors.TextSecondary, fontSize = 12.sp, maxLines = 1)
                                     }
                                     if (pl.tracks.isNotEmpty()) {
-                                        IconButton(onClick = { onPlay(pl.tracks.first(), pl.tracks, QueueOrigin.PLAYLIST) }) {
+                                        IconButton(onClick = { onPlay(pl.tracks.first(), pl.tracks, QueueOrigin.PLAYLIST, pl.name) }) {
                                             Icon(Icons.Rounded.PlayArrow, contentDescription = "Phát", tint = OledColors.Accent, modifier = Modifier.size(22.dp))
                                         }
                                         IconButton(onClick = { onSharePlaylist("danh sách phát", pl.name, "${pl.tracks.size} bài", pl.tracks) }) {
@@ -2760,7 +2784,7 @@ private fun LibraryScreen(
                             isActive = track.id == activeTrackId,
                             isLiked = track.id in library.likedIds,
                             playCount = library.playCountOf(track.id),
-                            onClick = { onPlay(track, localTracks, QueueOrigin.PLAYLIST) },
+                            onClick = { onPlay(track, localTracks, QueueOrigin.PLAYLIST, str.onDevice) },
                             onToggleLike = { onToggleLike(track) },
                             onDislike = { onDislike(track) },
                         )
@@ -2769,11 +2793,16 @@ private fun LibraryScreen(
             }
 
             LibraryFilter.COLLECTIONS -> {
-                var selectedColUrl by remember(library.linkedCollections) { mutableStateOf<String?>(null) }
-                val activeCol = library.linkedCollections.firstOrNull { it.sourceUrl == selectedColUrl }
-                val colTracks = remember(library.linkedCollections, activeCol) {
-                    activeCol?.tracks ?: library.linkedCollections.flatMap { it.tracks }.distinctBy { it.id }
+                var selectedColUrl by rememberSaveable { mutableStateOf<String?>(null) }
+                if (selectedColUrl != null && library.linkedCollections.none { it.sourceUrl == selectedColUrl }) {
+                    selectedColUrl = null
                 }
+                val activeCol = library.linkedCollections.firstOrNull { it.sourceUrl == selectedColUrl }
+                val colTracks = remember(library.linkedCollections, activeCol, library.dislikedIds) {
+                    val base = activeCol?.tracks ?: library.linkedCollections.flatMap { it.tracks }.distinctBy { it.id }
+                    base.filterNot { it.id in library.dislikedIds }
+                }
+                val colQueueLabel = activeCol?.title ?: "Tuyển tập"
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2813,24 +2842,38 @@ private fun LibraryScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    val heading = activeCol?.title ?: "Tất cả tuyển tập (${colTracks.size} bài)"
-                    Text(heading, color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    val heading = activeCol?.let { "${it.title} (${colTracks.size}/${LibraryStore.MAX_COLLECTION_TRACKS})" }
+                        ?: "Tất cả tuyển tập (${colTracks.size} bài)"
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(heading, color = OledColors.Accent, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Bấm ✕ trên bài để bỏ nhạc không yêu thích khỏi tuyển tập", color = OledColors.TextSecondary, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                     if (colTracks.isNotEmpty()) {
-                        TextButton(onClick = { onSharePlaylist("tuyển tập", heading, "${colTracks.size} bài", colTracks) }) {
+                        IconButton(onClick = { onPlay(colTracks.first(), colTracks, QueueOrigin.ALBUM, colQueueLabel) }, modifier = Modifier.size(34.dp)) {
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = "Phát tất cả", tint = OledColors.Accent, modifier = Modifier.size(20.dp))
+                        }
+                        IconButton(onClick = { onPlay(colTracks.random(), colTracks.shuffled(), QueueOrigin.ALBUM, colQueueLabel) }, modifier = Modifier.size(34.dp)) {
+                            Icon(Icons.Rounded.Shuffle, contentDescription = "Trộn bài", tint = OledColors.TextPrimary, modifier = Modifier.size(18.dp))
+                        }
+                        TextButton(onClick = { onSharePlaylist("tuyển tập", colQueueLabel, "${colTracks.size} bài", colTracks) }) {
                             Text("Chia sẻ", color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
                 LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = bottomInset)) {
-                    items(colTracks, key = { "lib_col:${it.id}" }) { track ->
+                    items(colTracks, key = { "lib_col:${activeCol?.sourceUrl ?: "all"}:${it.id}" }) { track ->
                         TrackRow(
                             track = track,
                             isActive = track.id == activeTrackId,
                             isLiked = track.id in library.likedIds,
                             playCount = library.playCountOf(track.id),
-                            onClick = { onPlay(track, colTracks, QueueOrigin.ALBUM) },
+                            onClick = { onPlay(track, colTracks, QueueOrigin.ALBUM, colQueueLabel) },
                             onToggleLike = { onToggleLike(track) },
-                            onDislike = { onDislike(track) },
+                            onDislike = null,
+                            onRemoveFromPlaylist = {
+                                onRemoveTrackFromCollection(activeCol?.sourceUrl, track)
+                                Toast.makeText(ctx, "Đã bỏ \"${track.title}\" khỏi tuyển tập", Toast.LENGTH_SHORT).show()
+                            },
                         )
                     }
                 }
