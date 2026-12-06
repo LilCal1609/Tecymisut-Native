@@ -70,6 +70,8 @@ import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.LocalFireDepartment
@@ -107,9 +109,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate as drawRotate
 import androidx.compose.ui.input.pointer.pointerInput
@@ -138,14 +146,17 @@ import com.tecymisut.player.data.SyncStatus
 import com.tecymisut.player.data.UpdateUiState
 import com.tecymisut.player.data.YouTubeSyncState
 import com.tecymisut.player.model.AvatarFrame
+import com.tecymisut.player.model.CosmeticRarity
 import com.tecymisut.player.model.GENRE_LIST
 import com.tecymisut.player.model.NameEffect
 import com.tecymisut.player.model.PROFILE_CARD_PALETTE
 import com.tecymisut.player.model.ProfileCosmetics
 import com.tecymisut.player.model.ProfileTitle
 import com.tecymisut.player.model.PublicProfileShowcase
+import com.tecymisut.player.model.QuestEngine
 import com.tecymisut.player.model.RecapPeriod
 import com.tecymisut.player.model.RecapSummary
+import com.tecymisut.player.model.TitleCategory
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.TrackSource
 import com.tecymisut.player.model.UiStyle
@@ -153,6 +164,25 @@ import com.tecymisut.player.model.formatListenTotal
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Calendar
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+private fun DrawScope.drawFourPointStar(cx: Float, cy: Float, r: Float, color: Color) {
+    val inner = r * 0.28f
+    val path = Path().apply {
+        moveTo(cx, cy - r)
+        lineTo(cx + inner, cy - inner)
+        lineTo(cx + r, cy)
+        lineTo(cx + inner, cy + inner)
+        lineTo(cx, cy + r)
+        lineTo(cx - inner, cy + inner)
+        lineTo(cx - r, cy)
+        lineTo(cx - inner, cy - inner)
+        close()
+    }
+    drawPath(path = path, color = color)
+}
 
 @Composable
 fun AvatarCircle(
@@ -173,19 +203,31 @@ fun AvatarCircle(
         }
     }
     val hasFrame = frame != AvatarFrame.NONE
-    val ringPad = if (hasFrame) (size * 0.085f).coerceIn(3.dp, 6.dp) else 0.dp
-    val angle = if (hasFrame && frame.animated && !lowSpec) {
-        val inf = rememberInfiniteTransition(label = "avatarFrameRot")
+    val ringPad = if (hasFrame) (size * 0.115f).coerceIn(4.dp, 10.dp) else 0.dp
+
+    val phase = if (hasFrame && frame.animated && !lowSpec) {
+        val inf = rememberInfiniteTransition(label = "avatarFrameAnim")
         inf.animateFloat(
             initialValue = 0f,
-            targetValue = 360f,
+            targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 5200, easing = LinearEasing),
+                animation = tween(
+                    durationMillis = when (frame) {
+                        AvatarFrame.HELLFIRE_VORTEX, AvatarFrame.HADES_FLAME -> 3200
+                        AvatarFrame.INK_ECLIPSE, AvatarFrame.SOUL_SYMPHONY -> 4000
+                        AvatarFrame.SHARK_FANG -> 2600
+                        else -> 5200
+                    },
+                    easing = LinearEasing,
+                ),
                 repeatMode = RepeatMode.Restart,
             ),
-            label = "avatarFrameDeg",
+            label = "avatarFramePhase",
         ).value
     } else 0f
+
+    val angle = phase * 360f
+    val pulse = (0.5f + 0.5f * sin(phase * 2f * PI.toFloat()))
 
     Box(
         modifier = Modifier
@@ -193,29 +235,36 @@ fun AvatarCircle(
             .let { m -> if (onClick != null) m.clickable(onClick = onClick) else m },
         contentAlignment = Alignment.Center,
     ) {
+        // Lớp nền hào quang phía sau avatar
         if (hasFrame) {
-            val ringColors = remember(frame) {
-                val base = frame.colors.map { Color(it) }
-                base + base.first()
-            }
+            val baseColors = remember(frame) { frame.colors.map { Color(it) } }
+            val ringColors = remember(baseColors) { baseColors + baseColors.first() }
             ComposeCanvas(modifier = Modifier.fillMaxSize()) {
-                val strokeW = (this.size.minDimension * 0.075f).coerceIn(4f, 11f)
-                val glowW = strokeW * 1.9f
-                val r = (this.size.minDimension - strokeW) / 2f
+                val dim = this.size.minDimension
+                val c = Offset(this.size.width / 2f, this.size.height / 2f)
+                val sw = (dim * 0.068f).coerceIn(3.5f, 10f)
+                val r = (dim - sw * 1.4f) / 2f
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(baseColors.first().copy(alpha = 0.28f + 0.14f * pulse), Color.Transparent),
+                        center = c,
+                        radius = dim * 0.54f,
+                    ),
+                    radius = dim * 0.54f,
+                    center = c,
+                )
                 drawRotate(degrees = angle) {
-                    drawCircle(
-                        brush = Brush.sweepGradient(ringColors.map { it.copy(alpha = 0.28f) }),
-                        radius = (this.size.minDimension - glowW * 0.5f) / 2f,
-                        style = Stroke(width = glowW),
-                    )
                     drawCircle(
                         brush = Brush.sweepGradient(ringColors),
                         radius = r,
-                        style = Stroke(width = strokeW),
+                        center = c,
+                        style = Stroke(width = sw),
                     )
                 }
             }
         }
+
+        // Ảnh đại diện tròn ở giữa
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -225,8 +274,8 @@ fun AvatarCircle(
                     Brush.linearGradient(listOf(Color(0xFF1B3A30), Color(0xFF141824)))
                 )
                 .border(
-                    width = if (hasFrame) 1.dp else 1.5.dp,
-                    color = if (hasFrame) Color.Black.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.16f),
+                    width = if (hasFrame) 1.2.dp else 1.5.dp,
+                    color = if (hasFrame) Color.Black.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.16f),
                     shape = CircleShape,
                 ),
             contentAlignment = Alignment.Center,
@@ -245,11 +294,423 @@ fun AvatarCircle(
                 Text(
                     text = name.trim().take(1).uppercase().ifEmpty { "T" },
                     color = OledColors.Accent,
-                    fontSize = (size.value * 0.38f).sp,
+                    fontSize = (size.value * 0.36f).sp,
                     fontWeight = FontWeight.ExtraBold,
                 )
             }
         }
+
+        // Lớp họa tiết khung động đặc trưng vẽ đè sắc nét lên viền ngoài
+        if (hasFrame) {
+            ComposeCanvas(modifier = Modifier.fillMaxSize()) {
+                val dim = this.size.minDimension
+                val cx = this.size.width / 2f
+                val cy = this.size.height / 2f
+                val r = dim * 0.455f
+                val sw = (dim * 0.06f).coerceIn(3f, 8.5f)
+                val arcRect = Size(r * 2f, r * 2f)
+                val arcTopLeft = Offset(cx - r, cy - r)
+
+                when (frame) {
+                    AvatarFrame.EMERALD_NEON -> {
+                        drawCircle(
+                            color = Color(0xFF1ED760).copy(alpha = 0.55f),
+                            radius = r + sw * 0.45f,
+                            style = Stroke(
+                                width = sw * 0.38f,
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(dim * 0.10f, dim * 0.06f)),
+                            ),
+                        )
+                        drawCircle(color = Color(0xFF69F0AE), radius = sw * 0.6f, center = Offset(cx, cy - r))
+                        drawCircle(color = Color(0xFF00E5FF), radius = sw * 0.6f, center = Offset(cx, cy + r))
+                    }
+
+                    AvatarFrame.SAKURA_GLOW -> {
+                        for (i in 0 until 4) {
+                            val rad = ((i * 90f + 35f) * PI / 180.0)
+                            val px = cx + (r * cos(rad)).toFloat()
+                            val py = cy + (r * sin(rad)).toFloat()
+                            drawCircle(color = Color(0xFFFFD1DC), radius = sw * 0.72f, center = Offset(px, py))
+                            drawCircle(color = Color(0xFFFF6B9D), radius = sw * 0.36f, center = Offset(px, py))
+                        }
+                    }
+
+                    AvatarFrame.CYBER_PULSE -> {
+                        drawRotate(degrees = -angle) {
+                            for (i in 0 until 3) {
+                                drawArc(
+                                    color = if (i % 2 == 0) Color(0xFF00F5D4) else Color(0xFFC084FC),
+                                    startAngle = i * 120f,
+                                    sweepAngle = 62f,
+                                    useCenter = false,
+                                    topLeft = Offset(cx - r * 1.05f, cy - r * 1.05f),
+                                    size = Size(r * 2.1f, r * 2.1f),
+                                    style = Stroke(width = sw * 0.58f, cap = StrokeCap.Round),
+                                )
+                            }
+                        }
+                    }
+
+                    AvatarFrame.GOLD_ROYAL -> {
+                        // Vương miện vàng trên đỉnh + sao lấp lánh
+                        val cw = dim * 0.24f
+                        val ch = dim * 0.12f
+                        val topY = cy - r - ch * 0.25f
+                        val crown = Path().apply {
+                            moveTo(cx - cw * 0.5f, topY + ch)
+                            lineTo(cx - cw * 0.55f, topY + ch * 0.2f)
+                            lineTo(cx - cw * 0.22f, topY + ch * 0.58f)
+                            lineTo(cx, topY)
+                            lineTo(cx + cw * 0.22f, topY + ch * 0.58f)
+                            lineTo(cx + cw * 0.55f, topY + ch * 0.2f)
+                            lineTo(cx + cw * 0.5f, topY + ch)
+                            close()
+                        }
+                        drawPath(crown, color = Color(0xFFFFD54F))
+                        drawPath(crown, color = Color(0xFF78350F), style = Stroke(width = 1.6f))
+                        drawFourPointStar(cx + r * 0.74f, cy - r * 0.64f, sw * (0.7f + 0.45f * pulse), Color(0xFFFFF59D))
+                        drawFourPointStar(cx - r * 0.74f, cy + r * 0.64f, sw * (0.65f + 0.4f * (1f - pulse)), Color(0xFFFFD54F))
+                    }
+
+                    AvatarFrame.ETERNAL_FLAME -> {
+                        for (i in 0 until 6) {
+                            val deg = angle + i * 60f
+                            val rad = deg * PI / 180.0
+                            val px = cx + (r * 1.02f * cos(rad)).toFloat()
+                            val py = cy + (r * 1.02f * sin(rad)).toFloat()
+                            drawCircle(
+                                color = if (i % 2 == 0) Color(0xFFFFAB00) else Color(0xFFFF3D00),
+                                radius = sw * (0.45f + 0.35f * pulse),
+                                center = Offset(px, py),
+                            )
+                        }
+                    }
+
+                    AvatarFrame.RAINBOW_HALO -> {
+                        drawRotate(degrees = -angle * 0.7f) {
+                            for (i in 0 until 4) {
+                                val rad = (i * 90.0) * PI / 180.0
+                                val px = cx + (r * 1.02f * cos(rad)).toFloat()
+                                val py = cy + (r * 1.02f * sin(rad)).toFloat()
+                                drawFourPointStar(px, py, sw * (0.85f + 0.35f * pulse), Color.White)
+                            }
+                        }
+                    }
+
+                    // --- 6 KHUNG MỚI LẤY CẢM HỨNG TỪ 6 VIDEO MẪU ---
+                    AvatarFrame.MOONLIGHT_CLOUD -> {
+                        // Vòng ánh trăng bạc + mây bồng bềnh dưới đáy + sao 4 cánh lấp lánh (mẫu khung_3)
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.85f),
+                            radius = r,
+                            style = Stroke(width = sw * 0.55f),
+                        )
+                        val drift = sin(phase * 2f * PI.toFloat()) * dim * 0.025f
+                        val puffs = listOf(
+                            Triple(-0.56f, 0.74f, 0.14f),
+                            Triple(-0.34f, 0.86f, 0.16f),
+                            Triple(0.0f, 0.90f, 0.17f),
+                            Triple(0.36f, 0.85f, 0.16f),
+                            Triple(0.58f, 0.72f, 0.13f),
+                        )
+                        puffs.forEachIndexed { idx, (ox, oy, radF) ->
+                            val sign = if (idx % 2 == 0) 1f else -1f
+                            val pCenter = Offset(cx + ox * r + drift * sign, cy + oy * r)
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(Color(0xFFF8FAFC).copy(alpha = 0.92f), Color(0xFFC4B5FD).copy(alpha = 0.52f), Color.Transparent),
+                                    center = pCenter,
+                                    radius = dim * radF,
+                                ),
+                                radius = dim * radF,
+                                center = pCenter,
+                            )
+                        }
+                        val s1 = sw * (0.8f + 0.55f * pulse)
+                        val s2 = sw * (0.75f + 0.55f * (1f - pulse))
+                        drawFourPointStar(cx - r * 0.78f, cy - r * 0.62f, s1, Color.White)
+                        drawFourPointStar(cx + r * 0.78f, cy - r * 0.56f, s2, Color(0xFFE0E7FF))
+                        drawFourPointStar(cx - r * 0.74f, cy + r * 0.68f, s2 * 0.85f, Color.White)
+                        drawFourPointStar(cx + r * 0.72f, cy + r * 0.66f, s1 * 0.8f, Color(0xFFC4B5FD))
+                    }
+
+                    AvatarFrame.HELLFIRE_VORTEX -> {
+                        // Xoáy lửa plasma tím hồng rực cháy (mẫu khung_1 Cerberus)
+                        drawRotate(degrees = angle) {
+                            drawArc(
+                                brush = Brush.sweepGradient(listOf(Color.Transparent, Color(0xFFA855F7), Color(0xFFFF2E93), Color(0xFFFFF1F8))),
+                                startAngle = 0f,
+                                sweepAngle = 150f,
+                                useCenter = false,
+                                topLeft = arcTopLeft,
+                                size = arcRect,
+                                style = Stroke(width = sw * 1.35f, cap = StrokeCap.Round),
+                            )
+                            drawArc(
+                                brush = Brush.sweepGradient(listOf(Color.Transparent, Color(0xFF7E22CE), Color(0xFFFF2E93), Color.White)),
+                                startAngle = 180f,
+                                sweepAngle = 135f,
+                                useCenter = false,
+                                topLeft = Offset(cx - r * 1.05f, cy - r * 1.05f),
+                                size = Size(r * 2.1f, r * 2.1f),
+                                style = Stroke(width = sw * 0.95f, cap = StrokeCap.Round),
+                            )
+                        }
+                        for (i in 0 until 5) {
+                            val rad = ((angle * 1.3f + i * 72f) * PI / 180.0)
+                            val px = cx + (r * 1.06f * cos(rad)).toFloat()
+                            val py = cy + (r * 1.06f * sin(rad)).toFloat()
+                            drawCircle(color = if (i % 2 == 0) Color(0xFFFFD1E8) else Color(0xFFD946EF), radius = sw * 0.42f, center = Offset(px, py))
+                        }
+                    }
+
+                    AvatarFrame.SHARK_FANG -> {
+                        // Hàm răng cá mập trắng đen sắc lẹm (mẫu khung_6 Ellen Joe)
+                        val chomp = (pulse - 0.5f) * dim * 0.025f
+                        fun drawFangArc(isTop: Boolean) {
+                            val teethCount = 6
+                            val startDeg = if (isTop) 202f else 22f
+                            val spanDeg = 136f
+                            val step = spanDeg / teethCount
+                            val path = Path()
+                            for (i in 0 until teethCount) {
+                                val a1 = (startDeg + i * step) * PI / 180.0
+                                val am = (startDeg + (i + 0.5f) * step) * PI / 180.0
+                                val a2 = (startDeg + (i + 1) * step) * PI / 180.0
+                                val outerR = r * 1.07f
+                                val tipR = r * 0.85f + (if (isTop) chomp else -chomp)
+                                val p1 = Offset(cx + (outerR * cos(a1)).toFloat(), cy + (outerR * sin(a1)).toFloat())
+                                val pm = Offset(cx + (tipR * cos(am)).toFloat(), cy + (tipR * sin(am)).toFloat())
+                                val p2 = Offset(cx + (outerR * cos(a2)).toFloat(), cy + (outerR * sin(a2)).toFloat())
+                                if (i == 0) path.moveTo(p1.x, p1.y)
+                                path.lineTo(pm.x, pm.y)
+                                path.lineTo(p2.x, p2.y)
+                            }
+                            drawPath(path, color = Color(0xFFF8FAFC))
+                            drawPath(path, color = Color(0xFF0B0F17), style = Stroke(width = sw * 0.48f, cap = StrokeCap.Round))
+                        }
+                        drawFangArc(isTop = true)
+                        drawFangArc(isTop = false)
+                        drawCircle(color = Color(0xFFFF3B5C), radius = sw * (0.48f + 0.2f * pulse), center = Offset(cx - r * 0.96f, cy))
+                        drawCircle(color = Color(0xFFFF3B5C), radius = sw * (0.48f + 0.2f * pulse), center = Offset(cx + r * 0.96f, cy))
+                    }
+
+                    AvatarFrame.FROST_KITSUNE -> {
+                        // Hồ hỏa băng lam phía trên phải + kiếm khí & khiên bạc dưới đáy (mẫu khung_5 Miyabi)
+                        val waveOffset = sin(phase * 2f * PI.toFloat()) * 10f
+                        drawArc(
+                            brush = Brush.sweepGradient(listOf(Color(0xFF0EA5E9), Color(0xFF38F9FF), Color(0xFFE0F2FE), Color(0xFF38F9FF))),
+                            startAngle = -125f + waveOffset,
+                            sweepAngle = 155f,
+                            useCenter = false,
+                            topLeft = Offset(cx - r * 1.05f, cy - r * 1.05f),
+                            size = Size(r * 2.1f, r * 2.1f),
+                            style = Stroke(width = sw * 1.25f, cap = StrokeCap.Round),
+                        )
+                        // Đốm mắt linh hồ trên góc phải
+                        val foxPos = Offset(cx + r * 0.68f, cy - r * 0.68f)
+                        drawCircle(color = Color(0xFF38F9FF).copy(alpha = 0.45f), radius = sw * 1.55f, center = foxPos)
+                        drawCircle(color = Color(0xFF0F172A), radius = sw * 1.05f, center = foxPos)
+                        drawCircle(color = Color(0xFF38F9FF), radius = sw * 0.55f, center = foxPos)
+                        // Thanh bảo vệ kiếm bạc dưới đáy
+                        drawArc(
+                            color = Color(0xFFE2E8F0),
+                            startAngle = 35f,
+                            sweepAngle = 110f,
+                            useCenter = false,
+                            topLeft = arcTopLeft,
+                            size = arcRect,
+                            style = Stroke(width = sw * 1.1f, cap = StrokeCap.Round),
+                        )
+                        drawArc(
+                            color = Color(0xFF1E293B),
+                            startAngle = 48f,
+                            sweepAngle = 84f,
+                            useCenter = false,
+                            topLeft = arcTopLeft,
+                            size = arcRect,
+                            style = Stroke(width = sw * 0.45f, cap = StrokeCap.Round),
+                        )
+                        drawFourPointStar(cx, cy + r, sw * 0.95f, Color(0xFF38F9FF))
+                    }
+
+                    AvatarFrame.INK_ECLIPSE -> {
+                        // Thủy mặc đen trắng + vệt nhật thực ánh lam (mẫu khung_4 Trăng Đen)
+                        drawRotate(degrees = angle) {
+                            drawArc(
+                                color = Color(0xFF05070B),
+                                startAngle = 0f,
+                                sweepAngle = 210f,
+                                useCenter = false,
+                                topLeft = Offset(cx - r * 1.03f, cy - r * 1.03f),
+                                size = Size(r * 2.06f, r * 2.06f),
+                                style = Stroke(width = sw * 1.45f, cap = StrokeCap.Round),
+                            )
+                            drawArc(
+                                color = Color.White,
+                                startAngle = 195f,
+                                sweepAngle = 145f,
+                                useCenter = false,
+                                topLeft = arcTopLeft,
+                                size = arcRect,
+                                style = Stroke(width = sw * 1.05f, cap = StrokeCap.Round),
+                            )
+                        }
+                        drawRotate(degrees = -angle * 0.6f) {
+                            drawArc(
+                                color = Color(0xFF67E8F9).copy(alpha = 0.8f),
+                                startAngle = 30f,
+                                sweepAngle = 95f,
+                                useCenter = false,
+                                topLeft = Offset(cx - r * 1.08f, cy - r * 1.08f),
+                                size = Size(r * 2.16f, r * 2.16f),
+                                style = Stroke(width = sw * 0.35f, cap = StrokeCap.Round),
+                            )
+                            for (i in 0 until 4) {
+                                val rad = (i * 90.0 + 45.0) * PI / 180.0
+                                drawCircle(
+                                    color = if (i % 2 == 0) Color.White else Color(0xFF090D16),
+                                    radius = sw * 0.48f,
+                                    center = Offset(cx + (r * 1.07f * cos(rad)).toFloat(), cy + (r * 1.07f * sin(rad)).toFloat()),
+                                )
+                            }
+                        }
+                    }
+
+                    AvatarFrame.HADES_FLAME -> {
+                        // U hỏa xanh lam bùng 2 bên + 3 ấn ký minh giới phát sáng đáy khung (mẫu khung_2 Hades)
+                        val flicker = (0.75f + 0.35f * pulse)
+                        drawArc(
+                            brush = Brush.verticalGradient(listOf(Color(0xFF99F6E4), Color(0xFF22D3EE), Color(0xFF0369A1))),
+                            startAngle = 125f,
+                            sweepAngle = 110f,
+                            useCenter = false,
+                            topLeft = Offset(cx - r * 1.04f, cy - r * 1.04f),
+                            size = Size(r * 2.08f, r * 2.08f),
+                            style = Stroke(width = sw * 1.1f * flicker, cap = StrokeCap.Round),
+                        )
+                        drawArc(
+                            brush = Brush.verticalGradient(listOf(Color(0xFF99F6E4), Color(0xFF22D3EE), Color(0xFF0369A1))),
+                            startAngle = -55f,
+                            sweepAngle = 110f,
+                            useCenter = false,
+                            topLeft = Offset(cx - r * 1.04f, cy - r * 1.04f),
+                            size = Size(r * 2.08f, r * 2.08f),
+                            style = Stroke(width = sw * 1.1f * flicker, cap = StrokeCap.Round),
+                        )
+                        // 3 ấn ký minh giới dưới đáy
+                        val runeAngles = listOf(62.0, 90.0, 118.0)
+                        runeAngles.forEachIndexed { idx, deg ->
+                            val rad = deg * PI / 180.0
+                            val rr = if (idx == 1) sw * 1.18f else sw * 0.88f
+                            val rc = Offset(cx + (r * cos(rad)).toFloat(), cy + (r * sin(rad)).toFloat())
+                            drawCircle(color = Color(0xFF0F172A), radius = rr, center = rc)
+                            drawCircle(color = Color(0xFF22D3EE), radius = rr, center = rc, style = Stroke(width = 1.6f))
+                            drawCircle(color = Color(0xFF99F6E4), radius = rr * 0.42f * flicker, center = rc)
+                        }
+                        // Tia lửa u lam bay lên
+                        for (i in 0 until 4) {
+                            val side = if (i % 2 == 0) -1f else 1f
+                            val lift = ((phase + i * 0.25f) % 1f)
+                            val px = cx + side * r * (0.95f - lift * 0.15f)
+                            val py = cy + r * 0.35f - lift * r * 1.15f
+                            drawCircle(color = Color(0xFF67E8F9).copy(alpha = 1f - lift), radius = sw * 0.42f, center = Offset(px, py))
+                        }
+                    }
+
+                    // --- 3 KHUNG THẦN THOẠI ĐỘC QUYỀN DANH HIỆU ---
+                    AvatarFrame.CHRONO_MASTER -> {
+                        // Đồng hồ thiên văn xoay đều với 12 vạch giờ & kim vàng
+                        for (i in 0 until 12) {
+                            val rad = (i * 30.0) * PI / 180.0
+                            val inner = if (i % 3 == 0) r * 0.89f else r * 0.94f
+                            val outer = r * 1.06f
+                            drawLine(
+                                color = if (i % 3 == 0) Color(0xFFFFD54F) else Color(0xFF38BDF8).copy(alpha = 0.75f),
+                                start = Offset(cx + (inner * cos(rad)).toFloat(), cy + (inner * sin(rad)).toFloat()),
+                                end = Offset(cx + (outer * cos(rad)).toFloat(), cy + (outer * sin(rad)).toFloat()),
+                                strokeWidth = if (i % 3 == 0) sw * 0.52f else sw * 0.28f,
+                                cap = StrokeCap.Round,
+                            )
+                        }
+                        drawRotate(degrees = angle) {
+                            drawFourPointStar(cx, cy - r * 1.04f, sw * 1.05f, Color(0xFFFFD54F))
+                            drawFourPointStar(cx, cy + r * 1.04f, sw * 0.85f, Color(0xFF38BDF8))
+                        }
+                    }
+
+                    AvatarFrame.SOUL_SYMPHONY -> {
+                        // Vòng sóng âm thiên hà 20 tia nhảy theo nhịp (1.000 giờ)
+                        val bars = 20
+                        for (i in 0 until bars) {
+                            val rad = (i * (360.0 / bars) + angle * 0.35) * PI / 180.0
+                            val wave = 0.5f + 0.5f * sin(phase * 4f * PI.toFloat() + i * 0.9f)
+                            val inner = r * 0.94f
+                            val outer = r * (1.01f + 0.10f * wave)
+                            val col = when (i % 4) {
+                                0 -> Color(0xFF1ED760)
+                                1 -> Color(0xFFFFD54F)
+                                2 -> Color(0xFFFF4D6D)
+                                else -> Color(0xFF38BDF8)
+                            }
+                            drawLine(
+                                color = col,
+                                start = Offset(cx + (inner * cos(rad)).toFloat(), cy + (inner * sin(rad)).toFloat()),
+                                end = Offset(cx + (outer * cos(rad)).toFloat(), cy + (outer * sin(rad)).toFloat()),
+                                strokeWidth = sw * 0.45f,
+                                cap = StrokeCap.Round,
+                            )
+                        }
+                    }
+
+                    AvatarFrame.ARCANE_MAESTRO -> {
+                        // Pháp trận cổ ngữ xoay kép (100 tác phẩm upload)
+                        drawRotate(degrees = angle) {
+                            drawCircle(
+                                color = Color(0xFFC084FC).copy(alpha = 0.85f),
+                                radius = r * 1.04f,
+                                style = Stroke(
+                                    width = sw * 0.38f,
+                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(dim * 0.08f, dim * 0.05f)),
+                                ),
+                            )
+                            for (i in 0 until 6) {
+                                val rad = (i * 60.0) * PI / 180.0
+                                drawFourPointStar(
+                                    cx + (r * 1.04f * cos(rad)).toFloat(),
+                                    cy + (r * 1.04f * sin(rad)).toFloat(),
+                                    sw * 0.72f,
+                                    if (i % 2 == 0) Color(0xFFFFD54F) else Color(0xFF38F9FF),
+                                )
+                            }
+                        }
+                        drawRotate(degrees = -angle * 1.4f) {
+                            drawArc(
+                                color = Color(0xFFFFD54F),
+                                startAngle = 0f,
+                                sweepAngle = 70f,
+                                useCenter = false,
+                                topLeft = arcTopLeft,
+                                size = arcRect,
+                                style = Stroke(width = sw * 0.48f, cap = StrokeCap.Round),
+                            )
+                            drawArc(
+                                color = Color(0xFF38F9FF),
+                                startAngle = 180f,
+                                sweepAngle = 70f,
+                                useCenter = false,
+                                topLeft = arcTopLeft,
+                                size = arcRect,
+                                style = Stroke(width = sw * 0.48f, cap = StrokeCap.Round),
+                            )
+                        }
+                    }
+
+                    AvatarFrame.NONE -> Unit
+                }
+            }
+        }
+
         if (showCameraBadge) {
             Box(
                 modifier = Modifier
@@ -297,13 +758,20 @@ fun StyledProfileName(
         return
     }
     val colors = remember(effect) { effect.colors.map { Color(it) } }
+    val glowShadow = remember(effect, lowSpec) {
+        if (lowSpec || effect.glowColorHex == 0L) null
+        else Shadow(color = Color(effect.glowColorHex), offset = Offset(0f, 0f), blurRadius = 14f)
+    }
     val shift = if (effect.animated && !lowSpec) {
         val inf = rememberInfiniteTransition(label = "nameEffectShift")
         inf.animateFloat(
             initialValue = 0f,
-            targetValue = 420f,
+            targetValue = 460f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 3600, easing = LinearEasing),
+                animation = tween(
+                    durationMillis = if (effect == NameEffect.PRISMATIC_GOD_NAME) 2200 else 3400,
+                    easing = LinearEasing,
+                ),
                 repeatMode = RepeatMode.Reverse,
             ),
             label = "nameShiftPx",
@@ -312,7 +780,7 @@ fun StyledProfileName(
     val brush = Brush.linearGradient(
         colors = colors,
         start = Offset(shift, 0f),
-        end = Offset(shift + 340f, 60f),
+        end = Offset(shift + 320f, 52f),
         tileMode = TileMode.Mirror,
     )
     Text(
@@ -322,6 +790,7 @@ fun StyledProfileName(
             fontSize = fontSize,
             fontWeight = fontWeight,
             textAlign = textAlign ?: TextAlign.Start,
+            shadow = glowShadow,
         ),
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
@@ -336,13 +805,24 @@ fun ProfileTitleBadge(
     modifier: Modifier = Modifier,
 ) {
     val tint = Color(title.colorHex)
+    val isMythic = title.category == TitleCategory.MYTHIC
+    val bgBrush = if (isMythic) {
+        Brush.linearGradient(listOf(tint.copy(alpha = 0.28f), Color(0xFFFFD54F).copy(alpha = 0.18f), tint.copy(alpha = 0.24f)))
+    } else {
+        Brush.linearGradient(listOf(tint.copy(alpha = 0.22f), tint.copy(alpha = 0.09f)))
+    }
+    val borderBrush = if (isMythic) {
+        Brush.linearGradient(listOf(Color(0xFFFFD54F), tint, Color.White.copy(alpha = 0.85f)))
+    } else {
+        Brush.linearGradient(listOf(tint.copy(alpha = 0.65f), tint.copy(alpha = 0.25f)))
+    }
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(99.dp))
-            .background(tint.copy(alpha = 0.16f))
-            .border(1.dp, tint.copy(alpha = 0.48f), RoundedCornerShape(99.dp))
+            .background(bgBrush)
+            .border(if (isMythic) 1.3.dp else 1.dp, borderBrush, RoundedCornerShape(99.dp))
             .padding(
-                horizontal = if (compact) 7.dp else 9.dp,
+                horizontal = if (compact) 7.dp else 10.dp,
                 vertical = if (compact) 2.dp else 3.5.dp,
             ),
         verticalAlignment = Alignment.CenterVertically,
@@ -350,13 +830,13 @@ fun ProfileTitleBadge(
     ) {
         Text(
             text = title.icon,
-            fontSize = if (compact) 10.sp else 11.5.sp,
+            fontSize = if (compact) 10.sp else 12.sp,
             maxLines = 1,
             softWrap = false,
         )
         Text(
             text = title.badge,
-            color = tint,
+            color = if (isMythic) Color(0xFFFFF8E1) else tint,
             fontSize = if (compact) 10.sp else 11.sp,
             fontWeight = FontWeight.ExtraBold,
             maxLines = 1,
@@ -373,6 +853,9 @@ fun PublicProfileDialog(
     isMe: Boolean,
     isFriend: Boolean,
     canSocialAction: Boolean,
+    likeCount: Int = 0,
+    isProfileLiked: Boolean = false,
+    onLikeProfile: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onPlayTrack: (Track, List<Track>) -> Unit,
     onAddFriend: (() -> Unit)? = null,
@@ -380,6 +863,7 @@ fun PublicProfileDialog(
 ) {
     val activeTitle = remember(showcase.titleId) { ProfileTitle.byId(showcase.titleId) }
     val cardTint = Color(showcase.cardColorHex)
+    val frameAccent = remember(showcase.avatarFrame) { Color(showcase.avatarFrame.colors.first()) }
     val topPlayableTracks = remember(showcase.topTracks) {
         showcase.topTracks.map {
             Track(
@@ -399,85 +883,135 @@ fun PublicProfileDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
-                .heightIn(max = 640.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(Color(0xFF10141C))
-                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(24.dp))
+                .heightIn(max = 660.dp)
+                .clip(RoundedCornerShape(26.dp))
+                .background(Color(0xFF0E121B))
+                .border(
+                    1.2.dp,
+                    Brush.linearGradient(listOf(frameAccent.copy(alpha = 0.45f), Color.White.copy(alpha = 0.12f))),
+                    RoundedCornerShape(26.dp),
+                )
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Thẻ thành viên công khai
+            // Hero Banner VIP kiểu thẻ thành viên có hào quang
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(Brush.linearGradient(listOf(cardTint, Color(0xFF0C0F15))))
-                    .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(20.dp))
-                    .padding(14.dp),
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(cardTint.copy(alpha = 0.95f), Color(0xFF0B0E15)),
+                            radius = 520f,
+                        )
+                    )
+                    .border(
+                        1.dp,
+                        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.28f), frameAccent.copy(alpha = 0.3f), Color.Transparent)),
+                        RoundedCornerShape(22.dp),
+                    )
+                    .padding(16.dp),
             ) {
                 IconButton(
                     onClick = onDismiss,
                     modifier = Modifier.align(Alignment.TopEnd).size(28.dp),
                 ) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Đóng", tint = Color.White.copy(alpha = 0.75f), modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.Close, contentDescription = "Đóng", tint = Color.White.copy(alpha = 0.78f), modifier = Modifier.size(18.dp))
                 }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().padding(end = 26.dp),
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     AvatarCircle(
                         avatarPath = showcase.avatarUrl,
                         name = showcase.displayName,
-                        size = 70.dp,
+                        size = 86.dp,
                         frame = showcase.avatarFrame,
                     )
-                    Spacer(Modifier.width(14.dp))
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        StyledProfileName(
-                            text = if (isMe) "${showcase.displayName} (Bạn)" else showcase.displayName,
-                            effect = showcase.nameEffect,
-                            fontSize = 20.sp,
-                        )
-                        if (activeTitle != null) {
-                            ProfileTitleBadge(title = activeTitle)
-                        }
+                    StyledProfileName(
+                        text = if (isMe) "${showcase.displayName} (Bạn)" else showcase.displayName,
+                        effect = showcase.nameEffect,
+                        fontSize = 21.sp,
+                        textAlign = TextAlign.Center,
+                    )
+                    if (activeTitle != null) {
+                        ProfileTitleBadge(title = activeTitle)
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         Text(
                             text = showcase.friendCode,
                             color = Color.White.copy(alpha = 0.65f),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
+                        if (likeCount > 0 || !isMe) {
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(99.dp))
+                                    .background(if (isProfileLiked) Color(0xFFFF4D6D).copy(alpha = 0.22f) else Color.White.copy(alpha = 0.10f))
+                                    .border(
+                                        1.dp,
+                                        if (isProfileLiked) Color(0xFFFF4D6D).copy(alpha = 0.65f) else Color.White.copy(alpha = 0.18f),
+                                        RoundedCornerShape(99.dp),
+                                    )
+                                    .clickable(enabled = !isMe && canSocialAction && onLikeProfile != null) { onLikeProfile?.invoke() }
+                                    .padding(horizontal = 9.dp, vertical = 3.5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    imageVector = if (isProfileLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                    contentDescription = "Thích hồ sơ",
+                                    tint = if (isProfileLiked) Color(0xFFFF4D6D) else Color.White.copy(alpha = 0.85f),
+                                    modifier = Modifier.size(13.dp),
+                                )
+                                Text(
+                                    text = if (isProfileLiked) "Đã thích ($likeCount)" else if (likeCount > 0) "Thích ($likeCount)" else "Thích hồ sơ",
+                                    color = if (isProfileLiked) Color(0xFFFF8FA3) else Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
                     }
                 }
             }
 
-            // 3 chỉ số thời lượng nghe
+            // 3 ô chỉ số thời lượng nghe
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color.White.copy(alpha = 0.06f))
-                    .padding(vertical = 10.dp, horizontal = 8.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
-                    Text(formatListenTotal(showcase.totalSeconds.toInt()), color = OledColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-                    Text("Tổng thời gian", color = OledColors.TextSecondary, fontSize = 10.5.sp)
-                }
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
-                    Text(formatListenTotal(showcase.monthSeconds.toInt()), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-                    Text("Tháng này", color = OledColors.TextSecondary, fontSize = 10.5.sp)
-                }
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
-                    Text("${showcase.totalPlays}", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-                    Text("Lượt nghe", color = OledColors.TextSecondary, fontSize = 10.5.sp)
+                listOf(
+                    Triple(formatListenTotal(showcase.totalSeconds.toInt()), "Tổng nghe", OledColors.Accent),
+                    Triple(formatListenTotal(showcase.monthSeconds.toInt()), "Tháng này", Color(0xFF38BDF8)),
+                    Triple("${showcase.totalPlays}", "Lượt nghe", Color(0xFFFFD54F)),
+                ).forEach { (value, label, col) ->
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color.White.copy(alpha = 0.06f))
+                            .border(1.dp, col.copy(alpha = 0.22f), RoundedCornerShape(14.dp))
+                            .padding(vertical = 9.dp, horizontal = 6.dp),
+                    ) {
+                        Text(value, color = col, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                        Text(label, color = OledColors.TextSecondary, fontSize = 10.sp, maxLines = 1)
+                    }
                 }
             }
 
             if (loading) {
-                Box(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = OledColors.Accent, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
+                Box(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = OledColors.Accent, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
                 }
             }
 
@@ -486,32 +1020,37 @@ fun PublicProfileDialog(
             if (showcase.topTracks.isEmpty()) {
                 Text("Người dùng chưa đồng bộ Top bài hát.", color = OledColors.TextSecondary, fontSize = 12.sp)
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     showcase.topTracks.take(3).forEachIndexed { idx, stat ->
                         val playable = topPlayableTracks.getOrNull(idx)
+                        val rankColor = when (idx) {
+                            0 -> Color(0xFFFFD54F)
+                            1 -> Color(0xFFD0D7E2)
+                            else -> Color(0xFFE09F67)
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(Color.White.copy(alpha = 0.06f))
+                                .border(1.dp, rankColor.copy(alpha = 0.20f), RoundedCornerShape(14.dp))
                                 .clickable(enabled = playable != null) {
                                     if (playable != null) onPlayTrack(playable, topPlayableTracks)
                                 }
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = "#${idx + 1}",
-                                color = when (idx) {
-                                    0 -> Color(0xFFFFD54F)
-                                    1 -> Color(0xFFD0D7E2)
-                                    else -> Color(0xFFE09F67)
-                                },
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Black,
-                                modifier = Modifier.width(24.dp),
-                            )
-                            CoverArt(url = stat.thumbUrl, size = 40.dp, cornerRadius = 8.dp)
+                            Box(
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .clip(CircleShape)
+                                    .background(rankColor.copy(alpha = 0.18f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text("${idx + 1}", color = rankColor, fontSize = 12.sp, fontWeight = FontWeight.Black)
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            CoverArt(url = stat.thumbUrl, size = 40.dp, cornerRadius = 9.dp)
                             Spacer(Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(stat.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -529,38 +1068,46 @@ fun PublicProfileDialog(
                 }
             }
 
-            // Top 3 nghệ sĩ nghe nhiều nhất
+            // Top 3 nghệ sĩ dạng 3 cột nổi bật
             Text("Top 3 nghệ sĩ yêu thích", color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
             if (showcase.topArtists.isEmpty()) {
                 Text("Người dùng chưa đồng bộ Top nghệ sĩ.", color = OledColors.TextSecondary, fontSize = 12.sp)
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     showcase.topArtists.take(3).forEachIndexed { idx, a ->
-                        Row(
+                        val rankColor = when (idx) {
+                            0 -> Color(0xFFFFD54F)
+                            1 -> Color(0xFFD0D7E2)
+                            else -> Color(0xFFE09F67)
+                        }
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                             modifier = Modifier
-                                .fillMaxWidth()
+                                .weight(1f)
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(Color.White.copy(alpha = 0.05f))
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                                .border(1.dp, rankColor.copy(alpha = 0.24f), RoundedCornerShape(14.dp))
+                                .padding(horizontal = 6.dp, vertical = 9.dp),
                         ) {
-                            Text(
-                                text = "#${idx + 1}",
-                                color = when (idx) {
-                                    0 -> Color(0xFFFFD54F)
-                                    1 -> Color(0xFFD0D7E2)
-                                    else -> Color(0xFFE09F67)
-                                },
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Black,
-                                modifier = Modifier.width(24.dp),
-                            )
-                            AvatarCircle(avatarPath = a.thumbUrl, name = a.artist, size = 34.dp)
-                            Spacer(Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(a.artist, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("${a.playCount} lượt · ${formatListenTotal(a.totalSec)}", color = OledColors.TextSecondary, fontSize = 11.sp, maxLines = 1)
+                            Box(contentAlignment = Alignment.BottomEnd) {
+                                AvatarCircle(avatarPath = a.thumbUrl, name = a.artist, size = 44.dp)
+                                Box(
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .clip(CircleShape)
+                                        .background(rankColor)
+                                        .border(1.5.dp, Color(0xFF0E121B), CircleShape),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text("${idx + 1}", color = Color.Black, fontSize = 9.5.sp, fontWeight = FontWeight.Black)
+                                }
                             }
+                            Text(a.artist, color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                            Text("${a.playCount} lượt", color = OledColors.TextSecondary, fontSize = 10.sp, maxLines = 1)
                         }
                     }
                 }
@@ -1051,12 +1598,9 @@ fun ProfileScreen(
     cloud: CloudUiState,
     ytSyncState: YouTubeSyncState = YouTubeSyncState(),
     onConnectYouTube: () -> Unit = {},
-    onPickAvatar: () -> Unit,
-    onRename: (String) -> Unit,
-    onChangeProfileCardColor: (Long) -> Unit,
-    onChangeAvatarFrame: (AvatarFrame) -> Unit = {},
-    onChangeNameEffect: (NameEffect) -> Unit = {},
-    onChangeTitle: (String?) -> Unit = {},
+    onOpenCustomize: (initialTab: Int) -> Unit = {},
+    onOpenQuests: () -> Unit = {},
+    onOpenStore: () -> Unit = {},
     onPlayTrack: (Track, List<Track>) -> Unit = { _, _ -> },
     onEditGenres: () -> Unit,
     onOpenRecap: () -> Unit,
@@ -1072,60 +1616,36 @@ fun ProfileScreen(
 ) {
     val profile = library.profile
     val str = LocalStrings.current
-    val ctx = LocalContext.current
     val isGlass = LocalUiStyle.current == UiStyle.LIQUID_GLASS
-    var showRenameDialog by remember { mutableStateOf(false) }
-    var showCustomizer by remember { mutableStateOf(false) }
-    var customizerTab by remember { mutableIntStateOf(0) } // 0=Khung, 1=Tên, 2=Danh hiệu, 3=Màu thẻ
-    var draftName by remember(profile.name) { mutableStateOf(profile.name) }
 
     val allRecap = remember(library.listenEvents) { LibraryStore.buildRecap(library.listenEvents, RecapPeriod.ALL) }
-    val unlockedTitles = remember(allRecap, library.liked.size, library.playlists.size, library.linkedCollections.size) {
+    val eligibleTitles = remember(allRecap, library.liked.size, library.playlists.size, library.linkedCollections.size, library.listenEvents.size, profile.economy) {
         ProfileCosmetics.unlockedTitlesFor(
             recap = allRecap,
             likedCount = library.liked.size,
             collectionCount = library.playlists.size + library.linkedCollections.size,
+            events = library.listenEvents,
+            economy = profile.economy,
         )
     }
-    val activeTitle = remember(profile.selectedTitleId, unlockedTitles) {
-        val chosen = ProfileTitle.byId(profile.selectedTitleId)
-        if (chosen != null && chosen in unlockedTitles) chosen else null
+    val unclaimedTitlesCount = remember(eligibleTitles, profile.economy.claimedTitleIds) {
+        eligibleTitles.count { it.id !in profile.economy.claimedTitleIds }
     }
-    val totalListenSec = maxOf(library.totalListenSec, allRecap.totalSeconds)
+    val claimableQuestsCount = remember(library.listenEvents.size, profile.economy) {
+        val d = QuestEngine.evaluateDailyQuests(library.listenEvents, profile.economy).count { it.canClaim }
+        val w = QuestEngine.evaluateWeeklyQuests(library.listenEvents, profile.economy).count { it.canClaim }
+        d + w
+    }
+    val activeTitle = remember(profile.selectedTitleId, profile.economy.claimedTitleIds, eligibleTitles) {
+        val chosen = ProfileTitle.byId(profile.selectedTitleId)
+        val ok = chosen != null && (chosen.id in profile.economy.claimedTitleIds || (chosen == ProfileTitle.NEWBIE && chosen in eligibleTitles))
+        if (ok) chosen else null
+    }
 
     val joinedLabel = remember(profile.joinedAtMs) {
         val ms = profile.joinedAtMs.takeIf { it > 0L } ?: System.currentTimeMillis()
         val cal = Calendar.getInstance().apply { timeInMillis = ms }
         "tham gia vào Tháng ${cal.get(Calendar.MONTH) + 1}, ${cal.get(Calendar.YEAR)}"
-    }
-
-    if (showRenameDialog) {
-        AlertDialog(
-            onDismissRequest = { showRenameDialog = false },
-            containerColor = OledColors.SurfaceElevated,
-            title = { Text("Đổi tên hiển thị", color = OledColors.TextPrimary, fontWeight = FontWeight.Bold) },
-            text = {
-                OutlinedTextField(
-                    value = draftName,
-                    onValueChange = { draftName = it },
-                    singleLine = true,
-                    placeholder = { Text("Nhập tên của bạn") },
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    onRename(draftName)
-                    showRenameDialog = false
-                }) {
-                    Text("Lưu", color = OledColors.Accent, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRenameDialog = false }) {
-                    Text("Huỷ", color = OledColors.TextSecondary)
-                }
-            },
-        )
     }
 
     LazyColumn(
@@ -1150,30 +1670,57 @@ fun ProfileScreen(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(99.dp))
+                        .background(Color(0xFF1A2234))
+                        .border(1.dp, Color(0xFF38BDF8).copy(alpha = 0.45f), RoundedCornerShape(99.dp))
+                        .clickable(onClick = onOpenStore)
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text("💎", fontSize = 13.sp)
+                    Text(
+                        text = "${profile.economy.gems}",
+                        color = Color(0xFF7DD3FC),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+                Spacer(Modifier.width(4.dp))
                 IconButton(onClick = onOpenSettings) {
                     Icon(Icons.Rounded.Settings, contentDescription = str.settings, tint = OledColors.TextPrimary)
                 }
             }
         }
 
-        // Thẻ thành viên ("THẺ CỦA ...") + đổi avatar + chọn màu nền thẻ tên
+        // Thẻ thành viên VIP + 1 nút duy nhất "Tùy chỉnh giao diện" (gom toàn bộ Khung/Tên/Danh hiệu/Màu/Ảnh)
         item(key = "card_profile") {
             val cardTint = Color(profile.profileCardColorHex)
+            val frameAccent = remember(profile.avatarFrame) { Color(profile.avatarFrame.colors.first()) }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
+                    .clip(RoundedCornerShape(24.dp))
                     .background(
-                        Brush.linearGradient(
-                            listOf(cardTint, Color(0xFF0C0F15))
+                        Brush.radialGradient(
+                            colors = listOf(cardTint, Color(0xFF0A0D14)),
+                            radius = 650f,
                         )
                     )
-                    .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(22.dp))
+                    .border(
+                        1.2.dp,
+                        Brush.linearGradient(listOf(frameAccent.copy(alpha = 0.55f), Color.White.copy(alpha = 0.22f), Color.Transparent)),
+                        RoundedCornerShape(24.dp),
+                    )
                     .padding(18.dp),
             ) {
                 Text(
                     text = "THẺ CỦA ${profile.name.uppercase()}",
-                    color = Color.White.copy(alpha = 0.08f),
+                    color = Color.White.copy(alpha = 0.07f),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Black,
                     letterSpacing = 2.sp,
@@ -1188,7 +1735,7 @@ fun ProfileScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = if (cloud.session != null) "HỒ SƠ THÀNH VIÊN · ĐÃ BẢO MẬT" else "HỒ SƠ KHÁCH",
+                            text = if (cloud.session != null) "HỒ SƠ THÀNH VIÊN · VIP" else "HỒ SƠ KHÁCH",
                             color = Color.White.copy(alpha = 0.72f),
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.Bold,
@@ -1201,25 +1748,25 @@ fun ProfileScreen(
                         )
                         Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (showCustomizer) OledColors.Accent else Color.White.copy(alpha = 0.14f))
-                                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
-                                .clickable { showCustomizer = !showCustomizer }
-                                .padding(horizontal = 9.dp, vertical = 5.dp),
+                                .clip(RoundedCornerShape(99.dp))
+                                .background(OledColors.Accent.copy(alpha = 0.18f))
+                                .border(1.dp, OledColors.Accent.copy(alpha = 0.55f), RoundedCornerShape(99.dp))
+                                .clickable { onOpenCustomize(0) }
+                                .padding(horizontal = 11.dp, vertical = 5.5.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
                                 Icons.Rounded.AutoAwesome,
-                                contentDescription = "Trang trí hồ sơ",
-                                tint = if (showCustomizer) Color.Black else OledColors.Accent,
+                                contentDescription = "Tùy chỉnh giao diện",
+                                tint = OledColors.Accent,
                                 modifier = Modifier.size(14.dp),
                             )
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.width(5.dp))
                             Text(
-                                text = "Trang trí",
-                                color = if (showCustomizer) Color.Black else Color.White,
+                                text = "Tùy chỉnh giao diện",
+                                color = Color.White,
                                 fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.ExtraBold,
                                 maxLines = 1,
                                 softWrap = false,
                             )
@@ -1230,316 +1777,108 @@ fun ProfileScreen(
                         AvatarCircle(
                             avatarPath = profile.avatarPath,
                             name = profile.name,
-                            size = 80.dp,
-                            onClick = onPickAvatar,
-                            showCameraBadge = true,
+                            size = 86.dp,
+                            onClick = { onOpenCustomize(4) },
                             frame = profile.avatarFrame,
                         )
                         Spacer(Modifier.width(16.dp))
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
                                 text = "THẺ CỦA",
-                                color = Color.White.copy(alpha = 0.65f),
+                                color = Color.White.copy(alpha = 0.62f),
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 1.4.sp,
                             )
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                StyledProfileName(
-                                    text = profile.name,
-                                    effect = profile.nameEffect,
-                                    fontSize = 23.sp,
-                                    modifier = Modifier.weight(1f, fill = false),
-                                )
-                                IconButton(
-                                    onClick = {
-                                        draftName = profile.name
-                                        showRenameDialog = true
-                                    },
-                                    modifier = Modifier.size(32.dp),
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.Edit,
-                                        contentDescription = "Đổi tên",
-                                        tint = Color.White.copy(alpha = 0.75f),
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            }
+                            StyledProfileName(
+                                text = profile.name,
+                                effect = profile.nameEffect,
+                                fontSize = 23.sp,
+                            )
                             if (activeTitle != null) {
                                 ProfileTitleBadge(title = activeTitle)
-                                Spacer(Modifier.height(4.dp))
                             }
                             Text(
                                 text = joinedLabel,
-                                color = Color.White.copy(alpha = 0.70f),
+                                color = Color.White.copy(alpha = 0.68f),
                                 fontSize = 11.5.sp,
                             )
                         }
                     }
-                    if (showCustomizer) {
-                        Spacer(Modifier.height(14.dp))
-                        val tabLabels = listOf("Khung AVT", "Hiệu ứng tên", "Danh hiệu", "Màu thẻ")
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            tabLabels.forEachIndexed { idx, label ->
-                                val sel = customizerTab == idx
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(99.dp))
-                                        .background(if (sel) OledColors.Accent else Color.White.copy(alpha = 0.12f))
-                                        .clickable { customizerTab = idx }
-                                        .padding(horizontal = 11.dp, vertical = 5.dp),
-                                ) {
-                                    Text(
-                                        text = label,
-                                        color = if (sel) Color.Black else Color.White,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                    )
-                                }
+                }
+            }
+        }
+
+        // Thanh 3 nút tiện ích: Nhiệm vụ (Gem) · Cửa hàng · Danh hiệu (có chấm đỏ khi có thưởng chưa nhận)
+        item(key = "card_gamification_bar") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                @Composable
+                fun HubPill(
+                    emoji: String,
+                    title: String,
+                    sub: String,
+                    accent: Color,
+                    badgeCount: Int,
+                    onClick: () -> Unit,
+                    modifier: Modifier,
+                ) {
+                    Box(
+                        modifier = modifier
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.16f), Color(0xFF101520))))
+                            .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
+                            .clickable(onClick = onClick)
+                            .padding(horizontal = 10.dp, vertical = 12.dp),
+                    ) {
+                        if (badgeCount > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .clip(RoundedCornerShape(99.dp))
+                                    .background(Color(0xFFFF3B5C))
+                                    .padding(horizontal = 6.dp, vertical = 1.5.dp),
+                            ) {
+                                Text("+$badgeCount", color = Color.White, fontSize = 9.5.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
                             }
                         }
-                        Spacer(Modifier.height(10.dp))
-                        when (customizerTab) {
-                            0 -> {
-                                // Chọn khung avatar
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    AvatarFrame.entries.forEach { frame ->
-                                        val unlocked = frame.isUnlocked(totalListenSec)
-                                        val selected = profile.avatarFrame == frame
-                                        Column(
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            modifier = Modifier
-                                                .width(74.dp)
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .background(if (selected) OledColors.Accent.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.06f))
-                                                .border(
-                                                    width = if (selected) 1.5.dp else 1.dp,
-                                                    color = if (selected) OledColors.Accent else Color.White.copy(alpha = 0.12f),
-                                                    shape = RoundedCornerShape(14.dp),
-                                                )
-                                                .clickable {
-                                                    if (unlocked) {
-                                                        onChangeAvatarFrame(frame)
-                                                    } else {
-                                                        Toast.makeText(ctx, "Mở khoá khi: ${frame.unlockHint}", Toast.LENGTH_SHORT).show()
-                                                    }
-                                                }
-                                                .padding(vertical = 8.dp, horizontal = 4.dp),
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                AvatarCircle(
-                                                    avatarPath = profile.avatarPath,
-                                                    name = profile.name,
-                                                    size = 44.dp,
-                                                    frame = frame,
-                                                )
-                                                if (!unlocked) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(44.dp)
-                                                            .clip(CircleShape)
-                                                            .background(Color.Black.copy(alpha = 0.55f)),
-                                                        contentAlignment = Alignment.Center,
-                                                    ) {
-                                                        Icon(Icons.Rounded.Lock, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                                                    }
-                                                }
-                                            }
-                                            Spacer(Modifier.height(4.dp))
-                                            Text(
-                                                text = frame.label,
-                                                color = if (unlocked) Color.White else Color.White.copy(alpha = 0.55f),
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                            Text(
-                                                text = if (unlocked) "Đã mở" else frame.unlockHint,
-                                                color = if (unlocked) OledColors.Accent else Color.White.copy(alpha = 0.48f),
-                                                fontSize = 9.sp,
-                                                maxLines = 1,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            1 -> {
-                                // Chọn màu & hiệu ứng tên
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    NameEffect.entries.forEach { eff ->
-                                        val unlocked = eff.isUnlocked(totalListenSec)
-                                        val selected = profile.nameEffect == eff
-                                        Column(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .background(if (selected) OledColors.Accent.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.07f))
-                                                .border(
-                                                    width = if (selected) 1.5.dp else 1.dp,
-                                                    color = if (selected) OledColors.Accent else Color.White.copy(alpha = 0.12f),
-                                                    shape = RoundedCornerShape(14.dp),
-                                                )
-                                                .clickable {
-                                                    if (unlocked) {
-                                                        onChangeNameEffect(eff)
-                                                    } else {
-                                                        Toast.makeText(ctx, "Mở khoá khi: ${eff.unlockHint}", Toast.LENGTH_SHORT).show()
-                                                    }
-                                                }
-                                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                        ) {
-                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                if (!unlocked) {
-                                                    Icon(Icons.Rounded.Lock, contentDescription = null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(12.dp))
-                                                }
-                                                StyledProfileName(
-                                                    text = eff.label,
-                                                    effect = eff,
-                                                    fontSize = 12.5.sp,
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                )
-                                            }
-                                            Spacer(Modifier.height(2.dp))
-                                            Text(
-                                                text = if (unlocked) (if (eff.animated) "Hiệu ứng động" else "Đã mở") else eff.unlockHint,
-                                                color = if (unlocked) OledColors.Accent else Color.White.copy(alpha = 0.5f),
-                                                fontSize = 9.5.sp,
-                                                maxLines = 1,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            2 -> {
-                                // Chọn danh hiệu hiển thị trên profile & BXH
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            text = "Đã mở ${unlockedTitles.size}/${ProfileTitle.entries.size} danh hiệu",
-                                            color = Color.White.copy(alpha = 0.72f),
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                        )
-                                        if (profile.selectedTitleId != null) {
-                                            Text(
-                                                text = "Ẩn danh hiệu",
-                                                color = Color.White.copy(alpha = 0.68f),
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(8.dp))
-                                                    .clickable { onChangeTitle(null) }
-                                                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                                            )
-                                        }
-                                    }
-                                    ProfileTitle.entries.forEach { title ->
-                                        val unlocked = title in unlockedTitles
-                                        val selected = profile.selectedTitleId == title.id && unlocked
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clip(RoundedCornerShape(12.dp))
-                                                .background(if (selected) Color(title.colorHex).copy(alpha = 0.16f) else Color.White.copy(alpha = 0.05f))
-                                                .border(
-                                                    width = if (selected) 1.3.dp else 1.dp,
-                                                    color = if (selected) Color(title.colorHex) else Color.White.copy(alpha = 0.10f),
-                                                    shape = RoundedCornerShape(12.dp),
-                                                )
-                                                .clickable {
-                                                    if (unlocked) {
-                                                        onChangeTitle(title.id)
-                                                    } else {
-                                                        Toast.makeText(ctx, title.requirement, Toast.LENGTH_SHORT).show()
-                                                    }
-                                                }
-                                                .padding(horizontal = 10.dp, vertical = 7.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Text(title.icon, fontSize = 16.sp)
-                                            Spacer(Modifier.width(8.dp))
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = title.badge,
-                                                    color = if (unlocked) Color(title.colorHex) else Color.White.copy(alpha = 0.55f),
-                                                    fontSize = 12.5.sp,
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                                Text(
-                                                    text = title.requirement,
-                                                    color = Color.White.copy(alpha = 0.58f),
-                                                    fontSize = 10.sp,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                            }
-                                            if (selected) {
-                                                Icon(Icons.Rounded.Check, contentDescription = null, tint = Color(title.colorHex), modifier = Modifier.size(16.dp))
-                                            } else if (!unlocked) {
-                                                Icon(Icons.Rounded.Lock, contentDescription = null, tint = Color.White.copy(alpha = 0.45f), modifier = Modifier.size(14.dp))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            else -> {
-                                // Chọn màu nền thẻ thành viên
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    PROFILE_CARD_PALETTE.forEach { (_, hex) ->
-                                        val selected = profile.profileCardColorHex == hex
-                                        Box(
-                                            modifier = Modifier
-                                                .size(32.dp)
-                                                .clip(CircleShape)
-                                                .background(Color(hex))
-                                                .border(
-                                                    width = if (selected) 2.2.dp else 1.dp,
-                                                    color = if (selected) OledColors.Accent else Color.White.copy(alpha = 0.35f),
-                                                    shape = CircleShape,
-                                                )
-                                                .clickable { onChangeProfileCardColor(hex) },
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            if (selected) {
-                                                Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(emoji, fontSize = 20.sp)
+                            Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                            Text(sub, color = accent, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
+
+                HubPill(
+                    emoji = "🎯",
+                    title = "Nhiệm vụ",
+                    sub = if (claimableQuestsCount > 0) "$claimableQuestsCount chờ nhận" else "Kiếm Gem",
+                    accent = Color(0xFF1ED760),
+                    badgeCount = claimableQuestsCount,
+                    onClick = onOpenQuests,
+                    modifier = Modifier.weight(1f),
+                )
+                HubPill(
+                    emoji = "🛍️",
+                    title = "Cửa hàng",
+                    sub = "${profile.economy.gems} 💎",
+                    accent = Color(0xFF38BDF8),
+                    badgeCount = 0,
+                    onClick = onOpenStore,
+                    modifier = Modifier.weight(1f),
+                )
+                HubPill(
+                    emoji = "🏆",
+                    title = "Danh hiệu",
+                    sub = if (unclaimedTitlesCount > 0) "$unclaimedTitlesCount mới!" else "${profile.economy.claimedTitleIds.size}/${ProfileTitle.entries.size}",
+                    accent = Color(0xFFFFD54F),
+                    badgeCount = unclaimedTitlesCount,
+                    onClick = { onOpenCustomize(2) },
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
 
@@ -1833,31 +2172,41 @@ fun ProfileScreen(
                             fontSize = 15.sp,
                             fontWeight = FontWeight.ExtraBold,
                         )
-                        allRecap.topArtists.take(3).forEachIndexed { idx, a ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(Color.White.copy(alpha = 0.04f))
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = "#${idx + 1}",
-                                    color = when (idx) {
-                                        0 -> Color(0xFFFFD54F)
-                                        1 -> Color(0xFFD0D7E2)
-                                        else -> Color(0xFFE09F67)
-                                    },
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Black,
-                                    modifier = Modifier.width(26.dp),
-                                )
-                                AvatarCircle(avatarPath = a.thumbUrl, name = a.artist, size = 34.dp)
-                                Spacer(Modifier.width(10.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(a.artist, color = OledColors.TextPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text("${a.playCount} lượt · ${formatListenTotal(a.totalSec)}", color = OledColors.TextSecondary, fontSize = 11.sp, maxLines = 1)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            allRecap.topArtists.take(3).forEachIndexed { idx, a ->
+                                val rankColor = when (idx) {
+                                    0 -> Color(0xFFFFD54F)
+                                    1 -> Color(0xFFD0D7E2)
+                                    else -> Color(0xFFE09F67)
+                                }
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(Color.White.copy(alpha = 0.05f))
+                                        .border(1.dp, rankColor.copy(alpha = 0.24f), RoundedCornerShape(14.dp))
+                                        .padding(horizontal = 6.dp, vertical = 9.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.BottomEnd) {
+                                        AvatarCircle(avatarPath = a.thumbUrl, name = a.artist, size = 46.dp)
+                                        Box(
+                                            modifier = Modifier
+                                                .size(18.dp)
+                                                .clip(CircleShape)
+                                                .background(rankColor)
+                                                .border(1.5.dp, Color(0xFF0E121B), CircleShape),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text("${idx + 1}", color = Color.Black, fontSize = 9.5.sp, fontWeight = FontWeight.Black)
+                                        }
+                                    }
+                                    Text(a.artist, color = OledColors.TextPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                                    Text("${a.playCount} lượt", color = OledColors.TextSecondary, fontSize = 10.sp, maxLines = 1)
                                 }
                             }
                         }

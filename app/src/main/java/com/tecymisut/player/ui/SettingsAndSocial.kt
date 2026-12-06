@@ -1547,6 +1547,7 @@ fun CommunityHubScreen(
     onClearPickedAudio: () -> Unit,
     onPlay: (Track, List<Track>) -> Unit,
     onToggleLike: (Track) -> Unit,
+    onCommunityUploaded: () -> Unit = {},
     onBack: () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -1672,6 +1673,7 @@ fun CommunityHubScreen(
                                     bpmInput = ""
                                     onClearPickedAudio()
                                     showUploadDialog = false
+                                    onCommunityUploaded()
                                     refresh(tab)
                                 }.onFailure {
                                     uploadErr = it.message
@@ -1822,6 +1824,8 @@ fun FriendsAndShareScreen(
     currentTrack: Track? = null,
     initialChatFriend: FriendEntry? = null,
     onConsumeInitialChat: () -> Unit = {},
+    onLikeProfile: (String) -> Unit = {},
+    onMusicChatSent: () -> Unit = {},
     onPlayTracks: (Track, List<Track>) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -1839,6 +1843,8 @@ fun FriendsAndShareScreen(
     var activeChatFriend by remember { mutableStateOf<FriendEntry?>(null) }
     var viewingProfile by remember { mutableStateOf<PublicProfileShowcase?>(null) }
     var loadingProfile by remember { mutableStateOf(false) }
+    var viewingLikeCount by remember { mutableIntStateOf(0) }
+    var viewingLikedByMe by remember { mutableStateOf(false) }
 
     LaunchedEffect(initialChatFriend?.userId) {
         if (initialChatFriend != null) {
@@ -1855,6 +1861,8 @@ fun FriendsAndShareScreen(
             displayName = u.displayName,
             avatarUrl = u.avatarUrl,
         )
+        viewingLikeCount = 0
+        viewingLikedByMe = u.userId in library.profile.economy.likedProfileIds
         loadingProfile = true
         scope.launch {
             viewingProfile = SocialClient.fetchPublicProfile(
@@ -1862,6 +1870,9 @@ fun FriendsAndShareScreen(
                 fallbackName = u.displayName,
                 fallbackAvatar = u.avatarUrl,
             )
+            val (cnt, liked) = SocialClient.fetchProfileLikes(u.userId, session?.userId)
+            viewingLikeCount = cnt
+            viewingLikedByMe = liked || (u.userId in library.profile.economy.likedProfileIds)
             loadingProfile = false
         }
     }
@@ -1915,6 +1926,18 @@ fun FriendsAndShareScreen(
             isMe = isMe,
             isFriend = isFriend,
             canSocialAction = session != null,
+            likeCount = viewingLikeCount,
+            isProfileLiked = viewingLikedByMe,
+            onLikeProfile = if (session != null && !isMe && !viewingLikedByMe) {
+                {
+                    viewingLikedByMe = true
+                    viewingLikeCount += 1
+                    onLikeProfile(showcase.userId)
+                    scope.launch {
+                        SocialClient.likeUserProfile(session, showcase.userId, userName)
+                    }
+                }
+            } else null,
             onDismiss = { viewingProfile = null },
             onPlayTrack = { t, list ->
                 viewingProfile = null
@@ -1954,6 +1977,7 @@ fun FriendsAndShareScreen(
             friendShowcase = profileMap[activeChatFriend!!.userId],
             currentTrack = currentTrack,
             onOpenFriendProfile = { openPublicProfile(activeChatFriend!!) },
+            onMusicChatSent = onMusicChatSent,
             onPlayTracks = onPlayTracks,
             onBack = { activeChatFriend = null },
         )
@@ -2271,6 +2295,7 @@ private fun MusicOnlyChatScreen(
     friendShowcase: PublicProfileShowcase?,
     currentTrack: Track?,
     onOpenFriendProfile: () -> Unit,
+    onMusicChatSent: () -> Unit = {},
     onPlayTracks: (Track, List<Track>) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -2311,6 +2336,7 @@ private fun MusicOnlyChatScreen(
             sending = false
             if (res.isSuccess) {
                 showPicker = false
+                onMusicChatSent()
                 refreshChat()
             } else {
                 feedback = res.exceptionOrNull()?.message ?: "Không gửi được nhạc"
@@ -3050,6 +3076,7 @@ fun ListeningLeaderboardScreen(
     library: LibrarySnapshot,
     session: AuthSession?,
     onOpenFriends: () -> Unit,
+    onLikeProfile: (String) -> Unit = {},
     onPlayTracks: (Track, List<Track>) -> Unit = { _, _ -> },
     onOpenChatWith: (FriendEntry) -> Unit = {},
     onBack: () -> Unit,
@@ -3063,16 +3090,25 @@ fun ListeningLeaderboardScreen(
     var actionMsg by remember { mutableStateOf<String?>(null) }
     var viewingProfile by remember { mutableStateOf<PublicProfileShowcase?>(null) }
     var loadingProfile by remember { mutableStateOf(false) }
+    var viewingLikeCount by remember { mutableIntStateOf(0) }
+    var viewingLikedByMe by remember { mutableStateOf(false) }
 
     val monthRecap = remember(library.listenEvents) { LibraryStore.buildRecap(library.listenEvents, RecapPeriod.MONTH) }
     val allRecap = remember(library.listenEvents) { LibraryStore.buildRecap(library.listenEvents, RecapPeriod.ALL) }
     val topArtist = remember(allRecap) { allRecap.topArtists.firstOrNull()?.artist }
-    val unlockedTitles = remember(allRecap, library.liked.size, library.playlists.size, library.linkedCollections.size) {
-        ProfileCosmetics.unlockedTitlesFor(allRecap, library.liked.size, library.playlists.size + library.linkedCollections.size)
+    val unlockedTitles = remember(allRecap, library.liked.size, library.playlists.size, library.linkedCollections.size, library.listenEvents.size, library.profile.economy) {
+        ProfileCosmetics.unlockedTitlesFor(
+            recap = allRecap,
+            likedCount = library.liked.size,
+            collectionCount = library.playlists.size + library.linkedCollections.size,
+            events = library.listenEvents,
+            economy = library.profile.economy,
+        )
     }
-    val myTitleId = remember(library.profile.selectedTitleId, unlockedTitles) {
+    val myTitleId = remember(library.profile.selectedTitleId, library.profile.economy.claimedTitleIds, unlockedTitles) {
         val chosen = ProfileTitle.byId(library.profile.selectedTitleId)
-        if (chosen != null && chosen in unlockedTitles) chosen.id else null
+        val ok = chosen != null && (chosen.id in library.profile.economy.claimedTitleIds || (chosen == ProfileTitle.NEWBIE && chosen in unlockedTitles))
+        if (ok) chosen?.id else null
     }
 
     val selfEntry = remember(session?.userId, library.profile, allRecap, monthRecap, topArtist, myTitleId) {
@@ -3113,9 +3149,15 @@ fun ListeningLeaderboardScreen(
     }
 
     fun openEntryProfile(entry: LeaderboardEntry) {
+        viewingLikeCount = 0
+        viewingLikedByMe = entry.userId in library.profile.economy.likedProfileIds
         if (entry.userId == selfEntry.userId) {
             viewingProfile = selfShowcase
             loadingProfile = false
+            scope.launch {
+                val (cnt, _) = SocialClient.fetchProfileLikes(entry.userId, session?.userId)
+                viewingLikeCount = cnt
+            }
             return
         }
         val cached = profileMap[entry.userId]
@@ -3139,6 +3181,9 @@ fun ListeningLeaderboardScreen(
         loadingProfile = true
         scope.launch {
             viewingProfile = SocialClient.fetchPublicProfile(userId = entry.userId, fallback = entry)
+            val (cnt, liked) = SocialClient.fetchProfileLikes(entry.userId, session?.userId)
+            viewingLikeCount = cnt
+            viewingLikedByMe = liked || (entry.userId in library.profile.economy.likedProfileIds)
             loadingProfile = false
         }
     }
@@ -3206,6 +3251,18 @@ fun ListeningLeaderboardScreen(
             isMe = isMe,
             isFriend = isFriend,
             canSocialAction = session != null,
+            likeCount = viewingLikeCount,
+            isProfileLiked = viewingLikedByMe,
+            onLikeProfile = if (session != null && !isMe && !viewingLikedByMe) {
+                {
+                    viewingLikedByMe = true
+                    viewingLikeCount += 1
+                    onLikeProfile(sc.userId)
+                    scope.launch {
+                        SocialClient.likeUserProfile(session, sc.userId, selfEntry.displayName)
+                    }
+                }
+            } else null,
             onDismiss = { viewingProfile = null },
             onPlayTrack = { t, list ->
                 viewingProfile = null
@@ -3542,11 +3599,16 @@ private fun LeaderboardPodiumSlot(
     modifier: Modifier = Modifier,
 ) {
     val title = ProfileTitle.byId(entry?.titleId)
+    val pedestalHeight = when (rank) {
+        1 -> 54.dp
+        2 -> 38.dp
+        else -> 28.dp
+    }
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .clickable(enabled = entry != null, onClick = onClick)
-            .padding(top = if (elevated) 0.dp else 18.dp, bottom = 4.dp, start = 2.dp, end = 2.dp),
+            .padding(top = if (elevated) 0.dp else 14.dp, start = 2.dp, end = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -3556,6 +3618,10 @@ private fun LeaderboardPodiumSlot(
         Box(
             modifier = Modifier
                 .clip(CircleShape)
+                .background(
+                    if (elevated) Brush.radialGradient(listOf(medalColor.copy(alpha = 0.25f), Color.Transparent))
+                    else Brush.radialGradient(listOf(Color.Transparent, Color.Transparent))
+                )
                 .border(
                     width = if (entry?.avatarFrame == null || entry.avatarFrame == AvatarFrame.NONE) 2.dp else 0.dp,
                     color = if (entry?.avatarFrame == null || entry.avatarFrame == AvatarFrame.NONE) medalColor.copy(alpha = if (entry != null) 0.85f else 0.2f) else Color.Transparent,
@@ -3566,16 +3632,10 @@ private fun LeaderboardPodiumSlot(
             AvatarCircle(
                 avatarPath = entry?.avatarUrl,
                 name = entry?.displayName ?: "?",
-                size = if (elevated) 62.dp else 50.dp,
+                size = if (elevated) 68.dp else 54.dp,
                 frame = entry?.avatarFrame ?: AvatarFrame.NONE,
             )
         }
-        Text(
-            text = "#$rank",
-            color = medalColor,
-            fontSize = if (elevated) 14.sp else 12.sp,
-            fontWeight = FontWeight.Black,
-        )
         if (entry != null) {
             StyledProfileName(
                 text = entry.displayName,
@@ -3597,12 +3657,25 @@ private fun LeaderboardPodiumSlot(
         if (title != null) {
             ProfileTitleBadge(title = title, compact = true)
         }
-        Text(
-            text = if (entry != null) formatListenTotal(seconds.toInt()) else "—",
-            color = if (elevated) medalColor else OledColors.Accent,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.ExtraBold,
-            maxLines = 1,
-        )
+        // Bục kính 3D bậc thang theo hạng 1 / 2 / 3
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(pedestalHeight)
+                .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp, bottomStart = 8.dp, bottomEnd = 8.dp))
+                .background(Brush.verticalGradient(listOf(medalColor.copy(alpha = 0.28f), medalColor.copy(alpha = 0.06f))))
+                .border(1.dp, medalColor.copy(alpha = 0.45f), RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp, bottomStart = 8.dp, bottomEnd = 8.dp)),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text("#$rank", color = medalColor, fontSize = if (elevated) 15.sp else 12.5.sp, fontWeight = FontWeight.Black)
+            Text(
+                text = if (entry != null) formatListenTotal(seconds.toInt()) else "—",
+                color = Color.White,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+            )
+        }
     }
 }

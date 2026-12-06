@@ -7,6 +7,7 @@ on:
       - 'app/**'
       - 'build.gradle.kts'
       - 'settings.gradle.kts'
+      - 'RELEASE_NOTES.md'
       - '.github/workflows/build-apk.yml'
   workflow_dispatch:
 
@@ -74,7 +75,15 @@ jobs:
             VER="1.$((2 + OFFSET / 36)).$((OFFSET % 36))"
           fi
           SIZE=$(du -h Tecymisut.apk | cut -f1)
+          NOTES_FILE="$RUNNER_TEMP/release_notes.md"
+          if [ -f RELEASE_NOTES.md ]; then
+            cat RELEASE_NOTES.md > "$NOTES_FILE"
+            printf "\n---\n" >> "$NOTES_FILE"
+          else
+            : > "$NOTES_FILE"
+          fi
+          printf "### 📱 Download Android\nTải tệp **Tecymisut.apk** bên dưới (Android 8+, arm64-v8a · **%s**).\nTừ bản \`v1.0.7\` trở đi có thể bấm **Cập nhật** trực tiếp ngay trong app.\n\n*(Commit \`%s\`)*\n" "$SIZE" "$GITHUB_SHA" >> "$NOTES_FILE"
           gh release create "$TAG" Tecymisut.apk \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
             --title "📱 [ANDROID] Download Tecymisut APK (v$VER · $SIZE)" \
-            --notes "### 📱 Download Android\nTải tệp **Tecymisut.apk** bên dưới (Android 8+, arm64-v8a · **$SIZE**).\nTừ bản \`v1.0.7\` trở đi có thể bấm **Cập nhật** trực tiếp ngay trong app.\n\n*(Commit \`$GITHUB_SHA\`)*"
+            --notes-file "$NOTES_FILE"

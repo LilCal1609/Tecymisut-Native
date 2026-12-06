@@ -12,7 +12,9 @@ import com.tecymisut.player.model.LinkedCollection
 import com.tecymisut.player.model.ListenEvent
 import com.tecymisut.player.model.NameEffect
 import com.tecymisut.player.model.NotifArtStyle
+import com.tecymisut.player.model.ProfileEconomy
 import com.tecymisut.player.model.ProfileTitle
+import com.tecymisut.player.model.QuestEngine
 import com.tecymisut.player.model.RecapMonthKey
 import com.tecymisut.player.model.RecapPeriod
 import com.tecymisut.player.model.RecapSummary
@@ -97,9 +99,18 @@ class LibraryStore(private val context: Context) {
         val cur = _state.value
         val exists = cur.liked.any { it.id == track.id }
         val nextLiked = if (exists) cur.liked.filterNot { it.id == track.id } else listOf(track) + cur.liked
-        // Thích một bài thì tự gỡ khỏi danh sách không thích
+        // Thích một bài thì tự gỡ khỏi danh sách không thích + tính tiến độ nhiệm vụ yêu thích hôm nay/tuần này
         val nextDisliked = if (!exists) cur.disliked.filterNot { it.id == track.id } else cur.disliked
-        commit(cur.copy(liked = nextLiked, disliked = nextDisliked))
+        val nextProfile = if (!exists) {
+            val eco = bumpPeriodCounters(cur.profile.economy)
+            cur.profile.copy(
+                economy = eco.copy(
+                    dailyLikes = eco.dailyLikes + 1,
+                    weeklyLikes = eco.weeklyLikes + 1,
+                )
+            )
+        } else cur.profile
+        commit(cur.copy(liked = nextLiked, disliked = nextDisliked, profile = nextProfile))
     }
 
     fun toggleDislike(track: Track): Boolean {
@@ -234,6 +245,152 @@ class LibraryStore(private val context: Context) {
         val cur = _state.value
         if (cur.profile.selectedTitleId == titleId) return
         commit(cur.copy(profile = cur.profile.copy(selectedTitleId = titleId)))
+    }
+
+    private fun bumpPeriodCounters(eco: ProfileEconomy, nowMs: Long = System.currentTimeMillis()): ProfileEconomy {
+        val dKey = QuestEngine.dayKey(nowMs)
+        val wKey = QuestEngine.weekKey(nowMs)
+        return eco.copy(
+            dailyDateKey = dKey,
+            dailyLikes = if (eco.dailyDateKey == dKey) eco.dailyLikes else 0,
+            dailyProfileLikes = if (eco.dailyDateKey == dKey) eco.dailyProfileLikes else 0,
+            dailyMusicChats = if (eco.dailyDateKey == dKey) eco.dailyMusicChats else 0,
+            weeklyKey = wKey,
+            weeklyLikes = if (eco.weeklyKey == wKey) eco.weeklyLikes else 0,
+            weeklyProfileLikes = if (eco.weeklyKey == wKey) eco.weeklyProfileLikes else 0,
+            weeklyMusicChats = if (eco.weeklyKey == wKey) eco.weeklyMusicChats else 0,
+        )
+    }
+
+    fun claimQuest(claimKey: String, gemReward: Int): Boolean {
+        val cur = _state.value
+        val eco = cur.profile.economy
+        if (claimKey in eco.claimedQuestKeys || gemReward <= 0) return false
+        val prunedKeys = (eco.claimedQuestKeys + claimKey).toList().takeLast(180).toSet()
+        commit(
+            cur.copy(
+                profile = cur.profile.copy(
+                    economy = eco.copy(
+                        gems = (eco.gems + gemReward).coerceAtLeast(0),
+                        claimedQuestKeys = prunedKeys,
+                    )
+                )
+            )
+        )
+        return true
+    }
+
+    /** Nhận danh hiệu mới: cộng Gem + tự mở khoá khung độc quyền (nếu danh hiệu có tặng khung). */
+    fun claimTitle(title: ProfileTitle): Boolean {
+        val cur = _state.value
+        val eco = cur.profile.economy
+        if (title.id in eco.claimedTitleIds) return false
+        val nextOwnedFrames = if (title.rewardFrame != null) eco.ownedFrames + title.rewardFrame.name else eco.ownedFrames
+        val nextEco = eco.copy(
+            gems = (eco.gems + title.gemReward).coerceAtLeast(0),
+            claimedTitleIds = eco.claimedTitleIds + title.id,
+            notifiedTitleIds = eco.notifiedTitleIds + title.id,
+            ownedFrames = nextOwnedFrames,
+        )
+        commit(cur.copy(profile = cur.profile.copy(economy = nextEco)))
+        return true
+    }
+
+    fun markTitlesNotified(titleIds: Set<String>) {
+        if (titleIds.isEmpty()) return
+        val cur = _state.value
+        val eco = cur.profile.economy
+        if (titleIds.all { it in eco.notifiedTitleIds }) return
+        commit(cur.copy(profile = cur.profile.copy(economy = eco.copy(notifiedTitleIds = eco.notifiedTitleIds + titleIds))))
+    }
+
+    fun purchaseFrame(frame: AvatarFrame): Result<Unit> {
+        val cur = _state.value
+        val eco = cur.profile.economy
+        if (frame.name in eco.ownedFrames) {
+            updateAvatarFrame(frame)
+            return Result.success(Unit)
+        }
+        if (frame.gemPrice <= 0) return Result.failure(IllegalStateException("Khung này không bán trong Cửa hàng"))
+        if (eco.gems < frame.gemPrice) return Result.failure(IllegalStateException("Cần thêm ${frame.gemPrice - eco.gems} Gem để mua khung này"))
+        commit(
+            cur.copy(
+                profile = cur.profile.copy(
+                    avatarFrame = frame,
+                    economy = eco.copy(
+                        gems = eco.gems - frame.gemPrice,
+                        ownedFrames = eco.ownedFrames + frame.name,
+                    ),
+                )
+            )
+        )
+        return Result.success(Unit)
+    }
+
+    fun purchaseNameEffect(effect: NameEffect): Result<Unit> {
+        val cur = _state.value
+        val eco = cur.profile.economy
+        if (effect.name in eco.ownedNameEffects) {
+            updateNameEffect(effect)
+            return Result.success(Unit)
+        }
+        if (effect.gemPrice <= 0) return Result.failure(IllegalStateException("Hiệu ứng này không bán trong Cửa hàng"))
+        if (eco.gems < effect.gemPrice) return Result.failure(IllegalStateException("Cần thêm ${effect.gemPrice - eco.gems} Gem để mua hiệu ứng này"))
+        commit(
+            cur.copy(
+                profile = cur.profile.copy(
+                    nameEffect = effect,
+                    economy = eco.copy(
+                        gems = eco.gems - effect.gemPrice,
+                        ownedNameEffects = eco.ownedNameEffects + effect.name,
+                    ),
+                )
+            )
+        )
+        return Result.success(Unit)
+    }
+
+    fun recordProfileLiked(targetUserId: String): Boolean {
+        if (targetUserId.isBlank()) return false
+        val cur = _state.value
+        val eco = bumpPeriodCounters(cur.profile.economy)
+        if (targetUserId in eco.likedProfileIds) return false
+        commit(
+            cur.copy(
+                profile = cur.profile.copy(
+                    economy = eco.copy(
+                        likedProfileIds = eco.likedProfileIds + targetUserId,
+                        dailyProfileLikes = eco.dailyProfileLikes + 1,
+                        weeklyProfileLikes = eco.weeklyProfileLikes + 1,
+                    )
+                )
+            )
+        )
+        return true
+    }
+
+    fun recordMusicChatSent() {
+        val cur = _state.value
+        val eco = bumpPeriodCounters(cur.profile.economy)
+        commit(
+            cur.copy(
+                profile = cur.profile.copy(
+                    economy = eco.copy(
+                        dailyMusicChats = eco.dailyMusicChats + 1,
+                        weeklyMusicChats = eco.weeklyMusicChats + 1,
+                        totalMusicChatsSent = eco.totalMusicChatsSent + 1,
+                    )
+                )
+            )
+        )
+    }
+
+    fun recordCommunityUpload(minServerCount: Int = 0) {
+        val cur = _state.value
+        val eco = cur.profile.economy
+        val nextCount = if (minServerCount > 0) maxOf(eco.communityUploadCount, minServerCount) else eco.communityUploadCount + 1
+        if (nextCount == eco.communityUploadCount) return
+        commit(cur.copy(profile = cur.profile.copy(economy = eco.copy(communityUploadCount = nextCount))))
     }
 
     fun updateAudioLab(lab: AudioLabSettings) {
@@ -509,6 +666,25 @@ class LibraryStore(private val context: Context) {
                 avatarFrame = if (lp.avatarFrame == AvatarFrame.NONE && cp.avatarFrame != AvatarFrame.NONE) cp.avatarFrame else lp.avatarFrame,
                 nameEffect = if (lp.nameEffect == NameEffect.DEFAULT && cp.nameEffect != NameEffect.DEFAULT) cp.nameEffect else lp.nameEffect,
                 selectedTitleId = if ((lp.selectedTitleId.isNullOrBlank() || lp.selectedTitleId == ProfileTitle.NEWBIE.id) && !cp.selectedTitleId.isNullOrBlank() && cp.selectedTitleId != ProfileTitle.NEWBIE.id) cp.selectedTitleId else lp.selectedTitleId,
+                economy = ProfileEconomy(
+                    gems = maxOf(lp.economy.gems, cp.economy.gems),
+                    ownedFrames = lp.economy.ownedFrames + cp.economy.ownedFrames,
+                    ownedNameEffects = lp.economy.ownedNameEffects + cp.economy.ownedNameEffects,
+                    claimedTitleIds = lp.economy.claimedTitleIds + cp.economy.claimedTitleIds,
+                    notifiedTitleIds = lp.economy.notifiedTitleIds + cp.economy.notifiedTitleIds,
+                    claimedQuestKeys = (lp.economy.claimedQuestKeys + cp.economy.claimedQuestKeys).toList().takeLast(200).toSet(),
+                    dailyDateKey = if (lp.economy.dailyDateKey >= cp.economy.dailyDateKey) lp.economy.dailyDateKey else cp.economy.dailyDateKey,
+                    dailyLikes = maxOf(lp.economy.dailyLikes, cp.economy.dailyLikes),
+                    dailyProfileLikes = maxOf(lp.economy.dailyProfileLikes, cp.economy.dailyProfileLikes),
+                    dailyMusicChats = maxOf(lp.economy.dailyMusicChats, cp.economy.dailyMusicChats),
+                    weeklyKey = if (lp.economy.weeklyKey >= cp.economy.weeklyKey) lp.economy.weeklyKey else cp.economy.weeklyKey,
+                    weeklyLikes = maxOf(lp.economy.weeklyLikes, cp.economy.weeklyLikes),
+                    weeklyProfileLikes = maxOf(lp.economy.weeklyProfileLikes, cp.economy.weeklyProfileLikes),
+                    weeklyMusicChats = maxOf(lp.economy.weeklyMusicChats, cp.economy.weeklyMusicChats),
+                    likedProfileIds = lp.economy.likedProfileIds + cp.economy.likedProfileIds,
+                    totalMusicChatsSent = maxOf(lp.economy.totalMusicChatsSent, cp.economy.totalMusicChatsSent),
+                    communityUploadCount = maxOf(lp.economy.communityUploadCount, cp.economy.communityUploadCount),
+                ),
                 audioLab = lp.audioLab,
             ),
             listenEvents = mergedEvents,
@@ -609,6 +785,26 @@ class LibraryStore(private val context: Context) {
                 .put("bandLevels", JSONArray(lab.bandLevels))
                 .put("playbackSpeed", lab.playbackSpeed.toDouble())
 
+            val eco = snapshot.profile.economy
+            val ecoJson = JSONObject()
+                .put("gems", eco.gems)
+                .put("ownedFrames", JSONArray(eco.ownedFrames.toList()))
+                .put("ownedNameEffects", JSONArray(eco.ownedNameEffects.toList()))
+                .put("claimedTitleIds", JSONArray(eco.claimedTitleIds.toList()))
+                .put("notifiedTitleIds", JSONArray(eco.notifiedTitleIds.toList()))
+                .put("claimedQuestKeys", JSONArray(eco.claimedQuestKeys.toList()))
+                .put("dailyDateKey", eco.dailyDateKey)
+                .put("dailyLikes", eco.dailyLikes)
+                .put("dailyProfileLikes", eco.dailyProfileLikes)
+                .put("dailyMusicChats", eco.dailyMusicChats)
+                .put("weeklyKey", eco.weeklyKey)
+                .put("weeklyLikes", eco.weeklyLikes)
+                .put("weeklyProfileLikes", eco.weeklyProfileLikes)
+                .put("weeklyMusicChats", eco.weeklyMusicChats)
+                .put("likedProfileIds", JSONArray(eco.likedProfileIds.toList()))
+                .put("totalMusicChatsSent", eco.totalMusicChatsSent)
+                .put("communityUploadCount", eco.communityUploadCount)
+
             val profJson = JSONObject()
                 .put("name", snapshot.profile.name)
                 .put("avatarPath", avatarToStore)
@@ -631,6 +827,7 @@ class LibraryStore(private val context: Context) {
                 .put("avatarFrame", snapshot.profile.avatarFrame.name)
                 .put("nameEffect", snapshot.profile.nameEffect.name)
                 .put("selectedTitleId", snapshot.profile.selectedTitleId ?: JSONObject.NULL)
+                .put("economy", ecoJson)
                 .put("audioLab", labJson)
 
             val playlistsArr = JSONArray().apply {
@@ -694,6 +891,28 @@ class LibraryStore(private val context: Context) {
                         playbackSpeed = labObj.optDouble("playbackSpeed", 1.0).toFloat().coerceIn(0.5f, 2.0f),
                     )
                 } else AudioLabSettings()
+                val ecoObj = profObj.optJSONObject("economy")
+                val eco = if (ecoObj != null) {
+                    ProfileEconomy(
+                        gems = ecoObj.optInt("gems", 0).coerceAtLeast(0),
+                        ownedFrames = decodeStringsStatic(ecoObj.optJSONArray("ownedFrames")).toSet(),
+                        ownedNameEffects = decodeStringsStatic(ecoObj.optJSONArray("ownedNameEffects")).toSet(),
+                        claimedTitleIds = decodeStringsStatic(ecoObj.optJSONArray("claimedTitleIds")).toSet(),
+                        notifiedTitleIds = decodeStringsStatic(ecoObj.optJSONArray("notifiedTitleIds")).toSet(),
+                        claimedQuestKeys = decodeStringsStatic(ecoObj.optJSONArray("claimedQuestKeys")).toSet(),
+                        dailyDateKey = ecoObj.optString("dailyDateKey"),
+                        dailyLikes = ecoObj.optInt("dailyLikes", 0).coerceAtLeast(0),
+                        dailyProfileLikes = ecoObj.optInt("dailyProfileLikes", 0).coerceAtLeast(0),
+                        dailyMusicChats = ecoObj.optInt("dailyMusicChats", 0).coerceAtLeast(0),
+                        weeklyKey = ecoObj.optString("weeklyKey"),
+                        weeklyLikes = ecoObj.optInt("weeklyLikes", 0).coerceAtLeast(0),
+                        weeklyProfileLikes = ecoObj.optInt("weeklyProfileLikes", 0).coerceAtLeast(0),
+                        weeklyMusicChats = ecoObj.optInt("weeklyMusicChats", 0).coerceAtLeast(0),
+                        likedProfileIds = decodeStringsStatic(ecoObj.optJSONArray("likedProfileIds")).toSet(),
+                        totalMusicChatsSent = ecoObj.optInt("totalMusicChatsSent", 0).coerceAtLeast(0),
+                        communityUploadCount = ecoObj.optInt("communityUploadCount", 0).coerceAtLeast(0),
+                    )
+                } else ProfileEconomy()
                 UserProfile(
                     name = profObj.optString("name").ifBlank { "Cal" },
                     avatarPath = profObj.optString("avatarPath").takeIf { it.isNotBlank() && it != "null" },
@@ -716,6 +935,7 @@ class LibraryStore(private val context: Context) {
                     avatarFrame = avatarFrame,
                     nameEffect = nameEffect,
                     selectedTitleId = selectedTitleId,
+                    economy = eco,
                     audioLab = lab,
                 )
             } else UserProfile()

@@ -1,0 +1,262 @@
+package com.tecymisut.player.model
+
+import androidx.compose.runtime.Immutable
+import java.time.Instant
+import java.time.ZoneId
+import java.time.temporal.WeekFields
+import java.util.Calendar
+import java.util.Locale
+
+enum class QuestPeriod(val label: String) {
+    DAILY("Nhiệm vụ ngày"),
+    WEEKLY("Nhiệm vụ tuần"),
+}
+
+@Immutable
+data class QuestStatus(
+    val claimKey: String,
+    val period: QuestPeriod,
+    val title: String,
+    val subtitle: String,
+    val icon: String,
+    val current: Int,
+    val target: Int,
+    val gemReward: Int,
+    val claimed: Boolean,
+) {
+    val completed: Boolean get() = current >= target
+    val canClaim: Boolean get() = completed && !claimed
+    val progress: Float get() = (current.toFloat() / target.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+}
+
+object QuestEngine {
+    const val DAILY_LISTEN_CAP_MIN = 60
+    val DAILY_LISTEN_MILESTONES: List<Int> = listOf(10, 20, 30, 40, 50, 60)
+
+    fun dayKey(nowMs: Long = System.currentTimeMillis()): String {
+        val cal = Calendar.getInstance().apply { timeInMillis = nowMs }
+        return String.format(
+            Locale.US,
+            "%04d-%02d-%02d",
+            cal.get(Calendar.YEAR),
+            cal.get(Calendar.MONTH) + 1,
+            cal.get(Calendar.DAY_OF_MONTH),
+        )
+    }
+
+    fun weekKey(nowMs: Long = System.currentTimeMillis()): String {
+        val z = Instant.ofEpochMilli(nowMs).atZone(ZoneId.systemDefault()).toLocalDate()
+        val wf = WeekFields.ISO
+        val week = z.get(wf.weekOfWeekBasedYear())
+        val year = z.get(wf.weekBasedYear())
+        return String.format(Locale.US, "%04d-W%02d", year, week)
+    }
+
+    /** Tổng số phút nghe hôm nay (giới hạn tối đa 60 phút để tính mốc thưởng Gem mỗi 10 phút). */
+    fun todayListenMinutesCapped(events: List<ListenEvent>, nowMs: Long = System.currentTimeMillis()): Int {
+        val dKey = dayKey(nowMs)
+        val totalSec = events
+            .asSequence()
+            .filter { it.timestampMs > 0L && dayKey(it.timestampMs) == dKey }
+            .sumOf { it.listenedSec.coerceAtLeast(0) }
+        return (totalSec / 60).coerceAtMost(DAILY_LISTEN_CAP_MIN)
+    }
+
+    fun evaluateDailyQuests(
+        events: List<ListenEvent>,
+        economy: ProfileEconomy,
+        nowMs: Long = System.currentTimeMillis(),
+    ): List<QuestStatus> {
+        val dKey = dayKey(nowMs)
+        val todayEvents = events.filter { it.timestampMs > 0L && dayKey(it.timestampMs) == dKey }
+        val listenMin = (todayEvents.sumOf { it.listenedSec.coerceAtLeast(0) } / 60).coerceAtMost(DAILY_LISTEN_CAP_MIN)
+        val uniqueToday = todayEvents.mapTo(HashSet()) { it.trackId }.size
+        val completedToday = todayEvents.count { it.completed }
+        val sameDay = economy.dailyDateKey == dKey
+        val likesToday = if (sameDay) economy.dailyLikes else 0
+        val profileLikesToday = if (sameDay) economy.dailyProfileLikes else 0
+        val chatsToday = if (sameDay) economy.dailyMusicChats else 0
+
+        val list = mutableListOf<QuestStatus>()
+        // 6 mốc nghe nhạc mỗi 10 phút tối đa 60 phút/ngày (+30 Gem mỗi mốc)
+        DAILY_LISTEN_MILESTONES.forEach { minTarget ->
+            val key = "d:$dKey:listen_$minTarget"
+            list += QuestStatus(
+                claimKey = key,
+                period = QuestPeriod.DAILY,
+                title = "Nghe nhạc $minTarget phút hôm nay",
+                subtitle = "Mỗi mốc 10 phút nhận +30 Gem (tối đa 60 phút/ngày)",
+                icon = "🎧",
+                current = listenMin.coerceAtMost(minTarget),
+                target = minTarget,
+                gemReward = 30,
+                claimed = key in economy.claimedQuestKeys,
+            )
+        }
+        val extraDaily = listOf(
+            QuestStatus(
+                claimKey = "d:$dKey:like_3",
+                period = QuestPeriod.DAILY,
+                title = "Yêu thích 3 bài hát",
+                subtitle = "Thả tim cho 3 bài nhạc bạn thích hôm nay",
+                icon = "❤️",
+                current = likesToday.coerceAtMost(3),
+                target = 3,
+                gemReward = 35,
+                claimed = "d:$dKey:like_3" in economy.claimedQuestKeys,
+            ),
+            QuestStatus(
+                claimKey = "d:$dKey:profile_like_2",
+                period = QuestPeriod.DAILY,
+                title = "Thích 2 hồ sơ thành viên",
+                subtitle = "Ghé BXH hoặc Bạn bè và bấm Thích hồ sơ của 2 người khác",
+                icon = "💖",
+                current = profileLikesToday.coerceAtMost(2),
+                target = 2,
+                gemReward = 40,
+                claimed = "d:$dKey:profile_like_2" in economy.claimedQuestKeys,
+            ),
+            QuestStatus(
+                claimKey = "d:$dKey:chat_1",
+                period = QuestPeriod.DAILY,
+                title = "Gửi 1 bài qua Chat nhạc",
+                subtitle = "Chia sẻ bài hát hoặc playlist trong phòng Chat nhạc",
+                icon = "💬",
+                current = chatsToday.coerceAtMost(1),
+                target = 1,
+                gemReward = 40,
+                claimed = "d:$dKey:chat_1" in economy.claimedQuestKeys,
+            ),
+            QuestStatus(
+                claimKey = "d:$dKey:unique_5",
+                period = QuestPeriod.DAILY,
+                title = "Khám phá 5 bài hát khác nhau",
+                subtitle = "Thưởng thức ít nhất 5 bài nhạc khác nhau trong ngày",
+                icon = "🧭",
+                current = uniqueToday.coerceAtMost(5),
+                target = 5,
+                gemReward = 35,
+                claimed = "d:$dKey:unique_5" in economy.claimedQuestKeys,
+            ),
+            QuestStatus(
+                claimKey = "d:$dKey:complete_5",
+                period = QuestPeriod.DAILY,
+                title = "Nghe trọn vẹn 5 bài hát",
+                subtitle = "Nghe hết bài không bấm bỏ qua sớm",
+                icon = "🎵",
+                current = completedToday.coerceAtMost(5),
+                target = 5,
+                gemReward = 40,
+                claimed = "d:$dKey:complete_5" in economy.claimedQuestKeys,
+            ),
+        )
+        list += extraDaily
+        return list
+    }
+
+    fun evaluateWeeklyQuests(
+        events: List<ListenEvent>,
+        economy: ProfileEconomy,
+        nowMs: Long = System.currentTimeMillis(),
+    ): List<QuestStatus> {
+        val wKey = weekKey(nowMs)
+        val weekEvents = events.filter { it.timestampMs > 0L && weekKey(it.timestampMs) == wKey }
+        val weekMinutes = weekEvents.sumOf { it.listenedSec.coerceAtLeast(0) } / 60
+        val activeDays = weekEvents.mapTo(HashSet()) { dayKey(it.timestampMs) }.size
+        val uniqueArtists = weekEvents
+            .map { it.artist.trim().lowercase(Locale.ROOT) }
+            .filter { it.isNotBlank() }
+            .toHashSet()
+            .size
+        val sameWeek = economy.weeklyKey == wKey
+        val likesWeek = if (sameWeek) economy.weeklyLikes else 0
+        val profileLikesWeek = if (sameWeek) economy.weeklyProfileLikes else 0
+        val chatsWeek = if (sameWeek) economy.weeklyMusicChats else 0
+
+        return listOf(
+            QuestStatus(
+                claimKey = "w:$wKey:listen_300",
+                period = QuestPeriod.WEEKLY,
+                title = "Nghe tích luỹ 5 giờ trong tuần",
+                subtitle = "Tích luỹ đủ 300 phút thưởng thức âm nhạc tuần này",
+                icon = "⏱️",
+                current = weekMinutes.coerceAtMost(300),
+                target = 300,
+                gemReward = 160,
+                claimed = "w:$wKey:listen_300" in economy.claimedQuestKeys,
+            ),
+            QuestStatus(
+                claimKey = "w:$wKey:days_5",
+                period = QuestPeriod.WEEKLY,
+                title = "Chăm chỉ 5 ngày trong tuần",
+                subtitle = "Mở app nghe nhạc ít nhất 5 ngày khác nhau tuần này",
+                icon = "📅",
+                current = activeDays.coerceAtMost(5),
+                target = 5,
+                gemReward = 170,
+                claimed = "w:$wKey:days_5" in economy.claimedQuestKeys,
+            ),
+            QuestStatus(
+                claimKey = "w:$wKey:profile_like_10",
+                period = QuestPeriod.WEEKLY,
+                title = "Thích 10 hồ sơ thành viên",
+                subtitle = "Giao lưu và thả tim cho 10 hồ sơ cộng đồng trong tuần",
+                icon = "💖",
+                current = profileLikesWeek.coerceAtMost(10),
+                target = 10,
+                gemReward = 120,
+                claimed = "w:$wKey:profile_like_10" in economy.claimedQuestKeys,
+            ),
+            QuestStatus(
+                claimKey = "w:$wKey:like_15",
+                period = QuestPeriod.WEEKLY,
+                title = "Yêu thích 15 bài hát",
+                subtitle = "Bổ sung 15 bài nhạc vào bộ sưu tập Yêu thích tuần này",
+                icon = "❤️",
+                current = likesWeek.coerceAtMost(15),
+                target = 15,
+                gemReward = 120,
+                claimed = "w:$wKey:like_15" in economy.claimedQuestKeys,
+            ),
+            QuestStatus(
+                claimKey = "w:$wKey:chat_5",
+                period = QuestPeriod.WEEKLY,
+                title = "Chia sẻ 5 bài nhạc với bạn bè",
+                subtitle = "Gửi 5 thẻ bài hát/playlist qua phòng Chat nhạc",
+                icon = "📨",
+                current = chatsWeek.coerceAtMost(5),
+                target = 5,
+                gemReward = 140,
+                claimed = "w:$wKey:chat_5" in economy.claimedQuestKeys,
+            ),
+            QuestStatus(
+                claimKey = "w:$wKey:artists_20",
+                period = QuestPeriod.WEEKLY,
+                title = "Khám phá 20 nghệ sĩ khác nhau",
+                subtitle = "Mở rộng gu âm nhạc qua 20 nghệ sĩ mới trong tuần",
+                icon = "🌟",
+                current = uniqueArtists.coerceAtMost(20),
+                target = 20,
+                gemReward = 200,
+                claimed = "w:$wKey:artists_20" in economy.claimedQuestKeys,
+            ),
+        )
+    }
+}
+
+@Immutable
+data class WhatsNewHighlight(
+    val icon: String,
+    val title: String,
+    val desc: String,
+)
+
+object AppChangelog {
+    val LATEST_HIGHLIGHTS: List<WhatsNewHighlight> = listOf(
+        WhatsNewHighlight("✨", "6 Khung AVT động cao cấp & Cửa hàng Gem", "Mây Trăng Bạc, Hỏa Ngục Tím, Hàm Cá Mập, Hồ Ly Băng Kiếm, Nhật Thực Thủy Mặc, Lửa Minh Giới cùng 6 hiệu ứng tên phát sáng cực chất."),
+        WhatsNewHighlight("🎯", "Hệ thống Nhiệm vụ Ngày & Tuần kiếm Gem", "Nghe nhạc mỗi 10 phút nhận +30 Gem (tối đa 60p/ngày), yêu thích bài hát, thích hồ sơ bạn bè, gửi nhạc qua Chat... (30–200 Gem/nhiệm vụ)."),
+        WhatsNewHighlight("🏆", "26 Danh hiệu & 3 Siêu Danh Hiệu Thần Thoại", "Thêm 10 danh hiệu thể loại nhạc & 3 siêu danh hiệu tặng khung độc quyền: Kẻ Kiểm Soát Thời Gian (7 ngày cố định khung giờ), Nhạc Là Mạng Sống (1.000g), Phù Thủy Âm Nhạc (100 bài đăng). Tự báo máy khi đạt danh hiệu mới!"),
+        WhatsNewHighlight("🎨", "Tùy chỉnh giao diện hợp nhất 1 nơi", "Gộp toàn bộ Khung AVT, Hiệu ứng tên, Danh hiệu, Màu thẻ, Ảnh & Tên vào màn Tùy chỉnh giao diện kèm xem trước thẻ trực tiếp."),
+        WhatsNewHighlight("💖", "Thích hồ sơ cộng đồng & Bục BXH nâng cấp", "Thả tim hồ sơ bạn bè ngay trên Hồ sơ công khai, bục Top 3 BXH kính 3D phát sáng."),
+    )
+}

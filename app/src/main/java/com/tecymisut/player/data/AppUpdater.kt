@@ -30,6 +30,7 @@ data class UpdateInfo(
     val tagName: String,
     val apkUrl: String,
     val sizeBytes: Long,
+    val releaseNotes: String = "",
 ) {
     val versionName: String get() = AppUpdater.versionNameForBuild(buildNumber)
 }
@@ -40,6 +41,7 @@ data class UpdateUiState(
     val currentBuild: Int = BuildConfig.VERSION_CODE,
     val available: UpdateInfo? = null,
     val showStartupDialog: Boolean = false,
+    val showWhatsNewDialog: Boolean = false,
     val checking: Boolean = false,
     val downloading: Boolean = false,
     val progress: Float = 0f,
@@ -62,7 +64,16 @@ class AppUpdater(private val context: Context) {
     @Volatile private var lastCheckMs: Long = 0L
 
     init {
+        val seenBuild = readSeenWhatsNewBuild()
+        if (seenBuild < BuildConfig.VERSION_CODE) {
+            _state.update { it.copy(showWhatsNewDialog = true) }
+        }
         checkForUpdate(manual = false)
+    }
+
+    fun dismissWhatsNew() {
+        savePrefs(dismissedDate = readDismissedDate(), seenWhatsNewBuild = BuildConfig.VERSION_CODE)
+        _state.update { it.copy(showWhatsNewDialog = false) }
     }
 
     /** Kiểm tra lại khi mở app từ nền (nếu đã quá 45s từ lần kiểm tra gần nhất). */
@@ -266,9 +277,21 @@ class AppUpdater(private val context: Context) {
         return runCatching { JSONObject(prefsFile.readText()).optString("dismissedDate").takeIf { it.isNotBlank() } }.getOrNull()
     }
 
+    private fun readSeenWhatsNewBuild(): Int {
+        if (!prefsFile.exists()) return 0
+        return runCatching { JSONObject(prefsFile.readText()).optInt("seenWhatsNewBuild", 0) }.getOrDefault(0)
+    }
+
     private fun saveDismissedDate(dateKey: String) {
+        savePrefs(dismissedDate = dateKey, seenWhatsNewBuild = readSeenWhatsNewBuild())
+    }
+
+    private fun savePrefs(dismissedDate: String?, seenWhatsNewBuild: Int) {
         runCatching {
-            prefsFile.writeText(JSONObject().put("dismissedDate", dateKey).toString())
+            val obj = JSONObject()
+            if (!dismissedDate.isNullOrBlank()) obj.put("dismissedDate", dismissedDate)
+            if (seenWhatsNewBuild > 0) obj.put("seenWhatsNewBuild", seenWhatsNewBuild)
+            prefsFile.writeText(obj.toString())
         }
     }
 
@@ -335,6 +358,7 @@ class AppUpdater(private val context: Context) {
                         tagName = tag,
                         apkUrl = url,
                         sizeBytes = a.optLong("size", 0L),
+                        releaseNotes = root.optString("body").trim(),
                     )
                 }
             }

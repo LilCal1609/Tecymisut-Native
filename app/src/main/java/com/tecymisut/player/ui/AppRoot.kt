@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
@@ -49,10 +50,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
@@ -103,6 +106,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -142,6 +146,7 @@ import com.tecymisut.player.data.YouTubeWatchSync
 import com.tecymisut.player.data.SecurityManager
 import com.tecymisut.player.data.SocialClient
 import com.tecymisut.player.data.SupabaseSync
+import com.tecymisut.player.data.TecymisutMessagingService
 import com.tecymisut.player.model.AlbumItem
 import com.tecymisut.player.model.ClockStyle
 import com.tecymisut.player.model.CommunityUpload
@@ -257,8 +262,12 @@ fun AppRoot(
             recap = allRecap,
             likedCount = library.liked.size,
             collectionCount = library.playlists.size + library.linkedCollections.size,
+            events = library.listenEvents,
+            economy = library.profile.economy,
         )
-        val validTitleId = ProfileTitle.byId(library.profile.selectedTitleId)?.takeIf { it in unlockedTitles }?.id
+        val validTitleId = ProfileTitle.byId(library.profile.selectedTitleId)?.takeIf {
+            it.id in library.profile.economy.claimedTitleIds || (it == ProfileTitle.NEWBIE && it in unlockedTitles)
+        }?.id
         SocialClient.syncListeningStats(
             session = s,
             displayName = library.profile.name,
@@ -286,6 +295,36 @@ fun AppRoot(
                 topArtists = allRecap.topArtists.take(3),
             ),
         )
+        val remoteUploads = SocialClient.fetchUserCommunityUploadCount(s.userId)
+        if (remoteUploads > library.profile.economy.communityUploadCount) {
+            libraryStore.recordCommunityUpload(minServerCount = remoteUploads)
+        }
+    }
+
+    // Tự động gửi thông báo về máy khi đạt điều kiện mở danh hiệu mới (nhắc vào mục Danh hiệu để nhận)
+    LaunchedEffect(
+        library.listenEvents.size,
+        library.liked.size,
+        library.playlists.size,
+        library.linkedCollections.size,
+        library.profile.economy.likedProfileIds.size,
+        library.profile.economy.totalMusicChatsSent,
+        library.profile.economy.communityUploadCount,
+    ) {
+        val allRecap = LibraryStore.buildRecap(library.listenEvents, RecapPeriod.ALL)
+        val eligible = ProfileCosmetics.unlockedTitlesFor(
+            recap = allRecap,
+            likedCount = library.liked.size,
+            collectionCount = library.playlists.size + library.linkedCollections.size,
+            events = library.listenEvents,
+            economy = library.profile.economy,
+        )
+        val eco = library.profile.economy
+        val newlyUnlocked = eligible.filter { it.id !in eco.claimedTitleIds && it.id !in eco.notifiedTitleIds && it != ProfileTitle.NEWBIE }
+        if (newlyUnlocked.isNotEmpty()) {
+            TecymisutMessagingService.notifyNewTitles(appCtx, newlyUnlocked)
+            libraryStore.markTitlesNotified(newlyUnlocked.mapTo(HashSet()) { it.id })
+        }
     }
 
     var currentTab by rememberSaveable { mutableStateOf(NavTab.HOME) }
@@ -296,6 +335,10 @@ fun AppRoot(
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var communityOpen by rememberSaveable { mutableStateOf(false) }
     var friendsOpen by rememberSaveable { mutableStateOf(false) }
+    var customizeOpen by rememberSaveable { mutableStateOf(false) }
+    var customizeInitialTab by rememberSaveable { mutableIntStateOf(0) }
+    var questsOpen by rememberSaveable { mutableStateOf(false) }
+    var storeOpen by rememberSaveable { mutableStateOf(false) }
     var pendingChatFriend by remember { mutableStateOf<FriendEntry?>(null) }
     var audioLabOpen by rememberSaveable { mutableStateOf(false) }
     var artistPageName by rememberSaveable { mutableStateOf<String?>(null) }
@@ -470,8 +513,29 @@ fun AppRoot(
                     Text(
                         text = "Phiên bản hiện tại: ${updateState.currentVersion} → mới: v${startupUpdate.versionName}$sizeMb.\nCập nhật đè trực tiếp, giữ nguyên dữ liệu.",
                         color = OledColors.TextSecondary,
-                        fontSize = 14.sp,
+                        fontSize = 13.5.sp,
                     )
+                    if (startupUpdate.releaseNotes.isNotBlank()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 190.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.White.copy(alpha = 0.06f))
+                                .verticalScroll(rememberScrollState())
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text("✨ Có gì mới:", color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                            Text(
+                                text = startupUpdate.releaseNotes
+                                    .replace(Regex("(?m)^#+\\s*"), "")
+                                    .replace("**", ""),
+                                color = OledColors.TextPrimary.copy(alpha = 0.9f),
+                                fontSize = 11.5.sp,
+                            )
+                        }
+                    }
                     if (updateState.downloading) {
                         LinearProgressIndicator(
                             progress = { updateState.progress },
@@ -565,10 +629,26 @@ fun AppRoot(
         return
     }
 
+    // Hộp thoại "Có gì mới" hiện 1 lần ngay sau khi mở phiên bản mới cài đặt
+    if (updateState.showWhatsNewDialog && !(startupUpdate != null && updateState.showStartupDialog)) {
+        WhatsNewDialog(
+            versionName = updateState.currentVersion,
+            onDismiss = { appUpdater.dismissWhatsNew() },
+            onExploreNow = {
+                appUpdater.dismissWhatsNew()
+                currentTab = NavTab.PROFILE
+                storeOpen = true
+            },
+        )
+    }
+
     BackHandler(
-        enabled = artistPageName != null || audioLabOpen || editingGenres || recapOpen || leaderboardOpen || settingsOpen || communityOpen || friendsOpen || playerExpanded
+        enabled = storeOpen || questsOpen || customizeOpen || artistPageName != null || audioLabOpen || editingGenres || recapOpen || leaderboardOpen || settingsOpen || communityOpen || friendsOpen || playerExpanded
     ) {
         when {
+            storeOpen -> storeOpen = false
+            questsOpen -> questsOpen = false
+            customizeOpen -> customizeOpen = false
             artistPageName != null -> artistPageName = null
             audioLabOpen -> audioLabOpen = false
             editingGenres -> editingGenres = false
@@ -971,12 +1051,12 @@ fun AppRoot(
                         cloud = cloud,
                         ytSyncState = ytSyncState,
                         onConnectYouTube = { showYouTubeLogin = true },
-                        onPickAvatar = onPickAvatar,
-                        onRename = { libraryStore.updateProfileName(it) },
-                        onChangeProfileCardColor = { libraryStore.updateProfileCardColor(it) },
-                        onChangeAvatarFrame = { libraryStore.updateAvatarFrame(it) },
-                        onChangeNameEffect = { libraryStore.updateNameEffect(it) },
-                        onChangeTitle = { libraryStore.updateSelectedTitle(it) },
+                        onOpenCustomize = { tabIdx ->
+                            customizeInitialTab = tabIdx
+                            customizeOpen = true
+                        },
+                        onOpenQuests = { questsOpen = true },
+                        onOpenStore = { storeOpen = true },
                         onPlayTrack = { t, list ->
                             val resolvedList = list.map { item -> localTracks.firstOrNull { it.id == item.id } ?: item }
                             val resolved = resolvedList.firstOrNull { it.id == t.id } ?: (localTracks.firstOrNull { it.id == t.id } ?: t)
@@ -1174,6 +1254,7 @@ fun AppRoot(
                     onClearPickedAudio = onClearPickedCommunityAudio,
                     onPlay = { t, list -> playerController.playTrack(t, list, QueueOrigin.PLAYLIST) },
                     onToggleLike = ::toggleLikeSynced,
+                    onCommunityUploaded = { libraryStore.recordCommunityUpload() },
                     onBack = { communityOpen = false },
                 )
             }
@@ -1192,6 +1273,8 @@ fun AppRoot(
                     currentTrack = playback.currentTrack,
                     initialChatFriend = pendingChatFriend,
                     onConsumeInitialChat = { pendingChatFriend = null },
+                    onLikeProfile = { targetUid -> libraryStore.recordProfileLiked(targetUid) },
+                    onMusicChatSent = { libraryStore.recordMusicChatSent() },
                     onPlayTracks = { t, list ->
                         playerController.playTrack(t, list, QueueOrigin.PLAYLIST)
                         friendsOpen = false
@@ -1213,6 +1296,7 @@ fun AppRoot(
                         leaderboardOpen = false
                         friendsOpen = true
                     },
+                    onLikeProfile = { targetUid -> libraryStore.recordProfileLiked(targetUid) },
                     onPlayTracks = { t, list ->
                         playerController.playTrack(t, list, QueueOrigin.PLAYLIST, "Hồ sơ cộng đồng")
                         leaderboardOpen = false
@@ -1223,6 +1307,62 @@ fun AppRoot(
                         friendsOpen = true
                     },
                     onBack = { leaderboardOpen = false },
+                )
+            }
+
+            // Màn Tùy chỉnh giao diện hợp nhất (Khung AVT · Hiệu ứng tên · Danh hiệu · Màu thẻ · Ảnh & Tên)
+            AnimatedVisibility(
+                visible = customizeOpen,
+                enter = if (lowSpec) fadeIn(tween(110)) else slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { it / 2 } + fadeIn(tween(180)),
+                exit = if (lowSpec) fadeOut(tween(90)) else slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) { it / 2 } + fadeOut(tween(140)),
+            ) {
+                ProfileCustomizeScreen(
+                    library = library,
+                    initialTab = customizeInitialTab,
+                    onPickAvatar = onPickAvatar,
+                    onRename = { libraryStore.updateProfileName(it) },
+                    onChangeCardColor = { libraryStore.updateProfileCardColor(it) },
+                    onChangeFrame = { libraryStore.updateAvatarFrame(it) },
+                    onChangeNameEffect = { libraryStore.updateNameEffect(it) },
+                    onChangeTitle = { libraryStore.updateSelectedTitle(it) },
+                    onClaimTitle = { title -> libraryStore.claimTitle(title) },
+                    onOpenStore = { storeOpen = true },
+                    onOpenQuests = { questsOpen = true },
+                    onBack = { customizeOpen = false },
+                )
+            }
+
+            // Màn Nhiệm vụ Ngày & Tuần kiếm Gem
+            AnimatedVisibility(
+                visible = questsOpen,
+                enter = if (lowSpec) fadeIn(tween(110)) else slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { it / 2 } + fadeIn(tween(180)),
+                exit = if (lowSpec) fadeOut(tween(90)) else slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) { it / 2 } + fadeOut(tween(140)),
+            ) {
+                QuestsScreen(
+                    library = library,
+                    onClaimQuest = { key, reward -> libraryStore.claimQuest(key, reward) },
+                    onOpenStore = { storeOpen = true },
+                    onBack = { questsOpen = false },
+                )
+            }
+
+            // Màn Cửa hàng Gem (6 Khung AVT động + 6 Hiệu ứng tên phát sáng + Xem thử 3 Khung Thần Thoại)
+            AnimatedVisibility(
+                visible = storeOpen,
+                enter = if (lowSpec) fadeIn(tween(110)) else slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { it / 2 } + fadeIn(tween(180)),
+                exit = if (lowSpec) fadeOut(tween(90)) else slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) { it / 2 } + fadeOut(tween(140)),
+            ) {
+                StoreScreen(
+                    library = library,
+                    onBuyFrame = { frame -> libraryStore.purchaseFrame(frame) },
+                    onBuyNameEffect = { eff -> libraryStore.purchaseNameEffect(eff) },
+                    onEquipFrame = { frame -> libraryStore.updateAvatarFrame(frame) },
+                    onEquipNameEffect = { eff -> libraryStore.updateNameEffect(eff) },
+                    onOpenQuests = {
+                        storeOpen = false
+                        questsOpen = true
+                    },
+                    onBack = { storeOpen = false },
                 )
             }
 

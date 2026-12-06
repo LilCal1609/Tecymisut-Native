@@ -45,6 +45,7 @@ object SocialClient {
     const val SOCIAL_KEY = "sb_publishable_7ukpwel0zi0QIkTuhj9CRQ_nUwZelWr"
     const val PROFILE_SHOWCASE_RECEIVER = "__profile__"
     const val PROFILE_SHOWCASE_KIND = "profile_showcase"
+    const val PROFILE_LIKE_KIND = "profile_like"
 
     private val http = InnerTubeClient.httpClient
     private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
@@ -634,7 +635,7 @@ object SocialClient {
         try {
             val encMe = URLEncoder.encode(session.userId, "UTF-8")
             val req = Request.Builder()
-                .url("$SOCIAL_URL/rest/v1/shared_music?select=*&receiver_id=eq.$encMe&item_kind=neq.$PROFILE_SHOWCASE_KIND&order=created_at.desc&limit=25")
+                .url("$SOCIAL_URL/rest/v1/shared_music?select=*&receiver_id=eq.$encMe&item_kind=not.in.($PROFILE_SHOWCASE_KIND,$PROFILE_LIKE_KIND)&order=created_at.desc&limit=25")
                 .get()
                 .header("apikey", SOCIAL_KEY)
                 .header("Authorization", "Bearer $token")
@@ -1145,7 +1146,7 @@ object SocialClient {
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
             val kind = o.optString("item_kind")
-            if (kind == PROFILE_SHOWCASE_KIND) continue
+            if (kind == PROFILE_SHOWCASE_KIND || kind == PROFILE_LIKE_KIND) continue
             val tArr = o.optJSONObject("payload")?.optJSONArray("tracks")
             val tracks = mutableListOf<Track>()
             if (tArr != null) {
@@ -1198,7 +1199,7 @@ object SocialClient {
             val encFriend = encodeQueryValue(friendUserId)
             val filter = "or=(and(sender_id.eq.$encMe,receiver_id.eq.$encFriend),and(sender_id.eq.$encFriend,receiver_id.eq.$encMe))"
             val req = Request.Builder()
-                .url("$SOCIAL_URL/rest/v1/shared_music?select=*&$filter&item_kind=neq.$PROFILE_SHOWCASE_KIND&order=created_at.asc&limit=$limit")
+                .url("$SOCIAL_URL/rest/v1/shared_music?select=*&$filter&item_kind=not.in.($PROFILE_SHOWCASE_KIND,$PROFILE_LIKE_KIND)&order=created_at.asc&limit=$limit")
                 .get()
                 .header("apikey", SOCIAL_KEY)
                 .header("Authorization", "Bearer $token")
@@ -1209,6 +1210,91 @@ object SocialClient {
             }
         } catch (_: Exception) {
             emptyList()
+        }
+    }
+
+    // ---- 7. Thích hồ sơ cộng đồng & Đếm số bài đã đăng lên Nhạc cộng đồng ----
+    suspend fun likeUserProfile(
+        session: AuthSession,
+        targetUserId: String,
+        senderName: String,
+    ): Boolean = withContext(Dispatchers.IO) {
+        if (targetUserId.isBlank() || targetUserId == session.userId) return@withContext false
+        val token = ensureSocialToken() ?: return@withContext false
+        runCatching {
+            val encMe = encodeQueryValue(session.userId)
+            val encTarget = encodeQueryValue(targetUserId)
+            val checkReq = Request.Builder()
+                .url("$SOCIAL_URL/rest/v1/shared_music?select=id&sender_id=eq.$encMe&receiver_id=eq.$encTarget&item_kind=eq.$PROFILE_LIKE_KIND&limit=1")
+                .get()
+                .header("apikey", SOCIAL_KEY)
+                .header("Authorization", "Bearer $token")
+                .build()
+            val alreadyLiked = http.newCall(checkReq).execute().use { resp ->
+                resp.isSuccessful && JSONArray(resp.body?.string().orEmpty()).length() > 0
+            }
+            if (alreadyLiked) return@runCatching true
+            val body = JSONObject()
+                .put("sender_id", session.userId)
+                .put("sender_name", senderName.ifBlank { session.displayName }.take(40))
+                .put("receiver_id", targetUserId)
+                .put("item_kind", PROFILE_LIKE_KIND)
+                .put("title", "like")
+                .put("subtitle", "")
+                .put("note", "")
+                .put("payload", JSONObject().put("like", true))
+            val postReq = Request.Builder()
+                .url("$SOCIAL_URL/rest/v1/shared_music")
+                .post(body.toString().toRequestBody(JSON_MEDIA))
+                .header("apikey", SOCIAL_KEY)
+                .header("Authorization", "Bearer $token")
+                .header("Prefer", "return=minimal")
+                .build()
+            http.newCall(postReq).execute().use { it.isSuccessful }
+        }.getOrDefault(false)
+    }
+
+    suspend fun fetchProfileLikes(targetUserId: String, myUserId: String?): Pair<Int, Boolean> = withContext(Dispatchers.IO) {
+        if (targetUserId.isBlank()) return@withContext (0 to false)
+        val token = ensureSocialToken() ?: return@withContext (0 to false)
+        try {
+            val encTarget = encodeQueryValue(targetUserId)
+            val req = Request.Builder()
+                .url("$SOCIAL_URL/rest/v1/shared_music?select=sender_id&receiver_id=eq.$encTarget&item_kind=eq.$PROFILE_LIKE_KIND&limit=500")
+                .get()
+                .header("apikey", SOCIAL_KEY)
+                .header("Authorization", "Bearer $token")
+                .build()
+            http.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@withContext (0 to false)
+                val arr = JSONArray(resp.body?.string().orEmpty())
+                val likers = HashSet<String>()
+                for (i in 0 until arr.length()) {
+                    val sid = arr.optJSONObject(i)?.optString("sender_id").orEmpty()
+                    if (sid.isNotBlank()) likers.add(sid)
+                }
+                likers.size to (myUserId != null && myUserId in likers)
+            }
+        } catch (_: Exception) {
+            0 to false
+        }
+    }
+
+    suspend fun fetchUserCommunityUploadCount(userId: String): Int = withContext(Dispatchers.IO) {
+        if (userId.isBlank()) return@withContext 0
+        try {
+            val encUid = encodeQueryValue(userId)
+            val req = Request.Builder()
+                .url("$SOCIAL_URL/rest/v1/community_tracks?select=id&uploader_id=eq.$encUid&limit=200")
+                .get()
+                .header("apikey", SOCIAL_KEY)
+                .build()
+            http.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@withContext 0
+                JSONArray(resp.body?.string().orEmpty()).length()
+            }
+        } catch (_: Exception) {
+            0
         }
     }
 }

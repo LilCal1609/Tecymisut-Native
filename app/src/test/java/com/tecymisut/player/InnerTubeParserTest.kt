@@ -647,31 +647,98 @@ class InnerTubeParserTest {
         assertEquals(com.tecymisut.player.model.NameEffect.CYBER, decoded.profile.nameEffect)
         assertEquals(com.tecymisut.player.model.ProfileTitle.NIGHT_OWL.id, decoded.profile.selectedTitleId)
 
-        // Khung AVT, hiệu ứng tên, danh hiệu & hồ sơ công khai + Chat chỉ chia sẻ nhạc
+        // Khung AVT, hiệu ứng tên, 26 danh hiệu (gồm 3 siêu danh hiệu + thể loại), nhiệm vụ Gem & hồ sơ công khai + Chat chỉ chia sẻ nhạc
         assertTrue(com.tecymisut.player.model.AvatarFrame.EMERALD_NEON.isUnlocked(0))
         assertEquals(false, com.tecymisut.player.model.AvatarFrame.GOLD_ROYAL.isUnlocked(120 * 60))
         assertTrue(com.tecymisut.player.model.AvatarFrame.GOLD_ROYAL.isUnlocked(180 * 60))
-        assertEquals(false, com.tecymisut.player.model.NameEffect.RAINBOW_FLOW.isUnlocked(600))
-        assertTrue(com.tecymisut.player.model.NameEffect.RAINBOW_FLOW.isUnlocked(900 * 60))
+        assertEquals(false, com.tecymisut.player.model.AvatarFrame.HADES_FLAME.isUnlocked(999_999))
+        assertTrue(com.tecymisut.player.model.AvatarFrame.HADES_FLAME.isUnlocked(0, setOf("HADES_FLAME")))
+        assertEquals(false, com.tecymisut.player.model.NameEffect.PRISMATIC_GOD_NAME.isUnlocked(999_999))
+        assertTrue(com.tecymisut.player.model.NameEffect.PRISMATIC_GOD_NAME.isUnlocked(0, setOf("PRISMATIC_GOD_NAME")))
 
         val titles = com.tecymisut.player.model.ProfileCosmetics.unlockedTitles(
-            totalListenSec = 40_000,
-            nightSeconds = 2_400,
-            maxSingleTrackPlays = 12,
-            uniqueTracks = 35,
-            maxArtistPlays = 18,
-            likedCount = 25,
-            collectionCount = 1,
+            totalListenSec = 35 * 3600,
+            morningSeconds = 6 * 3600,
+            nightSeconds = 6 * 3600,
+            maxSingleTrackPlays = 32,
+            uniqueTracks = 105,
+            maxArtistPlays = 55,
+            likedCount = 65,
+            collectionCount = 2,
+            longestStreakDays = 15,
+            profileLikesGiven = 20,
+            musicChatsSent = 20,
+            communityUploads = 100,
+            controlledWeekSlot = true,
+            genreCounts = mapOf(com.tecymisut.player.model.ProfileTitle.GENRE_RAP to 22),
         )
         assertTrue(com.tecymisut.player.model.ProfileTitle.NEWBIE in titles)
         assertTrue(com.tecymisut.player.model.ProfileTitle.MUSIC_LOVER in titles)
         assertTrue(com.tecymisut.player.model.ProfileTitle.GRINDER in titles)
         assertEquals(false, com.tecymisut.player.model.ProfileTitle.LEGEND in titles)
         assertTrue(com.tecymisut.player.model.ProfileTitle.NIGHT_OWL in titles)
+        assertTrue(com.tecymisut.player.model.ProfileTitle.EARLY_BIRD in titles)
         assertTrue(com.tecymisut.player.model.ProfileTitle.LOYAL_HEART in titles)
         assertTrue(com.tecymisut.player.model.ProfileTitle.EXPLORER in titles)
         assertTrue(com.tecymisut.player.model.ProfileTitle.SUPER_FAN in titles)
         assertTrue(com.tecymisut.player.model.ProfileTitle.COLLECTOR in titles)
+        assertTrue(com.tecymisut.player.model.ProfileTitle.STREAK_MASTER in titles)
+        assertTrue(com.tecymisut.player.model.ProfileTitle.SOCIAL_STAR in titles)
+        assertTrue(com.tecymisut.player.model.ProfileTitle.GENRE_RAP in titles)
+        assertTrue(com.tecymisut.player.model.ProfileTitle.TIME_CONTROLLER in titles)
+        assertTrue(com.tecymisut.player.model.ProfileTitle.MUSIC_WIZARD in titles)
+        assertEquals(false, com.tecymisut.player.model.ProfileTitle.MUSIC_IS_LIFE in titles)
+
+        // Kiểm tra chính xác siêu danh hiệu "Kẻ Kiểm Soát Thời Gian": 7 ngày liền nghe cố định buổi chiều, lọt khung giờ khác ≤ 10% vẫn tính; >10% bị loại
+        val baseCal = Calendar.getInstance().apply { set(2026, Calendar.NOVEMBER, 1, 14, 0, 0); set(Calendar.MILLISECOND, 0) }
+        val controlledEvents = mutableListOf<ListenEvent>()
+        for (d in 0 until 7) {
+            val aft = (baseCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, d); set(Calendar.HOUR_OF_DAY, 15) }.timeInMillis
+            val eve = (baseCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, d); set(Calendar.HOUR_OF_DAY, 20) }.timeInMillis
+            controlledEvents += ListenEvent("t$d", "Rap Chill $d", "MCK", null, aft, 950, true) // 95% buổi chiều
+            controlledEvents += ListenEvent("e$d", "Late $d", "MCK", null, eve, 50, true)      // 5% buổi tối (≤ 10%)
+        }
+        assertTrue(com.tecymisut.player.model.ProfileCosmetics.hasControlledTimeSlotForWeek(controlledEvents))
+        val brokenEvents = controlledEvents.toMutableList().apply {
+            val day3Night = (baseCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 3); set(Calendar.HOUR_OF_DAY, 23) }.timeInMillis
+            add(ListenEvent("brk", "Break", "MCK", null, day3Night, 250, true)) // làm ngày 3 vượt >10% ngoài buổi chiều
+        }
+        assertEquals(false, com.tecymisut.player.model.ProfileCosmetics.hasControlledTimeSlotForWeek(brokenEvents))
+
+        // Kiểm tra Nhiệm vụ ngày (10p..60p tối đa 60p/ngày) & Nhiệm vụ tuần (30..200 Gem)
+        val dayNow = (baseCal.clone() as Calendar).apply { set(Calendar.HOUR_OF_DAY, 16) }.timeInMillis
+        val todayEvents = listOf(ListenEvent("x1", "Song 1", "tlinh", null, dayNow, 4500, true)) // 75p -> cap 60p
+        assertEquals(60, com.tecymisut.player.model.QuestEngine.todayListenMinutesCapped(todayEvents, dayNow))
+        val dailyQs = com.tecymisut.player.model.QuestEngine.evaluateDailyQuests(todayEvents, com.tecymisut.player.model.ProfileEconomy(), dayNow)
+        assertEquals(6, dailyQs.count { it.claimKey.contains(":listen_") && it.completed })
+        assertTrue(dailyQs.all { it.gemReward in 30..200 })
+        val weeklyQs = com.tecymisut.player.model.QuestEngine.evaluateWeeklyQuests(todayEvents, com.tecymisut.player.model.ProfileEconomy(), dayNow)
+        assertTrue(weeklyQs.all { it.gemReward in 30..200 })
+
+        // Round-trip lưu ProfileEconomy (Gem, khung đã mua, danh hiệu đã nhận, số bài đăng cộng đồng)
+        val ecoSnap = snap.copy(
+            profile = snap.profile.copy(
+                economy = com.tecymisut.player.model.ProfileEconomy(
+                    gems = 1350,
+                    ownedFrames = setOf("HADES_FLAME", "CHRONO_MASTER"),
+                    ownedNameEffects = setOf("HELLFIRE_NAME"),
+                    claimedTitleIds = setOf("newbie", "time_controller"),
+                    likedProfileIds = setOf("u1", "u2"),
+                    communityUploadCount = 42,
+                )
+            )
+        )
+        val ecoDec = LibraryStore.decodeSnapshot(LibraryStore.encodeSnapshot(ecoSnap)).profile.economy
+        assertEquals(1350, ecoDec.gems)
+        assertTrue("HADES_FLAME" in ecoDec.ownedFrames)
+        assertTrue("HELLFIRE_NAME" in ecoDec.ownedNameEffects)
+        assertTrue("time_controller" in ecoDec.claimedTitleIds)
+        assertEquals(42, ecoDec.communityUploadCount)
+
+        // AppUpdater đọc releaseNotes từ GitHub release body
+        val relJson = JSONObject("""{"tag_name":"native-build-56","body":"### Có gì mới\n- Cửa hàng Gem","assets":[{"name":"Tecymisut.apk","browser_download_url":"https://example.com/a.apk","size":4500000}]}""")
+        val relInfo = AppUpdater.parseLatestRelease(relJson)
+        assertTrue(relInfo != null && relInfo.releaseNotes.contains("Cửa hàng Gem"))
 
         val showcase = com.tecymisut.player.model.PublicProfileShowcase(
             userId = "u123",
@@ -679,9 +746,9 @@ class InnerTubeParserTest {
             displayName = "Cal",
             avatarUrl = "https://img/a.jpg",
             cardColorHex = 0xFF281B3E,
-            avatarFrame = com.tecymisut.player.model.AvatarFrame.ETERNAL_FLAME,
-            nameEffect = com.tecymisut.player.model.NameEffect.GOLD_SHIMMER,
-            titleId = com.tecymisut.player.model.ProfileTitle.GRINDER.id,
+            avatarFrame = com.tecymisut.player.model.AvatarFrame.HADES_FLAME,
+            nameEffect = com.tecymisut.player.model.NameEffect.HELLFIRE_NAME,
+            titleId = com.tecymisut.player.model.ProfileTitle.TIME_CONTROLLER.id,
             totalSeconds = 40_000L,
             monthSeconds = 12_000L,
             totalPlays = 95,
@@ -690,9 +757,9 @@ class InnerTubeParserTest {
         )
         val scJson = SocialClient.encodePublicProfileShowcase(showcase)
         val scDecoded = SocialClient.decodePublicProfileShowcase("u123", "USR#U123", "Cal", null, scJson)
-        assertEquals(com.tecymisut.player.model.AvatarFrame.ETERNAL_FLAME, scDecoded.avatarFrame)
-        assertEquals(com.tecymisut.player.model.NameEffect.GOLD_SHIMMER, scDecoded.nameEffect)
-        assertEquals(com.tecymisut.player.model.ProfileTitle.GRINDER.id, scDecoded.titleId)
+        assertEquals(com.tecymisut.player.model.AvatarFrame.HADES_FLAME, scDecoded.avatarFrame)
+        assertEquals(com.tecymisut.player.model.NameEffect.HELLFIRE_NAME, scDecoded.nameEffect)
+        assertEquals(com.tecymisut.player.model.ProfileTitle.TIME_CONTROLLER.id, scDecoded.titleId)
         assertEquals(0xFF281B3E, scDecoded.cardColorHex)
         assertEquals(1, scDecoded.topTracks.size)
         assertEquals("Đêm Khuya", scDecoded.topTracks.first().title)
@@ -703,6 +770,7 @@ class InnerTubeParserTest {
         val chatArr = org.json.JSONArray(
             """[
                 {"id":"p1","sender_id":"u1","receiver_id":"__profile__","item_kind":"profile_showcase","title":"Cal","subtitle":"","note":"fp_1","payload":{"avatarFrame":"GOLD_ROYAL"},"created_at":"2026-12-07T00:00:00Z"},
+                {"id":"l1","sender_id":"u1","receiver_id":"u2","item_kind":"profile_like","title":"like","subtitle":"","note":"","payload":{"like":true},"created_at":"2026-12-07T00:02:00Z"},
                 {"id":"m1","sender_id":"u1","receiver_id":"u2","sender_name":"Cal","item_kind":"bài hát","title":"Đêm Khuya","subtitle":"tlinh","note":"🌙 Đêm khuya","payload":{"tracks":[{"id":"t1","title":"Đêm Khuya","artist":"tlinh","durationSec":200,"source":"YOUTUBE"}]},"created_at":"2026-12-07T00:05:00Z"}
             ]"""
         )

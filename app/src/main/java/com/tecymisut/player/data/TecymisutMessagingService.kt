@@ -80,5 +80,63 @@ class TecymisutMessagingService : FirebaseMessagingService() {
 
     companion object {
         private const val CHANNEL_ID = "tecymisut_push"
+        private const val TITLE_CHANNEL_ID = "tecymisut_titles"
+
+        /** Gửi thông báo hệ thống khi người dùng vừa đạt điều kiện mở danh hiệu mới (nhắc vào mục Danh hiệu để nhận). */
+        @SuppressLint("MissingPermission")
+        fun notifyNewTitles(context: android.content.Context, titles: List<com.tecymisut.player.model.ProfileTitle>) {
+            if (titles.isEmpty()) return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                return
+            }
+            val nm = context.getSystemService(NotificationManager::class.java)
+            if (nm != null && nm.getNotificationChannel(TITLE_CHANNEL_ID) == null) {
+                nm.createNotificationChannel(
+                    NotificationChannel(
+                        TITLE_CHANNEL_ID,
+                        "Danh hiệu & Thành tích",
+                        NotificationManager.IMPORTANCE_DEFAULT,
+                    ).apply {
+                        description = "Thông báo khi đạt danh hiệu mới trên Tecymisut"
+                    }
+                )
+            }
+            val first = titles.first()
+            val totalGems = titles.sumOf { it.gemReward }
+            val heading = if (titles.size == 1) {
+                "🏆 Mở khoá danh hiệu: ${first.icon} ${first.badge}"
+            } else {
+                "🏆 Đạt ${titles.size} danh hiệu mới (+$totalGems Gem)!"
+            }
+            val body = if (titles.size == 1) {
+                val frameNote = first.rewardFrame?.let { " + khung ${it.label}" }.orEmpty()
+                "Vào Hồ sơ → Tùy chỉnh → Danh hiệu để nhận (+${first.gemReward} Gem$frameNote)!"
+            } else {
+                "Bao gồm ${first.badge} và ${titles.size - 1} danh hiệu khác. Vào mục Danh hiệu để nhận ngay!"
+            }
+            val intent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val pi = PendingIntent.getActivity(
+                context,
+                4042,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val notif = NotificationCompat.Builder(context, TITLE_CHANNEL_ID)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle(heading)
+                .setContentText(body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setAutoCancel(true)
+                .setContentIntent(pi)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .build()
+            runCatching {
+                NotificationManagerCompat.from(context).notify(4042, notif)
+            }
+        }
     }
 }
