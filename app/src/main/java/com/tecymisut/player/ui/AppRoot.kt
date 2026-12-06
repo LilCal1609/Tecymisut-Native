@@ -302,6 +302,7 @@ fun AppRoot(
     }
 
     // Tự động gửi thông báo về máy khi đạt điều kiện mở danh hiệu mới (nhắc vào mục Danh hiệu để nhận)
+    val titleNotifCtx = LocalContext.current.applicationContext
     LaunchedEffect(
         library.listenEvents.size,
         library.liked.size,
@@ -322,7 +323,7 @@ fun AppRoot(
         val eco = library.profile.economy
         val newlyUnlocked = eligible.filter { it.id !in eco.claimedTitleIds && it.id !in eco.notifiedTitleIds && it != ProfileTitle.NEWBIE }
         if (newlyUnlocked.isNotEmpty()) {
-            TecymisutMessagingService.notifyNewTitles(appCtx, newlyUnlocked)
+            TecymisutMessagingService.notifyNewTitles(titleNotifCtx, newlyUnlocked)
             libraryStore.markTitlesNotified(newlyUnlocked.mapTo(HashSet()) { it.id })
         }
     }
