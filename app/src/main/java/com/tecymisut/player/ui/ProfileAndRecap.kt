@@ -120,6 +120,7 @@ import com.tecymisut.player.data.PinVerifyResult
 import com.tecymisut.player.data.SecurityManager
 import com.tecymisut.player.data.SyncStatus
 import com.tecymisut.player.data.UpdateUiState
+import com.tecymisut.player.data.YouTubeSyncState
 import com.tecymisut.player.model.GENRE_LIST
 import com.tecymisut.player.model.PROFILE_CARD_PALETTE
 import com.tecymisut.player.model.RecapPeriod
@@ -650,6 +651,8 @@ private fun PinKeyButton(label: String, onClick: () -> Unit) {
 fun ProfileScreen(
     library: LibrarySnapshot,
     cloud: CloudUiState,
+    ytSyncState: YouTubeSyncState = YouTubeSyncState(),
+    onConnectYouTube: () -> Unit = {},
     onPickAvatar: () -> Unit,
     onRename: (String) -> Unit,
     onChangeProfileCardColor: (Long) -> Unit,
@@ -972,6 +975,59 @@ fun ProfileScreen(
                             Text("Đăng nhập bằng Google", fontWeight = FontWeight.ExtraBold)
                         }
                     }
+                }
+            }
+        }
+
+        // Thẻ liên kết nhanh tài khoản YouTube (để bài vừa nghe hiện ngay bên Lịch sử xem YouTube)
+        item(key = "card_yt_link") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .glassSurface(cornerRadius = 20.dp)
+                    .clickable(onClick = if (ytSyncState.connected) onOpenSettings else onConnectYouTube)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                YouTubeMusicBrandIcon(size = 36.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (ytSyncState.connected) "Tài khoản YouTube đã liên kết" else "Liên kết tài khoản YouTube",
+                        color = OledColors.TextPrimary,
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = if (ytSyncState.connected) {
+                            val acc = ytSyncState.accountName?.let { "$it · " }.orEmpty()
+                            "${acc}Đã đồng bộ ${ytSyncState.syncedPlays} lượt vào Lịch sử YT"
+                        } else {
+                            "Đăng nhập để bài nghe trên Tecymisut hiện vào Lịch sử YouTube"
+                        },
+                        color = if (ytSyncState.connected) OledColors.Accent else OledColors.TextSecondary,
+                        fontSize = 11.5.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(99.dp))
+                        .background(if (ytSyncState.connected) Color.White.copy(alpha = 0.12f) else Color(0xFFFF0033))
+                        .padding(horizontal = 11.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = if (ytSyncState.connected) "Quản lý" else "Liên kết",
+                        color = Color.White,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
                 }
             }
         }

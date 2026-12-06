@@ -2,6 +2,7 @@ package com.tecymisut.player.data
 
 import com.tecymisut.player.model.AlbumItem
 import com.tecymisut.player.model.HomeSection
+import com.tecymisut.player.model.SearchScope
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.TrackSource
 import kotlinx.coroutines.CompletableDeferred
@@ -212,42 +213,169 @@ object InnerTubeClient {
         parseHomeSections(json)
     }
 
-    suspend fun searchSongs(query: String, extended: Boolean = false): List<Track> = withContext(Dispatchers.IO) {
+    private fun webContext(): JSONObject {
+        val locale = Locale.getDefault()
+        val hl = locale.language.ifBlank { "vi" }
+        val gl = locale.country.ifBlank { "VN" }
+        return JSONObject().put(
+            "client",
+            JSONObject()
+                .put("clientName", "WEB")
+                .put("clientVersion", "2.20250210.01.00")
+                .put("hl", hl)
+                .put("gl", gl)
+        )
+    }
+
+    suspend fun searchSongs(
+        query: String,
+        extended: Boolean = false,
+        scope: SearchScope = SearchScope.ALL,
+    ): List<Track> = withContext(Dispatchers.IO) {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return@withContext emptyList()
-        val body = JSONObject()
-            .put("context", webRemixContext())
-            .put("query", trimmed)
-            // Lọc ưu tiên bài hát (Songs) trên YouTube Music
-            .put("params", "EgWKAQIIAWoMEAMQBBAJEAoQBRAV")
-        val json = postJson(
-            url = "https://music.youtube.com/youtubei/v1/search?prettyPrint=false",
-            body = body,
-            headers = mapOf(
-                "User-Agent" to DEFAULT_USER_AGENT,
-                "Origin" to "https://music.youtube.com",
-                "Referer" to "https://music.youtube.com/",
-            )
-        )
-        val songs = parseTracksFromNode(json)
-        if (!extended && songs.isNotEmpty()) return@withContext songs
 
-        // Kéo dài danh sách tìm kiếm thêm nhiều lựa chọn hơn (gộp thêm kết quả tổng hợp & remix)
-        val fallbackBody = JSONObject()
-            .put("context", webRemixContext())
-            .put("query", trimmed)
-        val fallbackJson = runCatching {
-            postJson(
-                url = "https://music.youtube.com/youtubei/v1/search?prettyPrint=false",
-                body = fallbackBody,
-                headers = mapOf(
-                    "User-Agent" to DEFAULT_USER_AGENT,
-                    "Origin" to "https://music.youtube.com",
+        val ytmHeaders = mapOf(
+            "User-Agent" to DEFAULT_USER_AGENT,
+            "Origin" to "https://music.youtube.com",
+            "Referer" to "https://music.youtube.com/",
+        )
+
+        if (!extended) {
+            val body = JSONObject()
+                .put("context", webRemixContext())
+                .put("query", trimmed)
+                .put("params", "EgWKAQIIAWoMEAMQBBAJEAoQBRAV")
+            val songs = runCatching {
+                parseTracksFromNode(
+                    postJson("https://music.youtube.com/youtubei/v1/search?prettyPrint=false", body, ytmHeaders)
                 )
-            )
-        }.getOrNull()
-        val extra = fallbackJson?.let(::parseTracksFromNode).orEmpty()
-        (songs + extra).distinctBy { it.id }.take(40)
+            }.getOrDefault(emptyList())
+            if (songs.isNotEmpty()) return@withContext songs
+            // Dự phòng YouTube thường nếu YouTube Music không có bài này (remix / underground / slowed)
+            return@withContext searchYouTubeVideos(trimmed).take(25)
+        }
+
+        // Chế độ tìm kiếm đầy đủ: chạy SONG SONG YouTube Music (Top + Songs + Videos) & YouTube thường (videoRenderer)
+        // để tìm ra hầu hết mọi bài hát: bản chính thức, MV, remix, slowed+reverb, lofi, cover, beat, underground!
+        coroutineScope {
+            when (scope) {
+                SearchScope.YOUTUBE -> {
+                    searchYouTubeVideos(trimmed).take(60)
+                }
+                SearchScope.YT_MUSIC -> {
+                    val allJob = async {
+                        runCatching {
+                            val b = JSONObject().put("context", webRemixContext()).put("query", trimmed)
+                            parseTracksFromNode(postJson("https://music.youtube.com/youtubei/v1/search?prettyPrint=false", b, ytmHeaders))
+                        }.getOrDefault(emptyList())
+                    }
+                    val songsJob = async {
+                        runCatching {
+                            val b = JSONObject().put("context", webRemixContext()).put("query", trimmed).put("params", "EgWKAQIIAWoMEAMQBBAJEAoQBRAV")
+                            parseTracksFromNode(postJson("https://music.youtube.com/youtubei/v1/search?prettyPrint=false", b, ytmHeaders))
+                        }.getOrDefault(emptyList())
+                    }
+                    val vidsJob = async {
+                        runCatching {
+                            val b = JSONObject().put("context", webRemixContext()).put("query", trimmed).put("params", "EgWKAQIQAWoMEAMQBBAJEAoQBRAV")
+                            parseTracksFromNode(postJson("https://music.youtube.com/youtubei/v1/search?prettyPrint=false", b, ytmHeaders))
+                        }.getOrDefault(emptyList())
+                    }
+                    mergeSearchResults(
+                        ytmAll = allJob.await(),
+                        ytmSongs = songsJob.await(),
+                        ytVideos = vidsJob.await(),
+                        limit = 60,
+                    )
+                }
+                SearchScope.ALL -> {
+                    val allJob = async {
+                        runCatching {
+                            val b = JSONObject().put("context", webRemixContext()).put("query", trimmed)
+                            parseTracksFromNode(postJson("https://music.youtube.com/youtubei/v1/search?prettyPrint=false", b, ytmHeaders))
+                        }.getOrDefault(emptyList())
+                    }
+                    val songsJob = async {
+                        runCatching {
+                            val b = JSONObject().put("context", webRemixContext()).put("query", trimmed).put("params", "EgWKAQIIAWoMEAMQBBAJEAoQBRAV")
+                            parseTracksFromNode(postJson("https://music.youtube.com/youtubei/v1/search?prettyPrint=false", b, ytmHeaders))
+                        }.getOrDefault(emptyList())
+                    }
+                    val ytWebJob = async {
+                        runCatching { searchYouTubeVideos(trimmed) }.getOrDefault(emptyList())
+                    }
+                    mergeSearchResults(
+                        ytmAll = allJob.await(),
+                        ytmSongs = songsJob.await(),
+                        ytVideos = ytWebJob.await(),
+                        limit = 60,
+                    )
+                }
+            }
+        }
+    }
+
+    /** Tìm trực tiếp trên YouTube thường (www.youtube.com/youtubei/v1/search) để lấy MV, remix, slowed, lofi, cover, beat, underground. */
+    suspend fun searchYouTubeVideos(query: String): List<Track> = withContext(Dispatchers.IO) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return@withContext emptyList()
+        val headers = mapOf(
+            "User-Agent" to DEFAULT_USER_AGENT,
+            "Origin" to "https://www.youtube.com",
+            "Referer" to "https://www.youtube.com/",
+        )
+        val body = JSONObject()
+            .put("context", webContext())
+            .put("query", trimmed)
+        val json = postJson("https://www.youtube.com/youtubei/v1/search?prettyPrint=false", body, headers)
+        val out = LinkedHashMap<String, Track>()
+        parseYouTubeVideoRenderers(json).forEach { out.putIfAbsent(it.id, it) }
+
+        // Lấy thêm 1 trang continuation nếu trang đầu ít hơn 28 video để danh sách tìm kiếm thật đầy đủ
+        if (out.size < 28) {
+            val token = extractContinuationToken(json)
+            if (!token.isNullOrBlank()) {
+                val contBody = JSONObject()
+                    .put("context", webContext())
+                    .put("continuation", token)
+                runCatching {
+                    postJson("https://www.youtube.com/youtubei/v1/search?prettyPrint=false", contBody, headers)
+                }.getOrNull()?.let { contJson ->
+                    parseYouTubeVideoRenderers(contJson).forEach { out.putIfAbsent(it.id, it) }
+                }
+            }
+        }
+        out.values.toList()
+    }
+
+    /**
+     * Gộp thông minh kết quả tìm kiếm: đặt Top Result lên đầu, sau đó xen kẽ YT Music Songs & YouTube thường
+     * để cả bản chính thức lẫn MV/remix/slowed/lofi/underground đều hiện ngay trên đầu, không đẩy nhau mất.
+     */
+    internal fun mergeSearchResults(
+        ytmAll: List<Track>,
+        ytmSongs: List<Track>,
+        ytVideos: List<Track>,
+        limit: Int = 60,
+    ): List<Track> {
+        val out = LinkedHashMap<String, Track>()
+        // 1. Giữ nguyên 2 kết quả khớp chính xác nhất ở trang tổng hợp YT Music (gồm musicCardShelfRenderer Top Result)
+        ytmAll.take(2).forEach { out.putIfAbsent(it.id, it) }
+        // 2. Xen kẽ từng cặp YT Music Songs ↔ YouTube thường để không bên nào chiếm hết danh sách
+        val maxLen = maxOf(ytmSongs.size, ytVideos.size)
+        for (i in 0 until maxLen) {
+            if (out.size >= limit) break
+            if (i < ytmSongs.size) out.putIfAbsent(ytmSongs[i].id, ytmSongs[i])
+            if (out.size >= limit) break
+            if (i < ytVideos.size) out.putIfAbsent(ytVideos[i].id, ytVideos[i])
+        }
+        // 3. Bổ sung phần còn lại của ytmAll
+        for (t in ytmAll) {
+            if (out.size >= limit) break
+            out.putIfAbsent(t.id, t)
+        }
+        return out.values.toList()
     }
 
     /** Gợi ý tìm kiếm tức thì theo từ đang gõ (vd: "dang" -> "dangrangto", "dáng em", "đáng ra anh không nên"...). */
@@ -821,6 +949,13 @@ object InnerTubeClient {
     private fun collectTracks(node: Any?, out: LinkedHashMap<String, Track>) {
         when (node) {
             is JSONObject -> {
+                // Đọc thẻ "Kết quả hàng đầu" (Top Result) trên YouTube Music — trước đây bị bỏ qua nên mất đúng bài #1!
+                node.optJSONObject("musicCardShelfRenderer")?.let { card ->
+                    parseCardShelfItem(card)?.let { out.putIfAbsent(it.id, it) }
+                    // Duyệt thêm contents bên trong card nếu có bài liên quan
+                    card.optJSONArray("contents")?.let { collectTracks(it, out) }
+                    return
+                }
                 node.optJSONObject("musicResponsiveListItemRenderer")?.let { item ->
                     parseResponsiveItem(item)?.let { out.putIfAbsent(it.id, it) }
                     return
@@ -842,11 +977,119 @@ object InnerTubeClient {
         }
     }
 
-    private fun parseResponsiveItem(item: JSONObject): Track? {
-        val videoId = item.optJSONObject("playlistItemData")?.optString("videoId")
+    private fun parseCardShelfItem(card: JSONObject): Track? {
+        val videoId = card.optJSONObject("onTap")
+            ?.optJSONObject("watchEndpoint")
+            ?.optString("videoId")
             ?.takeIf { it.length == 11 }
-            ?: findVideoId(item)
+            ?: card.optJSONObject("title")
+                ?.optJSONArray("runs")
+                ?.optJSONObject(0)
+                ?.optJSONObject("navigationEndpoint")
+                ?.optJSONObject("watchEndpoint")
+                ?.optString("videoId")
+                ?.takeIf { it.length == 11 }
             ?: return null
+
+        val title = joinRuns(card.optJSONObject("title")).trim()
+        if (title.isBlank()) return null
+
+        val parts = extractMetaParts(card.optJSONObject("subtitle")?.optJSONArray("runs"))
+        val duration = parts.lastOrNull()?.let(::parseDurationText) ?: 0
+        val artist = parts
+            .filterNot {
+                parseDurationText(it) != null ||
+                    it.contains("lượt phát", true) ||
+                    it.contains("lượt xem", true) ||
+                    it.contains("plays", true) ||
+                    it.contains("views", true) ||
+                    it.equals("Bài hát", true) ||
+                    it.equals("Song", true) ||
+                    it.equals("Video", true)
+            }
+            .take(2)
+            .joinToString(", ")
+            .ifBlank { "YouTube Music" }
+
+        val thumb = extractBestThumb(card.optJSONObject("thumbnail"))
+        return Track(
+            id = videoId,
+            title = title,
+            artist = artist,
+            durationSec = duration,
+            thumbUrl = thumb,
+            source = TrackSource.YOUTUBE,
+        )
+    }
+
+    /** Trích danh sách bài hát/video từ phản hồi tìm kiếm YouTube thường (www.youtube.com/youtubei/v1/search). */
+    internal fun parseYouTubeVideoRenderers(node: Any?): List<Track> {
+        val out = LinkedHashMap<String, Track>()
+        collectYouTubeVideos(node, out)
+        return out.values.toList()
+    }
+
+    private fun collectYouTubeVideos(node: Any?, out: LinkedHashMap<String, Track>) {
+        when (node) {
+            is JSONObject -> {
+                node.optJSONObject("videoRenderer")?.let { vr ->
+                    parseYouTubeVideoItem(vr)?.let { out.putIfAbsent(it.id, it) }
+                    return
+                }
+                val keys = node.keys()
+                while (keys.hasNext()) {
+                    collectYouTubeVideos(node.opt(keys.next()), out)
+                }
+            }
+            is JSONArray -> {
+                for (i in 0 until node.length()) {
+                    collectYouTubeVideos(node.opt(i), out)
+                }
+            }
+        }
+    }
+
+    private fun parseYouTubeVideoItem(vr: JSONObject): Track? {
+        val videoId = vr.optString("videoId").trim()
+        if (videoId.length != 11) return null
+
+        val titleObj = vr.optJSONObject("title")
+        val title = joinRuns(titleObj).ifBlank { titleObj?.optString("simpleText").orEmpty() }.trim()
+        if (title.isBlank()) return null
+
+        // Bỏ qua livestream (không có lengthText) hoặc video quá dài (> 45 phút) để danh sách tìm kiếm gọn sạch
+        val lengthObj = vr.optJSONObject("lengthText")
+        val lenText = lengthObj?.optString("simpleText").orEmpty().ifBlank { joinRuns(lengthObj) }.trim()
+        val duration = parseDurationText(lenText) ?: return null
+        if (duration <= 0 || duration > 2700) return null
+
+        val owner = joinRuns(vr.optJSONObject("ownerText"))
+            .ifBlank { joinRuns(vr.optJSONObject("longBylineText")) }
+            .ifBlank { joinRuns(vr.optJSONObject("shortBylineText")) }
+            .trim()
+            .ifBlank { "YouTube" }
+
+        val thumb = extractBestThumb(vr.optJSONObject("thumbnail"))
+            ?: "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
+
+        return Track(
+            id = videoId,
+            title = title,
+            artist = owner,
+            durationSec = duration,
+            thumbUrl = thumb,
+            source = TrackSource.YOUTUBE,
+        )
+    }
+
+    private fun parseResponsiveItem(item: JSONObject): Track? {
+        val directVid = item.optJSONObject("playlistItemData")?.optString("videoId")
+            ?.takeIf { it.length == 11 }
+        // Bỏ qua thẻ Nghệ sĩ / Album / Playlist (chỉ có browseEndpoint, không có videoId trực tiếp)
+        if (directVid == null && item.optJSONObject("navigationEndpoint")?.has("browseEndpoint") == true) {
+            return null
+        }
+        val videoId = directVid ?: findVideoId(item) ?: return null
 
         val cols = item.optJSONArray("flexColumns") ?: return null
         val title = cols.optJSONObject(0)
@@ -868,9 +1111,12 @@ object InnerTubeClient {
             .filterNot {
                 parseDurationText(it) != null ||
                     it.contains("lượt phát", true) ||
+                    it.contains("lượt xem", true) ||
                     it.contains("plays", true) ||
+                    it.contains("views", true) ||
                     it.equals("Bài hát", true) ||
-                    it.equals("Song", true)
+                    it.equals("Song", true) ||
+                    it.equals("Video", true)
             }
             .take(2)
             .joinToString(", ")

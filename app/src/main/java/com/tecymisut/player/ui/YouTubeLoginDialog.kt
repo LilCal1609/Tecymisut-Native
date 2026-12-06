@@ -134,8 +134,10 @@ fun YouTubeLoginDialog(
         val cm = CookieManager.getInstance()
         cm.flush()
         val merged = YouTubeWatchSync.mergeCookies(
-            cm.getCookie("https://www.youtube.com").orEmpty(),
+            cm.getCookie("https://youtube.com").orEmpty(),
+            cm.getCookie("https://m.youtube.com").orEmpty(),
             cm.getCookie("https://music.youtube.com").orEmpty(),
+            cm.getCookie("https://www.youtube.com").orEmpty(),
         )
         if (YouTubeWatchSync.extractSapisid(merged) != null) {
             captured = true
@@ -288,15 +290,18 @@ fun YouTubeLoginDialog(
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 loading = false
                                 val host = runCatching { Uri.parse(url.orEmpty()).host.orEmpty() }.getOrDefault("")
-                                if (host.equals("music.youtube.com", ignoreCase = true)) {
-                                    // Đợi ngắn 450ms để music.youtube.com khởi tạo xong ytcfg & cookie đầy đủ
+                                val isYtHost = host.equals("www.youtube.com", ignoreCase = true) ||
+                                    host.equals("m.youtube.com", ignoreCase = true) ||
+                                    host.equals("music.youtube.com", ignoreCase = true)
+                                if (isYtHost) {
+                                    // Đợi ngắn 500ms để YouTube khởi tạo xong ytcfg & đầy đủ cookie phiên đăng nhập
                                     view?.postDelayed({
                                         inspectWebViewAndCapture(view, requireLoggedIn = true)
-                                    }, 450L)
+                                    }, 500L)
                                 }
                             }
                         }
-                        loadUrl("https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F")
+                        loadUrl("https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2F")
                     }
                 },
             )

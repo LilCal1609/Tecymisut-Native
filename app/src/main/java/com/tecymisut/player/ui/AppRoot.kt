@@ -152,6 +152,7 @@ import com.tecymisut.player.model.MOOD_CARDS
 import com.tecymisut.player.model.MoodCard
 import com.tecymisut.player.model.MusicPlatform
 import com.tecymisut.player.model.RecapPeriod
+import com.tecymisut.player.model.SearchScope
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.TrackSource
 import com.tecymisut.player.model.TrackStat
@@ -159,6 +160,7 @@ import com.tecymisut.player.model.UiStyle
 import com.tecymisut.player.player.PlaybackUiState
 import com.tecymisut.player.player.PlayerController
 import com.tecymisut.player.player.QueueOrigin
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -276,6 +278,8 @@ fun AppRoot(
     var genreLoading by remember { mutableStateOf(false) }
 
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    var searchScope by rememberSaveable { mutableStateOf(SearchScope.ALL) }
+    var searchJob by remember { mutableStateOf<Job?>(null) }
     var showSuggestions by remember { mutableStateOf(false) }
     var searchSuggestions by remember { mutableStateOf<List<String>>(emptyList()) }
     var searchResults by remember { mutableStateOf<List<Track>>(emptyList()) }
@@ -365,27 +369,39 @@ fun AppRoot(
         }
     }
 
-    fun runSearch(raw: String) {
+    fun runSearch(raw: String, targetScope: SearchScope = searchScope) {
         val q = raw.trim()
+        searchJob?.cancel()
         showSuggestions = false
         searchQuery = q
+        searchScope = targetScope
         searchSuggestions = emptyList()
         if (q.isEmpty()) {
             searchResults = emptyList()
             searchError = null
+            searchLoading = false
             return
         }
         libraryStore.addSearchHistory(q)
-        scope.launch {
+        searchJob = scope.launch {
             searchLoading = true
             searchError = null
             try {
-                // Kéo dài danh sách tìm kiếm (tới 40 bài) để vuốt dài nhiều lựa chọn hơn
-                searchResults = InnerTubeClient.searchSongs(q, extended = true)
+                // Tìm song song YouTube Music (Top + Songs + Videos) & YouTube thường (tối đa 60 bài) để không sót bài nào
+                val fetched = InnerTubeClient.searchSongs(q, extended = true, scope = targetScope)
+                if (searchQuery == q && searchScope == targetScope) {
+                    searchResults = fetched
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
-                searchError = e.message ?: "Tìm kiếm thất bại"
+                if (searchQuery == q) {
+                    searchError = e.message ?: "Tìm kiếm thất bại"
+                }
             } finally {
-                searchLoading = false
+                if (searchQuery == q && searchScope == targetScope) {
+                    searchLoading = false
+                }
             }
         }
     }
@@ -842,22 +858,30 @@ fun AppRoot(
 
                     NavTab.SEARCH -> SearchScreen(
                         query = searchQuery,
+                        searchScope = searchScope,
                         showSuggestions = showSuggestions,
                         suggestions = searchSuggestions,
                         onQueryChange = { newText ->
                             searchQuery = newText
                             showSuggestions = newText.isNotBlank()
                             if (newText.isBlank()) {
+                                searchJob?.cancel()
                                 searchResults = emptyList()
                                 searchSuggestions = emptyList()
                                 searchError = null
+                                searchLoading = false
                             }
+                        },
+                        onChangeScope = { nextScope ->
+                            searchScope = nextScope
+                            if (searchQuery.isNotBlank()) runSearch(searchQuery, nextScope)
                         },
                         onSubmit = { runSearch(searchQuery) },
                         onPickHistory = { runSearch(it) },
                         onRemoveHistory = { libraryStore.removeSearchHistory(it) },
                         history = library.searchHistory,
                         onlineResults = visibleSearch,
+                        hiddenDislikedCount = (searchResults.size - visibleSearch.size).coerceAtLeast(0),
                         localTracks = visibleLocal,
                         loading = searchLoading,
                         error = searchError,
@@ -868,6 +892,7 @@ fun AppRoot(
                         onPlay = { t, list -> playerController.playTrack(t, list, QueueOrigin.AUTO_RADIO) },
                         onToggleLike = ::toggleLikeSynced,
                         onDislike = { playerController.dislikeTrack(it) },
+                        onOpenDislikedSettings = { settingsOpen = true },
                     )
 
                     NavTab.LIBRARY -> LibraryScreen(
@@ -903,6 +928,8 @@ fun AppRoot(
                     NavTab.PROFILE -> ProfileScreen(
                         library = library,
                         cloud = cloud,
+                        ytSyncState = ytSyncState,
+                        onConnectYouTube = { showYouTubeLogin = true },
                         onPickAvatar = onPickAvatar,
                         onRename = { libraryStore.updateProfileName(it) },
                         onChangeProfileCardColor = { libraryStore.updateProfileCardColor(it) },
@@ -1022,6 +1049,7 @@ fun AppRoot(
                     onBack = { settingsOpen = false },
                     onConnectYouTube = { showYouTubeLogin = true },
                     onToggleYouTubeSync = { youTubeWatchSync.setEnabled(it) },
+                    onCheckYouTubeHistory = { youTubeWatchSync.refreshYouTubeHistoryAsync() },
                     onDisconnectYouTube = {
                         youTubeWatchSync.disconnect()
                         runCatching { CookieManager.getInstance().removeAllCookies(null) }
@@ -2082,14 +2110,17 @@ private fun QuickCard(
 @Composable
 private fun SearchScreen(
     query: String,
+    searchScope: SearchScope,
     showSuggestions: Boolean,
     suggestions: List<String>,
     onQueryChange: (String) -> Unit,
+    onChangeScope: (SearchScope) -> Unit,
     onSubmit: () -> Unit,
     onPickHistory: (String) -> Unit,
     onRemoveHistory: (String) -> Unit,
     history: List<String>,
     onlineResults: List<Track>,
+    hiddenDislikedCount: Int,
     localTracks: List<Track>,
     loading: Boolean,
     error: String?,
@@ -2100,6 +2131,7 @@ private fun SearchScreen(
     onPlay: (Track, List<Track>) -> Unit,
     onToggleLike: (Track) -> Unit,
     onDislike: (Track) -> Unit,
+    onOpenDislikedSettings: () -> Unit,
 ) {
     val kb = LocalSoftwareKeyboardController.current
     val isGlass = LocalUiStyle.current == UiStyle.LIQUID_GLASS
@@ -2156,7 +2188,39 @@ private fun SearchScreen(
                 .padding(horizontal = 16.dp),
         )
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
+
+        if (query.isNotBlank() || onlineResults.isNotEmpty()) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(SearchScope.entries, key = { "scope:${it.name}" }) { sc ->
+                    val sel = sc == searchScope
+                    FilterChip(
+                        selected = sel,
+                        onClick = { onChangeScope(sc) },
+                        label = {
+                            Text(
+                                text = sc.label,
+                                fontSize = 12.sp,
+                                fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = OledColors.Accent,
+                            selectedLabelColor = Color.Black,
+                            containerColor = OledColors.SurfaceElevated,
+                            labelColor = OledColors.TextPrimary,
+                        ),
+                        border = null,
+                    )
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+        }
 
         LazyColumn(
             modifier = Modifier.weight(1f),
@@ -2280,7 +2344,12 @@ private fun SearchScreen(
                     Text(error, color = Color(0xFFFF7A7A), fontSize = 13.sp, modifier = Modifier.padding(16.dp))
                 }
             } else if (onlineResults.isNotEmpty()) {
-                item(key = "yt_res_head") { SectionHeader("YouTube Music (${onlineResults.size})") }
+                val resTitle = when (searchScope) {
+                    SearchScope.ALL -> "YouTube & YT Music (${onlineResults.size})"
+                    SearchScope.YT_MUSIC -> "YouTube Music (${onlineResults.size})"
+                    SearchScope.YOUTUBE -> "YouTube Video (${onlineResults.size})"
+                }
+                item(key = "yt_res_head") { SectionHeader(resTitle) }
                 items(onlineResults, key = { "sy:${it.id}" }) { track ->
                     TrackRow(
                         track = track,
@@ -2291,6 +2360,49 @@ private fun SearchScreen(
                         onToggleLike = { onToggleLike(track) },
                         onDislike = { onDislike(track) },
                     )
+                }
+                if (hiddenDislikedCount > 0) {
+                    item(key = "hidden_disliked_note") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 10.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.White.copy(alpha = 0.06f))
+                                .clickable(onClick = onOpenDislikedSettings)
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Đã ẩn $hiddenDislikedCount bài trong danh sách Nhạc ẩn",
+                                color = OledColors.TextSecondary,
+                                fontSize = 12.sp,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = "Xem lại",
+                                color = OledColors.Accent,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
+                }
+            } else if (query.isNotBlank() && !showSuggestions && hiddenDislikedCount > 0) {
+                item(key = "only_hidden_disliked") {
+                    TextButton(
+                        onClick = onOpenDislikedSettings,
+                        modifier = Modifier.padding(16.dp),
+                    ) {
+                        Text(
+                            text = "Có $hiddenDislikedCount bài khớp nhưng đang nằm trong Nhạc ẩn — bấm để khôi phục",
+                            color = OledColors.Accent,
+                            fontSize = 13.sp,
+                        )
+                    }
                 }
             }
         }

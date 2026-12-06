@@ -456,9 +456,15 @@ class InnerTubeParserTest {
             durationSec = 214,
             rtSec = 0.6f,
         )
-        assertTrue(pbUrl.startsWith("https://music.youtube.com/api/stats/playback?"))
+        assertTrue(pbUrl.startsWith("https://www.youtube.com/api/stats/playback?"))
         assertTrue(pbUrl.contains("cmt=0.000&rt=0.600"))
         assertEquals(1, Regex("len=").findAll(pbUrl).count())
+        val ptUrl = YouTubeWatchSync.buildPtrackingUrl(
+            baseUrl = "https://www.youtube.com/ptracking?ei=abc&plid=xyz",
+            videoId = "dQw4w9WgXcQ",
+            cpn = "AbCdEfGhIjKlMnOp",
+        )
+        assertTrue(ptUrl.contains("html5=1&video_id=dQw4w9WgXcQ&cpn=AbCdEfGhIjKlMnOp"))
         val wtUrl = YouTubeWatchSync.buildWatchtimeUrl(
             baseUrl = YouTubeWatchSync.normalizeStatsHost("https://s.youtube.com/api/stats/watchtime?docid=dQw4w9WgXcQ"),
             cpn = "AbCdEfGhIjKlMnOp",
@@ -468,8 +474,78 @@ class InnerTubeParserTest {
             playing = true,
             rtSec = 31.0f,
         )
-        assertTrue(wtUrl.startsWith("https://music.youtube.com/api/stats/watchtime?"))
+        assertTrue(wtUrl.startsWith("https://www.youtube.com/api/stats/watchtime?"))
         assertTrue(wtUrl.contains("st=0.000&et=30.500&cmt=30.500&rt=31.000&len=212&state=playing"))
+
+        // Trích playbackTracking + LOGGED_IN trực tiếp từ HTML https://www.youtube.com/watch?v=...
+        val sampleWatchHtml = """
+            "LOGGED_IN":true,"INNERTUBE_CLIENT_VERSION":"2.20261203.03.00","VISITOR_DATA":"CgtTestVis",
+            "videostatsPlaybackUrl":{"baseUrl":"https://s.youtube.com/api/stats/playback?docid=FN7ALfpGxiI\u0026ei=e1\u0026len=279"},
+            "videostatsWatchtimeUrl":{"baseUrl":"https://s.youtube.com/api/stats/watchtime?docid=FN7ALfpGxiI\u0026ei=e1\u0026len=279"},
+            "ptrackingUrl":{"baseUrl":"https://www.youtube.com/ptracking?ei=e1\u0026plid=p1"}
+        """.trimIndent()
+        val parsedWatch = YouTubeWatchSync.parseWatchPageTracking(sampleWatchHtml)
+        assertEquals(true, parsedWatch?.loggedIn)
+        assertEquals("2.20261203.03.00", parsedWatch?.clientVersion)
+        assertEquals("CgtTestVis", parsedWatch?.visitorData)
+        assertEquals("https://s.youtube.com/api/stats/playback?docid=FN7ALfpGxiI&ei=e1&len=279", parsedWatch?.playbackUrl)
+        assertEquals("https://www.youtube.com/ptracking?ei=e1&plid=p1", parsedWatch?.ptrackingUrl)
+        val expiredWatch = YouTubeWatchSync.parseWatchPageTracking("""{"LOGGED_IN":false}""")
+        assertEquals(false, expiredWatch?.loggedIn)
+
+        // Kiểm tra đọc thẻ Kết quả hàng đầu (musicCardShelfRenderer) + tìm video YouTube thường (videoRenderer) + gộp xen kẽ
+        val cardShelfJson = JSONObject(
+            """
+            {
+              "musicCardShelfRenderer": {
+                "title": { "runs": [{ "text": "Cắt Đôi Nỗi Sầu (Lofi Ver)" }] },
+                "subtitle": { "runs": [{ "text": "Video" }, { "text": " • " }, { "text": "NH4T Lofi" }, { "text": " • " }, { "text": "3:02" }] },
+                "onTap": { "watchEndpoint": { "videoId": "dpUiDBQN06c" } }
+              }
+            }
+            """.trimIndent()
+        )
+        val cardTracks = InnerTubeClient.parseTracksFromNode(cardShelfJson)
+        assertEquals(1, cardTracks.size)
+        assertEquals("dpUiDBQN06c", cardTracks.first().id)
+        assertEquals("NH4T Lofi", cardTracks.first().artist)
+        assertEquals(182, cardTracks.first().durationSec)
+
+        val ytWebSearchJson = JSONObject(
+            """
+            {
+              "contents": [
+                {
+                  "videoRenderer": {
+                    "videoId": "8HcXhiUx8Fg",
+                    "title": { "runs": [{ "text": "0.1 in the end - KIDDI (Slowed)" }] },
+                    "ownerText": { "runs": [{ "text": "KIDDI Official" }] },
+                    "lengthText": { "simpleText": "2:45" }
+                  }
+                },
+                {
+                  "videoRenderer": {
+                    "videoId": "live1234567",
+                    "title": { "runs": [{ "text": "24/7 Lofi Livestream" }] },
+                    "ownerText": { "runs": [{ "text": "Lofi Girl" }] }
+                  }
+                }
+              ]
+            }
+            """.trimIndent()
+        )
+        val ytWebTracks = InnerTubeClient.parseYouTubeVideoRenderers(ytWebSearchJson)
+        assertEquals(1, ytWebTracks.size)
+        assertEquals("8HcXhiUx8Fg", ytWebTracks.first().id)
+        assertEquals("KIDDI Official", ytWebTracks.first().artist)
+        assertEquals(165, ytWebTracks.first().durationSec)
+
+        val mergedSearch = InnerTubeClient.mergeSearchResults(
+            ytmAll = listOf(Track("top1", "Top", "A")),
+            ytmSongs = listOf(Track("song1", "S1", "A"), Track("song2", "S2", "A")),
+            ytVideos = listOf(Track("vidA", "V1", "B"), Track("song1", "S1 dup", "A")),
+        )
+        assertEquals(listOf("top1", "song1", "vidA", "song2"), mergedSearch.map { it.id })
         val mergedCk = YouTubeWatchSync.mergeCookies("SID=1; SAPISID=old", "SAPISID=new; HSID=2")
         assertEquals("new", YouTubeWatchSync.extractSapisid(mergedCk))
         assertTrue(YouTubeWatchSync.isValidSpotifyCookie("sp_dc=AQD123; sp_t=xyz"))

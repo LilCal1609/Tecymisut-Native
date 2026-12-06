@@ -259,6 +259,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onConnectYouTube: () -> Unit,
     onToggleYouTubeSync: (Boolean) -> Unit,
+    onCheckYouTubeHistory: () -> Unit,
     onDisconnectYouTube: () -> Unit,
     onConnectSpotify: () -> Unit,
     onDisconnectSpotify: () -> Unit,
@@ -933,6 +934,57 @@ fun SettingsScreen(
                                 if (ytSyncState.connected) {
                                     TextButton(onClick = onDisconnectYouTube) {
                                         Text("Ngắt", color = Color(0xFFFF7A7A), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                                    }
+                                }
+                            }
+                            if (ytSyncState.connected) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color.White.copy(alpha = 0.06f))
+                                        .clickable(enabled = !ytSyncState.checkingHistory) { onCheckYouTubeHistory() }
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = if (ytSyncState.checkingHistory) "Đang đọc Lịch sử xem YouTube..." else "Kiểm tra bài trong Lịch sử YouTube ngay",
+                                        color = OledColors.Accent,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    if (ytSyncState.checkingHistory) {
+                                        CircularProgressIndicator(color = OledColors.Accent, strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
+                                    }
+                                }
+                                if (ytSyncState.recentHistoryTitles.isNotEmpty()) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(Color.Black.copy(alpha = 0.28f))
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                                    ) {
+                                        Text(
+                                            text = "Lịch sử YouTube gần nhất (trực tiếp từ tài khoản YT):",
+                                            color = OledColors.Accent,
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                        ytSyncState.recentHistoryTitles.forEachIndexed { idx, t ->
+                                            Text(
+                                                text = "${idx + 1}. $t",
+                                                color = OledColors.TextPrimary,
+                                                fontSize = 11.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
                                     }
                                 }
                             }

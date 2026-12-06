@@ -8,6 +8,12 @@ enum class TrackSource {
     COMMUNITY,
 }
 
+enum class SearchScope(val label: String) {
+    ALL("Tất cả"),
+    YT_MUSIC("YT Music"),
+    YOUTUBE("YouTube"),
+}
+
 enum class UiStyle(val label: String, val desc: String) {
     DEFAULT("Mặc định (OLED)", "Nền đen thuần OLED tối giản, tiết kiệm pin"),
     LIQUID_GLASS("Liquid Glass", "Kính mờ dễ đọc, viền bắt sáng & nền loang màu"),
