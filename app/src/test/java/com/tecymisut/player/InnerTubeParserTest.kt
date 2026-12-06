@@ -632,6 +632,9 @@ class InnerTubeParserTest {
                 landscapeStyle = LandscapePlayerStyle.MINIMAL_ZEN,
                 landscapeLyricsOnLeft = true,
                 smoothEndFade = false,
+                avatarFrame = com.tecymisut.player.model.AvatarFrame.GOLD_ROYAL,
+                nameEffect = com.tecymisut.player.model.NameEffect.CYBER,
+                selectedTitleId = com.tecymisut.player.model.ProfileTitle.NIGHT_OWL.id,
             ),
         )
         val decoded = LibraryStore.decodeSnapshot(LibraryStore.encodeSnapshot(snap))
@@ -640,5 +643,73 @@ class InnerTubeParserTest {
         assertEquals(LandscapePlayerStyle.MINIMAL_ZEN, decoded.profile.landscapeStyle)
         assertTrue(decoded.profile.landscapeLyricsOnLeft)
         assertEquals(false, decoded.profile.smoothEndFade)
+        assertEquals(com.tecymisut.player.model.AvatarFrame.GOLD_ROYAL, decoded.profile.avatarFrame)
+        assertEquals(com.tecymisut.player.model.NameEffect.CYBER, decoded.profile.nameEffect)
+        assertEquals(com.tecymisut.player.model.ProfileTitle.NIGHT_OWL.id, decoded.profile.selectedTitleId)
+
+        // Khung AVT, hiệu ứng tên, danh hiệu & hồ sơ công khai + Chat chỉ chia sẻ nhạc
+        assertTrue(com.tecymisut.player.model.AvatarFrame.EMERALD_NEON.isUnlocked(0))
+        assertEquals(false, com.tecymisut.player.model.AvatarFrame.GOLD_ROYAL.isUnlocked(120 * 60))
+        assertTrue(com.tecymisut.player.model.AvatarFrame.GOLD_ROYAL.isUnlocked(180 * 60))
+        assertEquals(false, com.tecymisut.player.model.NameEffect.RAINBOW_FLOW.isUnlocked(600))
+        assertTrue(com.tecymisut.player.model.NameEffect.RAINBOW_FLOW.isUnlocked(900 * 60))
+
+        val titles = com.tecymisut.player.model.ProfileCosmetics.unlockedTitles(
+            totalListenSec = 40_000,
+            nightSeconds = 2_400,
+            maxSingleTrackPlays = 12,
+            uniqueTracks = 35,
+            maxArtistPlays = 18,
+            likedCount = 25,
+            collectionCount = 1,
+        )
+        assertTrue(com.tecymisut.player.model.ProfileTitle.NEWBIE in titles)
+        assertTrue(com.tecymisut.player.model.ProfileTitle.MUSIC_LOVER in titles)
+        assertTrue(com.tecymisut.player.model.ProfileTitle.GRINDER in titles)
+        assertEquals(false, com.tecymisut.player.model.ProfileTitle.LEGEND in titles)
+        assertTrue(com.tecymisut.player.model.ProfileTitle.NIGHT_OWL in titles)
+        assertTrue(com.tecymisut.player.model.ProfileTitle.LOYAL_HEART in titles)
+        assertTrue(com.tecymisut.player.model.ProfileTitle.EXPLORER in titles)
+        assertTrue(com.tecymisut.player.model.ProfileTitle.SUPER_FAN in titles)
+        assertTrue(com.tecymisut.player.model.ProfileTitle.COLLECTOR in titles)
+
+        val showcase = com.tecymisut.player.model.PublicProfileShowcase(
+            userId = "u123",
+            friendCode = "USR#U123",
+            displayName = "Cal",
+            avatarUrl = "https://img/a.jpg",
+            cardColorHex = 0xFF281B3E,
+            avatarFrame = com.tecymisut.player.model.AvatarFrame.ETERNAL_FLAME,
+            nameEffect = com.tecymisut.player.model.NameEffect.GOLD_SHIMMER,
+            titleId = com.tecymisut.player.model.ProfileTitle.GRINDER.id,
+            totalSeconds = 40_000L,
+            monthSeconds = 12_000L,
+            totalPlays = 95,
+            topTracks = listOf(com.tecymisut.player.model.TrackStat("t1", "Đêm Khuya", "tlinh", "https://img/t1", 12, 2800)),
+            topArtists = listOf(com.tecymisut.player.model.ArtistStat("tlinh", 18, 4200, "https://img/t1")),
+        )
+        val scJson = SocialClient.encodePublicProfileShowcase(showcase)
+        val scDecoded = SocialClient.decodePublicProfileShowcase("u123", "USR#U123", "Cal", null, scJson)
+        assertEquals(com.tecymisut.player.model.AvatarFrame.ETERNAL_FLAME, scDecoded.avatarFrame)
+        assertEquals(com.tecymisut.player.model.NameEffect.GOLD_SHIMMER, scDecoded.nameEffect)
+        assertEquals(com.tecymisut.player.model.ProfileTitle.GRINDER.id, scDecoded.titleId)
+        assertEquals(0xFF281B3E, scDecoded.cardColorHex)
+        assertEquals(1, scDecoded.topTracks.size)
+        assertEquals("Đêm Khuya", scDecoded.topTracks.first().title)
+        assertEquals(1, scDecoded.topArtists.size)
+        assertEquals("tlinh", scDecoded.topArtists.first().artist)
+        assertEquals(SocialClient.showcaseFingerprint(showcase), SocialClient.showcaseFingerprint(scDecoded))
+
+        val chatArr = org.json.JSONArray(
+            """[
+                {"id":"p1","sender_id":"u1","receiver_id":"__profile__","item_kind":"profile_showcase","title":"Cal","subtitle":"","note":"fp_1","payload":{"avatarFrame":"GOLD_ROYAL"},"created_at":"2026-12-07T00:00:00Z"},
+                {"id":"m1","sender_id":"u1","receiver_id":"u2","sender_name":"Cal","item_kind":"bài hát","title":"Đêm Khuya","subtitle":"tlinh","note":"🌙 Đêm khuya","payload":{"tracks":[{"id":"t1","title":"Đêm Khuya","artist":"tlinh","durationSec":200,"source":"YOUTUBE"}]},"created_at":"2026-12-07T00:05:00Z"}
+            ]"""
+        )
+        val parsedChat = SocialClient.parseMusicChatRows(chatArr)
+        assertEquals(1, parsedChat.size)
+        assertEquals("m1", parsedChat.first().id)
+        assertEquals("🌙 Đêm khuya", parsedChat.first().note)
+        assertEquals("t1", parsedChat.first().tracks.first().id)
     }
 }

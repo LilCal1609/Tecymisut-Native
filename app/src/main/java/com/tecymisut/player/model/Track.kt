@@ -200,6 +200,145 @@ data class LeaderboardEntry(
     val monthKey: String,
     val totalPlays: Int,
     val topArtist: String? = null,
+    val avatarFrame: AvatarFrame = AvatarFrame.NONE,
+    val nameEffect: NameEffect = NameEffect.DEFAULT,
+    val titleId: String? = null,
+    val cardColorHex: Long = 0xFF142E27,
+)
+
+enum class AvatarFrame(
+    val label: String,
+    val unlockHint: String,
+    val minListenMin: Int,
+    val colors: List<Long>,
+    val animated: Boolean = false,
+) {
+    NONE("Mặc định", "Miễn phí", 0, listOf(0x33FFFFFF), false),
+    EMERALD_NEON("Lục bảo Neon", "Miễn phí", 0, listOf(0xFF1ED760, 0xFF00E5FF), false),
+    SAKURA_GLOW("Anh đào", "Miễn phí", 0, listOf(0xFFFF6B9D, 0xFFFFB6C1), false),
+    CYBER_PULSE("Sóng Cyber", "Nghe 30 phút", 30, listOf(0xFF9B5DE5, 0xFF00F5D4, 0xFF7B2CBF), true),
+    GOLD_ROYAL("Hoàng Kim", "Nghe 3 giờ", 180, listOf(0xFFFFD54F, 0xFFFF8F00, 0xFFFFF59D), true),
+    ETERNAL_FLAME("Lửa Bất Diệt", "Nghe 10 giờ", 600, listOf(0xFFFF3D00, 0xFFFFAB00, 0xFFFF1744), true),
+    RAINBOW_HALO("Hào Quang 7 Sắc", "Nghe 25 giờ", 1500, listOf(0xFFFF4D6D, 0xFFFFC300, 0xFF1ED760, 0xFF00BBF9, 0xFF9B5DE5), true);
+
+    fun isUnlocked(totalListenSec: Int): Boolean = totalListenSec >= minListenMin * 60
+}
+
+enum class NameEffect(
+    val label: String,
+    val unlockHint: String,
+    val minListenMin: Int,
+    val colors: List<Long>,
+    val animated: Boolean = false,
+) {
+    DEFAULT("Trắng sáng", "Miễn phí", 0, listOf(0xFFFFFFFF), false),
+    EMERALD("Ngọc lục bảo", "Miễn phí", 0, listOf(0xFF1ED760, 0xFF69F0AE), false),
+    SUNSET("Hoàng hôn", "Miễn phí", 0, listOf(0xFFFF758C, 0xFFFFB199), false),
+    CYBER("Tím Neon", "Nghe 15 phút", 15, listOf(0xFF00F5D4, 0xFFB388FF, 0xFF00E5FF), true),
+    GOLD_SHIMMER("Ánh kim", "Nghe 2 giờ", 120, listOf(0xFFFFE082, 0xFFFFB300, 0xFFFFF8E1), true),
+    RAINBOW_FLOW("Cầu vồng trôi", "Nghe 15 giờ", 900, listOf(0xFFFF595E, 0xFFFFCA3A, 0xFF8AC926, 0xFF1982C4, 0xFF9B5DE5), true);
+
+    fun isUnlocked(totalListenSec: Int): Boolean = totalListenSec >= minListenMin * 60
+}
+
+enum class ProfileTitle(
+    val id: String,
+    val badge: String,
+    val icon: String,
+    val colorHex: Long,
+    val requirement: String,
+) {
+    NEWBIE("newbie", "Tân Binh Giai Điệu", "🎵", 0xFF7DD3FC, "Mở sẵn cho mọi thành viên"),
+    MUSIC_LOVER("music_lover", "Tín Đồ Âm Nhạc", "🎧", 0xFF1ED760, "Nghe tích luỹ từ 1 giờ trở lên"),
+    GRINDER("grinder", "Chiến Thần Cày Nhạc", "⚡", 0xFFFFB300, "Nghe tích luỹ từ 10 giờ trở lên"),
+    LEGEND("legend", "Huyền Thoại Thính Giả", "👑", 0xFFFFD54F, "Nghe tích luỹ từ 50 giờ trở lên"),
+    IMMORTAL("immortal", "Bậc Thầy Bất Tử", "🔥", 0xFFFF5252, "Nghe tích luỹ từ 150 giờ trở lên"),
+    NIGHT_OWL("night_owl", "Cú Đêm Sâu Lắng", "🌙", 0xFFA78BFA, "Nghe từ 30 phút khung đêm (22h–04h)"),
+    LOYAL_HEART("loyal_heart", "Kẻ Chung Tình", "💘", 0xFFF472B6, "Nghe lặp 1 bài từ 10 lượt trở lên"),
+    EXPLORER("explorer", "Nhà Thám Hiểm", "🧭", 0xFF34D399, "Khám phá từ 30 bài hát khác nhau"),
+    SUPER_FAN("super_fan", "Fan Cứng Chính Hiệu", "🌟", 0xFFFBBF24, "Nghe 1 nghệ sĩ từ 15 lượt trở lên"),
+    COLLECTOR("collector", "Sưu Tầm Gia", "💎", 0xFF38BDF8, "Thích 20+ bài hoặc lưu 2+ playlist/tuyển tập");
+
+    companion object {
+        fun byId(id: String?): ProfileTitle? = entries.firstOrNull { it.id == id }
+    }
+}
+
+object ProfileCosmetics {
+    fun unlockedTitles(
+        totalListenSec: Int,
+        nightSeconds: Int,
+        maxSingleTrackPlays: Int,
+        uniqueTracks: Int,
+        maxArtistPlays: Int,
+        likedCount: Int,
+        collectionCount: Int,
+    ): Set<ProfileTitle> = buildSet {
+        add(ProfileTitle.NEWBIE)
+        if (totalListenSec >= 3600) add(ProfileTitle.MUSIC_LOVER)
+        if (totalListenSec >= 36_000) add(ProfileTitle.GRINDER)
+        if (totalListenSec >= 180_000) add(ProfileTitle.LEGEND)
+        if (totalListenSec >= 540_000) add(ProfileTitle.IMMORTAL)
+        if (nightSeconds >= 1800) add(ProfileTitle.NIGHT_OWL)
+        if (maxSingleTrackPlays >= 10) add(ProfileTitle.LOYAL_HEART)
+        if (uniqueTracks >= 30) add(ProfileTitle.EXPLORER)
+        if (maxArtistPlays >= 15) add(ProfileTitle.SUPER_FAN)
+        if (likedCount >= 20 || collectionCount >= 2) add(ProfileTitle.COLLECTOR)
+    }
+
+    fun unlockedTitlesFor(
+        recap: RecapSummary,
+        likedCount: Int,
+        collectionCount: Int,
+    ): Set<ProfileTitle> = unlockedTitles(
+        totalListenSec = recap.totalSeconds,
+        nightSeconds = recap.timeOfDaySeconds.getOrElse(3) { 0 },
+        maxSingleTrackPlays = recap.topTracks.maxOfOrNull { it.playCount } ?: 0,
+        uniqueTracks = recap.uniqueTracks,
+        maxArtistPlays = recap.topArtists.maxOfOrNull { it.playCount } ?: 0,
+        likedCount = likedCount,
+        collectionCount = collectionCount,
+    )
+}
+
+@Immutable
+data class PublicProfileShowcase(
+    val userId: String,
+    val friendCode: String,
+    val displayName: String,
+    val avatarUrl: String? = null,
+    val cardColorHex: Long = 0xFF142E27,
+    val avatarFrame: AvatarFrame = AvatarFrame.NONE,
+    val nameEffect: NameEffect = NameEffect.DEFAULT,
+    val titleId: String? = null,
+    val totalSeconds: Long = 0L,
+    val monthSeconds: Long = 0L,
+    val totalPlays: Int = 0,
+    val topTracks: List<TrackStat> = emptyList(),
+    val topArtists: List<ArtistStat> = emptyList(),
+)
+
+@Immutable
+data class MusicChatMessage(
+    val id: String,
+    val senderId: String,
+    val receiverId: String,
+    val senderName: String,
+    val itemKind: String,
+    val title: String,
+    val subtitle: String,
+    val note: String,
+    val tracks: List<Track>,
+    val createdAtMs: Long = 0L,
+)
+
+val MUSIC_CHAT_VIBES: List<String> = listOf(
+    "🔥 Cuốn lắm",
+    "🌙 Đêm khuya",
+    "🎧 Tặng bạn",
+    "💔 Suy quá",
+    "⚡ Lên nhạc",
+    "☕ Chill nhẹ",
 )
 
 @Immutable
@@ -245,6 +384,9 @@ data class UserProfile(
     val landscapeLyricsOnLeft: Boolean = false,
     val smoothEndFade: Boolean = true,
     val profileCardColorHex: Long = 0xFF142E27,
+    val avatarFrame: AvatarFrame = AvatarFrame.NONE,
+    val nameEffect: NameEffect = NameEffect.DEFAULT,
+    val selectedTitleId: String? = ProfileTitle.NEWBIE.id,
     val audioLab: AudioLabSettings = AudioLabSettings(),
 )
 

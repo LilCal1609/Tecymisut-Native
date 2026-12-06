@@ -5,11 +5,14 @@ import android.net.Uri
 import com.tecymisut.player.model.AppLanguage
 import com.tecymisut.player.model.ArtistStat
 import com.tecymisut.player.model.AudioLabSettings
+import com.tecymisut.player.model.AvatarFrame
 import com.tecymisut.player.model.ClockStyle
 import com.tecymisut.player.model.LandscapePlayerStyle
 import com.tecymisut.player.model.LinkedCollection
 import com.tecymisut.player.model.ListenEvent
+import com.tecymisut.player.model.NameEffect
 import com.tecymisut.player.model.NotifArtStyle
+import com.tecymisut.player.model.ProfileTitle
 import com.tecymisut.player.model.RecapMonthKey
 import com.tecymisut.player.model.RecapPeriod
 import com.tecymisut.player.model.RecapSummary
@@ -213,6 +216,24 @@ class LibraryStore(private val context: Context) {
         val cur = _state.value
         if (cur.profile.profileCardColorHex == colorHex) return
         commit(cur.copy(profile = cur.profile.copy(profileCardColorHex = colorHex)))
+    }
+
+    fun updateAvatarFrame(frame: AvatarFrame) {
+        val cur = _state.value
+        if (cur.profile.avatarFrame == frame) return
+        commit(cur.copy(profile = cur.profile.copy(avatarFrame = frame)))
+    }
+
+    fun updateNameEffect(effect: NameEffect) {
+        val cur = _state.value
+        if (cur.profile.nameEffect == effect) return
+        commit(cur.copy(profile = cur.profile.copy(nameEffect = effect)))
+    }
+
+    fun updateSelectedTitle(titleId: String?) {
+        val cur = _state.value
+        if (cur.profile.selectedTitleId == titleId) return
+        commit(cur.copy(profile = cur.profile.copy(selectedTitleId = titleId)))
     }
 
     fun updateAudioLab(lab: AudioLabSettings) {
@@ -484,7 +505,10 @@ class LibraryStore(private val context: Context) {
                 landscapeStyle = lp.landscapeStyle,
                 landscapeLyricsOnLeft = lp.landscapeLyricsOnLeft,
                 smoothEndFade = lp.smoothEndFade,
-                profileCardColorHex = lp.profileCardColorHex,
+                profileCardColorHex = if (lp.profileCardColorHex == 0xFF142E27 && cp.profileCardColorHex != 0xFF142E27) cp.profileCardColorHex else lp.profileCardColorHex,
+                avatarFrame = if (lp.avatarFrame == AvatarFrame.NONE && cp.avatarFrame != AvatarFrame.NONE) cp.avatarFrame else lp.avatarFrame,
+                nameEffect = if (lp.nameEffect == NameEffect.DEFAULT && cp.nameEffect != NameEffect.DEFAULT) cp.nameEffect else lp.nameEffect,
+                selectedTitleId = if ((lp.selectedTitleId.isNullOrBlank() || lp.selectedTitleId == ProfileTitle.NEWBIE.id) && !cp.selectedTitleId.isNullOrBlank() && cp.selectedTitleId != ProfileTitle.NEWBIE.id) cp.selectedTitleId else lp.selectedTitleId,
                 audioLab = lp.audioLab,
             ),
             listenEvents = mergedEvents,
@@ -604,6 +628,9 @@ class LibraryStore(private val context: Context) {
                 .put("landscapeLyricsOnLeft", snapshot.profile.landscapeLyricsOnLeft)
                 .put("smoothEndFade", snapshot.profile.smoothEndFade)
                 .put("profileCardColorHex", snapshot.profile.profileCardColorHex)
+                .put("avatarFrame", snapshot.profile.avatarFrame.name)
+                .put("nameEffect", snapshot.profile.nameEffect.name)
+                .put("selectedTitleId", snapshot.profile.selectedTitleId ?: JSONObject.NULL)
                 .put("audioLab", labJson)
 
             val playlistsArr = JSONArray().apply {
@@ -648,6 +675,10 @@ class LibraryStore(private val context: Context) {
                 val clock = runCatching { ClockStyle.valueOf(profObj.optString("clockStyle")) }.getOrDefault(ClockStyle.DIGITAL)
                 val notifStyle = runCatching { NotifArtStyle.valueOf(profObj.optString("notifArtStyle")) }.getOrDefault(NotifArtStyle.NORMAL)
                 val landStyle = runCatching { LandscapePlayerStyle.valueOf(profObj.optString("landscapeStyle")) }.getOrDefault(LandscapePlayerStyle.STANDARD)
+                val avatarFrame = runCatching { AvatarFrame.valueOf(profObj.optString("avatarFrame")) }.getOrDefault(AvatarFrame.NONE)
+                val nameEffect = runCatching { NameEffect.valueOf(profObj.optString("nameEffect")) }.getOrDefault(NameEffect.DEFAULT)
+                val selectedTitleId = profObj.optString("selectedTitleId").takeIf { it.isNotBlank() && it != "null" }
+                    ?: if (profObj.has("selectedTitleId")) null else ProfileTitle.NEWBIE.id
                 val labObj = profObj.optJSONObject("audioLab")
                 val lab = if (labObj != null) {
                     val bandsArr = labObj.optJSONArray("bandLevels")
@@ -682,6 +713,9 @@ class LibraryStore(private val context: Context) {
                     landscapeLyricsOnLeft = profObj.optBoolean("landscapeLyricsOnLeft", false),
                     smoothEndFade = profObj.optBoolean("smoothEndFade", true),
                     profileCardColorHex = profObj.optLong("profileCardColorHex", 0xFF142E27),
+                    avatarFrame = avatarFrame,
+                    nameEffect = nameEffect,
+                    selectedTitleId = selectedTitleId,
                     audioLab = lab,
                 )
             } else UserProfile()

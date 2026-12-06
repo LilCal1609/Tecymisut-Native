@@ -1292,6 +1292,7 @@ fun FullPlayerSheet(
                         isPlaying = playback.isPlaying,
                         onSeek = onSeek,
                         onChangeLyricsOffset = onChangeLyricsOffset,
+                        showOffsetBar = false,
                     )
                 }
             }
@@ -2030,6 +2031,7 @@ private fun SyncedLyricsPanel(
     isPlaying: Boolean,
     onSeek: (Long) -> Unit,
     onChangeLyricsOffset: (Long) -> Unit,
+    showOffsetBar: Boolean = true,
 ) {
     if (lyricsState.loading) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -2175,8 +2177,8 @@ private fun SyncedLyricsPanel(
         }
         }
 
-        // Thanh chỉnh nhịp lời nhanh 1 chạm (-0.5s / Đặt lại / +0.5s) cho MV có intro lệch
-        if (data.synced) {
+        // Thanh chỉnh nhịp lời nhanh 1 chạm (-0.5s / Đặt lại / +0.5s) chỉ hiện ở màn hình dọc để không che lời khi xoay ngang
+        if (data.synced && showOffsetBar) {
             val offsetSecLabel = remember(lyricsOffsetMs) {
                 if (lyricsOffsetMs == 0L) "Nhịp chuẩn"
                 else String.format("%+.1fs", lyricsOffsetMs / 1000f)

@@ -145,12 +145,16 @@ import com.tecymisut.player.data.SupabaseSync
 import com.tecymisut.player.model.AlbumItem
 import com.tecymisut.player.model.ClockStyle
 import com.tecymisut.player.model.CommunityUpload
+import com.tecymisut.player.model.FriendEntry
 import com.tecymisut.player.model.GENRE_QUERIES
 import com.tecymisut.player.model.HomeSection
 import com.tecymisut.player.model.LinkedCollection
 import com.tecymisut.player.model.MOOD_CARDS
 import com.tecymisut.player.model.MoodCard
 import com.tecymisut.player.model.MusicPlatform
+import com.tecymisut.player.model.ProfileCosmetics
+import com.tecymisut.player.model.ProfileTitle
+import com.tecymisut.player.model.PublicProfileShowcase
 import com.tecymisut.player.model.RecapPeriod
 import com.tecymisut.player.model.SearchScope
 import com.tecymisut.player.model.Track
@@ -233,13 +237,28 @@ fun AppRoot(
         if (biometricUnlockSignal > 0) appUnlocked = true
     }
 
-    // Cập nhật danh bạ bạn bè & bảng xếp hạng thời lượng nghe lên Supabase ngay khi có phiên Google
-    LaunchedEffect(cloud.session?.userId, library.profile.name, library.profile.avatarPath, library.listenEvents.size) {
+    // Cập nhật danh bạ bạn bè, bảng xếp hạng & hồ sơ công khai (khung AVT, hiệu ứng tên, danh hiệu, Top 3) lên Supabase
+    LaunchedEffect(
+        cloud.session?.userId,
+        library.profile.name,
+        library.profile.avatarPath,
+        library.profile.profileCardColorHex,
+        library.profile.avatarFrame,
+        library.profile.nameEffect,
+        library.profile.selectedTitleId,
+        library.listenEvents.size,
+    ) {
         val s = cloud.session ?: return@LaunchedEffect
         val avatar = library.profile.avatarPath?.takeIf { it.startsWith("http", ignoreCase = true) } ?: s.avatarUrl
         SocialClient.syncDirectoryEntry(s, library.profile.name, avatar)
         val allRecap = LibraryStore.buildRecap(library.listenEvents, RecapPeriod.ALL)
         val monthRecap = LibraryStore.buildRecap(library.listenEvents, RecapPeriod.MONTH)
+        val unlockedTitles = ProfileCosmetics.unlockedTitlesFor(
+            recap = allRecap,
+            likedCount = library.liked.size,
+            collectionCount = library.playlists.size + library.linkedCollections.size,
+        )
+        val validTitleId = ProfileTitle.byId(library.profile.selectedTitleId)?.takeIf { it in unlockedTitles }?.id
         SocialClient.syncListeningStats(
             session = s,
             displayName = library.profile.name,
@@ -248,6 +267,24 @@ fun AppRoot(
             monthSeconds = monthRecap.totalSeconds.toLong(),
             totalPlays = allRecap.totalPlays,
             topArtist = allRecap.topArtists.firstOrNull()?.artist,
+        )
+        SocialClient.syncPublicProfileShowcase(
+            session = s,
+            showcase = PublicProfileShowcase(
+                userId = s.userId,
+                friendCode = SocialClient.friendCodeOf(s.userId),
+                displayName = library.profile.name.ifBlank { s.displayName.ifBlank { "Member" } },
+                avatarUrl = avatar,
+                cardColorHex = library.profile.profileCardColorHex,
+                avatarFrame = library.profile.avatarFrame,
+                nameEffect = library.profile.nameEffect,
+                titleId = validTitleId,
+                totalSeconds = allRecap.totalSeconds.toLong(),
+                monthSeconds = monthRecap.totalSeconds.toLong(),
+                totalPlays = allRecap.totalPlays,
+                topTracks = allRecap.topTracks.take(3),
+                topArtists = allRecap.topArtists.take(3),
+            ),
         )
     }
 
@@ -259,6 +296,7 @@ fun AppRoot(
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var communityOpen by rememberSaveable { mutableStateOf(false) }
     var friendsOpen by rememberSaveable { mutableStateOf(false) }
+    var pendingChatFriend by remember { mutableStateOf<FriendEntry?>(null) }
     var audioLabOpen by rememberSaveable { mutableStateOf(false) }
     var artistPageName by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -917,6 +955,9 @@ fun AppRoot(
                             libraryStore.removeTrackFromCollection(srcUrl, tr.id)
                             playerController.removeTrackFromActiveQueue(tr.id)
                         },
+                        onDeleteCollection = { srcUrl ->
+                            libraryStore.removeLinkedCollection(srcUrl)
+                        },
                         onSharePlaylist = { kind, title, sub, tracks ->
                             shareTarget = SharePayload(kind, title, sub, tracks)
                         },
@@ -933,6 +974,14 @@ fun AppRoot(
                         onPickAvatar = onPickAvatar,
                         onRename = { libraryStore.updateProfileName(it) },
                         onChangeProfileCardColor = { libraryStore.updateProfileCardColor(it) },
+                        onChangeAvatarFrame = { libraryStore.updateAvatarFrame(it) },
+                        onChangeNameEffect = { libraryStore.updateNameEffect(it) },
+                        onChangeTitle = { libraryStore.updateSelectedTitle(it) },
+                        onPlayTrack = { t, list ->
+                            val resolvedList = list.map { item -> localTracks.firstOrNull { it.id == item.id } ?: item }
+                            val resolved = resolvedList.firstOrNull { it.id == t.id } ?: (localTracks.firstOrNull { it.id == t.id } ?: t)
+                            playerController.playTrack(resolved, resolvedList, QueueOrigin.PLAYLIST, "Top 3 Hồ sơ")
+                        },
                         onEditGenres = { editingGenres = true },
                         onOpenRecap = { recapOpen = true },
                         onOpenLeaderboard = { leaderboardOpen = true },
@@ -1136,9 +1185,13 @@ fun AppRoot(
                 exit = if (lowSpec) fadeOut(tween(90)) else slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) { it / 2 } + fadeOut(tween(140)),
             ) {
                 FriendsAndShareScreen(
+                    library = library,
                     session = cloud.session,
                     userName = library.profile.name,
                     avatarUrl = library.profile.avatarPath,
+                    currentTrack = playback.currentTrack,
+                    initialChatFriend = pendingChatFriend,
+                    onConsumeInitialChat = { pendingChatFriend = null },
                     onPlayTracks = { t, list ->
                         playerController.playTrack(t, list, QueueOrigin.PLAYLIST)
                         friendsOpen = false
@@ -1158,6 +1211,15 @@ fun AppRoot(
                     session = cloud.session,
                     onOpenFriends = {
                         leaderboardOpen = false
+                        friendsOpen = true
+                    },
+                    onPlayTracks = { t, list ->
+                        playerController.playTrack(t, list, QueueOrigin.PLAYLIST, "Hồ sơ cộng đồng")
+                        leaderboardOpen = false
+                    },
+                    onOpenChatWith = { friend ->
+                        leaderboardOpen = false
+                        pendingChatFriend = friend
                         friendsOpen = true
                     },
                     onBack = { leaderboardOpen = false },
@@ -2426,6 +2488,7 @@ private fun LibraryScreen(
     onDeletePlaylist: (String) -> Unit,
     onRemoveTrackFromPlaylist: (String, Track) -> Unit,
     onRemoveTrackFromCollection: (String?, Track) -> Unit,
+    onDeleteCollection: (String) -> Unit,
     onSharePlaylist: (String, String, String, List<Track>) -> Unit,
     onPlay: (Track, List<Track>, QueueOrigin, String?) -> Unit,
     onToggleLike: (Track) -> Unit,
@@ -2906,6 +2969,8 @@ private fun LibraryScreen(
 
             LibraryFilter.COLLECTIONS -> {
                 var selectedColUrl by rememberSaveable { mutableStateOf<String?>(null) }
+                var confirmDeleteCol by remember { mutableStateOf<LinkedCollection?>(null) }
+                var showDeleteColPicker by remember { mutableStateOf(false) }
                 if (selectedColUrl != null && library.linkedCollections.none { it.sourceUrl == selectedColUrl }) {
                     selectedColUrl = null
                 }
@@ -2915,6 +2980,73 @@ private fun LibraryScreen(
                     base.filterNot { it.id in library.dislikedIds }
                 }
                 val colQueueLabel = activeCol?.title ?: "Tuyển tập"
+
+                confirmDeleteCol?.let { target ->
+                    AlertDialog(
+                        onDismissRequest = { confirmDeleteCol = null },
+                        containerColor = OledColors.SurfaceElevated,
+                        title = { Text("Xoá tuyển tập?", color = OledColors.TextPrimary, fontWeight = FontWeight.Bold) },
+                        text = {
+                            Text(
+                                "Xoá tuyển tập \"${target.title}\" (${target.tracks.size} bài) khỏi Thư viện? Bạn có thể liên kết nhập lại bất cứ lúc nào.",
+                                color = OledColors.TextSecondary,
+                                fontSize = 13.sp,
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                onDeleteCollection(target.sourceUrl)
+                                if (selectedColUrl == target.sourceUrl) selectedColUrl = null
+                                Toast.makeText(ctx, "Đã xoá tuyển tập \"${target.title}\"", Toast.LENGTH_SHORT).show()
+                                confirmDeleteCol = null
+                            }) {
+                                Text("Xoá", color = Color(0xFFFF6B6B), fontWeight = FontWeight.ExtraBold)
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { confirmDeleteCol = null }) {
+                                Text("Huỷ", color = OledColors.TextSecondary)
+                            }
+                        },
+                    )
+                }
+
+                if (showDeleteColPicker) {
+                    AlertDialog(
+                        onDismissRequest = { showDeleteColPicker = false },
+                        containerColor = OledColors.SurfaceElevated,
+                        title = { Text("Chọn tuyển tập muốn xoá", color = OledColors.TextPrimary, fontWeight = FontWeight.Bold) },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                library.linkedCollections.forEach { col ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(Color.White.copy(alpha = 0.06f))
+                                            .clickable {
+                                                showDeleteColPicker = false
+                                                confirmDeleteCol = col
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(col.title, color = OledColors.TextPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text("${col.platform} · ${col.tracks.size} bài", color = OledColors.TextSecondary, fontSize = 11.sp)
+                                        }
+                                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Xoá", tint = Color(0xFFFF6B6B), modifier = Modifier.size(20.dp))
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = { showDeleteColPicker = false }) {
+                                Text("Đóng", color = OledColors.Accent, fontWeight = FontWeight.Bold)
+                            }
+                        },
+                    )
+                }
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2958,7 +3090,7 @@ private fun LibraryScreen(
                         ?: "Tất cả tuyển tập (${colTracks.size} bài)"
                     Column(modifier = Modifier.weight(1f)) {
                         Text(heading, color = OledColors.Accent, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("Bấm ✕ trên bài để bỏ nhạc không yêu thích khỏi tuyển tập", color = OledColors.TextSecondary, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Bấm ✕ trên bài để bỏ nhạc · Thùng rác để xoá tuyển tập", color = OledColors.TextSecondary, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     if (colTracks.isNotEmpty()) {
                         IconButton(onClick = { onPlay(colTracks.first(), colTracks, QueueOrigin.ALBUM, colQueueLabel) }, modifier = Modifier.size(34.dp)) {
@@ -2967,8 +3099,25 @@ private fun LibraryScreen(
                         IconButton(onClick = { onPlay(colTracks.random(), colTracks.shuffled(), QueueOrigin.ALBUM, colQueueLabel) }, modifier = Modifier.size(34.dp)) {
                             Icon(Icons.Rounded.Shuffle, contentDescription = "Trộn bài", tint = OledColors.TextPrimary, modifier = Modifier.size(18.dp))
                         }
-                        TextButton(onClick = { onSharePlaylist("tuyển tập", colQueueLabel, "${colTracks.size} bài", colTracks) }) {
-                            Text("Chia sẻ", color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        TextButton(
+                            onClick = { onSharePlaylist("tuyển tập", colQueueLabel, "${colTracks.size} bài", colTracks) },
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                        ) {
+                            Text("Chia sẻ", color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        }
+                    }
+                    if (library.linkedCollections.isNotEmpty()) {
+                        IconButton(
+                            onClick = {
+                                when {
+                                    activeCol != null -> confirmDeleteCol = activeCol
+                                    library.linkedCollections.size == 1 -> confirmDeleteCol = library.linkedCollections.first()
+                                    else -> showDeleteColPicker = true
+                                }
+                            },
+                            modifier = Modifier.size(34.dp),
+                        ) {
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Xoá tuyển tập", tint = Color(0xFFFF6B6B), modifier = Modifier.size(19.dp))
                         }
                     }
                 }

@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,7 +42,9 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.CloudSync
@@ -111,6 +114,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.tecymisut.player.data.AuthSession
 import com.tecymisut.player.data.CloudUiState
 import com.tecymisut.player.data.LibrarySnapshot
@@ -122,6 +127,7 @@ import com.tecymisut.player.data.SyncStatus
 import com.tecymisut.player.data.UpdateUiState
 import com.tecymisut.player.data.YouTubeSyncState
 import com.tecymisut.player.model.AppLanguage
+import com.tecymisut.player.model.AvatarFrame
 import com.tecymisut.player.model.ClockStyle
 import com.tecymisut.player.model.CommunityKind
 import com.tecymisut.player.model.CommunityUpload
@@ -129,8 +135,14 @@ import com.tecymisut.player.model.FriendEntry
 import com.tecymisut.player.model.LandscapePlayerStyle
 import com.tecymisut.player.model.LeaderboardEntry
 import com.tecymisut.player.model.LeaderboardTab
+import com.tecymisut.player.model.MUSIC_CHAT_VIBES
+import com.tecymisut.player.model.MusicChatMessage
 import com.tecymisut.player.model.MusicPlatform
+import com.tecymisut.player.model.NameEffect
 import com.tecymisut.player.model.NotifArtStyle
+import com.tecymisut.player.model.ProfileCosmetics
+import com.tecymisut.player.model.ProfileTitle
+import com.tecymisut.player.model.PublicProfileShowcase
 import com.tecymisut.player.model.RecapPeriod
 import com.tecymisut.player.model.SharedMusicItem
 import com.tecymisut.player.model.Track
@@ -1803,9 +1815,13 @@ fun CommunityHubScreen(
  */
 @Composable
 fun FriendsAndShareScreen(
+    library: LibrarySnapshot,
     session: AuthSession?,
     userName: String,
     avatarUrl: String? = null,
+    currentTrack: Track? = null,
+    initialChatFriend: FriendEntry? = null,
+    onConsumeInitialChat: () -> Unit = {},
     onPlayTracks: (Track, List<Track>) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -1818,15 +1834,45 @@ fun FriendsAndShareScreen(
     var suggestedUsers by remember { mutableStateOf<List<FriendEntry>>(emptyList()) }
     var friends by remember { mutableStateOf<List<FriendEntry>>(emptyList()) }
     var inbox by remember { mutableStateOf<List<SharedMusicItem>>(emptyList()) }
+    var profileMap by remember { mutableStateOf<Map<String, PublicProfileShowcase>>(emptyMap()) }
     var statusMsg by remember { mutableStateOf<String?>(null) }
+    var activeChatFriend by remember { mutableStateOf<FriendEntry?>(null) }
+    var viewingProfile by remember { mutableStateOf<PublicProfileShowcase?>(null) }
+    var loadingProfile by remember { mutableStateOf(false) }
+
+    LaunchedEffect(initialChatFriend?.userId) {
+        if (initialChatFriend != null) {
+            activeChatFriend = initialChatFriend
+            onConsumeInitialChat()
+        }
+    }
+
+    fun openPublicProfile(u: FriendEntry) {
+        val cached = profileMap[u.userId]
+        viewingProfile = cached ?: PublicProfileShowcase(
+            userId = u.userId,
+            friendCode = u.friendCode,
+            displayName = u.displayName,
+            avatarUrl = u.avatarUrl,
+        )
+        loadingProfile = true
+        scope.launch {
+            viewingProfile = SocialClient.fetchPublicProfile(
+                userId = u.userId,
+                fallbackName = u.displayName,
+                fallbackAvatar = u.avatarUrl,
+            )
+            loadingProfile = false
+        }
+    }
 
     fun reload() {
         val s = session ?: return
         scope.launch {
-            // Đảm bảo tài khoản hiện tại luôn có mặt trong danh bạ để bạn bè tìm thấy ngay
             SocialClient.syncDirectoryEntry(s, userName, avatarUrl ?: s.avatarUrl)
             friends = SocialClient.fetchFriends(s)
             inbox = SocialClient.fetchSharedInbox(s)
+            profileMap = SocialClient.fetchPublicProfileMap(limit = 150)
             val existingIds = friends.mapTo(HashSet()) { it.userId }
             suggestedUsers = SocialClient.fetchSuggestedUsers(s, limit = 15)
                 .filterNot { it.userId in existingIds }
@@ -1858,6 +1904,62 @@ fun FriendsAndShareScreen(
 
     LaunchedEffect(session?.userId) { reload() }
 
+    val acceptedIds = remember(friends) { friends.filter { it.status == "accepted" }.mapTo(HashSet()) { it.userId } }
+
+    viewingProfile?.let { showcase ->
+        val isMe = showcase.userId == session?.userId
+        val isFriend = showcase.userId in acceptedIds
+        PublicProfileDialog(
+            showcase = showcase,
+            loading = loadingProfile,
+            isMe = isMe,
+            isFriend = isFriend,
+            canSocialAction = session != null,
+            onDismiss = { viewingProfile = null },
+            onPlayTrack = { t, list ->
+                viewingProfile = null
+                onPlayTracks(t, list)
+            },
+            onAddFriend = if (session != null && !isMe && !isFriend) {
+                {
+                    scope.launch {
+                        val res = SocialClient.sendFriendRequest(session, showcase.userId)
+                        statusMsg = res.getOrElse { it.message }
+                        reload()
+                    }
+                }
+            } else null,
+            onOpenChat = if (session != null && !isMe) {
+                {
+                    activeChatFriend = FriendEntry(
+                        userId = showcase.userId,
+                        friendCode = showcase.friendCode,
+                        displayName = showcase.displayName,
+                        avatarUrl = showcase.avatarUrl,
+                        status = if (isFriend) "accepted" else "pending",
+                        incoming = false,
+                    )
+                    viewingProfile = null
+                }
+            } else null,
+        )
+    }
+
+    if (activeChatFriend != null && session != null) {
+        MusicOnlyChatScreen(
+            library = library,
+            session = session,
+            myName = userName,
+            friend = activeChatFriend!!,
+            friendShowcase = profileMap[activeChatFriend!!.userId],
+            currentTrack = currentTrack,
+            onOpenFriendProfile = { openPublicProfile(activeChatFriend!!) },
+            onPlayTracks = onPlayTracks,
+            onBack = { activeChatFriend = null },
+        )
+        return
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1875,12 +1977,15 @@ fun FriendsAndShareScreen(
                 IconButton(onClick = onBack) {
                     Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = OledColors.TextPrimary)
                 }
-                Text(str.friendsShare, color = OledColors.TextPrimary, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(str.friendsShare, color = OledColors.TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Xem hồ sơ · Chat chỉ chia sẻ nhạc trong app", color = OledColors.TextSecondary, fontSize = 11.sp)
+                }
             }
 
             if (session == null) {
                 Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                    Text("Đăng nhập Google để có mã USR#, kết bạn và chia sẻ nhạc/playlist cùng bạn bè.", color = OledColors.TextSecondary, fontSize = 14.sp)
+                    Text("Đăng nhập Google để có mã USR#, kết bạn, xem hồ sơ và chat chia sẻ nhạc cùng bạn bè.", color = OledColors.TextSecondary, fontSize = 14.sp)
                 }
             } else {
                 val myCode = remember(session.userId) { SocialClient.friendCodeOf(session.userId) }
@@ -1908,7 +2013,7 @@ fun FriendsAndShareScreen(
                             }) {
                                 Icon(Icons.Rounded.ContentCopy, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Sao chép", color = OledColors.Accent, fontWeight = FontWeight.Bold)
+                                Text("Sao chép", color = OledColors.Accent, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -1962,22 +2067,30 @@ fun FriendsAndShareScreen(
                         item(key = "sr_h") { Text("Kết quả tìm kiếm (${searchResults.size})", color = OledColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
                         items(searchResults, key = { "sr:${it.userId}" }) { u ->
                             val existing = friends.firstOrNull { it.userId == u.userId }
+                            val sc = profileMap[u.userId]
+                            val title = ProfileTitle.byId(sc?.titleId)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .glassSurface(cornerRadius = 14.dp)
+                                    .clickable { openPublicProfile(u) }
                                     .padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                AvatarCircle(avatarPath = u.avatarUrl, name = u.displayName, size = 40.dp)
+                                AvatarCircle(avatarPath = u.avatarUrl, name = u.displayName, size = 42.dp, frame = sc?.avatarFrame ?: AvatarFrame.NONE)
                                 Spacer(Modifier.width(10.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(u.displayName, color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    StyledProfileName(text = u.displayName, effect = sc?.nameEffect ?: NameEffect.DEFAULT, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                    if (title != null) ProfileTitleBadge(title = title, compact = true)
                                     Text(u.friendCode, color = OledColors.TextSecondary, fontSize = 11.sp)
                                 }
                                 when {
                                     existing?.status == "accepted" -> {
-                                        Text("Bạn bè", color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        TextButton(onClick = { activeChatFriend = u }) {
+                                            Icon(Icons.Rounded.ChatBubbleOutline, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Chat nhạc", color = OledColors.Accent, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                                        }
                                     }
                                     existing != null && !existing.incoming -> {
                                         Text("Đã gửi", color = OledColors.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -1992,7 +2105,7 @@ fun FriendsAndShareScreen(
                                         }) {
                                             Icon(Icons.Rounded.PersonAdd, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(4.dp))
-                                            Text(if (existing?.incoming == true) "Chấp nhận" else "Kết bạn", color = OledColors.Accent, fontWeight = FontWeight.Bold)
+                                            Text(if (existing?.incoming == true) "Chấp nhận" else "Kết bạn", color = OledColors.Accent, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                                         }
                                     }
                                 }
@@ -2005,17 +2118,21 @@ fun FriendsAndShareScreen(
                             Text("Người dùng trên Tecymisut", color = OledColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                         }
                         items(suggestedUsers.take(8), key = { "sug:${it.userId}" }) { u ->
+                            val sc = profileMap[u.userId]
+                            val title = ProfileTitle.byId(sc?.titleId)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .glassSurface(cornerRadius = 14.dp)
+                                    .clickable { openPublicProfile(u) }
                                     .padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                AvatarCircle(avatarPath = u.avatarUrl, name = u.displayName, size = 38.dp)
+                                AvatarCircle(avatarPath = u.avatarUrl, name = u.displayName, size = 40.dp, frame = sc?.avatarFrame ?: AvatarFrame.NONE)
                                 Spacer(Modifier.width(10.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(u.displayName, color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    StyledProfileName(text = u.displayName, effect = sc?.nameEffect ?: NameEffect.DEFAULT, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                    if (title != null) ProfileTitleBadge(title = title, compact = true)
                                     Text(u.friendCode, color = OledColors.TextSecondary, fontSize = 11.sp)
                                 }
                                 TextButton(onClick = {
@@ -2027,7 +2144,7 @@ fun FriendsAndShareScreen(
                                 }) {
                                     Icon(Icons.Rounded.PersonAdd, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Kết bạn", color = OledColors.Accent, fontWeight = FontWeight.Bold)
+                                    Text("Kết bạn", color = OledColors.Accent, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                                 }
                             }
                         }
@@ -2046,25 +2163,31 @@ fun FriendsAndShareScreen(
                         }
                     } else {
                         items(friends, key = { "fr:${it.userId}" }) { f ->
+                            val sc = profileMap[f.userId]
+                            val title = ProfileTitle.byId(sc?.titleId)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .glassSurface(cornerRadius = 14.dp)
+                                    .clickable { openPublicProfile(f) }
                                     .padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                AvatarCircle(avatarPath = f.avatarUrl, name = f.displayName, size = 40.dp)
+                                AvatarCircle(avatarPath = f.avatarUrl, name = f.displayName, size = 44.dp, frame = sc?.avatarFrame ?: AvatarFrame.NONE)
                                 Spacer(Modifier.width(10.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(f.displayName, color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    StyledProfileName(text = f.displayName, effect = sc?.nameEffect ?: NameEffect.DEFAULT, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                    if (title != null) ProfileTitleBadge(title = title, compact = true)
                                     Text(
                                         when {
-                                            f.status == "accepted" -> "${f.friendCode} · Đã kết bạn"
+                                            f.status == "accepted" -> "${f.friendCode} · Chạm để xem hồ sơ"
                                             f.incoming -> "${f.friendCode} · Muốn kết bạn với bạn"
                                             else -> "${f.friendCode} · Đang chờ chấp nhận"
                                         },
-                                        color = if (f.status == "accepted") OledColors.Accent else OledColors.TextSecondary,
+                                        color = if (f.status == "accepted") OledColors.TextSecondary else OledColors.Accent,
                                         fontSize = 11.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                                 if (f.status == "pending" && f.incoming) {
@@ -2079,7 +2202,21 @@ fun FriendsAndShareScreen(
                                         colors = ButtonDefaults.buttonColors(containerColor = OledColors.Accent, contentColor = Color.Black),
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                                     ) {
-                                        Text("Chấp nhận", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        Text("Chấp nhận", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                                    }
+                                } else if (f.status == "accepted") {
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(99.dp))
+                                            .background(OledColors.Accent.copy(alpha = 0.16f))
+                                            .border(1.dp, OledColors.Accent.copy(alpha = 0.45f), RoundedCornerShape(99.dp))
+                                            .clickable { activeChatFriend = f }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.ChatBubbleOutline, contentDescription = "Chat nhạc", tint = OledColors.Accent, modifier = Modifier.size(14.dp))
+                                        Text("Chat nhạc", color = OledColors.Accent, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
                                     }
                                 }
                             }
@@ -2091,7 +2228,7 @@ fun FriendsAndShareScreen(
                     }
                     if (inbox.isEmpty()) {
                         item(key = "inbox_empty") {
-                            Text("Chưa có chia sẻ nào. Dùng nút Chia sẻ trong trình phát hoặc danh sách phát để gửi nhạc cho bạn bè!", color = OledColors.TextSecondary, fontSize = 13.sp)
+                            Text("Chưa có chia sẻ nào. Dùng Chat nhạc hoặc nút Chia sẻ trong trình phát để gửi nhạc cho bạn bè!", color = OledColors.TextSecondary, fontSize = 13.sp)
                         }
                     } else {
                         items(inbox, key = { "sh:${it.id}" }) { sh ->
@@ -2113,6 +2250,525 @@ fun FriendsAndShareScreen(
                                     }
                                 }
                                 Icon(Icons.Rounded.PlayArrow, contentDescription = "Phát", tint = OledColors.Accent, modifier = Modifier.size(26.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Phòng Chat chỉ chia sẻ nhạc trong app (không cho gõ văn bản tự do — chỉ gửi bài hát, danh sách phát, tuyển tập + nhãn tâm trạng có sẵn).
+ */
+@Composable
+private fun MusicOnlyChatScreen(
+    library: LibrarySnapshot,
+    session: AuthSession,
+    myName: String,
+    friend: FriendEntry,
+    friendShowcase: PublicProfileShowcase?,
+    currentTrack: Track?,
+    onOpenFriendProfile: () -> Unit,
+    onPlayTracks: (Track, List<Track>) -> Unit,
+    onBack: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+    var messages by remember { mutableStateOf<List<MusicChatMessage>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var sending by remember { mutableStateOf(false) }
+    var showPicker by remember { mutableStateOf(false) }
+    var feedback by remember { mutableStateOf<String?>(null) }
+
+    fun refreshChat() {
+        scope.launch {
+            loading = true
+            messages = SocialClient.fetchMusicChat(session, friend.userId, limit = 60)
+            loading = false
+            if (messages.isNotEmpty()) {
+                runCatching { listState.scrollToItem(messages.lastIndex) }
+            }
+        }
+    }
+
+    fun sendMusicCard(kind: String, title: String, subtitle: String, tracks: List<Track>, vibe: String) {
+        if (tracks.isEmpty() || sending) return
+        scope.launch {
+            sending = true
+            feedback = null
+            val res = SocialClient.shareMusicToFriend(
+                session = session,
+                receiverId = friend.userId,
+                senderName = myName,
+                itemKind = kind,
+                title = title,
+                subtitle = subtitle,
+                note = vibe,
+                tracks = tracks,
+            )
+            sending = false
+            if (res.isSuccess) {
+                showPicker = false
+                refreshChat()
+            } else {
+                feedback = res.exceptionOrNull()?.message ?: "Không gửi được nhạc"
+            }
+        }
+    }
+
+    LaunchedEffect(friend.userId) { refreshChat() }
+
+    if (showPicker) {
+        MusicChatPickerDialog(
+            library = library,
+            currentTrack = currentTrack,
+            sending = sending,
+            onDismiss = { showPicker = false },
+            onPick = { kind, title, sub, tracks, vibe -> sendMusicCard(kind, title, sub, tracks, vibe) },
+        )
+    }
+
+    val friendTitle = ProfileTitle.byId(friendShowcase?.titleId)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(OledColors.Bg)
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Header bạn bè (chạm để mở hồ sơ công khai)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = OledColors.TextPrimary)
+                }
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(onClick = onOpenFriendProfile)
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AvatarCircle(
+                        avatarPath = friendShowcase?.avatarUrl ?: friend.avatarUrl,
+                        name = friend.displayName,
+                        size = 40.dp,
+                        frame = friendShowcase?.avatarFrame ?: AvatarFrame.NONE,
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        StyledProfileName(
+                            text = friend.displayName,
+                            effect = friendShowcase?.nameEffect ?: NameEffect.DEFAULT,
+                            fontSize = 15.5.sp,
+                        )
+                        if (friendTitle != null) {
+                            ProfileTitleBadge(title = friendTitle, compact = true)
+                        } else {
+                            Text("Chạm để xem hồ sơ", color = OledColors.TextSecondary, fontSize = 11.sp)
+                        }
+                    }
+                }
+                IconButton(onClick = { refreshChat() }) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = "Làm mới", tint = OledColors.Accent)
+                }
+            }
+
+            // Banner quy tắc: Chỉ chia sẻ nhạc trong app
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 2.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(OledColors.Accent.copy(alpha = 0.10f))
+                    .border(1.dp, OledColors.Accent.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = "Phòng Chat Nhạc — chỉ chia sẻ bài hát, playlist & tuyển tập trong app",
+                    color = OledColors.TextPrimary.copy(alpha = 0.9f),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                )
+            }
+
+            if (!feedback.isNullOrBlank()) {
+                Text(
+                    text = feedback!!,
+                    color = Color(0xFFFF7A7A),
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
+
+            // Danh sách thẻ nhạc đã trao đổi
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                if (loading && messages.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = OledColors.Accent, strokeWidth = 2.5.dp)
+                    }
+                } else if (messages.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize().padding(28.dp), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(40.dp))
+                            Text(
+                                text = "Chưa có bài nhạc nào giữa bạn và ${friend.displayName}.\nBấm \"Chọn nhạc để gửi\" ở dưới để bắt đầu!",
+                                color = OledColors.TextSecondary,
+                                fontSize = 13.sp,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        items(messages, key = { "chat:${it.id}" }) { msg ->
+                            val isMine = msg.senderId == session.userId
+                            val timeStr = remember(msg.createdAtMs) {
+                                if (msg.createdAtMs <= 0L) "" else {
+                                    val c = Calendar.getInstance().apply { timeInMillis = msg.createdAtMs }
+                                    String.format("%02d:%02d", c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE))
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = if (isMine) Arrangement.End else Arrangement.Start,
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.84f)
+                                        .clip(
+                                            RoundedCornerShape(
+                                                topStart = 18.dp,
+                                                topEnd = 18.dp,
+                                                bottomStart = if (isMine) 18.dp else 4.dp,
+                                                bottomEnd = if (isMine) 4.dp else 18.dp,
+                                            )
+                                        )
+                                        .background(if (isMine) Color(0xFF132D24) else Color(0xFF151923))
+                                        .border(
+                                            1.dp,
+                                            if (isMine) OledColors.Accent.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.12f),
+                                            RoundedCornerShape(
+                                                topStart = 18.dp,
+                                                topEnd = 18.dp,
+                                                bottomStart = if (isMine) 18.dp else 4.dp,
+                                                bottomEnd = if (isMine) 4.dp else 18.dp,
+                                            ),
+                                        )
+                                        .clickable { onPlayTracks(msg.tracks.first(), msg.tracks) }
+                                        .padding(11.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    if (msg.note.isNotBlank()) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(99.dp))
+                                                .background(OledColors.Accent.copy(alpha = 0.16f))
+                                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                                        ) {
+                                            Text(msg.note, color = OledColors.Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                                        }
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        CoverArt(url = msg.tracks.firstOrNull()?.highResThumb(180), size = 48.dp, cornerRadius = 10.dp)
+                                        Spacer(Modifier.width(10.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(msg.title, color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(
+                                                "${msg.itemKind} · ${msg.tracks.size} bài" + if (msg.subtitle.isNotBlank()) " · ${msg.subtitle}" else "",
+                                                color = OledColors.TextSecondary,
+                                                fontSize = 11.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .clip(CircleShape)
+                                                .background(OledColors.Accent),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(Icons.Rounded.PlayArrow, contentDescription = "Phát", tint = Color.Black, modifier = Modifier.size(20.dp))
+                                        }
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text(if (isMine) "Bạn đã gửi" else msg.senderName, color = Color.White.copy(alpha = 0.52f), fontSize = 10.sp)
+                                        if (timeStr.isNotBlank()) {
+                                            Text(timeStr, color = Color.White.copy(alpha = 0.52f), fontSize = 10.sp)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Thanh gửi nhạc cố định phía dưới (KHÔNG có ô nhập chữ — chỉ gửi nhạc trong app)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF0E121A))
+                    .border(1.dp, Color.White.copy(alpha = 0.08f))
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (currentTrack != null) {
+                    Button(
+                        onClick = {
+                            sendMusicCard(
+                                kind = "bài hát",
+                                title = currentTrack.title,
+                                subtitle = currentTrack.artist,
+                                tracks = listOf(currentTrack),
+                                vibe = "🎧 Đang nghe bài này",
+                            )
+                        },
+                        enabled = !sending,
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.12f), contentColor = Color.White),
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Gửi bài đang nghe", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Button(
+                    onClick = { showPicker = true },
+                    enabled = !sending,
+                    colors = ButtonDefaults.buttonColors(containerColor = OledColors.Accent, contentColor = Color.Black),
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    if (sending) {
+                        CircularProgressIndicator(color = Color.Black, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                    } else {
+                        Icon(Icons.Rounded.Send, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Chọn nhạc để gửi", fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MusicChatPickerDialog(
+    library: LibrarySnapshot,
+    currentTrack: Track?,
+    sending: Boolean,
+    onDismiss: () -> Unit,
+    onPick: (kind: String, title: String, subtitle: String, tracks: List<Track>, vibe: String) -> Unit,
+) {
+    var tab by remember { mutableIntStateOf(0) } // 0=Gần đây, 1=Yêu thích, 2=Playlist, 3=Tuyển tập
+    var selectedVibe by remember { mutableStateOf(MUSIC_CHAT_VIBES.first()) }
+    val tabs = listOf("Gần đây", "Yêu thích", "Playlist", "Tuyển tập")
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth(0.93f)
+                .heightIn(max = 580.dp)
+                .clip(RoundedCornerShape(22.dp))
+                .background(Color(0xFF10141C))
+                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(22.dp))
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Chọn nhạc trong app để gửi", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Đóng", tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
+                }
+            }
+
+            // Nhãn cảm xúc có sẵn (không cho gõ văn bản tự do)
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                MUSIC_CHAT_VIBES.forEach { vibe ->
+                    val sel = selectedVibe == vibe
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(99.dp))
+                            .background(if (sel) OledColors.Accent else Color.White.copy(alpha = 0.08f))
+                            .clickable { selectedVibe = if (sel) "" else vibe }
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                    ) {
+                        Text(vibe, color = if (sel) Color.Black else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    }
+                }
+            }
+
+            // 4 nguồn nhạc trong app
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                tabs.forEachIndexed { idx, label ->
+                    val sel = tab == idx
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (sel) OledColors.Accent else Color.White.copy(alpha = 0.08f))
+                            .clickable { tab = idx }
+                            .padding(vertical = 7.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(label, color = if (sel) Color.Black else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    }
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier.weight(1f, fill = false).heightIn(max = 360.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                when (tab) {
+                    0 -> {
+                        val list = buildList {
+                            if (currentTrack != null) add(currentTrack)
+                            addAll(library.recent)
+                        }.distinctBy { it.id }.take(30)
+                        if (list.isEmpty()) {
+                            item { Text("Chưa có bài nghe gần đây.", color = OledColors.TextSecondary, fontSize = 12.5.sp) }
+                        } else {
+                            items(list, key = { "pk_rec:${it.id}" }) { tr ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Color.White.copy(alpha = 0.06f))
+                                        .clickable(enabled = !sending) {
+                                            onPick("bài hát", tr.title, tr.artist, listOf(tr), selectedVibe)
+                                        }
+                                        .padding(9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    CoverArt(url = tr.highResThumb(120), size = 40.dp, cornerRadius = 8.dp)
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(tr.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(tr.artist, color = OledColors.TextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    Icon(Icons.Rounded.Send, contentDescription = "Gửi", tint = OledColors.Accent, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                    }
+                    1 -> {
+                        val list = library.liked.take(40)
+                        if (list.isEmpty()) {
+                            item { Text("Chưa có bài yêu thích.", color = OledColors.TextSecondary, fontSize = 12.5.sp) }
+                        } else {
+                            items(list, key = { "pk_lk:${it.id}" }) { tr ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Color.White.copy(alpha = 0.06f))
+                                        .clickable(enabled = !sending) {
+                                            onPick("bài hát", tr.title, tr.artist, listOf(tr), selectedVibe)
+                                        }
+                                        .padding(9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    CoverArt(url = tr.highResThumb(120), size = 40.dp, cornerRadius = 8.dp)
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(tr.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(tr.artist, color = OledColors.TextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    Icon(Icons.Rounded.Send, contentDescription = "Gửi", tint = OledColors.Accent, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                    }
+                    2 -> {
+                        val pls = library.playlists.filter { it.tracks.isNotEmpty() }
+                        if (pls.isEmpty()) {
+                            item { Text("Chưa có danh sách phát nào có bài hát.", color = OledColors.TextSecondary, fontSize = 12.5.sp) }
+                        } else {
+                            items(pls, key = { "pk_pl:${it.id}" }) { pl ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Color.White.copy(alpha = 0.06f))
+                                        .clickable(enabled = !sending) {
+                                            onPick("danh sách phát", pl.name, "${pl.tracks.size} bài", pl.tracks, selectedVibe)
+                                        }
+                                        .padding(9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    CoverArt(url = pl.tracks.firstOrNull()?.highResThumb(120), size = 40.dp, cornerRadius = 8.dp)
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(pl.name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text("${pl.tracks.size} bài hát", color = OledColors.TextSecondary, fontSize = 11.sp)
+                                    }
+                                    Icon(Icons.Rounded.Send, contentDescription = "Gửi", tint = OledColors.Accent, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                    }
+                    else -> {
+                        val cols = library.linkedCollections.filter { it.tracks.isNotEmpty() }
+                        if (cols.isEmpty()) {
+                            item { Text("Chưa có tuyển tập nào.", color = OledColors.TextSecondary, fontSize = 12.5.sp) }
+                        } else {
+                            items(cols, key = { "pk_col:${it.sourceUrl}" }) { col ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Color.White.copy(alpha = 0.06f))
+                                        .clickable(enabled = !sending) {
+                                            onPick("tuyển tập", col.title, "${col.platform} · ${col.tracks.size} bài", col.tracks, selectedVibe)
+                                        }
+                                        .padding(9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    CoverArt(url = col.tracks.firstOrNull()?.highResThumb(120), size = 40.dp, cornerRadius = 8.dp)
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(col.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text("${col.platform} · ${col.tracks.size} bài", color = OledColors.TextSecondary, fontSize = 11.sp)
+                                    }
+                                    Icon(Icons.Rounded.Send, contentDescription = "Gửi", tint = OledColors.Accent, modifier = Modifier.size(18.dp))
+                                }
                             }
                         }
                     }
@@ -2394,20 +3050,32 @@ fun ListeningLeaderboardScreen(
     library: LibrarySnapshot,
     session: AuthSession?,
     onOpenFriends: () -> Unit,
+    onPlayTracks: (Track, List<Track>) -> Unit = { _, _ -> },
+    onOpenChatWith: (FriendEntry) -> Unit = {},
     onBack: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     var activeTab by remember { mutableStateOf(LeaderboardTab.MONTH) }
     var loading by remember { mutableStateOf(true) }
     var remoteRows by remember { mutableStateOf<List<LeaderboardEntry>>(emptyList()) }
+    var profileMap by remember { mutableStateOf<Map<String, PublicProfileShowcase>>(emptyMap()) }
     var friends by remember { mutableStateOf<List<FriendEntry>>(emptyList()) }
     var actionMsg by remember { mutableStateOf<String?>(null) }
+    var viewingProfile by remember { mutableStateOf<PublicProfileShowcase?>(null) }
+    var loadingProfile by remember { mutableStateOf(false) }
 
     val monthRecap = remember(library.listenEvents) { LibraryStore.buildRecap(library.listenEvents, RecapPeriod.MONTH) }
     val allRecap = remember(library.listenEvents) { LibraryStore.buildRecap(library.listenEvents, RecapPeriod.ALL) }
     val topArtist = remember(allRecap) { allRecap.topArtists.firstOrNull()?.artist }
+    val unlockedTitles = remember(allRecap, library.liked.size, library.playlists.size, library.linkedCollections.size) {
+        ProfileCosmetics.unlockedTitlesFor(allRecap, library.liked.size, library.playlists.size + library.linkedCollections.size)
+    }
+    val myTitleId = remember(library.profile.selectedTitleId, unlockedTitles) {
+        val chosen = ProfileTitle.byId(library.profile.selectedTitleId)
+        if (chosen != null && chosen in unlockedTitles) chosen.id else null
+    }
 
-    val selfEntry = remember(session?.userId, library.profile.name, library.profile.avatarPath, allRecap, monthRecap, topArtist) {
+    val selfEntry = remember(session?.userId, library.profile, allRecap, monthRecap, topArtist, myTitleId) {
         val uid = session?.userId ?: "local-guest"
         LeaderboardEntry(
             userId = uid,
@@ -2419,7 +3087,60 @@ fun ListeningLeaderboardScreen(
             monthKey = SocialClient.currentMonthKey(),
             totalPlays = allRecap.totalPlays,
             topArtist = topArtist,
+            avatarFrame = library.profile.avatarFrame,
+            nameEffect = library.profile.nameEffect,
+            titleId = myTitleId,
+            cardColorHex = library.profile.profileCardColorHex,
         )
+    }
+
+    val selfShowcase = remember(selfEntry, allRecap) {
+        PublicProfileShowcase(
+            userId = selfEntry.userId,
+            friendCode = selfEntry.friendCode,
+            displayName = selfEntry.displayName,
+            avatarUrl = selfEntry.avatarUrl,
+            cardColorHex = selfEntry.cardColorHex,
+            avatarFrame = selfEntry.avatarFrame,
+            nameEffect = selfEntry.nameEffect,
+            titleId = selfEntry.titleId,
+            totalSeconds = selfEntry.totalSeconds,
+            monthSeconds = selfEntry.monthSeconds,
+            totalPlays = selfEntry.totalPlays,
+            topTracks = allRecap.topTracks.take(3),
+            topArtists = allRecap.topArtists.take(3),
+        )
+    }
+
+    fun openEntryProfile(entry: LeaderboardEntry) {
+        if (entry.userId == selfEntry.userId) {
+            viewingProfile = selfShowcase
+            loadingProfile = false
+            return
+        }
+        val cached = profileMap[entry.userId]
+        viewingProfile = cached?.copy(
+            totalSeconds = maxOf(cached.totalSeconds, entry.totalSeconds),
+            monthSeconds = maxOf(cached.monthSeconds, entry.monthSeconds),
+            totalPlays = maxOf(cached.totalPlays, entry.totalPlays),
+        ) ?: PublicProfileShowcase(
+            userId = entry.userId,
+            friendCode = entry.friendCode,
+            displayName = entry.displayName,
+            avatarUrl = entry.avatarUrl,
+            cardColorHex = entry.cardColorHex,
+            avatarFrame = entry.avatarFrame,
+            nameEffect = entry.nameEffect,
+            titleId = entry.titleId,
+            totalSeconds = entry.totalSeconds,
+            monthSeconds = entry.monthSeconds,
+            totalPlays = entry.totalPlays,
+        )
+        loadingProfile = true
+        scope.launch {
+            viewingProfile = SocialClient.fetchPublicProfile(userId = entry.userId, fallback = entry)
+            loadingProfile = false
+        }
     }
 
     fun reload(tab: LeaderboardTab = activeTab) {
@@ -2436,9 +3157,11 @@ fun ListeningLeaderboardScreen(
                     totalPlays = selfEntry.totalPlays,
                     topArtist = selfEntry.topArtist,
                 )
+                SocialClient.syncPublicProfileShowcase(session, selfShowcase)
                 friends = SocialClient.fetchFriends(session)
             }
             remoteRows = SocialClient.fetchListeningLeaderboard(tab, limit = 50)
+            profileMap = SocialClient.fetchPublicProfileMap(limit = 150)
             loading = false
         }
     }
@@ -2448,9 +3171,20 @@ fun ListeningLeaderboardScreen(
     val acceptedFriendIds = remember(friends) {
         friends.filter { it.status == "accepted" }.mapTo(HashSet()) { it.userId }
     }
-    val ranked = remember(remoteRows, selfEntry, activeTab, acceptedFriendIds) {
+    val enrichedRemote = remember(remoteRows, profileMap) {
+        remoteRows.map { row ->
+            val sc = profileMap[row.userId] ?: return@map row
+            row.copy(
+                avatarFrame = sc.avatarFrame,
+                nameEffect = sc.nameEffect,
+                titleId = sc.titleId,
+                cardColorHex = sc.cardColorHex,
+            )
+        }
+    }
+    val ranked = remember(enrichedRemote, selfEntry, activeTab, acceptedFriendIds) {
         SocialClient.mergeAndRankLeaderboard(
-            remote = remoteRows,
+            remote = enrichedRemote,
             selfEntry = selfEntry,
             tab = activeTab,
             acceptedFriendIds = acceptedFriendIds,
@@ -2462,6 +3196,47 @@ fun ListeningLeaderboardScreen(
 
     fun metricSeconds(entry: LeaderboardEntry): Long =
         if (activeTab == LeaderboardTab.MONTH) entry.monthSeconds else entry.totalSeconds
+
+    viewingProfile?.let { sc ->
+        val isMe = sc.userId == selfEntry.userId
+        val isFriend = sc.userId in acceptedFriendIds
+        PublicProfileDialog(
+            showcase = sc,
+            loading = loadingProfile,
+            isMe = isMe,
+            isFriend = isFriend,
+            canSocialAction = session != null,
+            onDismiss = { viewingProfile = null },
+            onPlayTrack = { t, list ->
+                viewingProfile = null
+                onPlayTracks(t, list)
+            },
+            onAddFriend = if (session != null && !isMe && !isFriend) {
+                {
+                    scope.launch {
+                        val res = SocialClient.sendFriendRequest(session, sc.userId)
+                        actionMsg = res.getOrElse { it.message }
+                        friends = SocialClient.fetchFriends(session)
+                    }
+                }
+            } else null,
+            onOpenChat = if (session != null && !isMe) {
+                {
+                    viewingProfile = null
+                    onOpenChatWith(
+                        FriendEntry(
+                            userId = sc.userId,
+                            friendCode = sc.friendCode,
+                            displayName = sc.displayName,
+                            avatarUrl = sc.avatarUrl,
+                            status = if (isFriend) "accepted" else "pending",
+                            incoming = false,
+                        )
+                    )
+                }
+            } else null,
+        )
+    }
 
     Box(
         modifier = Modifier
@@ -2482,7 +3257,7 @@ fun ListeningLeaderboardScreen(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Bảng xếp hạng nghe nhạc", color = OledColors.TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("Xếp hạng theo tổng thời lượng thưởng thức", color = OledColors.TextSecondary, fontSize = 11.sp)
+                    Text("Chạm vào bất kỳ thành viên nào để xem hồ sơ & Top 3 nhạc", color = OledColors.TextSecondary, fontSize = 11.sp)
                 }
                 IconButton(onClick = { reload(activeTab) }) {
                     Icon(Icons.Rounded.Refresh, contentDescription = "Làm mới", tint = OledColors.Accent)
@@ -2512,6 +3287,8 @@ fun ListeningLeaderboardScreen(
                             color = if (selected) Color.Black else OledColors.TextPrimary,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
                         )
                     }
                 }
@@ -2526,6 +3303,7 @@ fun ListeningLeaderboardScreen(
                 item(key = "my_rank_card") {
                     val mySec = metricSeconds(selfEntry)
                     val rankLabel = if (myRankIdx >= 0) "#${myRankIdx + 1}" else "—"
+                    val myTitle = ProfileTitle.byId(selfEntry.titleId)
                     val chaseText = if (myRankIdx > 0) {
                         val aboveSec = metricSeconds(ranked[myRankIdx - 1])
                         val diffSec = (aboveSec - mySec).coerceAtLeast(60L)
@@ -2543,10 +3321,11 @@ fun ListeningLeaderboardScreen(
                             .clip(RoundedCornerShape(20.dp))
                             .background(
                                 Brush.linearGradient(
-                                    listOf(OledColors.Accent.copy(alpha = 0.22f), Color(0xFF101722))
+                                    listOf(Color(selfEntry.cardColorHex), Color(0xFF101722))
                                 )
                             )
                             .border(1.dp, OledColors.Accent.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
+                            .clickable { openEntryProfile(selfEntry) }
                             .padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -2560,15 +3339,15 @@ fun ListeningLeaderboardScreen(
                             Text(rankLabel, color = OledColors.Accent, fontSize = 18.sp, fontWeight = FontWeight.Black)
                         }
                         Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                "${selfEntry.displayName} (Bạn)",
-                                color = OledColors.TextPrimary,
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            StyledProfileName(
+                                text = "${selfEntry.displayName} (Bạn)",
+                                effect = selfEntry.nameEffect,
                                 fontSize = 15.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
                             )
+                            if (myTitle != null) {
+                                ProfileTitleBadge(title = myTitle, compact = true)
+                            }
                             Text(chaseText, color = OledColors.TextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Column(horizontalAlignment = Alignment.End) {
@@ -2591,7 +3370,7 @@ fun ListeningLeaderboardScreen(
                         }
                     }
                 } else {
-                    // Bục vinh danh Top 3 (Huy chương Vàng · Bạc · Đồng)
+                    // Bục vinh danh Top 3 (Huy chương Vàng · Bạc · Đồng + Khung AVT + Hiệu ứng tên + Danh hiệu)
                     if (ranked.isNotEmpty()) {
                         item(key = "lb_podium") {
                             val first = ranked.getOrNull(0)
@@ -2611,6 +3390,7 @@ fun ListeningLeaderboardScreen(
                                     medalColor = Color(0xFFD0D7E2),
                                     seconds = second?.let { metricSeconds(it) } ?: 0L,
                                     elevated = false,
+                                    onClick = { second?.let { openEntryProfile(it) } },
                                     modifier = Modifier.weight(1f),
                                 )
                                 LeaderboardPodiumSlot(
@@ -2619,6 +3399,7 @@ fun ListeningLeaderboardScreen(
                                     medalColor = Color(0xFFFFD54F),
                                     seconds = first?.let { metricSeconds(it) } ?: 0L,
                                     elevated = true,
+                                    onClick = { first?.let { openEntryProfile(it) } },
                                     modifier = Modifier.weight(1.15f),
                                 )
                                 LeaderboardPodiumSlot(
@@ -2627,6 +3408,7 @@ fun ListeningLeaderboardScreen(
                                     medalColor = Color(0xFFE09F67),
                                     seconds = third?.let { metricSeconds(it) } ?: 0L,
                                     elevated = false,
+                                    onClick = { third?.let { openEntryProfile(it) } },
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -2655,10 +3437,11 @@ fun ListeningLeaderboardScreen(
                         }
                     }
 
-                    // Danh sách xếp hạng đầy đủ
+                    // Danh sách xếp hạng đầy đủ (hiển thị Khung AVT + Hiệu ứng tên + Danh hiệu, chạm để xem hồ sơ)
                     itemsIndexed(ranked, key = { _, e -> "lb:${activeTab.name}:${e.userId}" }) { idx, entry ->
                         val isMe = entry.userId == selfEntry.userId
                         val isFriend = entry.userId in acceptedFriendIds
+                        val entryTitle = ProfileTitle.byId(entry.titleId)
                         val medalTint = when (idx) {
                             0 -> Color(0xFFFFD54F)
                             1 -> Color(0xFFD0D7E2)
@@ -2673,6 +3456,7 @@ fun ListeningLeaderboardScreen(
                                     if (isMe) Modifier.border(1.dp, OledColors.Accent.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
                                     else Modifier
                                 )
+                                .clickable { openEntryProfile(entry) }
                                 .padding(horizontal = 12.dp, vertical = 11.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -2683,17 +3467,23 @@ fun ListeningLeaderboardScreen(
                                 fontWeight = FontWeight.Black,
                                 modifier = Modifier.width(34.dp),
                             )
-                            AvatarCircle(avatarPath = entry.avatarUrl, name = entry.displayName, size = 40.dp)
+                            AvatarCircle(
+                                avatarPath = entry.avatarUrl,
+                                name = entry.displayName,
+                                size = 44.dp,
+                                frame = entry.avatarFrame,
+                            )
                             Spacer(Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                StyledProfileName(
                                     text = if (isMe) "${entry.displayName} (Bạn)" else entry.displayName,
-                                    color = OledColors.TextPrimary,
+                                    effect = entry.nameEffect,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
                                 )
+                                if (entryTitle != null) {
+                                    ProfileTitleBadge(title = entryTitle, compact = true)
+                                }
                                 val sub = if (entry.totalSeconds == 0L && entry.totalPlays == 0) {
                                     "Chưa đồng bộ thời lượng"
                                 } else {
@@ -2718,6 +3508,8 @@ fun ListeningLeaderboardScreen(
                                         color = OledColors.Accent,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false,
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(8.dp))
                                             .clickable {
@@ -2746,12 +3538,17 @@ private fun LeaderboardPodiumSlot(
     medalColor: Color,
     seconds: Long,
     elevated: Boolean,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val title = ProfileTitle.byId(entry?.titleId)
     Column(
-        modifier = modifier.padding(top = if (elevated) 0.dp else 18.dp),
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(enabled = entry != null, onClick = onClick)
+            .padding(top = if (elevated) 0.dp else 18.dp, bottom = 4.dp, start = 2.dp, end = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         if (elevated) {
             Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = medalColor, modifier = Modifier.size(22.dp))
@@ -2759,13 +3556,18 @@ private fun LeaderboardPodiumSlot(
         Box(
             modifier = Modifier
                 .clip(CircleShape)
-                .border(2.dp, medalColor.copy(alpha = if (entry != null) 0.85f else 0.2f), CircleShape)
-                .padding(3.dp),
+                .border(
+                    width = if (entry?.avatarFrame == null || entry.avatarFrame == AvatarFrame.NONE) 2.dp else 0.dp,
+                    color = if (entry?.avatarFrame == null || entry.avatarFrame == AvatarFrame.NONE) medalColor.copy(alpha = if (entry != null) 0.85f else 0.2f) else Color.Transparent,
+                    shape = CircleShape,
+                )
+                .padding(2.dp),
         ) {
             AvatarCircle(
                 avatarPath = entry?.avatarUrl,
                 name = entry?.displayName ?: "?",
-                size = if (elevated) 58.dp else 46.dp,
+                size = if (elevated) 62.dp else 50.dp,
+                frame = entry?.avatarFrame ?: AvatarFrame.NONE,
             )
         }
         Text(
@@ -2774,15 +3576,27 @@ private fun LeaderboardPodiumSlot(
             fontSize = if (elevated) 14.sp else 12.sp,
             fontWeight = FontWeight.Black,
         )
-        Text(
-            text = entry?.displayName ?: "Trống",
-            color = if (entry != null) OledColors.TextPrimary else OledColors.TextSecondary,
-            fontSize = if (elevated) 13.sp else 12.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-        )
+        if (entry != null) {
+            StyledProfileName(
+                text = entry.displayName,
+                effect = entry.nameEffect,
+                fontSize = if (elevated) 13.sp else 12.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+            )
+        } else {
+            Text(
+                text = "Trống",
+                color = OledColors.TextSecondary,
+                fontSize = if (elevated) 13.sp else 12.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                textAlign = TextAlign.Center,
+            )
+        }
+        if (title != null) {
+            ProfileTitleBadge(title = title, compact = true)
+        }
         Text(
             text = if (entry != null) formatListenTotal(seconds.toInt()) else "—",
             color = if (elevated) medalColor else OledColors.Accent,

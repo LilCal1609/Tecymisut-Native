@@ -2,16 +2,22 @@ package com.tecymisut.player.data
 
 import android.content.Context
 import android.net.Uri
+import com.tecymisut.player.model.ArtistStat
+import com.tecymisut.player.model.AvatarFrame
 import com.tecymisut.player.model.CommunityKind
 import com.tecymisut.player.model.CommunityUpload
 import com.tecymisut.player.model.DirectorySearchResult
 import com.tecymisut.player.model.FriendEntry
 import com.tecymisut.player.model.LeaderboardEntry
 import com.tecymisut.player.model.LeaderboardTab
+import com.tecymisut.player.model.MusicChatMessage
+import com.tecymisut.player.model.NameEffect
+import com.tecymisut.player.model.PublicProfileShowcase
 import com.tecymisut.player.model.SharedMusicItem
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.TrackReview
 import com.tecymisut.player.model.TrackSource
+import com.tecymisut.player.model.TrackStat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -37,6 +43,8 @@ import java.util.Locale
 object SocialClient {
     const val SOCIAL_URL = "https://jccwgmnqvkxaxflhoihs.supabase.co"
     const val SOCIAL_KEY = "sb_publishable_7ukpwel0zi0QIkTuhj9CRQ_nUwZelWr"
+    const val PROFILE_SHOWCASE_RECEIVER = "__profile__"
+    const val PROFILE_SHOWCASE_KIND = "profile_showcase"
 
     private val http = InnerTubeClient.httpClient
     private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
@@ -44,6 +52,7 @@ object SocialClient {
 
     @Volatile private var cachedToken: String? = null
     @Volatile private var cachedTokenExpSec: Long = 0L
+    @Volatile private var lastShowcaseSig: String? = null
 
     fun friendCodeOf(userId: String): String =
         "USR#" + userId.replace("-", "").take(10).uppercase()
@@ -625,7 +634,7 @@ object SocialClient {
         try {
             val encMe = URLEncoder.encode(session.userId, "UTF-8")
             val req = Request.Builder()
-                .url("$SOCIAL_URL/rest/v1/shared_music?select=*&receiver_id=eq.$encMe&order=created_at.desc&limit=25")
+                .url("$SOCIAL_URL/rest/v1/shared_music?select=*&receiver_id=eq.$encMe&item_kind=neq.$PROFILE_SHOWCASE_KIND&order=created_at.desc&limit=25")
                 .get()
                 .header("apikey", SOCIAL_KEY)
                 .header("Authorization", "Bearer $token")
@@ -845,5 +854,361 @@ object SocialClient {
             }.thenByDescending { it.totalPlays }
                 .thenBy { it.displayName.lowercase(Locale.ROOT) }
         )
+    }
+
+    // ---- 5. Hồ sơ công khai (Khung AVT · Hiệu ứng tên · Danh hiệu · Top 3 bài & nghệ sĩ) ----
+    fun encodePublicProfileShowcase(showcase: PublicProfileShowcase): JSONObject {
+        val tracksArr = JSONArray().apply {
+            showcase.topTracks.take(3).forEach { t ->
+                put(
+                    JSONObject()
+                        .put("trackId", t.trackId)
+                        .put("title", t.title.take(100))
+                        .put("artist", t.artist.take(80))
+                        .put("thumbUrl", t.thumbUrl ?: JSONObject.NULL)
+                        .put("playCount", t.playCount)
+                        .put("totalSec", t.totalSec)
+                )
+            }
+        }
+        val artistsArr = JSONArray().apply {
+            showcase.topArtists.take(3).forEach { a ->
+                put(
+                    JSONObject()
+                        .put("artist", a.artist.take(80))
+                        .put("playCount", a.playCount)
+                        .put("totalSec", a.totalSec)
+                        .put("thumbUrl", a.thumbUrl ?: JSONObject.NULL)
+                )
+            }
+        }
+        return JSONObject()
+            .put("displayName", showcase.displayName.take(40))
+            .put("avatarUrl", showcase.avatarUrl ?: JSONObject.NULL)
+            .put("cardColorHex", showcase.cardColorHex)
+            .put("avatarFrame", showcase.avatarFrame.name)
+            .put("nameEffect", showcase.nameEffect.name)
+            .put("titleId", showcase.titleId ?: JSONObject.NULL)
+            .put("totalSeconds", showcase.totalSeconds.coerceAtLeast(0L))
+            .put("monthSeconds", showcase.monthSeconds.coerceAtLeast(0L))
+            .put("totalPlays", showcase.totalPlays.coerceAtLeast(0))
+            .put("topTracks", tracksArr)
+            .put("topArtists", artistsArr)
+    }
+
+    fun decodePublicProfileShowcase(
+        userId: String,
+        friendCode: String,
+        displayName: String,
+        avatarUrl: String?,
+        payload: JSONObject?,
+        fallbackTotalSec: Long = 0L,
+        fallbackMonthSec: Long = 0L,
+        fallbackPlays: Int = 0,
+    ): PublicProfileShowcase {
+        if (payload == null) {
+            return PublicProfileShowcase(
+                userId = userId,
+                friendCode = friendCode.ifBlank { friendCodeOf(userId) },
+                displayName = displayName.ifBlank { "Member" },
+                avatarUrl = avatarUrl,
+                totalSeconds = fallbackTotalSec,
+                monthSeconds = fallbackMonthSec,
+                totalPlays = fallbackPlays,
+            )
+        }
+        val frame = runCatching { AvatarFrame.valueOf(payload.optString("avatarFrame")) }.getOrDefault(AvatarFrame.NONE)
+        val effect = runCatching { NameEffect.valueOf(payload.optString("nameEffect")) }.getOrDefault(NameEffect.DEFAULT)
+        val titleId = payload.optString("titleId").takeIf { it.isNotBlank() && it != "null" }
+        val topTracks = buildList {
+            val arr = payload.optJSONArray("topTracks")
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val id = o.optString("trackId")
+                    val title = o.optString("title")
+                    if (id.isBlank() || title.isBlank()) continue
+                    add(
+                        TrackStat(
+                            trackId = id,
+                            title = title,
+                            artist = o.optString("artist"),
+                            thumbUrl = o.optString("thumbUrl").takeIf { it.isNotBlank() && it != "null" },
+                            playCount = o.optInt("playCount", 0).coerceAtLeast(0),
+                            totalSec = o.optInt("totalSec", 0).coerceAtLeast(0),
+                        )
+                    )
+                }
+            }
+        }.take(3)
+        val topArtists = buildList {
+            val arr = payload.optJSONArray("topArtists")
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val artist = o.optString("artist")
+                    if (artist.isBlank()) continue
+                    add(
+                        ArtistStat(
+                            artist = artist,
+                            playCount = o.optInt("playCount", 0).coerceAtLeast(0),
+                            totalSec = o.optInt("totalSec", 0).coerceAtLeast(0),
+                            thumbUrl = o.optString("thumbUrl").takeIf { it.isNotBlank() && it != "null" },
+                        )
+                    )
+                }
+            }
+        }.take(3)
+        return PublicProfileShowcase(
+            userId = userId,
+            friendCode = friendCode.ifBlank { friendCodeOf(userId) },
+            displayName = payload.optString("displayName").takeIf { it.isNotBlank() && it != "null" } ?: displayName.ifBlank { "Member" },
+            avatarUrl = payload.optString("avatarUrl").takeIf { it.isNotBlank() && it != "null" } ?: avatarUrl,
+            cardColorHex = payload.optLong("cardColorHex", 0xFF142E27),
+            avatarFrame = frame,
+            nameEffect = effect,
+            titleId = titleId,
+            totalSeconds = maxOf(payload.optLong("totalSeconds", 0L), fallbackTotalSec),
+            monthSeconds = maxOf(payload.optLong("monthSeconds", 0L), fallbackMonthSec),
+            totalPlays = maxOf(payload.optInt("totalPlays", 0), fallbackPlays),
+            topTracks = topTracks,
+            topArtists = topArtists,
+        )
+    }
+
+    fun showcaseFingerprint(showcase: PublicProfileShowcase): String {
+        val raw = buildString {
+            append(showcase.displayName.trim()).append('|')
+            append(showcase.avatarUrl.orEmpty()).append('|')
+            append(showcase.cardColorHex).append('|')
+            append(showcase.avatarFrame.name).append('|')
+            append(showcase.nameEffect.name).append('|')
+            append(showcase.titleId.orEmpty()).append('|')
+            append(showcase.totalSeconds / 60L).append('|')
+            append(showcase.monthSeconds / 60L).append('|')
+            append(showcase.totalPlays).append('|')
+            showcase.topTracks.take(3).forEach { append(it.trackId).append(':').append(it.playCount).append(',') }
+            append('|')
+            showcase.topArtists.take(3).forEach { append(it.artist).append(':').append(it.playCount).append(',') }
+        }
+        return "fp_" + Integer.toHexString(raw.hashCode())
+    }
+
+    // shortcut: shared_music is append-only (no UPDATE RLS); deduplicate by fingerprint in note so a row is added only on real changes
+    suspend fun syncPublicProfileShowcase(
+        session: AuthSession,
+        showcase: PublicProfileShowcase,
+    ): Boolean = withContext(Dispatchers.IO) {
+        val sig = "${session.userId}:${showcaseFingerprint(showcase)}"
+        if (lastShowcaseSig == sig) return@withContext true
+        val token = ensureSocialToken() ?: return@withContext false
+        runCatching {
+            val encMe = encodeQueryValue(session.userId)
+            val checkReq = Request.Builder()
+                .url("$SOCIAL_URL/rest/v1/shared_music?select=note&sender_id=eq.$encMe&receiver_id=eq.$PROFILE_SHOWCASE_RECEIVER&item_kind=eq.$PROFILE_SHOWCASE_KIND&order=created_at.desc&limit=1")
+                .get()
+                .header("apikey", SOCIAL_KEY)
+                .header("Authorization", "Bearer $token")
+                .build()
+            val remoteSig = http.newCall(checkReq).execute().use { resp ->
+                if (!resp.isSuccessful) null
+                else JSONArray(resp.body?.string().orEmpty()).optJSONObject(0)?.optString("note")
+            }
+            if (remoteSig == sig) {
+                lastShowcaseSig = sig
+                return@runCatching true
+            }
+            val body = JSONObject()
+                .put("sender_id", session.userId)
+                .put("sender_name", showcase.displayName.take(40))
+                .put("receiver_id", PROFILE_SHOWCASE_RECEIVER)
+                .put("item_kind", PROFILE_SHOWCASE_KIND)
+                .put("title", showcase.displayName.take(120))
+                .put("subtitle", "${showcase.avatarFrame.name}|${showcase.nameEffect.name}|${showcase.titleId.orEmpty()}")
+                .put("note", sig.take(240))
+                .put("payload", encodePublicProfileShowcase(showcase))
+            val postReq = Request.Builder()
+                .url("$SOCIAL_URL/rest/v1/shared_music")
+                .post(body.toString().toRequestBody(JSON_MEDIA))
+                .header("apikey", SOCIAL_KEY)
+                .header("Authorization", "Bearer $token")
+                .header("Prefer", "return=minimal")
+                .build()
+            val ok = http.newCall(postReq).execute().use { it.isSuccessful }
+            if (ok) lastShowcaseSig = sig
+            ok
+        }.getOrDefault(false)
+    }
+
+    suspend fun fetchPublicProfileMap(limit: Int = 150): Map<String, PublicProfileShowcase> = withContext(Dispatchers.IO) {
+        val token = ensureSocialToken() ?: return@withContext emptyMap()
+        try {
+            val req = Request.Builder()
+                .url("$SOCIAL_URL/rest/v1/shared_music?select=sender_id,sender_name,payload,created_at&receiver_id=eq.$PROFILE_SHOWCASE_RECEIVER&item_kind=eq.$PROFILE_SHOWCASE_KIND&order=created_at.desc&limit=$limit")
+                .get()
+                .header("apikey", SOCIAL_KEY)
+                .header("Authorization", "Bearer $token")
+                .build()
+            http.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@withContext emptyMap()
+                val arr = JSONArray(resp.body?.string().orEmpty())
+                val map = LinkedHashMap<String, PublicProfileShowcase>()
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val uid = o.optString("sender_id")
+                    if (uid.isBlank() || uid in map) continue
+                    map[uid] = decodePublicProfileShowcase(
+                        userId = uid,
+                        friendCode = friendCodeOf(uid),
+                        displayName = o.optString("sender_name"),
+                        avatarUrl = null,
+                        payload = o.optJSONObject("payload"),
+                    )
+                }
+                map
+            }
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    suspend fun fetchPublicProfile(
+        userId: String,
+        fallback: LeaderboardEntry? = null,
+        fallbackName: String? = null,
+        fallbackAvatar: String? = null,
+    ): PublicProfileShowcase = withContext(Dispatchers.IO) {
+        val token = ensureSocialToken()
+        var lbTotal = fallback?.totalSeconds ?: 0L
+        var lbMonth = fallback?.monthSeconds ?: 0L
+        var lbPlays = fallback?.totalPlays ?: 0
+        var lbName = fallback?.displayName ?: fallbackName ?: "Member"
+        var lbAvatar = fallback?.avatarUrl ?: fallbackAvatar
+        var lbTopArtist = fallback?.topArtist
+        val encUid = encodeQueryValue(userId)
+
+        if (fallback == null) {
+            runCatching {
+                val lbReq = Request.Builder()
+                    .url("$SOCIAL_URL/rest/v1/listening_leaderboard?select=*&user_id=eq.$encUid&limit=1")
+                    .get()
+                    .header("apikey", SOCIAL_KEY)
+                    .build()
+                http.newCall(lbReq).execute().use { resp ->
+                    if (resp.isSuccessful) {
+                        val o = JSONArray(resp.body?.string().orEmpty()).optJSONObject(0)
+                        if (o != null) {
+                            lbTotal = o.optLong("total_seconds", 0L).coerceAtLeast(0L)
+                            lbMonth = if (o.optString("month_key") == currentMonthKey()) o.optLong("month_seconds", 0L).coerceAtLeast(0L) else 0L
+                            lbPlays = o.optInt("total_plays", 0).coerceAtLeast(0)
+                            lbName = o.optString("display_name").ifBlank { lbName }
+                            lbAvatar = o.optString("avatar_url").takeIf { it.isNotBlank() && it != "null" } ?: lbAvatar
+                            lbTopArtist = o.optString("top_artist").takeIf { it.isNotBlank() && it != "null" }
+                        }
+                    }
+                }
+            }
+        }
+
+        val payload = if (token != null) {
+            runCatching {
+                val req = Request.Builder()
+                    .url("$SOCIAL_URL/rest/v1/shared_music?select=payload,sender_name&sender_id=eq.$encUid&receiver_id=eq.$PROFILE_SHOWCASE_RECEIVER&item_kind=eq.$PROFILE_SHOWCASE_KIND&order=created_at.desc&limit=1")
+                    .get()
+                    .header("apikey", SOCIAL_KEY)
+                    .header("Authorization", "Bearer $token")
+                    .build()
+                http.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) null
+                    else JSONArray(resp.body?.string().orEmpty()).optJSONObject(0)?.optJSONObject("payload")
+                }
+            }.getOrNull()
+        } else null
+
+        val decoded = decodePublicProfileShowcase(
+            userId = userId,
+            friendCode = fallback?.friendCode ?: friendCodeOf(userId),
+            displayName = lbName,
+            avatarUrl = lbAvatar,
+            payload = payload,
+            fallbackTotalSec = lbTotal,
+            fallbackMonthSec = lbMonth,
+            fallbackPlays = lbPlays,
+        )
+        if (decoded.topArtists.isEmpty() && !lbTopArtist.isNullOrBlank()) {
+            decoded.copy(topArtists = listOf(ArtistStat(artist = lbTopArtist!!, playCount = lbPlays.coerceAtLeast(1), totalSec = lbTotal.toInt())))
+        } else decoded
+    }
+
+    // ---- 6. Chat chỉ chia sẻ nhạc giữa bạn bè ----
+    fun parseMusicChatRows(arr: JSONArray): List<MusicChatMessage> = buildList {
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val kind = o.optString("item_kind")
+            if (kind == PROFILE_SHOWCASE_KIND) continue
+            val tArr = o.optJSONObject("payload")?.optJSONArray("tracks")
+            val tracks = mutableListOf<Track>()
+            if (tArr != null) {
+                for (j in 0 until tArr.length()) {
+                    val t = tArr.optJSONObject(j) ?: continue
+                    val id = t.optString("id")
+                    val title = t.optString("title")
+                    if (id.isBlank() || title.isBlank()) continue
+                    val src = runCatching { TrackSource.valueOf(t.optString("source")) }.getOrDefault(TrackSource.YOUTUBE)
+                    tracks.add(
+                        Track(
+                            id = id,
+                            title = title,
+                            artist = t.optString("artist"),
+                            durationSec = t.optInt("durationSec", 0),
+                            thumbUrl = t.optString("thumbUrl").takeIf { it.isNotBlank() && it != "null" },
+                            source = src,
+                            localUri = t.optString("localUri").takeIf { it.isNotBlank() && it != "null" },
+                        )
+                    )
+                }
+            }
+            if (tracks.isEmpty()) continue
+            val createdMs = runCatching { Instant.parse(o.optString("created_at")).toEpochMilli() }.getOrDefault(0L)
+            add(
+                MusicChatMessage(
+                    id = o.optString("id").ifBlank { "${o.optString("sender_id")}:$createdMs:$i" },
+                    senderId = o.optString("sender_id"),
+                    receiverId = o.optString("receiver_id"),
+                    senderName = o.optString("sender_name"),
+                    itemKind = kind.ifBlank { "bài hát" },
+                    title = o.optString("title"),
+                    subtitle = o.optString("subtitle"),
+                    note = o.optString("note"),
+                    tracks = tracks,
+                    createdAtMs = createdMs,
+                )
+            )
+        }
+    }
+
+    suspend fun fetchMusicChat(
+        session: AuthSession,
+        friendUserId: String,
+        limit: Int = 60,
+    ): List<MusicChatMessage> = withContext(Dispatchers.IO) {
+        val token = ensureSocialToken() ?: return@withContext emptyList()
+        try {
+            val encMe = encodeQueryValue(session.userId)
+            val encFriend = encodeQueryValue(friendUserId)
+            val filter = "or=(and(sender_id.eq.$encMe,receiver_id.eq.$encFriend),and(sender_id.eq.$encFriend,receiver_id.eq.$encMe))"
+            val req = Request.Builder()
+                .url("$SOCIAL_URL/rest/v1/shared_music?select=*&$filter&item_kind=neq.$PROFILE_SHOWCASE_KIND&order=created_at.asc&limit=$limit")
+                .get()
+                .header("apikey", SOCIAL_KEY)
+                .header("Authorization", "Bearer $token")
+                .build()
+            http.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@withContext emptyList()
+                parseMusicChatRows(JSONArray(resp.body?.string().orEmpty()))
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
     }
 }
