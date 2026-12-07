@@ -2,17 +2,22 @@ package com.tecymisut.player
 
 import com.tecymisut.player.data.LibrarySnapshot
 import com.tecymisut.player.data.LibraryStore
+import com.tecymisut.player.data.SocialClient
 import com.tecymisut.player.model.AppLanguage
 import com.tecymisut.player.model.AvatarFrame
 import com.tecymisut.player.model.CosmeticCombo
 import com.tecymisut.player.model.NameEffect
 import com.tecymisut.player.model.NameFont
+import com.tecymisut.player.model.NowPlayingStatus
 import com.tecymisut.player.model.ProfileCardEffect
 import com.tecymisut.player.model.ProfileCosmetics
 import com.tecymisut.player.model.ProfileEconomy
 import com.tecymisut.player.model.ProfileTitle
+import com.tecymisut.player.model.PublicProfileShowcase
 import com.tecymisut.player.model.UserProfile
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -221,5 +226,46 @@ class ProfileCosmeticsTest {
         assertTrue(ProfileTitle.MECHA_PILOT in unlocked)
         assertTrue(ProfileTitle.ECLIPSE_MONARCH in unlocked)
         assertTrue(ProfileTitle.ETERNAL_LISTENER in unlocked)
+    }
+
+    @Test
+    fun nowPlayingStatusFreshnessAndShowcaseRoundTrip() {
+        val now = 1_750_000_000_000L
+        val live = NowPlayingStatus(
+            trackId = "yt_abc123",
+            title = "Chúng Ta Của Hiện Tại",
+            artist = "Sơn Tùng M-TP",
+            thumbUrl = "https://img.example.com/cover.jpg",
+            isPlaying = true,
+            updatedAtMs = now - 60_000L,
+        )
+        assertTrue(live.isLive(now))
+        assertFalse(live.copy(isPlaying = false).isLive(now))
+        assertFalse(live.copy(updatedAtMs = now - 9 * 60_000L).isLive(now))
+        assertFalse(live.copy(title = "   ").isLive(now))
+
+        val showcase = PublicProfileShowcase(
+            userId = "user-42",
+            friendCode = "USR#USER42",
+            displayName = "Cal",
+            avatarUrl = null,
+            nowPlaying = live,
+        )
+        val encoded = SocialClient.encodePublicProfileShowcase(showcase)
+        val decoded = SocialClient.decodePublicProfileShowcase(
+            userId = "user-42",
+            friendCode = "USR#USER42",
+            displayName = "Cal",
+            avatarUrl = null,
+            payload = encoded,
+        )
+        val np = decoded.nowPlaying
+        assertNotNull(np)
+        assertEquals("yt_abc123", np?.trackId)
+        assertEquals("Chúng Ta Của Hiện Tại", np?.title)
+        assertEquals("Sơn Tùng M-TP", np?.artist)
+        assertEquals("https://img.example.com/cover.jpg", np?.thumbUrl)
+        assertEquals(true, np?.isPlaying)
+        assertEquals(now - 60_000L, np?.updatedAtMs)
     }
 }

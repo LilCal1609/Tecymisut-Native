@@ -13,6 +13,7 @@ import com.tecymisut.player.model.LeaderboardTab
 import com.tecymisut.player.model.MusicChatMessage
 import com.tecymisut.player.model.NameEffect
 import com.tecymisut.player.model.NameFont
+import com.tecymisut.player.model.NowPlayingStatus
 import com.tecymisut.player.model.ProfileCardEffect
 import com.tecymisut.player.model.PublicProfileShowcase
 import com.tecymisut.player.model.SharedMusicItem
@@ -905,6 +906,18 @@ object SocialClient {
                 if (showcase.economy != null) {
                     put("economy", LibraryStore.encodeEconomyJson(showcase.economy))
                 }
+                showcase.nowPlaying?.let { np ->
+                    put(
+                        "nowPlaying",
+                        JSONObject()
+                            .put("trackId", np.trackId.take(64))
+                            .put("title", np.title.take(100))
+                            .put("artist", np.artist.take(80))
+                            .put("thumbUrl", np.thumbUrl ?: JSONObject.NULL)
+                            .put("isPlaying", np.isPlaying)
+                            .put("updatedAtMs", np.updatedAtMs)
+                    )
+                }
             }
     }
 
@@ -974,6 +987,18 @@ object SocialClient {
             }
         }.take(3)
         val eco = payload.optJSONObject("economy")?.let { LibraryStore.decodeEconomyJson(it) }
+        val nowPlaying = payload.optJSONObject("nowPlaying")?.let { np ->
+            val npTitle = np.optString("title")
+            if (npTitle.isBlank()) null
+            else NowPlayingStatus(
+                trackId = np.optString("trackId"),
+                title = npTitle,
+                artist = np.optString("artist"),
+                thumbUrl = np.optString("thumbUrl").takeIf { it.isNotBlank() && it != "null" },
+                isPlaying = np.optBoolean("isPlaying", false),
+                updatedAtMs = np.optLong("updatedAtMs", 0L).coerceAtLeast(0L),
+            )
+        }
         return PublicProfileShowcase(
             userId = userId,
             friendCode = friendCode.ifBlank { friendCodeOf(userId) },
@@ -993,6 +1018,7 @@ object SocialClient {
             profileUpdatedAtMs = payload.optLong("profileUpdatedAtMs", 0L).coerceAtLeast(0L),
             nameUpdatedAtMs = payload.optLong("nameUpdatedAtMs", 0L).coerceAtLeast(0L),
             economy = eco,
+            nowPlaying = nowPlaying,
         )
     }
 
@@ -1022,6 +1048,9 @@ object SocialClient {
                 append("|t=").append(e.claimedTitleIds.sorted().joinToString(","))
                 append("|q=").append(e.claimedQuestKeys.size)
                 append("|u=").append(e.communityUploadCount)
+            }
+            showcase.nowPlaying?.let { np ->
+                append("|np=").append(np.trackId).append(':').append(np.isPlaying).append(':').append(np.updatedAtMs / 240_000L)
             }
         }
         return "fp_" + Integer.toHexString(raw.hashCode())
@@ -1086,11 +1115,13 @@ object SocialClient {
                 val remoteNameTs = remotePayload.optLong("nameUpdatedAtMs", 0L)
                 val remoteEcoTs = remotePayload.optJSONObject("economy")?.optLong("updatedAtMs", 0L) ?: 0L
                 val localEcoTs = showcase.economy?.updatedAtMs ?: 0L
+                val remoteNpTs = remotePayload.optJSONObject("nowPlaying")?.optLong("updatedAtMs", 0L) ?: 0L
                 val localHasNewerName = showcase.nameUpdatedAtMs > remoteNameTs
-                if (!localHasNewerName && remoteProfTs > showcase.profileUpdatedAtMs && remoteEcoTs >= localEcoTs) {
+                val localHasNewerNowPlaying = (showcase.nowPlaying?.updatedAtMs ?: 0L) > remoteNpTs
+                if (!localHasNewerName && !localHasNewerNowPlaying && remoteProfTs > showcase.profileUpdatedAtMs && remoteEcoTs >= localEcoTs) {
                     return@runCatching false
                 }
-                if (!localHasNewerName && remoteEcoTs > localEcoTs && remoteProfTs >= showcase.profileUpdatedAtMs) {
+                if (!localHasNewerName && !localHasNewerNowPlaying && remoteEcoTs > localEcoTs && remoteProfTs >= showcase.profileUpdatedAtMs) {
                     return@runCatching false
                 }
             }

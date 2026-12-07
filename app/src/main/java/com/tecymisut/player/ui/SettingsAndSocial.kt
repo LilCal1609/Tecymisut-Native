@@ -2204,14 +2204,21 @@ fun FriendsAndShareScreen(
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     StyledProfileName(text = f.displayName, effect = sc?.nameEffect ?: NameEffect.DEFAULT, fontSize = 14.sp, font = sc?.nameFont ?: NameFont.DEFAULT, fontWeight = FontWeight.Bold)
                                     if (title != null) ProfileTitleBadge(title = title, compact = true)
+                                    val liveSong = sc?.nowPlaying?.takeIf { it.isLive() }
                                     Text(
                                         when {
-                                            f.status == "accepted" -> "${f.friendCode} · Chạm để xem hồ sơ"
-                                            f.incoming -> "${f.friendCode} · Muốn kết bạn với bạn"
-                                            else -> "${f.friendCode} · Đang chờ chấp nhận"
+                                            liveSong != null -> "🎧 ${tr("Đang nghe", "Listening")}: ${liveSong.title}"
+                                            f.status == "accepted" -> "${f.friendCode} · ${tr("Chạm để xem hồ sơ", "Tap to view profile")}"
+                                            f.incoming -> "${f.friendCode} · ${tr("Muốn kết bạn với bạn", "Wants to be friends")}"
+                                            else -> "${f.friendCode} · ${tr("Đang chờ chấp nhận", "Pending")}"
                                         },
-                                        color = if (f.status == "accepted") OledColors.TextSecondary else OledColors.Accent,
+                                        color = when {
+                                            liveSong != null -> OledColors.Accent
+                                            f.status == "accepted" -> OledColors.TextSecondary
+                                            else -> OledColors.Accent
+                                        },
                                         fontSize = 11.sp,
+                                        fontWeight = if (liveSong != null) FontWeight.Bold else FontWeight.Normal,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -3191,6 +3198,7 @@ fun ListeningLeaderboardScreen(
             totalSeconds = entry.totalSeconds,
             monthSeconds = entry.monthSeconds,
             totalPlays = entry.totalPlays,
+            nowPlaying = entry.nowPlaying,
         )
         loadingProfile = true
         scope.launch {
@@ -3242,6 +3250,7 @@ fun ListeningLeaderboardScreen(
                 profileCardEffect = sc.profileCardEffect,
                 titleId = sc.titleId,
                 cardColorHex = sc.cardColorHex,
+                nowPlaying = sc.nowPlaying,
             )
         }
     }
@@ -3567,15 +3576,27 @@ fun ListeningLeaderboardScreen(
                                 if (entryTitle != null) {
                                     ProfileTitleBadge(title = entryTitle, compact = true)
                                 }
-                                val sub = if (entry.totalSeconds == 0L && entry.totalPlays == 0) {
-                                    tr("Chưa đồng bộ thời lượng", "Not synced yet")
+                                val liveNow = entry.nowPlaying?.takeIf { it.isLive() }
+                                if (liveNow != null) {
+                                    Text(
+                                        text = "🎧 ${tr("Đang nghe", "Listening")}: ${liveNow.title}",
+                                        color = OledColors.Accent,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                 } else {
-                                    buildString {
-                                        append("${entry.totalPlays} ${tr("lượt", "plays")}")
-                                        if (!entry.topArtist.isNullOrBlank()) append(" · ${entry.topArtist}")
+                                    val sub = if (entry.totalSeconds == 0L && entry.totalPlays == 0) {
+                                        tr("Chưa đồng bộ thời lượng", "Not synced yet")
+                                    } else {
+                                        buildString {
+                                            append("${entry.totalPlays} ${tr("lượt", "plays")}")
+                                            if (!entry.topArtist.isNullOrBlank()) append(" · ${entry.topArtist}")
+                                        }
                                     }
+                                    Text(sub, color = OledColors.TextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
-                                Text(sub, color = OledColors.TextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             Column(horizontalAlignment = Alignment.End) {
                                 val sec = metricSeconds(entry)

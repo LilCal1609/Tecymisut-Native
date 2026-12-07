@@ -157,6 +157,7 @@ import com.tecymisut.player.model.LinkedCollection
 import com.tecymisut.player.model.MOOD_CARDS
 import com.tecymisut.player.model.MoodCard
 import com.tecymisut.player.model.MusicPlatform
+import com.tecymisut.player.model.NowPlayingStatus
 import com.tecymisut.player.model.ProfileCosmetics
 import com.tecymisut.player.model.ProfileTitle
 import com.tecymisut.player.model.PublicProfileShowcase
@@ -242,7 +243,17 @@ fun AppRoot(
         if (biometricUnlockSignal > 0) appUnlocked = true
     }
 
-    // Cập nhật danh bạ bạn bè, bảng xếp hạng & hồ sơ công khai (khung AVT, hiệu ứng tên, danh hiệu, ví Gem, Top 3) lên Supabase
+    // Nhịp tim 4 phút khi đang phát nhạc để trạng thái "Đang nghe nhạc" trên Hồ sơ luôn tươi mới
+    var presenceHeartbeat by remember { mutableIntStateOf(0) }
+    LaunchedEffect(cloud.session?.userId, playback.isPlaying, playback.currentTrack?.id) {
+        if (cloud.session == null || !playback.isPlaying || playback.currentTrack == null) return@LaunchedEffect
+        while (true) {
+            delay(240_000L)
+            presenceHeartbeat += 1
+        }
+    }
+
+    // Cập nhật danh bạ bạn bè, bảng xếp hạng & hồ sơ công khai (kèm trạng thái Đang nghe nhạc trực tiếp) lên Supabase
     // CHỈ đẩy sau khi cloudSyncedOnce == true để máy mới đăng nhập KHÔNG BAO GIỜ ghi đè dữ liệu rỗng lên tài khoản!
     LaunchedEffect(
         cloud.session?.userId,
@@ -252,15 +263,20 @@ fun AppRoot(
         library.profile.profileCardColorHex,
         library.profile.avatarFrame,
         library.profile.nameEffect,
+        library.profile.nameFont,
         library.profile.profileCardEffect,
         library.profile.selectedTitleId,
         library.profile.profileUpdatedAtMs,
         library.profile.nameUpdatedAtMs,
         library.profile.economy,
         library.listenEvents.size,
+        playback.currentTrack?.id,
+        playback.isPlaying,
+        presenceHeartbeat,
     ) {
         val s = cloud.session ?: return@LaunchedEffect
         if (!cloud.cloudSyncedOnce) return@LaunchedEffect
+        delay(900L) // Tránh gửi liên tiếp khi người dùng bấm chuyển bài nhanh
         val avatar = library.profile.avatarPath?.takeIf { it.startsWith("http", ignoreCase = true) } ?: s.avatarUrl
         SocialClient.syncDirectoryEntry(s, library.profile.name, avatar)
         val allRecap = LibraryStore.buildRecap(library.listenEvents, RecapPeriod.ALL)
@@ -275,6 +291,17 @@ fun AppRoot(
         val validTitleId = ProfileTitle.byId(library.profile.selectedTitleId)?.takeIf {
             it.id in library.profile.economy.claimedTitleIds || (it == ProfileTitle.NEWBIE && it in unlockedTitles)
         }?.id
+        val curTrack = playback.currentTrack
+        val liveNowPlaying = curTrack?.let { t ->
+            NowPlayingStatus(
+                trackId = t.id,
+                title = t.title,
+                artist = t.artist,
+                thumbUrl = t.thumbUrl?.takeIf { it.startsWith("http", ignoreCase = true) },
+                isPlaying = playback.isPlaying,
+                updatedAtMs = System.currentTimeMillis(),
+            )
+        }
         SocialClient.syncListeningStats(
             session = s,
             displayName = library.profile.name,
@@ -305,6 +332,7 @@ fun AppRoot(
                 profileUpdatedAtMs = library.profile.profileUpdatedAtMs,
                 nameUpdatedAtMs = library.profile.nameUpdatedAtMs,
                 economy = library.profile.economy,
+                nowPlaying = liveNowPlaying,
             ),
         )
         val remoteUploads = SocialClient.fetchUserCommunityUploadCount(s.userId)
@@ -1067,6 +1095,9 @@ fun AppRoot(
                         library = library,
                         cloud = cloud,
                         ytSyncState = ytSyncState,
+                        currentTrack = playback.currentTrack,
+                        isPlaying = playback.isPlaying,
+                        onOpenNowPlaying = { playerExpanded = true },
                         onConnectYouTube = { showYouTubeLogin = true },
                         onOpenCustomize = { tabIdx ->
                             customizeInitialTab = tabIdx

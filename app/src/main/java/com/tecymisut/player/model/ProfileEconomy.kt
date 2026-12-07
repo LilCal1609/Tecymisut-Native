@@ -258,17 +258,15 @@ data class WhatsNewHighlight(
 
 object AppChangelog {
     val LATEST_HIGHLIGHTS: List<WhatsNewHighlight> = listOf(
-        WhatsNewHighlight("⚡", "Hệ thống Animation FLEX 6 phong cách khi mở Hồ sơ", "Tự bung hoạt ảnh Flex mở màn cực xịn (Song Kiếm Chém Chéo · Sét Giáng 3 Tia · Sóng Dung Nham · Cổng Sao Warp · Hoa Sao Rực Rỡ · Tối Thượng 10.000h) mỗi khi bạn hoặc bạn bè mở Hồ sơ & Phòng Thử Đồ!"),
-        WhatsNewHighlight("🖼️", "Bổ sung 25 Khung AVT AAA VFX mới (tổng 52 khung)", "Băng Long Bắc Cực, Mèo Cyber Tai Đèn, Kiếm Sĩ Lãng Khách, Song Ngư Cẩm Lý, Chiến Thần Valkyrie, Siêu Cơ Giáp Vàng, Nhật Thực Hắc Kim... chuẩn 3D ánh kim + VFX 60fps."),
-        WhatsNewHighlight("🎇", "25 Hiệu ứng Thẻ Discord + 25 Màu Thẻ OLED mới", "Sóng Âm Equalizer, Lưới Laser 80s, Radar Cơ Giáp HUD, Hào Quang Nhật Thực, Nhát Chém Ánh Trăng, Đèn Trời Thả Ước, Bước Nhảy Không Gian & 25 màu thẻ OLED."),
-        WhatsNewHighlight("🏆", "50 Danh hiệu song ngữ mới (+80 đến +500 Gem)", "Tổng cộng 87 danh hiệu với 2 Siêu Danh Hiệu Mythic mới (Quân Vương Nhật Thực 2.500h & Huyền Thoại Vượt Thời Gian 100 ngày chuỗi) cùng 48 mốc thành tích & thể loại mới!"),
+        WhatsNewHighlight("🎧", "Hiện nhạc đang nghe trực tiếp ngay trong Hồ sơ", "Khi bạn hoặc bạn bè đang phát nhạc, thẻ 'Đang nghe nhạc' kèm sóng âm xanh lá nhảy nhịp sẽ hiển thị ngay trên Hồ sơ, danh sách Bạn bè & Bảng xếp hạng — chạm 1 phát để 'Nghe cùng'!"),
+        WhatsNewHighlight("✨", "Thiết kế lại giao diện Hồ sơ gọn gàng, sang & dễ dùng", "Dọn sạch các thẻ lộn xộn & trùng lặp, gom gọn thành 4 cụm trực quan kiểu Discord/Spotify: Thẻ Hồ sơ VIP · 3 chỉ số Recap · Lưới 2×2 tính năng chính · Menu gọn 1 khối."),
+        WhatsNewHighlight("⚡", "Animation FLEX 6 phong cách & 25 Khung AVT AAA VFX mới", "Giữ trọn 52 khung AVT, 32 hiệu ứng thẻ, 87 danh hiệu song ngữ & 6 hiệu ứng Flex mở màn siêu mượt."),
     )
 
     val LATEST_HIGHLIGHTS_EN: List<WhatsNewHighlight> = listOf(
-        WhatsNewHighlight("⚡", "6-Style Profile Flex Entrance Animations", "Dynamic 1.6s Flex entrances (Blade Slash · Thunder Strike · Inferno Burst · Cosmic Warp · Celestial Bloom · 10,000h Supreme) trigger automatically on Profile, Public Profile & Store Preview!"),
-        WhatsNewHighlight("🖼️", "25 New AAA VFX Avatar Frames (52 Total)", "Arctic Frost Wyrm, Cyber Neon Neko, Crimson Ronin, Twin Celestial Koi, Golden Valkyrie, Hyper Mecha Wing, Obsidian Solar Eclipse & more with 3D metallic PBR + 60fps VFX."),
-        WhatsNewHighlight("🎇", "25 New Discord Card Effects + 25 OLED Card Colors", "Live Audio Spectrum, Synthwave Laser Grid, Tactical Mecha HUD, Solar Eclipse Corona, Moonlit Blade Slashes, Hyperdrive Star Warp & 25 curated OLED card themes."),
-        WhatsNewHighlight("🏆", "50 New Bilingual Titles (+80 to +500 Gems)", "87 total titles including 2 new Mythic milestones (Eclipse Monarch 2,500h & Timeless Legend 100-day streak) plus 48 fresh achievement & genre titles!"),
+        WhatsNewHighlight("🎧", "Live 'Listening Now' Presence on Profiles", "Whenever you or friends play music, a live green equalizer card appears directly on Profiles, Friends & Leaderboard — tap once to listen along!"),
+        WhatsNewHighlight("✨", "Clean, Redesigned Profile UI", "Removed cluttered & duplicate cards into 4 crisp Discord/Spotify-style sections: VIP Profile Card · Compact Recap Stats · 2×2 Quick Hub · Clean Menu."),
+        WhatsNewHighlight("⚡", "6-Style Flex Entrances & 25 AAA VFX Frames", "Includes all 52 Avatar Frames, 32 Card Effects, 87 bilingual Titles, and 6 smooth Flex entrance animations."),
     )
 
     fun highlights(lang: AppLanguage): List<WhatsNewHighlight> =

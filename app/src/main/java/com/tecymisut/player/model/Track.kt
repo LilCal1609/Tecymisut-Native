@@ -280,7 +280,22 @@ data class LeaderboardEntry(
     val profileCardEffect: ProfileCardEffect = ProfileCardEffect.NONE,
     val titleId: String? = null,
     val cardColorHex: Long = 0xFF142E27,
+    val nowPlaying: NowPlayingStatus? = null,
 )
+
+@Immutable
+data class NowPlayingStatus(
+    val trackId: String,
+    val title: String,
+    val artist: String,
+    val thumbUrl: String? = null,
+    val isPlaying: Boolean = false,
+    val updatedAtMs: Long = 0L,
+) {
+    /** Trạng thái nghe trực tiếp còn hiệu lực trong vòng 8 phút kể từ lần cập nhật gần nhất. */
+    fun isLive(nowMs: Long = System.currentTimeMillis()): Boolean =
+        isPlaying && title.isNotBlank() && updatedAtMs > 0L && (nowMs - updatedAtMs) in 0L..(8 * 60_000L)
+}
 
 enum class CosmeticRarity(val label: String, val labelEn: String, val colorHex: Long) {
     BASIC("Cơ bản", "Basic", 0xFF94A3B8),
@@ -1411,6 +1426,7 @@ data class PublicProfileShowcase(
     val profileUpdatedAtMs: Long = 0L,
     val nameUpdatedAtMs: Long = 0L,
     val economy: ProfileEconomy? = null,
+    val nowPlaying: NowPlayingStatus? = null,
 )
 
 @Immutable
