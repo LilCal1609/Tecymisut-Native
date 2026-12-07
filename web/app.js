@@ -1,6 +1,26 @@
-// Tecymisut Windows Desktop (Tauri v2) + Web / iOS PWA
-// Thiết kế chuẩn UI/UX Pro Max: 100% Vector SVG Icons (không emoji), Liquid Glass Obsidian,
-// đồng bộ đầy đủ tính năng Android v1.0.28 + tự tải & cài đè cập nhật 1 chạm.
+// Tecymisut Windows Desktop (Tauri v2) + Web / iOS PWA (v1.2.31)
+// Đầy đủ toàn bộ tính năng Android v1.2.31: Live Now Playing Presence, Clean Profile UI,
+// 52 Khung AVT AAA VFX (+ Khung 10.000h Tối Thượng), 32 Hiệu ứng Thẻ, 15 Hiệu ứng Tên,
+// 8 Phông chữ, 33 Màu thẻ, 87 Danh hiệu, 6 Animation Flex, Shop Discord, Nhiệm vụ Gem,
+// Bạn bè & Chat nhạc, Bảng xếp hạng, Nhạc cộng đồng & Kho Beat.
+
+import {
+  FRAME_BY_ID, CARD_EFFECT_BY_ID, NAME_EFFECT_BY_ID, NAME_FONT_BY_ID, COSMETIC_COMBOS, TITLE_BY_ID,
+  comboEffectivePrice, comboIsOwned, dayKeyOf, isoWeekKeyOf, evaluateUnlockedTitleIds,
+} from './cosmetics.js';
+import {
+  friendCodeOf, syncDirectoryEntry, uploadProfileAvatar, syncPublicProfileShowcase,
+  fetchLatestOwnShowcase, fetchPublicProfileMap, fetchPublicProfile, fetchProfileLikes,
+  likeUserProfile, syncListeningStats, fetchListeningLeaderboard, fetchFriends,
+  searchDirectory, fetchSuggestedUsers, sendFriendRequest, acceptFriend,
+  fetchMusicChat, shareMusicToFriend, fetchCommunityTracks, uploadCommunityAudio,
+  incrementCommunityPlay,
+} from './social.js';
+import {
+  renderFramedAvatar, renderStyledName, renderProfileTab, renderShopTab,
+  renderCustomizeTab, renderQuestsTab, renderFriendsTab, renderLeaderboardTab,
+  renderCommunityTab, renderPublicProfileModal, trOf,
+} from './cosmetics_ui.js';
 
 const SUPABASE_URL = 'https://ykekybcmliysyvqfyytx.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_WsvPSq1B93IpX_wMdnXKyA_ZiQ2vkqT';
@@ -42,6 +62,10 @@ const SVG_PATHS = {
   lyrics: '<path d="M4 7h12M4 12h16M4 17h9"/>',
   video: '<rect x="2" y="6" width="14" height="12" rx="2"/><path d="m16 10 6-3v10l-6-3Z"/>',
   camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3Z"/><circle cx="12" cy="13" r="3.5"/>',
+  store: '<path d="M3 9l2-5h14l2 5"/><path d="M5 9v11h14V9"/><path d="M9 20v-6h6v6"/>',
+  users: '<circle cx="9" cy="7" r="3.5"/><path d="M2 20c1.2-3.5 4-5.5 7-5.5s5.8 2 7 5.5"/><circle cx="17" cy="8.5" r="2.5"/><path d="M17 14.5c2 0 4 1.2 5 4.5"/>',
+  trophy: '<path d="M6 9H4a2 2 0 0 1-2-2V5h4"/><path d="M18 9h2a2 2 0 0 0 2-2V5h-4"/><path d="M6 4h12v6a6 6 0 0 1-12 0V4Z"/><path d="M12 16v4M8 20h8"/>',
+  cloud: '<path d="M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 0 1 0 9Z"/>',
 };
 
 function ico(name, size = 18) {
@@ -160,6 +184,33 @@ const ui = {
   exportStartMs: 0,
   exportTargetDurSec: 15,
   toast: '',
+  // v1.2.31 Profile, Cosmetics, Shop, Social & Live Presence UI state
+  settingsOpen: false,
+  flexNonce: 1,
+  pubFlexNonce: 1,
+  shopTab: 'combos',
+  shopPreview: null,
+  custTab: 'frames',
+  titleCat: 'ALL',
+  friendsList: [],
+  suggestedUsers: [],
+  friendQuery: '',
+  friendSearchResults: [],
+  activeChatFriend: null,
+  chatMessages: [],
+  socialProfileMap: {},
+  lbTab: 'MONTH',
+  lbRows: [],
+  lbLoading: false,
+  commKind: 'all',
+  commTracks: [],
+  commLoading: false,
+  commUploadOpen: false,
+  commUploading: false,
+  viewingProfile: null,
+  loadingProfile: false,
+  viewingLikeCount: 0,
+  viewingLikedByMe: false,
 };
 
 const player = {
@@ -253,6 +304,30 @@ function loadAuth() {
   try { return JSON.parse(localStorage.getItem('tecymisut_auth_v1') || '{}'); } catch { return {}; }
 }
 function saveAuth() { localStorage.setItem('tecymisut_auth_v1', JSON.stringify(authState)); }
+function defaultEconomy() {
+  return {
+    gems: 0,
+    ownedFrames: [],
+    ownedNameEffects: [],
+    ownedNameFonts: [],
+    ownedCardEffects: [],
+    claimedTitleIds: [],
+    notifiedTitleIds: [],
+    claimedQuestKeys: [],
+    dailyDateKey: '',
+    dailyLikes: 0,
+    dailyProfileLikes: 0,
+    dailyMusicChats: 0,
+    weeklyKey: '',
+    weeklyLikes: 0,
+    weeklyProfileLikes: 0,
+    weeklyMusicChats: 0,
+    likedProfileIds: [],
+    totalMusicChatsSent: 0,
+    communityUploadCount: 0,
+    updatedAtMs: 0,
+  };
+}
 function defaultProfile() {
   return {
     name: 'user',
@@ -260,6 +335,7 @@ function defaultProfile() {
     selectedGenres: [],
     onboardingDone: true,
     uiStyle: 'LIQUID_GLASS',
+    language: 'VI',
     vinylMode: true,
     landscapePlayerStyle: 'STANDARD',
     landscapeLyricsOnLeft: false,
@@ -269,11 +345,20 @@ function defaultProfile() {
     eqBands: [0, 0, 0, 0, 0],
     bassBoost: 0,
     playbackSpeed: 1.0,
+    profileCardColorHex: 0xFF142E27,
+    avatarFrame: 'NONE',
+    nameEffect: 'DEFAULT',
+    nameFont: 'DEFAULT',
+    profileCardEffect: 'NONE',
+    selectedTitleId: null,
+    profileUpdatedAtMs: 0,
+    nameUpdatedAtMs: 0,
+    economy: defaultEconomy(),
     joinedAtMs: Date.now(),
   };
 }
 function defaultLibrary() {
-  return { liked: [], disliked: [], recent: [], playlists: [], searchHistory: [], listenEvents: [], profile: defaultProfile() };
+  return { liked: [], disliked: [], recent: [], playlists: [], linkedCollections: [], searchHistory: [], listenEvents: [], profile: defaultProfile() };
 }
 function loadLibrary(key) {
   try {
@@ -284,7 +369,12 @@ function loadLibrary(key) {
       ...defaultLibrary(),
       ...parsed,
       playlists: Array.isArray(parsed.playlists) ? parsed.playlists : [],
-      profile: { ...defaultProfile(), ...(parsed.profile || {}) },
+      linkedCollections: Array.isArray(parsed.linkedCollections) ? parsed.linkedCollections : [],
+      profile: {
+        ...defaultProfile(),
+        ...(parsed.profile || {}),
+        economy: { ...defaultEconomy(), ...(parsed.profile?.economy || {}) },
+      },
     };
   } catch { return defaultLibrary(); }
 }
@@ -292,7 +382,10 @@ function saveLibrary(triggerCloud = true) {
   localStorage.setItem(`tecymisut_lib_${safeKey(accountKey)}`, JSON.stringify(library));
   document.body.classList.toggle('glass', library.profile?.uiStyle === 'LIQUID_GLASS');
   applyAudioLabSettings();
-  if (triggerCloud && authState.session && cloudPulled) scheduleCloudUpload();
+  if (triggerCloud && authState.session && cloudPulled) {
+    scheduleCloudUpload();
+    scheduleShowcaseSync();
+  }
 }
 
 // ---- PIN bảo vệ ----
@@ -359,7 +452,9 @@ async function exchangeCode(code, verifier) {
   saveAuth();
   accountKey = authState.session.userId;
   library = loadLibrary(accountKey);
-  if ((library.profile.name === 'user' || library.profile.name === 'Cal') && authState.session.displayName) library.profile.name = authState.session.displayName;
+  if ((library.profile.name === 'user' || !library.profile.nameUpdatedAtMs) && library.profile.name === 'user' && authState.session.displayName) {
+    library.profile.name = authState.session.displayName;
+  }
   if (!library.profile.avatarPath && authState.session.avatarUrl) library.profile.avatarPath = authState.session.avatarUrl;
   unlocked = !hasPin(accountKey);
   ui.authBusy = false;
@@ -393,17 +488,76 @@ async function pullAndSyncCloud() {
   if (!s) return;
   ui.syncStatus = 'syncing'; render();
   try {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/library_backups?select=data,updated_at&user_id=eq.${s.userId}`, {
-      headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${s.accessToken}` },
-    });
+    const [res, ownSc] = await Promise.all([
+      fetch(`${SUPABASE_URL}/rest/v1/library_backups?select=data,updated_at&user_id=eq.${s.userId}`, {
+        headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${s.accessToken}` },
+      }),
+      fetchLatestOwnShowcase(s.userId).catch(() => null),
+    ]);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const rows = await res.json();
     if (rows?.[0]?.data) { serverRootCache = rows[0].data; mergeCloudBackup(rows[0].data); }
+    if (ownSc) mergeOwnShowcase(ownSc);
     cloudPulled = true;
     await uploadCloudBackup();
+    syncSocialIdentityNow();
     ui.syncStatus = 'synced';
   } catch { ui.syncStatus = 'error'; }
   render();
+}
+
+function mergeEconomy(loc, cld) {
+  const l = { ...defaultEconomy(), ...(loc || {}) };
+  const c = { ...defaultEconomy(), ...(cld || {}) };
+  const uniq = (a, b) => [...new Set([...(a || []), ...(b || [])])];
+  const cloudNewer = Number(c.updatedAtMs || 0) > Number(l.updatedAtMs || 0);
+  return {
+    ...l,
+    gems: cloudNewer ? Math.max(0, Number(c.gems || 0)) : Math.max(0, Number(l.gems || 0)),
+    ownedFrames: uniq(l.ownedFrames, c.ownedFrames),
+    ownedNameEffects: uniq(l.ownedNameEffects, c.ownedNameEffects),
+    ownedNameFonts: uniq(l.ownedNameFonts, c.ownedNameFonts),
+    ownedCardEffects: uniq(l.ownedCardEffects, c.ownedCardEffects),
+    claimedTitleIds: uniq(l.claimedTitleIds, c.claimedTitleIds),
+    notifiedTitleIds: uniq(l.notifiedTitleIds, c.notifiedTitleIds),
+    claimedQuestKeys: uniq(l.claimedQuestKeys, c.claimedQuestKeys),
+    likedProfileIds: uniq(l.likedProfileIds, c.likedProfileIds),
+    totalMusicChatsSent: Math.max(Number(l.totalMusicChatsSent || 0), Number(c.totalMusicChatsSent || 0)),
+    communityUploadCount: Math.max(Number(l.communityUploadCount || 0), Number(c.communityUploadCount || 0)),
+    dailyDateKey: l.dailyDateKey >= c.dailyDateKey ? l.dailyDateKey : c.dailyDateKey,
+    dailyLikes: l.dailyDateKey === c.dailyDateKey ? Math.max(l.dailyLikes || 0, c.dailyLikes || 0) : (l.dailyDateKey > c.dailyDateKey ? l.dailyLikes : c.dailyLikes),
+    dailyProfileLikes: l.dailyDateKey === c.dailyDateKey ? Math.max(l.dailyProfileLikes || 0, c.dailyProfileLikes || 0) : (l.dailyDateKey > c.dailyDateKey ? l.dailyProfileLikes : c.dailyProfileLikes),
+    dailyMusicChats: l.dailyDateKey === c.dailyDateKey ? Math.max(l.dailyMusicChats || 0, c.dailyMusicChats || 0) : (l.dailyDateKey > c.dailyDateKey ? l.dailyMusicChats : c.dailyMusicChats),
+    weeklyKey: l.weeklyKey >= c.weeklyKey ? l.weeklyKey : c.weeklyKey,
+    weeklyLikes: l.weeklyKey === c.weeklyKey ? Math.max(l.weeklyLikes || 0, c.weeklyLikes || 0) : (l.weeklyKey > c.weeklyKey ? l.weeklyLikes : c.weeklyLikes),
+    weeklyProfileLikes: l.weeklyKey === c.weeklyKey ? Math.max(l.weeklyProfileLikes || 0, c.weeklyProfileLikes || 0) : (l.weeklyKey > c.weeklyKey ? l.weeklyProfileLikes : c.weeklyProfileLikes),
+    weeklyMusicChats: l.weeklyKey === c.weeklyKey ? Math.max(l.weeklyMusicChats || 0, c.weeklyMusicChats || 0) : (l.weeklyKey > c.weeklyKey ? l.weeklyMusicChats : c.weeklyMusicChats),
+    updatedAtMs: Math.max(Number(l.updatedAtMs || 0), Number(c.updatedAtMs || 0)),
+  };
+}
+
+function mergeOwnShowcase(sc) {
+  if (!sc) return;
+  const lp = library.profile;
+  const scNewer = Number(sc.profileUpdatedAtMs || 0) > Number(lp.profileUpdatedAtMs || 0)
+    || (!lp.profileUpdatedAtMs && (sc.avatarFrame !== 'NONE' || sc.profileCardEffect !== 'NONE' || sc.nameFont !== 'DEFAULT'));
+  const scNameNewer = Number(sc.nameUpdatedAtMs || 0) > Number(lp.nameUpdatedAtMs || 0)
+    || (!lp.nameUpdatedAtMs && lp.name === 'user' && sc.displayName);
+  library.profile = {
+    ...lp,
+    name: scNameNewer && sc.displayName ? sc.displayName : lp.name,
+    nameUpdatedAtMs: Math.max(Number(lp.nameUpdatedAtMs || 0), Number(sc.nameUpdatedAtMs || 0)),
+    avatarPath: (scNewer && sc.avatarUrl) ? sc.avatarUrl : (lp.avatarPath || sc.avatarUrl || null),
+    profileCardColorHex: scNewer ? (sc.cardColorHex || lp.profileCardColorHex) : lp.profileCardColorHex,
+    avatarFrame: scNewer ? (sc.avatarFrame || lp.avatarFrame) : lp.avatarFrame,
+    nameEffect: scNewer ? (sc.nameEffect || lp.nameEffect) : lp.nameEffect,
+    nameFont: scNewer ? (sc.nameFont || lp.nameFont) : lp.nameFont,
+    profileCardEffect: scNewer ? (sc.profileCardEffect || lp.profileCardEffect) : lp.profileCardEffect,
+    selectedTitleId: scNewer ? (sc.titleId ?? lp.selectedTitleId) : lp.selectedTitleId,
+    profileUpdatedAtMs: Math.max(Number(lp.profileUpdatedAtMs || 0), Number(sc.profileUpdatedAtMs || 0)),
+    economy: mergeEconomy(lp.economy, sc.economy),
+  };
+  saveLibrary(false);
 }
 
 function mergeCloudBackup(root) {
@@ -426,22 +580,111 @@ function mergeCloudBackup(root) {
   library.liked = uniqBy([...(library.liked || []), ...(nat.liked || []), ...zyxLiked], (t) => t.id).filter((t) => !disSet.has(t.id));
   library.recent = uniqBy([...(library.recent || []), ...(nat.recent || [])], (t) => t.id).filter((t) => !disSet.has(t.id)).slice(0, 40);
   library.playlists = uniqBy([...(library.playlists || []), ...(nat.playlists || [])], (p) => p.id);
+  library.linkedCollections = uniqBy([...(library.linkedCollections || []), ...(nat.linkedCollections || [])], (c) => c.sourceUrl);
   library.listenEvents = uniqBy([...(library.listenEvents || []), ...(nat.listenEvents || []), ...zyxEvents], (e) => `${e.trackId}:${e.timestampMs}`)
     .sort((a, b) => (b.timestampMs || 0) - (a.timestampMs || 0)).slice(0, 5000);
   if (nat.profile) {
+    const lp = library.profile;
+    const cp = nat.profile;
+    const cloudHasId = Number(cp.profileUpdatedAtMs || 0) > 0 || (cp.avatarFrame && cp.avatarFrame !== 'NONE') || (cp.nameFont && cp.nameFont !== 'DEFAULT') || (cp.profileCardEffect && cp.profileCardEffect !== 'NONE');
+    const cloudNewer = Number(cp.profileUpdatedAtMs || 0) > Number(lp.profileUpdatedAtMs || 0) || (!lp.profileUpdatedAtMs && cloudHasId);
+    const cloudNameNewer = Number(cp.nameUpdatedAtMs || 0) > Number(lp.nameUpdatedAtMs || 0)
+      || (!lp.nameUpdatedAtMs && lp.name === 'user' && cp.name);
     library.profile = {
-      ...library.profile,
-      name: (library.profile.name === 'user' || library.profile.name === 'Cal') && nat.profile.name ? nat.profile.name : library.profile.name,
-      avatarPath: library.profile.avatarPath || nat.profile.avatarPath || authState.session?.avatarUrl || null,
-      selectedGenres: uniqBy([...(library.profile.selectedGenres || []), ...(nat.profile.selectedGenres || [])], (x) => x),
-      uiStyle: nat.profile.uiStyle || library.profile.uiStyle,
-      vinylMode: nat.profile.vinylMode ?? library.profile.vinylMode,
-      landscapePlayerStyle: nat.profile.landscapePlayerStyle || library.profile.landscapePlayerStyle,
-      landscapeLyricsOnLeft: nat.profile.landscapeLyricsOnLeft ?? library.profile.landscapeLyricsOnLeft,
+      ...lp,
+      name: (cloudNameNewer && cp.name) ? cp.name : lp.name,
+      nameUpdatedAtMs: Math.max(Number(lp.nameUpdatedAtMs || 0), Number(cp.nameUpdatedAtMs || 0)),
+      avatarPath: (cloudNewer && cp.avatarPath && /^https?:\/\//i.test(cp.avatarPath)) ? cp.avatarPath : (lp.avatarPath || cp.avatarPath || authState.session?.avatarUrl || null),
+      selectedGenres: uniqBy([...(lp.selectedGenres || []), ...(cp.selectedGenres || [])], (x) => x),
+      uiStyle: cp.uiStyle || lp.uiStyle,
+      language: cloudNewer ? (cp.language || lp.language) : lp.language,
+      vinylMode: cp.vinylMode ?? lp.vinylMode,
+      landscapePlayerStyle: cp.landscapePlayerStyle || lp.landscapePlayerStyle,
+      landscapeLyricsOnLeft: cp.landscapeLyricsOnLeft ?? lp.landscapeLyricsOnLeft,
+      profileCardColorHex: cloudNewer ? (cp.profileCardColorHex ?? lp.profileCardColorHex) : lp.profileCardColorHex,
+      avatarFrame: cloudNewer ? (cp.avatarFrame || lp.avatarFrame) : lp.avatarFrame,
+      nameEffect: cloudNewer ? (cp.nameEffect || lp.nameEffect) : lp.nameEffect,
+      nameFont: cloudNewer ? (cp.nameFont || lp.nameFont) : lp.nameFont,
+      profileCardEffect: cloudNewer ? (cp.profileCardEffect || lp.profileCardEffect) : lp.profileCardEffect,
+      selectedTitleId: cloudNewer ? (cp.selectedTitleId ?? lp.selectedTitleId) : lp.selectedTitleId,
+      profileUpdatedAtMs: Math.max(Number(lp.profileUpdatedAtMs || 0), Number(cp.profileUpdatedAtMs || 0)),
+      economy: mergeEconomy(lp.economy, cp.economy),
     };
   }
   saveLibrary(false);
 }
+
+let showcaseTimer = null;
+function buildOwnShowcasePayload() {
+  const s = authState.session;
+  if (!s) return null;
+  const p = library.profile;
+  const all = buildRecap('all');
+  const mon = buildRecap('month');
+  const artMap = new Map();
+  for (const e of library.listenEvents || []) {
+    const a = String(e.artist || '').split(',')[0].trim();
+    if (!a) continue;
+    const cur = artMap.get(a) || { artist: a, playCount: 0, totalSec: 0, thumbUrl: e.thumbUrl || null };
+    if (e.completed) cur.playCount++;
+    cur.totalSec += e.listenedSec || 0;
+    artMap.set(a, cur);
+  }
+  const topArtists = [...artMap.values()].sort((a, b) => b.playCount - a.playCount || b.totalSec - a.totalSec).slice(0, 3);
+  const nowPlaying = player.track ? {
+    trackId: player.track.id,
+    title: player.track.title,
+    artist: player.track.artist,
+    thumbUrl: player.track.thumbUrl || null,
+    isPlaying: Boolean(player.playing),
+    updatedAtMs: Date.now(),
+  } : null;
+  return {
+    userId: s.userId,
+    friendCode: friendCodeOf(s.userId),
+    displayName: p.name || s.displayName || 'Member',
+    avatarUrl: p.avatarPath && /^https?:\/\//i.test(p.avatarPath) ? p.avatarPath : (s.avatarUrl || null),
+    cardColorHex: Number(p.profileCardColorHex || 0xFF142E27),
+    avatarFrame: p.avatarFrame || 'NONE',
+    nameEffect: p.nameEffect || 'DEFAULT',
+    nameFont: p.nameFont || 'DEFAULT',
+    profileCardEffect: p.profileCardEffect || 'NONE',
+    titleId: p.selectedTitleId || null,
+    totalSeconds: all.totalSec,
+    monthSeconds: mon.totalSec,
+    totalPlays: all.totalPlays,
+    topTracks: all.top.slice(0, 3),
+    topArtists,
+    profileUpdatedAtMs: Number(p.profileUpdatedAtMs || 0),
+    nameUpdatedAtMs: Number(p.nameUpdatedAtMs || 0),
+    economy: p.economy,
+    nowPlaying,
+  };
+}
+
+function scheduleShowcaseSync() {
+  if (!authState.session) return;
+  clearTimeout(showcaseTimer);
+  showcaseTimer = setTimeout(() => {
+    const sc = buildOwnShowcasePayload();
+    if (sc && authState.session) syncPublicProfileShowcase(authState.session, sc).catch(() => {});
+  }, 900);
+}
+
+function syncSocialIdentityNow() {
+  const s = authState.session;
+  if (!s) return;
+  const sc = buildOwnShowcasePayload();
+  if (!sc) return;
+  syncDirectoryEntry(s, sc.displayName, sc.avatarUrl).catch(() => {});
+  syncListeningStats(s, sc.displayName, sc.avatarUrl, sc.totalSeconds, sc.monthSeconds, sc.totalPlays, sc.topArtists[0]?.artist || null).catch(() => {});
+  syncPublicProfileShowcase(s, sc).catch(() => {});
+}
+
+// 4-minute presence heartbeat so live Now Playing stays fresh during long sessions
+setInterval(() => {
+  if (authState.session && player.playing && player.track) scheduleShowcaseSync();
+}, 4 * 60_000);
 
 let uploadTimer = null;
 function scheduleCloudUpload() {
@@ -550,7 +793,8 @@ let lastBgPos = -1;
 let stuckEndTicks = 0;
 let sheetJustOpened = false;
 let trackSlideDir = '';
-const TAB_ORDER = ['home', 'search', 'library', 'audiolab', 'profile'];
+const TAB_ORDER = ['home', 'search', 'library', 'audiolab', 'friends', 'leaderboard', 'shop', 'community', 'profile', 'customize', 'quests'];
+const isDirectAudio = (t) => Boolean(t && (t.source === 'LOCAL' || t.source === 'COMMUNITY'));
 
 // ---- Trình phát nhạc (Chuyển bài bền bỉ cả khi chạy nền & lỗi embed) ----
 window.onYouTubeIframeAPIReady = () => {
@@ -573,15 +817,17 @@ window.onYouTubeIframeAPIReady = () => {
           consecutiveErrors = 0;
           stuckEndTicks = 0;
           player.playing = true; player.lastTick = performance.now(); applyAudioLabSettings(); renderMiniAndControls();
+          scheduleShowcaseSync();
         } else if (e.data === YT.PlayerState.PAUSED) {
           flushTick(); player.playing = false; renderMiniAndControls();
+          scheduleShowcaseSync();
         } else if (e.data === YT.PlayerState.ENDED) {
           // Tách ra khỏi synchronous callback của YouTube IFrame để loadVideoById bài kế không bị kẹt autoplay
           setTimeout(() => onTrackEnded(), 60);
         }
       },
       onError: () => {
-        if (!player.track || player.track.source === 'LOCAL') return;
+        if (!player.track || isDirectAudio(player.track)) return;
         consecutiveErrors += 1;
         if (consecutiveErrors <= 3) {
           showToast('Bài này không phát được, đang chuyển bài kế...');
@@ -598,7 +844,7 @@ window.onYouTubeIframeAPIReady = () => {
 
 // Watchdog chạy nền mỗi 1s (hoạt động kể cả khi cửa sổ Windows bị thu nhỏ làm rAF tạm ngưng)
 setInterval(() => {
-  if (!player.track || player.track.source === 'LOCAL' || !ytReady || !ytPlayer?.getPlayerState) return;
+  if (!player.track || isDirectAudio(player.track) || !ytReady || !ytPlayer?.getPlayerState) return;
   try {
     const st = ytPlayer.getPlayerState();
     const cur = ytPlayer.getCurrentTime?.() || 0;
@@ -629,8 +875,9 @@ localAudio.addEventListener('play', () => {
   if (audioCtx?.state === 'suspended') audioCtx.resume().catch(() => {});
   consecutiveErrors = 0;
   player.playing = true; player.lastTick = performance.now(); renderMiniAndControls();
+  scheduleShowcaseSync();
 });
-localAudio.addEventListener('pause', () => { flushTick(); player.playing = false; renderMiniAndControls(); });
+localAudio.addEventListener('pause', () => { flushTick(); player.playing = false; renderMiniAndControls(); scheduleShowcaseSync(); });
 
 function onTrackEnded() {
   const t = player.track;
@@ -648,7 +895,7 @@ function onTrackEnded() {
   }
   if (player.repeat === 'ONE') {
     seekToMs(0);
-    if (t.source === 'LOCAL') localAudio.play().catch(() => {});
+    if (isDirectAudio(t)) localAudio.play().catch(() => {});
     else ytPlayer?.playVideo?.();
     return;
   }
@@ -719,11 +966,12 @@ function playTrack(track, list = [track], slideDir = '') {
   saveLibrary(true);
   fetchLyrics(track);
 
-  if (track.source === 'LOCAL') {
+  if (isDirectAudio(track)) {
     if (ytReady && ytPlayer?.pauseVideo) ytPlayer.pauseVideo();
-    localAudio.src = localFilesMap.get(track.id) || '';
+    localAudio.src = track.source === 'COMMUNITY' ? (track.localUri || '') : (localFilesMap.get(track.id) || '');
     localAudio.volume = Math.max(0, Math.min(1, player.volume / 100));
     localAudio.play().catch(() => {});
+    if (track.source === 'COMMUNITY') incrementCommunityPlay(track.id);
   } else {
     localAudio.pause();
     if (ytReady && ytPlayer?.loadVideoById) {
@@ -747,7 +995,7 @@ function playTrack(track, list = [track], slideDir = '') {
 
 function togglePlay() {
   if (!player.track) return;
-  if (player.track.source === 'LOCAL') { if (localAudio.paused) localAudio.play(); else localAudio.pause(); }
+  if (isDirectAudio(player.track)) { if (localAudio.paused) localAudio.play(); else localAudio.pause(); }
   else if (ytReady && ytPlayer) { if (player.playing) ytPlayer.pauseVideo(); else ytPlayer.playVideo(); }
 }
 
@@ -791,7 +1039,7 @@ function prevTrack() {
 function seekToMs(ms) {
   const safe = Math.max(0, Math.min(player.durMs || 1e9, ms));
   player.posMs = safe;
-  if (player.track?.source === 'LOCAL') localAudio.currentTime = safe / 1000;
+  if (isDirectAudio(player.track)) localAudio.currentTime = safe / 1000;
   else if (ytReady && ytPlayer?.seekTo) ytPlayer.seekTo(safe / 1000, true);
 }
 
@@ -877,7 +1125,7 @@ function animationLoop() {
     if (player.lastTick > 0) player.listenMs += Math.min(250, now - player.lastTick);
     player.lastTick = now;
 
-    if (player.track.source === 'LOCAL') {
+    if (isDirectAudio(player.track)) {
       player.posMs = (localAudio.currentTime || 0) * 1000;
       player.durMs = (localAudio.duration || player.track.durationSec || 0) * 1000;
     } else if (ytReady && ytPlayer?.getCurrentTime) {
@@ -987,10 +1235,24 @@ const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const playCountOf = (id) => (library.listenEvents || []).filter((e) => e.completed && e.trackId === id).length;
 const greetingText = () => { const h = new Date().getHours(); return h < 12 ? 'Chào buổi sáng' : h < 18 ? 'Chào buổi chiều' : 'Chào buổi tối'; };
 
+function bumpDailyWeeklyCounter(fieldD, fieldW) {
+  const eco = library.profile.economy || (library.profile.economy = defaultEconomy());
+  const dKey = dayKeyOf();
+  const wKey = isoWeekKeyOf();
+  if (eco.dailyDateKey !== dKey) { eco.dailyDateKey = dKey; eco.dailyLikes = 0; eco.dailyProfileLikes = 0; eco.dailyMusicChats = 0; }
+  if (eco.weeklyKey !== wKey) { eco.weeklyKey = wKey; eco.weeklyLikes = 0; eco.weeklyProfileLikes = 0; eco.weeklyMusicChats = 0; }
+  if (fieldD) eco[fieldD] = Number(eco[fieldD] || 0) + 1;
+  if (fieldW) eco[fieldW] = Number(eco[fieldW] || 0) + 1;
+  eco.updatedAtMs = Date.now();
+}
+
 function toggleLike(t) {
   const has = library.liked.some((x) => x.id === t.id);
   library.liked = has ? library.liked.filter((x) => x.id !== t.id) : [t, ...library.liked];
-  if (!has) library.disliked = library.disliked.filter((x) => x.id !== t.id);
+  if (!has) {
+    library.disliked = library.disliked.filter((x) => x.id !== t.id);
+    bumpDailyWeeklyCounter('dailyLikes', 'weeklyLikes');
+  }
   saveLibrary(true); render();
 }
 function dislikeTrack(t) {
@@ -1791,8 +2053,8 @@ function render() {
           </div>
           <div class="row">
             <button class="icon-btn" id="btn-refresh-home" aria-label="Làm mới đề xuất" title="Làm mới đề xuất">${ico('refresh', 18)}</button>
-            <div class="avatar" id="open-prof" style="width:40px;height:40px;cursor:pointer" title="Hồ sơ">
-              ${library.profile.avatarPath ? `<img src="${esc(library.profile.avatarPath)}" alt="${esc(library.profile.name)}"/>` : esc((library.profile.name || 'T')[0].toUpperCase())}
+            <div id="open-prof" style="cursor:pointer" title="Hồ sơ">
+              ${renderFramedAvatar({ avatarUrl: library.profile.avatarPath, name: library.profile.name, frameId: library.profile.avatarFrame, size: 42 })}
             </div>
           </div>
         </div>
@@ -2016,121 +2278,31 @@ function render() {
       </div>
     `;
   } else {
-    const recap = buildRecap(ui.recapPeriod);
     const totalSec = (library.listenEvents || []).reduce((a, b) => a + (b.listenedSec || 0), 0);
     const totalDone = (library.listenEvents || []).filter((e) => e.completed).length;
-    const pinOn = hasPin(accountKey);
-    const p = library.profile;
-    mainHtml = `
-      <h2 class="page-title" style="margin-bottom:16px">Hồ sơ & Cài đặt</h2>
-      <div class="settings-grid">
-        <div class="card">
-          <div class="track-sub" style="letter-spacing:1.2px;font-weight:700;font-size:11px">HỒ SƠ USR#${esc((authState.session?.userId || 'LOCAL').replace(/-/g, '').slice(0, 10).toUpperCase())}</div>
-          <div class="row" style="margin-top:12px">
-            <div class="avatar" style="width:62px;height:62px;font-size:22px">${p.avatarPath ? `<img src="${esc(p.avatarPath)}" alt=""/>` : esc((p.name || 'T')[0].toUpperCase())}</div>
-            <div class="grow">
-              <div class="row">
-                <span style="font-size:19px;font-weight:800" class="trunc">${esc(p.name)}</span>
-                <button class="pill-btn sm" id="btn-rename">${ico('edit', 13)}<span>Đổi tên</span></button>
-              </div>
-              <div class="track-sub">${esc(authState.session?.email || 'Chế độ cục bộ')}</div>
-            </div>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="row between">
-            <div>
-              <div style="font-size:28px;font-weight:800;color:var(--accent);font-variant-numeric:tabular-nums">${fmtTotal(totalSec)}</div>
-              <div class="track-sub">Tổng thời gian nghe · ${totalDone} lượt trọn bài</div>
-            </div>
-            <button class="pill-btn sm" id="btn-recap">${ui.recapOpen ? 'Ẩn Recap' : 'Xem Recap'}</button>
-          </div>
-          ${ui.recapOpen ? `
-            <div class="row wrap" style="margin-top:12px">
-              ${[['month','Tháng này'],['year','Năm nay'],['all','Tất cả']].map(([k,l]) => `<button class="pill-btn sm ${ui.recapPeriod === k ? 'primary' : ''}" data-rp="${k}">${l}</button>`).join('')}
-            </div>
-            <div style="margin-top:10px">
-              ${recap.top.length ? recap.top.map((s, i) => `<div class="row between" style="padding:5px 0"><span>#${i+1} ${esc(s.title)}</span><span class="track-sub">${s.playCount} lượt</span></div>`).join('') : '<div class="track-sub">Nghe trọn bài để hiện xếp hạng.</div>'}
-            </div>` : ''}
-        </div>
-
-        <div class="card">
-          <div style="font-weight:700;margin-bottom:8px">Chế độ giao diện</div>
-          <div class="row wrap" style="margin-bottom:14px">
-            <button class="pill-btn sm ${p.uiStyle !== 'LIQUID_GLASS' ? 'primary' : ''}" id="ui-oled">Mặc định (OLED)</button>
-            <button class="pill-btn sm ${p.uiStyle === 'LIQUID_GLASS' ? 'primary' : ''}" id="ui-glass">Liquid Glass</button>
-          </div>
-          <div style="font-weight:700;margin-bottom:8px">Đĩa nhạc & Lyrics (Split View)</div>
-          <div class="row wrap" style="margin-bottom:8px">
-            <button class="pill-btn sm ${p.vinylMode ? 'primary' : ''}" id="set-vinyl">${ico('disc', 14)}<span>${p.vinylMode ? 'Đĩa xoay: Bật' : 'Đĩa xoay: Tắt'}</span></button>
-            <button class="pill-btn sm ${p.landscapePlayerStyle !== 'MINIMAL_ZEN' ? 'primary' : ''}" id="set-std">Tiêu chuẩn</button>
-            <button class="pill-btn sm ${p.landscapePlayerStyle === 'MINIMAL_ZEN' ? 'primary' : ''}" id="set-zen">${ico('sparkles', 14)}<span>Tối giản Zen</span></button>
-          </div>
-          <div class="row wrap">
-            <button class="pill-btn sm ${!p.landscapeLyricsOnLeft ? 'primary' : ''}" id="set-pos-r">Đĩa Trái · Lyrics Phải</button>
-            <button class="pill-btn sm ${p.landscapeLyricsOnLeft ? 'primary' : ''}" id="set-pos-l">Lyrics Trái · Đĩa Phải</button>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="row between" style="margin-bottom:8px">
-            <div style="font-weight:700">Cập nhật ứng dụng Windows</div>
-            <span class="badge">${ui.myBuildNum && ui.myBuildNum !== 999 ? `build-${ui.myBuildNum}` : 'Desktop'}</span>
-          </div>
-          <div class="track-sub" style="margin-bottom:12px">${esc(ui.updateMsg || (ui.desktopUpdate ? `Có bản mới ${ui.desktopUpdate.tag} (${ui.desktopUpdate.sizeMb} MB) sẵn sàng cài đè.` : 'Bấm kiểm tra để tải và tự cài đặt phiên bản mới nhất.'))}</div>
-          <div class="row wrap">
-            <button class="pill-btn sm" id="btn-check-upd" ${ui.updateChecking ? 'disabled' : ''}>${ico('refresh', 14)}<span>${ui.updateChecking ? 'Đang kiểm tra...' : 'Kiểm tra cập nhật'}</span></button>
-            ${ui.desktopUpdate ? `<button class="pill-btn primary sm" id="btn-install-upd" ${ui.updateInstalling ? 'disabled' : ''}>${ico('download', 14)}<span>${ui.updateInstalling ? 'Đang tải & cài...' : `Cập nhật ${ui.desktopUpdate.tag}`}</span></button>` : ''}
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="row between" style="margin-bottom:8px">
-            <div style="font-weight:700">Gu nhạc yêu thích</div>
-            <button class="pill-btn sm" id="btn-toggle-genres">${ui.genrePickerOpen ? 'Đóng' : 'Đổi gu'}</button>
-          </div>
-          <div class="track-sub" style="margin-bottom:10px">
-            ${(p.selectedGenres || []).length ? p.selectedGenres.join(' · ') : 'Mặc định: Nhạc trẻ & Rap Việt (MCK, B Ray, Lil Liem, Obito...)'}
-          </div>
-          ${ui.genrePickerOpen ? `
-            <div class="row wrap">
-              ${Object.keys(GENRE_QUERIES).map((g) => `<button class="pill-btn sm ${(p.selectedGenres || []).includes(g) ? 'primary' : ''}" data-pickg="${esc(g)}">${esc(g)}</button>`).join('')}
-              ${(p.selectedGenres || []).length ? `<button class="pill-btn danger sm" id="btn-clear-genres">Về mặc định</button>` : ''}
-            </div>` : ''}
-        </div>
-
-        <div class="card">
-          <div style="font-weight:700;margin-bottom:6px">Tài khoản, Sao lưu & Bảo mật</div>
-          <div class="track-sub" style="margin-bottom:10px">Supabase Cloud: ${ui.syncStatus === 'synced' ? 'Đã đồng bộ' : ui.syncStatus === 'syncing' ? 'Đang đồng bộ...' : 'Sẵn sàng'}</div>
-          <div class="row wrap">
-            ${authState.session
-              ? `<button class="pill-btn sm" id="btn-sync">Đồng bộ ngay</button><button class="pill-btn sm" id="btn-out">Đăng xuất</button><button class="pill-btn danger sm" id="btn-out-all">Đăng xuất mọi máy</button>`
-              : `<button class="pill-btn primary sm" id="btn-prof-gg">Đăng nhập Google</button>`}
-            <button class="pill-btn sm" id="btn-pin-toggle">${pinOn ? 'Tắt khoá PIN' : 'Bật khoá PIN'}</button>
-            <button class="pill-btn sm" id="btn-export">${ico('download', 14)}<span>Xuất JSON</span></button>
-            <label class="pill-btn sm">${ico('upload', 14)}<span>Khôi phục</span><input type="file" id="inp-import" accept="application/json" hidden /></label>
-            <button class="pill-btn sm" id="btn-disliked">Đã ẩn (${(library.disliked || []).length})</button>
-          </div>
-          ${ui.dislikedOpen ? `
-            <div style="margin-top:10px;max-height:160px;overflow-y:auto">
-              ${(library.disliked || []).length ? library.disliked.map((t, i) => `
-                <div class="row between" style="padding:5px 0">
-                  <span class="trunc" style="font-size:13px">${esc(t.title)} — ${esc(t.artist)}</span>
-                  <button class="pill-btn sm" data-undis="${i}">Khôi phục</button>
-                </div>`).join('') : '<div class="track-sub">Không có bài nào bị ẩn.</div>'}
-            </div>` : ''}
-        </div>
-      </div>
-    `;
+    ui.pinOn = hasPin(accountKey);
+    ui.recapData = ui.recapOpen ? buildRecap(ui.recapPeriod) : null;
+    ui.genreKeys = Object.keys(GENRE_QUERIES);
+    if (ui.tab === 'shop') mainHtml = renderShopTab({ library, ui });
+    else if (ui.tab === 'customize') mainHtml = renderCustomizeTab({ library, ui, totalSec });
+    else if (ui.tab === 'quests') mainHtml = renderQuestsTab({ library });
+    else if (ui.tab === 'friends') mainHtml = renderFriendsTab({ library, authState, ui, player });
+    else if (ui.tab === 'leaderboard') mainHtml = renderLeaderboardTab({ library, authState, ui });
+    else if (ui.tab === 'community') mainHtml = renderCommunityTab({ library, authState, ui, player });
+    else mainHtml = renderProfileTab({ library, authState, player, ui, ico, totalSec, totalDone });
   }
 
+  const lang = library.profile.language || 'VI';
   const navItems = [
-    ['home', 'home', 'Trang chủ'],
-    ['search', 'search', 'Tìm kiếm'],
-    ['library', 'library', 'Thư viện'],
+    ['home', 'home', trOf(lang, 'Trang chủ', 'Home')],
+    ['search', 'search', trOf(lang, 'Tìm kiếm', 'Search')],
+    ['library', 'library', trOf(lang, 'Thư viện', 'Library')],
     ['audiolab', 'sliders', 'Audio Lab'],
-    ['profile', 'user', 'Hồ sơ & Cài đặt'],
+    ['friends', 'users', trOf(lang, 'Bạn bè & Chat', 'Friends & Chat')],
+    ['leaderboard', 'trophy', trOf(lang, 'Bảng xếp hạng', 'Leaderboard')],
+    ['shop', 'store', trOf(lang, 'Cửa hàng', 'Shop')],
+    ['community', 'cloud', trOf(lang, 'Nhạc cộng đồng', 'Community')],
+    ['profile', 'user', trOf(lang, 'Hồ sơ', 'Profile')],
   ];
 
   const viewAnim = !sameTab && lastRenderedTab
@@ -2144,15 +2316,15 @@ function render() {
           <div class="brand-logo"><img src="./icon.png" alt="Tecymisut" /></div>
           <div>
             <div style="font-weight:800;font-size:15.5px;letter-spacing:0.04em">TECYMISUT</div>
-            <div style="font-size:11px;color:var(--accent);font-weight:700">Liquid Glass Desktop</div>
+            <div style="font-size:11px;color:var(--accent);font-weight:700">v1.2.31 Desktop</div>
           </div>
         </div>
         ${navItems.map(([k, ic, lb]) => `
-          <button class="side-btn ${ui.tab === k ? 'active' : ''}" data-tab="${k}">
+          <button class="side-btn ${ui.tab === k || (k === 'profile' && ['customize', 'quests'].includes(ui.tab)) ? 'active' : ''}" data-tab="${k}">
             ${ico(ic, 18)}<span>${lb}</span>
           </button>`).join('')}
         ${library.playlists.length ? `
-          <div class="side-section-label">Danh sách phát</div>
+          <div class="side-section-label">${trOf(lang, 'Danh sách phát', 'Playlists')}</div>
           ${library.playlists.slice(0, 6).map((pl) => `
             <button class="side-btn" data-sidepl="${esc(pl.id)}">
               ${ico('music', 16)}<span class="trunc">${esc(pl.name)}</span>
@@ -2160,13 +2332,13 @@ function render() {
         <div class="side-footer">
           ${ui.desktopUpdate ? `
             <button class="upd-chip" id="side-upd-btn">
-              ${ico('download', 15)}<span class="trunc">Cập nhật ${esc(ui.desktopUpdate.tag)}</span>
+              ${ico('download', 15)}<span class="trunc">${trOf(lang, 'Cập nhật', 'Update')} ${esc(ui.desktopUpdate.tag)}</span>
             </button>` : ''}
           <button class="side-btn" data-tab="profile">
-            <div class="avatar" style="width:28px;height:28px;font-size:12px">${library.profile.avatarPath ? `<img src="${esc(library.profile.avatarPath)}" alt=""/>` : esc((library.profile.name || 'T')[0].toUpperCase())}</div>
+            ${renderFramedAvatar({ avatarUrl: library.profile.avatarPath, name: library.profile.name, frameId: library.profile.avatarFrame, size: 32 })}
             <div class="grow trunc">
-              <div style="font-size:13px;color:var(--text)" class="trunc">${esc(library.profile.name)}</div>
-              <div style="font-size:11px;color:var(--muted)">${authState.session ? 'Cloud Sync' : 'Cục bộ'}</div>
+              <div class="trunc">${renderStyledName({ text: library.profile.name, effectId: library.profile.nameEffect, fontId: library.profile.nameFont, sizePx: 13 })}</div>
+              <div style="font-size:11px;color:var(--muted)">💎 ${Number(library.profile.economy?.gems || 0).toLocaleString()}</div>
             </div>
           </button>
         </div>
@@ -2216,6 +2388,7 @@ function render() {
     ${ui.playerOpen && player.track ? renderPlayerSheet(likedSet.has(player.track.id)) : ''}
     ${ui.queueOpen ? renderQueueDrawer() : ''}
     ${ui.exportModalOpen && player.track ? renderExportStudioModal() : ''}
+    ${ui.viewingProfile ? renderPublicProfileModal({ ui, authState, lang }) : ''}
     ${ui.exportRecording ? `
       <button class="rec-pill" id="rec-stop-btn" title="Bấm để dừng sớm và lưu ngay">
         <span class="rec-dot"></span>
@@ -2493,8 +2666,17 @@ function renderQueueDrawer() {
     </div>`;
 }
 
+function switchTab(nextTab) {
+  ui.tab = nextTab;
+  if (nextTab === 'profile' || nextTab === 'customize' || nextTab === 'shop') ui.flexNonce += 1;
+  if (nextTab === 'friends') loadFriendsData();
+  else if (nextTab === 'leaderboard') loadLeaderboardData();
+  else if (nextTab === 'community') loadCommunityData();
+  render();
+}
+
 function bindEvents(disSet) {
-  document.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => { ui.tab = b.dataset.tab; render(); }; });
+  document.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => switchTab(b.dataset.tab); });
   document.querySelectorAll('[data-sidepl]').forEach((b) => {
     b.onclick = () => { ui.tab = 'library'; ui.libFilter = 'playlists'; ui.selectedPlaylistId = b.dataset.sidepl; render(); };
   });
@@ -2842,6 +3024,524 @@ function bindEvents(disSet) {
     localStorage.setItem('tecymisut_win_upd_hide', new Date().toISOString().slice(0, 10));
     ui.updateModalOpen = false; render();
   });
+
+  bindCosmeticsAndSocialEvents();
+}
+
+// ---- v1.2.31 Cosmetics, Shop, Quests, Friends, Leaderboard, Community & Live Public Profile Actions ----
+async function loadFriendsData() {
+  const s = authState.session;
+  if (!s) return;
+  try {
+    const [friends, pMap, suggested] = await Promise.all([
+      fetchFriends(s),
+      fetchPublicProfileMap(150),
+      fetchSuggestedUsers(s, 12),
+    ]);
+    ui.friendsList = friends;
+    ui.socialProfileMap = pMap;
+    const exist = new Set(friends.map((x) => x.userId));
+    ui.suggestedUsers = suggested.filter((u) => !exist.has(u.userId));
+    if (ui.activeChatFriend) {
+      ui.chatMessages = await fetchMusicChat(s, ui.activeChatFriend.userId);
+    }
+    render();
+  } catch {}
+}
+
+async function loadLeaderboardData() {
+  ui.lbLoading = true;
+  render();
+  try {
+    const s = authState.session;
+    if (s) syncSocialIdentityNow();
+    const [remote, pMap, friends] = await Promise.all([
+      fetchListeningLeaderboard(ui.lbTab || 'MONTH', 50),
+      fetchPublicProfileMap(150),
+      s ? fetchFriends(s) : Promise.resolve([]),
+    ]);
+    ui.socialProfileMap = pMap;
+    ui.friendsList = friends;
+    const byId = new Map();
+    for (const r of remote) {
+      const sc = pMap[r.userId];
+      byId.set(r.userId, {
+        ...r,
+        displayName: sc?.displayName || r.displayName,
+        avatarUrl: sc?.avatarUrl || r.avatarUrl,
+        avatarFrame: sc?.avatarFrame || 'NONE',
+        nameEffect: sc?.nameEffect || 'DEFAULT',
+        nameFont: sc?.nameFont || 'DEFAULT',
+        profileCardEffect: sc?.profileCardEffect || 'NONE',
+        titleId: sc?.titleId || null,
+        cardColorHex: sc?.cardColorHex || 0xFF142E27,
+        nowPlaying: sc?.nowPlaying || null,
+      });
+    }
+    if (s) {
+      const own = buildOwnShowcasePayload();
+      const prev = byId.get(s.userId);
+      byId.set(s.userId, {
+        userId: s.userId,
+        friendCode: own.friendCode,
+        displayName: own.displayName,
+        avatarUrl: own.avatarUrl,
+        totalSeconds: Math.max(prev?.totalSeconds || 0, own.totalSeconds),
+        monthSeconds: Math.max(prev?.monthSeconds || 0, own.monthSeconds),
+        totalPlays: Math.max(prev?.totalPlays || 0, own.totalPlays),
+        topArtist: own.topArtists[0]?.artist || prev?.topArtist || null,
+        avatarFrame: own.avatarFrame,
+        nameEffect: own.nameEffect,
+        nameFont: own.nameFont,
+        profileCardEffect: own.profileCardEffect,
+        titleId: own.titleId,
+        cardColorHex: own.cardColorHex,
+        nowPlaying: own.nowPlaying,
+      });
+    }
+    const accepted = new Set(friends.filter((f) => f.status === 'accepted').map((f) => f.userId));
+    if (s) accepted.add(s.userId);
+    let rows = [...byId.values()];
+    if (ui.lbTab === 'FRIENDS') rows = rows.filter((x) => accepted.has(x.userId));
+    rows.sort((a, b) => ((ui.lbTab === 'MONTH' ? b.monthSeconds - a.monthSeconds : b.totalSeconds - a.totalSeconds) || (b.totalPlays - a.totalPlays)));
+    ui.lbRows = rows;
+  } catch {} finally {
+    ui.lbLoading = false;
+    render();
+  }
+}
+
+async function loadCommunityData() {
+  ui.commLoading = true;
+  render();
+  try {
+    ui.commTracks = await fetchCommunityTracks(null, 50);
+  } catch {} finally {
+    ui.commLoading = false;
+    render();
+  }
+}
+
+async function openPublicProfileById(userId) {
+  if (!userId) return;
+  const cached = ui.socialProfileMap?.[userId] || (userId === authState.session?.userId ? buildOwnShowcasePayload() : null);
+  const lbMatch = (ui.lbRows || []).find((x) => x.userId === userId);
+  const frMatch = (ui.friendsList || []).find((x) => x.userId === userId)
+    || (ui.suggestedUsers || []).find((x) => x.userId === userId)
+    || (ui.friendSearchResults || []).find((x) => x.userId === userId);
+  ui.viewingProfile = cached || {
+    userId,
+    friendCode: lbMatch?.friendCode || frMatch?.friendCode || friendCodeOf(userId),
+    displayName: lbMatch?.displayName || frMatch?.displayName || 'Member',
+    avatarUrl: lbMatch?.avatarUrl || frMatch?.avatarUrl || null,
+    cardColorHex: lbMatch?.cardColorHex || 0xFF142E27,
+    avatarFrame: lbMatch?.avatarFrame || 'NONE',
+    nameEffect: lbMatch?.nameEffect || 'DEFAULT',
+    nameFont: lbMatch?.nameFont || 'DEFAULT',
+    profileCardEffect: lbMatch?.profileCardEffect || 'NONE',
+    titleId: lbMatch?.titleId || null,
+    totalSeconds: lbMatch?.totalSeconds || 0,
+    monthSeconds: lbMatch?.monthSeconds || 0,
+    totalPlays: lbMatch?.totalPlays || 0,
+    topTracks: [],
+    topArtists: [],
+    nowPlaying: lbMatch?.nowPlaying || null,
+  };
+  ui.pubFlexNonce += 1;
+  ui.loadingProfile = true;
+  ui.viewingLikeCount = 0;
+  ui.viewingLikedByMe = (library.profile.economy?.likedProfileIds || []).includes(userId);
+  render();
+  try {
+    const [fresh, likes] = await Promise.all([
+      userId === authState.session?.userId ? Promise.resolve(buildOwnShowcasePayload()) : fetchPublicProfile(userId, lbMatch || frMatch || {}),
+      fetchProfileLikes(userId, authState.session?.userId),
+    ]);
+    if (ui.viewingProfile?.userId === userId) {
+      ui.viewingProfile = fresh;
+      ui.viewingLikeCount = likes.count;
+      ui.viewingLikedByMe = likes.liked || (library.profile.economy?.likedProfileIds || []).includes(userId);
+    }
+  } catch {} finally {
+    ui.loadingProfile = false;
+    render();
+  }
+}
+
+async function compressAndUploadAvatar(file) {
+  if (!file) return;
+  try {
+    const img = await new Promise((res, rej) => {
+      const i = new Image();
+      i.onload = () => res(i);
+      i.onerror = rej;
+      i.src = URL.createObjectURL(file);
+    });
+    const sz = 360;
+    const c = document.createElement('canvas');
+    c.width = sz; c.height = sz;
+    const ctx = c.getContext('2d');
+    const sc = Math.max(sz / img.width, sz / img.height);
+    ctx.drawImage(img, (sz - img.width * sc) / 2, (sz - img.height * sc) / 2, img.width * sc, img.height * sc);
+    const blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.86));
+    let url = null;
+    if (authState.session && blob) url = await uploadProfileAvatar(authState.session.userId, blob);
+    if (!url) url = c.toDataURL('image/jpeg', 0.82);
+    library.profile.avatarPath = url;
+    library.profile.profileUpdatedAtMs = Date.now();
+    saveLibrary(true);
+    syncSocialIdentityNow();
+    showToast('Đã cập nhật ảnh đại diện!');
+    render();
+  } catch {
+    showToast('Không xử lý được ảnh đại diện');
+  }
+}
+
+function bindCosmeticsAndSocialEvents() {
+  const eco = library.profile.economy || (library.profile.economy = defaultEconomy());
+  const touchProfile = () => { library.profile.profileUpdatedAtMs = Date.now(); saveLibrary(true); render(); };
+  const touchEco = () => { eco.updatedAtMs = Date.now(); library.profile.profileUpdatedAtMs = Date.now(); saveLibrary(true); render(); };
+
+  // Profile Hub navigation
+  document.getElementById('prof-open-store')?.addEventListener('click', () => switchTab('shop'));
+  document.getElementById('prof-open-store-2')?.addEventListener('click', () => switchTab('shop'));
+  document.getElementById('prof-open-cust')?.addEventListener('click', () => { ui.custTab = 'frames'; switchTab('customize'); });
+  document.getElementById('prof-avatar-edit')?.addEventListener('click', () => { ui.custTab = 'info'; switchTab('customize'); });
+  document.getElementById('prof-toggle-settings')?.addEventListener('click', () => { ui.settingsOpen = !ui.settingsOpen; render(); });
+  document.getElementById('prof-open-np')?.addEventListener('click', () => { if (player.track) { sheetJustOpened = true; ui.playerOpen = true; render(); } });
+  document.getElementById('hub-quests')?.addEventListener('click', () => switchTab('quests'));
+  document.getElementById('hub-titles')?.addEventListener('click', () => { ui.custTab = 'titles'; switchTab('customize'); });
+  document.getElementById('hub-friends')?.addEventListener('click', () => switchTab('friends'));
+  document.getElementById('hub-lb')?.addEventListener('click', () => switchTab('leaderboard'));
+  document.getElementById('menu-community')?.addEventListener('click', () => switchTab('community'));
+  document.getElementById('menu-audiolab')?.addEventListener('click', () => switchTab('audiolab'));
+  document.getElementById('set-lang-vi')?.addEventListener('click', () => { library.profile.language = 'VI'; touchProfile(); });
+  document.getElementById('set-lang-en')?.addEventListener('click', () => { library.profile.language = 'EN'; touchProfile(); });
+
+  // Back buttons
+  for (const id of ['shop-back', 'cust-back', 'quests-back', 'fr-back', 'lb-back', 'comm-back']) {
+    document.getElementById(id)?.addEventListener('click', () => switchTab('profile'));
+  }
+  document.getElementById('shop-goto-quests')?.addEventListener('click', () => switchTab('quests'));
+  document.getElementById('cust-open-store')?.addEventListener('click', () => switchTab('shop'));
+  document.getElementById('cust-replay-flex')?.addEventListener('click', () => { ui.flexNonce += 1; render(); });
+  document.getElementById('shop-reset-pv')?.addEventListener('click', () => { ui.shopPreview = null; render(); });
+
+  // Tabs inside Shop & Customize
+  document.querySelectorAll('[data-shoptab]').forEach((b) => { b.onclick = () => { ui.shopTab = b.dataset.shoptab; render(); }; });
+  document.querySelectorAll('[data-custtab]').forEach((b) => { b.onclick = () => { ui.custTab = b.dataset.custtab; render(); }; });
+  document.querySelectorAll('[data-tcat]').forEach((b) => { b.onclick = () => { ui.titleCat = b.dataset.tcat; render(); }; });
+
+  // Try-On in Shop
+  document.querySelectorAll('[data-try]').forEach((b) => {
+    b.onclick = () => {
+      const [kind, id] = b.dataset.try.split(':');
+      ui.shopPreview = {
+        frame: library.profile.avatarFrame,
+        cardEffect: library.profile.profileCardEffect,
+        nameEffect: library.profile.nameEffect,
+        nameFont: library.profile.nameFont,
+        ...(ui.shopPreview || {}),
+      };
+      if (kind === 'frame') ui.shopPreview.frame = id;
+      else if (kind === 'card') ui.shopPreview.cardEffect = id;
+      else if (kind === 'name') ui.shopPreview.nameEffect = id;
+      else if (kind === 'font') ui.shopPreview.nameFont = id;
+      ui.flexNonce += 1;
+      render();
+    };
+  });
+  document.querySelectorAll('[data-try-combo]').forEach((b) => {
+    b.onclick = () => {
+      const c = COSMETIC_COMBOS.find((x) => x.id === b.dataset.tryCombo);
+      if (!c) return;
+      ui.shopPreview = { frame: c.frame, cardEffect: c.cardEffect, nameEffect: c.nameEffect, nameFont: library.profile.nameFont };
+      ui.flexNonce += 1;
+      render();
+    };
+  });
+
+  // Buy Single Cosmetic
+  document.querySelectorAll('[data-buy]').forEach((b) => {
+    b.onclick = () => {
+      const [kind, id] = b.dataset.buy.split(':');
+      const item = kind === 'frame' ? FRAME_BY_ID[id] : kind === 'card' ? CARD_EFFECT_BY_ID[id] : kind === 'name' ? NAME_EFFECT_BY_ID[id] : NAME_FONT_BY_ID[id];
+      if (!item || !item.gemPrice) return;
+      if (Number(eco.gems || 0) < item.gemPrice) { showToast(`Cần ${item.gemPrice.toLocaleString()} 💎 (bạn đang có ${Number(eco.gems || 0).toLocaleString()} 💎)`); return; }
+      eco.gems -= item.gemPrice;
+      if (kind === 'frame') { eco.ownedFrames = [...new Set([...(eco.ownedFrames || []), id])]; library.profile.avatarFrame = id; }
+      else if (kind === 'card') { eco.ownedCardEffects = [...new Set([...(eco.ownedCardEffects || []), id])]; library.profile.profileCardEffect = id; }
+      else if (kind === 'name') { eco.ownedNameEffects = [...new Set([...(eco.ownedNameEffects || []), id])]; library.profile.nameEffect = id; }
+      else if (kind === 'font') { eco.ownedNameFonts = [...new Set([...(eco.ownedNameFonts || []), id])]; library.profile.nameFont = id; }
+      ui.flexNonce += 1;
+      showToast(`Đã mua & trang bị ${item.label}!`);
+      touchEco();
+    };
+  });
+
+  // Buy / Equip Combo Bundle (auto-deducts owned items)
+  document.querySelectorAll('[data-buy-combo]').forEach((b) => {
+    b.onclick = () => {
+      const c = COSMETIC_COMBOS.find((x) => x.id === b.dataset.buyCombo);
+      if (!c) return;
+      const price = comboEffectivePrice(c, eco);
+      if (Number(eco.gems || 0) < price) { showToast(`Cần ${price.toLocaleString()} 💎 để mua trọn bộ!`); return; }
+      eco.gems -= price;
+      eco.ownedFrames = [...new Set([...(eco.ownedFrames || []), c.frame])];
+      eco.ownedCardEffects = [...new Set([...(eco.ownedCardEffects || []), c.cardEffect])];
+      eco.ownedNameEffects = [...new Set([...(eco.ownedNameEffects || []), c.nameEffect])];
+      library.profile.avatarFrame = c.frame;
+      library.profile.profileCardEffect = c.cardEffect;
+      library.profile.nameEffect = c.nameEffect;
+      ui.flexNonce += 1;
+      showToast(`Đã sở hữu & đeo trọn bộ ${c.label}!`);
+      touchEco();
+    };
+  });
+  document.querySelectorAll('[data-equip-combo]').forEach((b) => {
+    b.onclick = () => {
+      const c = COSMETIC_COMBOS.find((x) => x.id === b.dataset.equipCombo);
+      if (!c || !comboIsOwned(c, eco)) return;
+      library.profile.avatarFrame = c.frame;
+      library.profile.profileCardEffect = c.cardEffect;
+      library.profile.nameEffect = c.nameEffect;
+      ui.flexNonce += 1;
+      showToast(`Đã đeo trọn bộ ${c.label}!`);
+      touchProfile();
+    };
+  });
+
+  // Equip Cosmetics & Titles
+  document.querySelectorAll('[data-equip]').forEach((b) => {
+    b.onclick = () => {
+      const [kind, id] = b.dataset.equip.split(':');
+      if (kind === 'frame') library.profile.avatarFrame = id;
+      else if (kind === 'card') library.profile.profileCardEffect = id;
+      else if (kind === 'name') library.profile.nameEffect = id;
+      else if (kind === 'font') library.profile.nameFont = id;
+      else if (kind === 'title') library.profile.selectedTitleId = id || null;
+      ui.flexNonce += 1;
+      showToast('Đã áp dụng lên Hồ sơ!');
+      touchProfile();
+    };
+  });
+
+  // Claim Title (+Gem & Reward Frame)
+  document.querySelectorAll('[data-claim-title]').forEach((b) => {
+    b.onclick = () => {
+      const tl = TITLE_BY_ID[b.dataset.claimTitle];
+      if (!tl) return;
+      const eligible = evaluateUnlockedTitleIds(library);
+      if (!eligible.has(tl.id) || (eco.claimedTitleIds || []).includes(tl.id)) return;
+      eco.claimedTitleIds = [...new Set([...(eco.claimedTitleIds || []), tl.id])];
+      eco.gems = Number(eco.gems || 0) + Number(tl.gemReward || 0);
+      if (tl.rewardFrame) eco.ownedFrames = [...new Set([...(eco.ownedFrames || []), tl.rewardFrame])];
+      library.profile.selectedTitleId = tl.id;
+      showToast(`Nhận danh hiệu "${tl.badge}" (+${tl.gemReward} 💎)!`);
+      touchEco();
+    };
+  });
+
+  // Claim Quest (+Gem)
+  document.querySelectorAll('[data-claim-quest]').forEach((b) => {
+    b.onclick = () => {
+      const idx = b.dataset.claimQuest.lastIndexOf(':');
+      const key = b.dataset.claimQuest.slice(0, idx);
+      const reward = Number(b.dataset.claimQuest.slice(idx + 1));
+      if (!key || (eco.claimedQuestKeys || []).includes(key)) return;
+      eco.claimedQuestKeys = [...new Set([...(eco.claimedQuestKeys || []), key])];
+      eco.gems = Number(eco.gems || 0) + reward;
+      showToast(`+${reward} 💎 vào ví Gem!`);
+      touchEco();
+    };
+  });
+
+  // Profile Name (with nameUpdatedAtMs protection!), Avatar Upload & 33 OLED Card Colors
+  document.getElementById('cust-save-name')?.addEventListener('click', () => {
+    const val = document.getElementById('cust-name-input')?.value?.trim();
+    if (!val) return;
+    library.profile.name = val.slice(0, 40);
+    library.profile.nameUpdatedAtMs = Date.now();
+    library.profile.profileUpdatedAtMs = Date.now();
+    saveLibrary(true);
+    syncSocialIdentityNow();
+    showToast(`Đã đổi tên thành "${library.profile.name}"`);
+    render();
+  });
+  document.getElementById('cust-pick-avatar')?.addEventListener('change', (e) => {
+    const f = e.target.files?.[0];
+    if (f) compressAndUploadAvatar(f);
+  });
+  document.querySelectorAll('[data-cardcol]').forEach((b) => {
+    b.onclick = () => { library.profile.profileCardColorHex = Number(b.dataset.cardcol); touchProfile(); };
+  });
+
+  // Friends, Search, Chat & Public Profile Open
+  document.getElementById('fr-copy-code')?.addEventListener('click', () => {
+    const code = friendCodeOf(authState.session?.userId);
+    navigator.clipboard?.writeText(code).catch(() => {});
+    showToast(`Đã chép mã ${code}`);
+  });
+  document.getElementById('fr-refresh')?.addEventListener('click', loadFriendsData);
+  document.getElementById('fr-search-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    ui.friendQuery = document.getElementById('fr-search-inp')?.value || '';
+    if (!ui.friendQuery.trim()) { ui.friendSearchResults = []; render(); return; }
+    ui.friendSearchResults = await searchDirectory(authState.session, ui.friendQuery);
+    render();
+  });
+  document.querySelectorAll('[data-add-fr]').forEach((b) => {
+    b.onclick = async () => {
+      const r = await sendFriendRequest(authState.session, b.dataset.addFr);
+      showToast(r.msg);
+      loadFriendsData();
+    };
+  });
+  document.querySelectorAll('[data-acc-fr]').forEach((b) => {
+    b.onclick = async () => {
+      await acceptFriend(authState.session, b.dataset.accFr);
+      showToast('Đã chấp nhận kết bạn!');
+      loadFriendsData();
+    };
+  });
+  document.querySelectorAll('[data-open-chat]').forEach((b) => {
+    b.onclick = async () => {
+      const fr = (ui.friendsList || []).find((x) => x.userId === b.dataset.openChat);
+      if (!fr) return;
+      ui.activeChatFriend = fr;
+      ui.chatMessages = await fetchMusicChat(authState.session, fr.userId);
+      render();
+    };
+  });
+  document.getElementById('chat-reload')?.addEventListener('click', async () => {
+    if (ui.activeChatFriend && authState.session) {
+      ui.chatMessages = await fetchMusicChat(authState.session, ui.activeChatFriend.userId);
+      render();
+    }
+  });
+  document.getElementById('chat-send-cur')?.addEventListener('click', async () => {
+    if (!player.track || !ui.activeChatFriend || !authState.session) return;
+    const note = document.getElementById('chat-note-inp')?.value?.trim() || '';
+    const ok = await shareMusicToFriend(
+      authState.session, ui.activeChatFriend.userId, library.profile.name,
+      'bài hát', player.track.title, player.track.artist, note, [player.track],
+    );
+    if (ok) {
+      eco.totalMusicChatsSent = Number(eco.totalMusicChatsSent || 0) + 1;
+      bumpDailyWeeklyCounter('dailyMusicChats', 'weeklyMusicChats');
+      saveLibrary(true);
+      showToast(`Đã gửi "${player.track.title}" cho ${ui.activeChatFriend.displayName}!`);
+      ui.chatMessages = await fetchMusicChat(authState.session, ui.activeChatFriend.userId);
+      render();
+    } else showToast('Gửi bài hát thất bại');
+  });
+  document.querySelectorAll('[data-play-chat]').forEach((b) => {
+    b.onclick = () => {
+      const m = ui.chatMessages?.[Number(b.dataset.playChat)];
+      if (m?.tracks?.length) playTrack(m.tracks[0], m.tracks);
+    };
+  });
+
+  // Leaderboard
+  document.querySelectorAll('[data-lbtab]').forEach((b) => { b.onclick = () => { ui.lbTab = b.dataset.lbtab; loadLeaderboardData(); }; });
+  document.getElementById('lb-refresh')?.addEventListener('click', loadLeaderboardData);
+
+  // Community Music & Beat Store
+  document.querySelectorAll('[data-commk]').forEach((b) => { b.onclick = () => { ui.commKind = b.dataset.commk; render(); }; });
+  document.getElementById('comm-refresh')?.addEventListener('click', loadCommunityData);
+  document.getElementById('comm-toggle-up')?.addEventListener('click', () => { ui.commUploadOpen = !ui.commUploadOpen; render(); });
+  document.querySelectorAll('[data-play-comm]').forEach((el) => {
+    el.onclick = () => {
+      const list = (ui.commTracks || []).filter((x) => ui.commKind === 'all' || x.kind === ui.commKind);
+      const tracks = list.map((c) => ({
+        id: `comm:${c.id}`,
+        title: c.kind === 'beat' && c.bpm ? `${c.title} (${c.bpm} BPM)` : c.title,
+        artist: `${c.artist} · ${c.kind === 'beat' ? 'Beat' : c.uploaderName}`,
+        thumbUrl: c.coverUrl,
+        source: 'COMMUNITY',
+        localUri: c.audioUrl,
+      }));
+      const picked = tracks[Number(el.dataset.playComm)];
+      if (picked) playTrack(picked, tracks);
+    };
+  });
+  document.getElementById('comm-upload-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!authState.session || ui.commUploading) return;
+    const file = document.getElementById('cu-file')?.files?.[0];
+    const title = document.getElementById('cu-title')?.value?.trim();
+    const artist = document.getElementById('cu-artist')?.value?.trim();
+    const kind = document.getElementById('cu-kind')?.value || 'song';
+    const bpm = document.getElementById('cu-bpm')?.value?.trim();
+    if (!file || !title || !artist) return;
+    ui.commUploading = true; render();
+    try {
+      await uploadCommunityAudio(authState.session, file, { kind, title, artist, genre: 'New Wave', bpm: bpm ? Number(bpm) : null, uploaderName: library.profile.name });
+      eco.communityUploadCount = Number(eco.communityUploadCount || 0) + 1;
+      eco.updatedAtMs = Date.now();
+      saveLibrary(true);
+      ui.commUploadOpen = false;
+      showToast('Đã đăng lên cộng đồng thành công!');
+      await loadCommunityData();
+    } catch (err) {
+      showToast(String(err?.message || err));
+    } finally {
+      ui.commUploading = false; render();
+    }
+  });
+
+  // Open Public Profile Modal from Friends / Leaderboard
+  document.querySelectorAll('[data-view-prof]').forEach((el) => {
+    el.onclick = () => openPublicProfileById(el.dataset.viewProf);
+  });
+  document.getElementById('pub-prof-close')?.addEventListener('click', () => { ui.viewingProfile = null; render(); });
+  document.getElementById('pub-prof-backdrop')?.addEventListener('click', (e) => { if (e.target.id === 'pub-prof-backdrop') { ui.viewingProfile = null; render(); } });
+  document.getElementById('pub-listen-along')?.addEventListener('click', () => {
+    const np = ui.viewingProfile?.nowPlaying;
+    if (!np?.trackId) return;
+    const tk = { id: np.trackId, title: np.title, artist: np.artist, thumbUrl: np.thumbUrl, source: 'YOUTUBE' };
+    ui.viewingProfile = null;
+    playTrack(tk, [tk]);
+  });
+  document.querySelectorAll('[data-pub-track]').forEach((el) => {
+    el.onclick = () => {
+      const list = (ui.viewingProfile?.topTracks || []).map((s) => ({ id: s.trackId, title: s.title, artist: s.artist, thumbUrl: s.thumbUrl, source: 'YOUTUBE' }));
+      const tk = list[Number(el.dataset.pubTrack)];
+      if (tk) { ui.viewingProfile = null; playTrack(tk, list); }
+    };
+  });
+  document.getElementById('pub-like-btn')?.addEventListener('click', async () => {
+    const target = ui.viewingProfile?.userId;
+    if (!target || !authState.session || ui.viewingLikedByMe) return;
+    const ok = await likeUserProfile(authState.session, target, library.profile.name);
+    if (ok) {
+      ui.viewingLikedByMe = true;
+      ui.viewingLikeCount += 1;
+      eco.likedProfileIds = [...new Set([...(eco.likedProfileIds || []), target])];
+      bumpDailyWeeklyCounter('dailyProfileLikes', 'weeklyProfileLikes');
+      saveLibrary(true);
+      showToast('Đã thích hồ sơ!');
+      render();
+    }
+  });
+  document.getElementById('pub-add-friend')?.addEventListener('click', async () => {
+    const target = ui.viewingProfile?.userId;
+    if (!target || !authState.session) return;
+    const r = await sendFriendRequest(authState.session, target);
+    showToast(r.msg);
+    loadFriendsData();
+  });
+  document.getElementById('pub-open-chat')?.addEventListener('click', async () => {
+    const sc = ui.viewingProfile;
+    if (!sc || !authState.session) return;
+    ui.viewingProfile = null;
+    ui.activeChatFriend = { userId: sc.userId, friendCode: sc.friendCode, displayName: sc.displayName, avatarUrl: sc.avatarUrl, status: 'accepted', incoming: false };
+    ui.tab = 'friends';
+    render();
+    ui.chatMessages = await fetchMusicChat(authState.session, sc.userId);
+    render();
+  });
 }
 
 // ---- Phím tắt Desktop ----
@@ -2853,7 +3553,8 @@ window.addEventListener('keydown', (e) => {
   else if (e.code === 'ArrowUp') { e.preventDefault(); setVolume(player.volume + 5); }
   else if (e.code === 'ArrowDown') { e.preventDefault(); setVolume(player.volume - 5); }
   else if (e.code === 'Escape') {
-    if (ui.queueOpen) {
+    if (ui.viewingProfile) { ui.viewingProfile = null; render(); }
+    else if (ui.queueOpen) {
       const q = document.getElementById('q-backdrop');
       if (q && !q.classList.contains('closing')) { q.classList.add('closing'); setTimeout(() => { ui.queueOpen = false; render(); }, 220); }
       else { ui.queueOpen = false; render(); }

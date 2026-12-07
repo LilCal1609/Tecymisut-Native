@@ -1,0 +1,1080 @@
+// Tecymisut Windows & Web — Full v1.2.31 Cosmetics, Flex VFX, Discord Shop, Quests, Social & Clean Profile UI
+import {
+  AVATAR_FRAMES, CARD_EFFECTS, NAME_EFFECTS, NAME_FONTS, COSMETIC_COMBOS, PROFILE_TITLES, CARD_PALETTE,
+  RARITY_META, FRAME_BY_ID, CARD_EFFECT_BY_ID, NAME_EFFECT_BY_ID, NAME_FONT_BY_ID, TITLE_BY_ID,
+  argbToHex, isFrameUnlocked, isCardEffectUnlocked, isNameEffectUnlocked, isNameFontUnlocked,
+  comboOriginalPrice, comboIsOwned, comboEffectivePrice, resolveFlexTheme,
+  evaluateUnlockedTitleIds, evaluateQuests,
+} from './cosmetics.js';
+import { friendCodeOf, isNowPlayingLive } from './social.js';
+
+const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+export function trOf(lang, vi, en) {
+  return lang === 'EN' ? en : vi;
+}
+
+export function fmtTotalLang(sec, lang = 'VI') {
+  const s = Math.max(0, Math.floor(sec || 0));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (lang === 'EN') return h > 0 ? `${h}h ${m}m` : m > 0 ? `${m}m` : `${s}s`;
+  return h > 0 ? `${h}g ${m}p` : m > 0 ? `${m} phút` : `${s} giây`;
+}
+
+// ---- 1. Framed Avatar (52 frames incl. 10,000h Supreme 3D flapping wings + spinning halo) ----
+export function renderFramedAvatar({ avatarUrl, name = 'T', frameId = 'NONE', size = 64, secretLocked = false, clickId = '' }) {
+  const f = FRAME_BY_ID[frameId] || FRAME_BY_ID.NONE;
+  const hasFrame = f && f.id !== 'NONE';
+  const c0 = f?.colors?.[0] || '#2ee6a6';
+  const c1 = f?.colors?.[1] || c0;
+  const innerSize = hasFrame ? Math.round(size * (f.art ? 0.68 : 0.84)) : size;
+  const letter = esc((name || 'T').trim().slice(0, 1).toUpperCase() || 'T');
+  const idAttr = clickId ? `id="${clickId}"` : '';
+
+  let overlay = '';
+  if (f.id === 'ETERNAL_SOVEREIGN') {
+    if (secretLocked) {
+      overlay = `<img class="af-art" style="width:${Math.round(size * 1.18)}px;height:${Math.round(size * 1.18)}px" src="./assets/frames/frame_supreme_locked.webp" alt="???" />`;
+    } else {
+      const sup = Math.round(size * 1.48);
+      overlay = `
+        <div class="af-halo" style="width:${Math.round(sup * 0.40)}px;height:${Math.round(sup * 0.10)}px;top:${Math.round((size - sup) / 2 + sup * 0.08)}px"></div>
+        <img class="af-art af-wing-l" style="width:${sup}px;height:${sup}px" src="./assets/frames/frame_supreme_wing_left.webp" alt="" />
+        <img class="af-art af-wing-r" style="width:${sup}px;height:${sup}px" src="./assets/frames/frame_supreme_wing_right.webp" alt="" />
+        <img class="af-art" style="width:${sup}px;height:${sup}px" src="./assets/frames/frame_supreme_core.webp" alt="${esc(f.label)}" />
+      `;
+    }
+  } else if (f.art) {
+    const artSz = Math.round(size * 1.08);
+    overlay = `<img class="af-art ${f.animated ? 'af-art-glow' : ''}" style="width:${artSz}px;height:${artSz}px;--fc:${c0}" src="${f.art}" alt="${esc(f.label)}" />`;
+  } else if (hasFrame) {
+    overlay = `<div class="af-ring ${f.animated ? 'af-ring-spin' : ''}" style="--c0:${c0};--c1:${c1};--c2:${f.colors?.[2] || c0}"></div>`;
+  }
+
+  return `
+    <div class="af-box ${clickId ? 'clickable' : ''}" ${idAttr} style="width:${size}px;height:${size}px;--fc:${c0}">
+      ${hasFrame ? `<div class="af-aura" style="background:radial-gradient(circle, ${c0}44 0%, transparent 72%)"></div>` : ''}
+      <div class="af-inner" style="width:${innerSize}px;height:${innerSize}px;font-size:${Math.round(innerSize * 0.40)}px">
+        ${f.id === 'ETERNAL_SOVEREIGN' && secretLocked
+          ? `<span style="color:#d8b4fe;font-weight:900">???</span>`
+          : avatarUrl
+            ? `<img src="${esc(avatarUrl)}" alt="${esc(name)}" />`
+            : `<span>${letter}</span>`}
+      </div>
+      ${overlay}
+    </div>
+  `;
+}
+
+// ---- 2. Styled Profile Name (15 Effects + 8 Fonts) ----
+export function renderStyledName({ text, effectId = 'DEFAULT', fontId = 'DEFAULT', sizePx = 20, extraClass = '' }) {
+  const fx = NAME_EFFECT_BY_ID[effectId] || NAME_EFFECT_BY_ID.DEFAULT;
+  const fn = NAME_FONT_BY_ID[fontId] || NAME_FONT_BY_ID.DEFAULT;
+  const scaled = Math.round(sizePx * (fn?.scale || 1));
+  const fam = fn?.cssFamily ? `font-family:'${fn.cssFamily}',"Segoe UI Variable",sans-serif;` : '';
+  const colors = fx?.colors || ['#FFFFFF'];
+  const isGrad = colors.length > 1;
+  const grad = isGrad ? `background-image:linear-gradient(90deg,${[...colors, colors[0]].join(',')});` : `color:${colors[0]};`;
+  const glow = fx?.glow ? `filter:drop-shadow(0 0 8px ${fx.glow}99);` : '';
+  const vfxBadge = fx?.vfx && fx.vfx !== 'NONE'
+    ? ({ SPARKLE: '✦', FLAME: '🔥', THUNDER: '⚡', PETALS: '🌸', FROST: '❄️', PRISM: '✨' }[fx.vfx] || '')
+    : '';
+  return `<span class="styled-name ${isGrad ? 'grad' : ''} ${fx?.animated ? 'anim' : ''} ${extraClass}" style="font-size:${scaled}px;${fam}${grad}${glow}">${esc(text)}${vfxBadge ? ` <span class="name-vfx-glyph">${vfxBadge}</span>` : ''}</span>`;
+}
+
+// ---- 3. Title Badge ----
+export function renderTitleBadge(titleId, lang = 'VI', compact = false, revealed = true) {
+  const t = TITLE_BY_ID[titleId];
+  if (!t) return '';
+  const secretLocked = t.isSecret && !revealed;
+  const isSupreme = t.id === 'eternal_sovereign' && !secretLocked;
+  const isMythic = t.category === 'MYTHIC';
+  const label = secretLocked
+    ? trOf(lang, '??? · Bí Ẩn Tối Thượng', '??? · Supreme Mystery')
+    : (lang === 'EN' ? t.badgeEn : t.badge);
+  const cls = isSupreme ? 'title-badge supreme' : isMythic ? 'title-badge mythic' : 'title-badge';
+  return `<span class="${cls} ${compact ? 'compact' : ''}" style="--tc:${secretLocked ? '#C084FC' : t.color}"><span>${secretLocked ? '❓' : t.icon}</span><span>${esc(label)}</span></span>`;
+}
+
+// ---- 4. Card Effect Overlay (32 Effects) & 6-Style Profile Flex Overlay ----
+export function renderCardEffectLayer(cardEffectId) {
+  if (!cardEffectId || cardEffectId === 'NONE') return '';
+  const fx = CARD_EFFECT_BY_ID[cardEffectId];
+  if (!fx) return '';
+  const c0 = fx.colors[0] || '#2ee6a6';
+  const c1 = fx.colors[1] || c0;
+  const c2 = fx.colors[2] || c1;
+  const cls = cardEffectId.toLowerCase();
+  const particles = Array.from({ length: 14 }, (_, i) => {
+    const left = ((i * 37 + 7) % 94) + 3;
+    const delay = ((i * 0.43) % 4.5).toFixed(2);
+    const dur = (3.4 + (i % 4) * 1.1).toFixed(2);
+    const sz = 4 + (i % 4) * 2;
+    const col = i % 3 === 0 ? c0 : i % 3 === 1 ? c1 : c2;
+    return `<i style="left:${left}%;animation-delay:-${delay}s;animation-duration:${dur}s;width:${sz}px;height:${sz}px;background:${col};box-shadow:0 0 10px ${col}"></i>`;
+  }).join('');
+  return `<div class="card-vfx-layer vfx-${cls}" style="--vc0:${c0};--vc1:${c1};--vc2:${c2}" aria-hidden="true">${particles}</div>`;
+}
+
+export function renderFlexOverlay(frameId, cardEffectId, flexNonce = 0) {
+  const theme = resolveFlexTheme(frameId, cardEffectId);
+  if (theme === 'NONE') return '';
+  const f = FRAME_BY_ID[frameId];
+  const ce = CARD_EFFECT_BY_ID[cardEffectId];
+  const c0 = (f && f.id !== 'NONE' ? f.colors[0] : ce?.colors?.[0]) || '#FFE57F';
+  const c1 = (f && f.id !== 'NONE' ? f.colors[1] : ce?.colors?.[1]) || c0;
+  return `
+    <div class="flex-overlay flex-${theme.toLowerCase()}" data-nonce="${flexNonce}" style="--fx0:${c0};--fx1:${c1}" aria-hidden="true">
+      <div class="flex-shock"></div>
+      <div class="flex-sweep"></div>
+      ${theme === 'BLADE_SLASH' ? '<div class="flex-slash s1"></div><div class="flex-slash s2"></div>' : ''}
+      ${theme === 'THUNDER_STRIKE' || theme === 'SUPREME' ? '<div class="flex-bolt b1"></div><div class="flex-bolt b2"></div>' : ''}
+    </div>
+  `;
+}
+
+// ---- 5. Live "Now Playing" Music Presence Card ----
+export function renderNowPlayingCard({ title, artist, thumbUrl, actionLabel, btnId = '', lang = 'VI' }) {
+  return `
+    <div class="np-live-card ${btnId ? 'clickable' : ''}" ${btnId ? `id="${btnId}"` : ''}>
+      <div class="np-art">${thumbUrl ? `<img src="${esc(thumbUrl)}" alt=""/>` : '🎵'}</div>
+      <div class="grow" style="min-width:0">
+        <div class="np-live-tag">
+          <span class="np-dot"></span>
+          <span>${trOf(lang, 'ĐANG NGHE NHẠC', 'LISTENING NOW')}</span>
+          <span class="np-eq"><i></i><i></i><i></i></span>
+        </div>
+        <div class="trunc" style="font-weight:800;font-size:13.5px;color:#fff">${esc(title)}</div>
+        ${artist ? `<div class="trunc" style="font-size:11.5px;color:rgba(255,255,255,0.68)">${esc(artist)}</div>` : ''}
+      </div>
+      ${actionLabel ? `<span class="np-action-pill">▶ ${esc(actionLabel)}</span>` : ''}
+    </div>
+  `;
+}
+
+// ---- 6. Clean Redesigned Profile View (matching Android v1.2.31) ----
+export function renderProfileTab({ library, authState, player, ui, ico, totalSec, totalDone }) {
+  const p = library.profile;
+  const lang = p.language || 'VI';
+  const t = (vi, en) => trOf(lang, vi, en);
+  const eco = p.economy || {};
+  const cardHex = argbToHex(p.profileCardColorHex, '#142E27');
+  const frameObj = FRAME_BY_ID[p.avatarFrame] || FRAME_BY_ID.NONE;
+  const frameAccent = frameObj.colors[0] || '#2ee6a6';
+  const eligible = evaluateUnlockedTitleIds(library);
+  const claimedSet = new Set(eco.claimedTitleIds || []);
+  const unclaimedTitles = [...eligible].filter((id) => !claimedSet.has(id)).length;
+  const quests = evaluateQuests(library, lang);
+  const claimableQuests = quests.daily.filter((q) => q.canClaim).length + quests.weekly.filter((q) => q.canClaim).length;
+  const activeTitleId = p.selectedTitleId && (claimedSet.has(p.selectedTitleId) || (p.selectedTitleId === 'newbie' && eligible.has('newbie')))
+    ? p.selectedTitleId : null;
+  const isSupreme = p.avatarFrame === 'ETERNAL_SOVEREIGN';
+  const pinOn = Boolean(ui.pinOn);
+  const recap = ui.recapData || { top: [] };
+
+  const syncDot = ui.syncStatus === 'error' ? '#ffb74d' : '#2ee6a6';
+  const syncTxt = authState.session
+    ? (ui.syncStatus === 'syncing' ? t('Đang đồng bộ...', 'Syncing...')
+      : ui.syncStatus === 'error' ? t('Lỗi đồng bộ · Chạm thử lại', 'Sync error · Retry')
+      : `${t('Đã đồng bộ', 'Synced')} · ${(authState.session.email || '').split('@')[0]}`)
+    : t('Chế độ khách · Bấm đăng nhập Google →', 'Guest mode · Sign in with Google →');
+
+  return `
+    <div class="prof-shell">
+      <!-- 1. Minimal Top Bar -->
+      <div class="row between" style="margin-bottom:14px">
+        <div>
+          <h2 class="page-title">${t('Hồ sơ', 'Profile')}</h2>
+          <div class="track-sub">${esc(friendCodeOf(authState.session?.userId))}</div>
+        </div>
+        <div class="row">
+          <button class="gem-pill" id="prof-open-store" title="${t('Mở Cửa hàng Gem', 'Open Gem Shop')}">💎 <span>${Number(eco.gems || 0).toLocaleString()}</span></button>
+          <button class="pill-btn sm" id="prof-toggle-settings">${ico('sliders', 15)}<span>${ui.settingsOpen ? t('Đóng cài đặt', 'Close Settings') : t('Cài đặt', 'Settings')}</span></button>
+        </div>
+      </div>
+
+      <!-- 2. Hero VIP Profile Card -->
+      <div class="vip-hero-card" style="--card-tint:${cardHex};--frame-accent:${frameAccent}">
+        ${renderCardEffectLayer(p.profileCardEffect)}
+        ${renderFlexOverlay(p.avatarFrame, p.profileCardEffect, ui.flexNonce)}
+        <div class="vip-hero-inner">
+          <div class="row" style="gap:${isSupreme ? 26 : 18}px;align-items:center">
+            <div style="${isSupreme ? 'padding:12px 10px' : ''}">
+              ${renderFramedAvatar({ avatarUrl: p.avatarPath, name: p.name, frameId: p.avatarFrame, size: 88, clickId: 'prof-avatar-edit' })}
+            </div>
+            <div class="grow" style="min-width:0;display:flex;flex-direction:column;gap:6px">
+              ${isSupreme ? `<div style="font-size:10px;font-weight:900;letter-spacing:1.3px;color:#ffe57f">${t('✦ 10.000 GIỜ · TỐI THƯỢNG ✦', '✦ 10,000H · SUPREME ✦')}</div>` : ''}
+              <div class="row wrap" style="gap:8px">
+                ${renderStyledName({ text: p.name, effectId: p.nameEffect, fontId: p.nameFont, sizePx: 25 })}
+              </div>
+              <div class="row wrap" style="gap:8px">
+                ${activeTitleId ? renderTitleBadge(activeTitleId, lang) : ''}
+              </div>
+              <div class="prof-sync-line" id="${authState.session ? 'btn-sync' : 'btn-prof-gg'}">
+                <span class="dot" style="background:${authState.session ? syncDot : '#7dd3fc'}"></span>
+                <span>${esc(syncTxt)}</span>
+              </div>
+            </div>
+          </div>
+
+          ${player.track && player.playing ? renderNowPlayingCard({
+            title: player.track.title,
+            artist: player.track.artist,
+            thumbUrl: player.track.thumbUrl,
+            actionLabel: t('Mở', 'Open'),
+            btnId: 'prof-open-np',
+            lang,
+          }) : ''}
+
+          <div class="prof-cta-row">
+            <button class="pill-btn" style="flex:1;justify-content:center;padding:11px" id="prof-open-cust">✨ ${t('Tùy chỉnh Hồ sơ', 'Customize Profile')}</button>
+            <button class="pill-btn primary" style="flex:1;justify-content:center;padding:11px" id="prof-open-store-2">🛍️ ${t('Cửa hàng', 'Shop')}</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. Compact 3-Stat Strip (tap to toggle Recap) -->
+      <div class="stat-strip" id="btn-recap" title="${t('Chạm để xem Recap chi tiết', 'Click to view Recap')}">
+        <div class="stat-cell"><div class="stat-val" style="color:var(--accent)">${fmtTotalLang(totalSec, lang)}</div><div class="stat-lbl">${t('Tổng nghe', 'Total Time')}</div></div>
+        <div class="stat-div"></div>
+        <div class="stat-cell"><div class="stat-val">${totalDone}</div><div class="stat-lbl">${t('Lượt nghe', 'Plays')}</div></div>
+        <div class="stat-div"></div>
+        <div class="stat-cell"><div class="stat-val" style="color:#ff6b9d">${(library.liked || []).length}</div><div class="stat-lbl">${t('Yêu thích', 'Favorites')}</div></div>
+        <span style="color:var(--muted);font-size:18px">›</span>
+      </div>
+
+      ${ui.recapOpen ? `
+        <div class="card" style="margin-bottom:14px">
+          <div class="row between wrap" style="margin-bottom:10px">
+            <div style="font-weight:800;font-size:15px">📊 Recap · ${fmtTotalLang(recap.totalSec, lang)} (${recap.totalPlays} ${t('lượt', 'plays')})</div>
+            <div class="row">
+              ${[['month', t('Tháng này', 'Month')], ['year', t('Năm nay', 'Year')], ['all', t('Tất cả', 'All')]].map(([k, l]) => `<button class="pill-btn sm ${ui.recapPeriod === k ? 'primary' : ''}" data-rp="${k}">${l}</button>`).join('')}
+            </div>
+          </div>
+          ${recap.top.length ? recap.top.map((s, i) => `
+            <div class="row between" style="padding:6px 0;border-bottom:1px solid rgba(255,255,255,0.05)">
+              <span class="trunc"><strong>#${i + 1}</strong> ${esc(s.title)} <span class="track-sub">— ${esc(s.artist)}</span></span>
+              <span class="badge">${s.playCount} ${t('lượt', 'plays')}</span>
+            </div>`).join('') : `<div class="track-sub">${t('Nghe trọn bài để hiện bảng xếp hạng cá nhân.', 'Complete songs to see your personal Recap.')}</div>`}
+        </div>` : ''}
+
+      <!-- 4. 2x2 Quick Hub Grid -->
+      <div class="hub-grid">
+        <button class="hub-tile ${claimableQuests > 0 ? 'has-badge' : ''}" style="--ha:#1ed760" id="hub-quests">
+          ${claimableQuests > 0 ? `<span class="hub-badge">+${claimableQuests}</span>` : ''}
+          <div class="hub-ico">🎯</div>
+          <div class="hub-title">${t('Nhiệm vụ', 'Quests')}</div>
+          <div class="hub-sub">${claimableQuests > 0 ? t(`${claimableQuests} quà chờ nhận`, `${claimableQuests} ready`) : t('Kiếm Gem mỗi ngày', 'Earn daily Gems')}</div>
+        </button>
+        <button class="hub-tile ${unclaimedTitles > 0 ? 'has-badge' : ''}" style="--ha:#ffd54f" id="hub-titles">
+          ${unclaimedTitles > 0 ? `<span class="hub-badge">+${unclaimedTitles}</span>` : ''}
+          <div class="hub-ico">🏆</div>
+          <div class="hub-title">${t('Danh hiệu', 'Titles')}</div>
+          <div class="hub-sub">${unclaimedTitles > 0 ? t(`${unclaimedTitles} danh hiệu mới!`, `${unclaimedTitles} new!`) : `${claimedSet.size}/${PROFILE_TITLES.length}`}</div>
+        </button>
+        <button class="hub-tile" style="--ha:#38bdf8" id="hub-friends">
+          <div class="hub-ico">👥</div>
+          <div class="hub-title">${t('Bạn bè & Chat', 'Friends & Chat')}</div>
+          <div class="hub-sub">${t('Xem bạn đang nghe gì', 'See friends listening')}</div>
+        </button>
+        <button class="hub-tile" style="--ha:#c084fc" id="hub-lb">
+          <div class="hub-ico">🏅</div>
+          <div class="hub-title">${t('Bảng xếp hạng', 'Leaderboard')}</div>
+          <div class="hub-sub">${t('Đua top nghe nhạc', 'Top listeners')}</div>
+        </button>
+      </div>
+
+      <!-- 5. Unified Compact Menu Card -->
+      <div class="compact-menu">
+        <button class="menu-row" id="menu-community">
+          <span class="menu-ico">☁️</span><span class="grow">${t('Nhạc cộng đồng & Kho Beat', 'Community Music & Beat Store')}</span><span class="menu-chev">›</span>
+        </button>
+        <button class="menu-row" id="menu-audiolab">
+          <span class="menu-ico">🎚️</span><span class="grow">Audio Lab · EQ & Bass</span>
+          <span class="menu-trail ${p.eqEnabled ? 'on' : ''}">${p.eqEnabled ? esc(p.eqPreset || 'EQ') : t('Tắt', 'Off')}</span><span class="menu-chev">›</span>
+        </button>
+        <button class="menu-row" id="btn-toggle-genres">
+          <span class="menu-ico">🎵</span><span class="grow">${t('Gu thể loại yêu thích', 'Favorite Genres')}</span>
+          <span class="menu-trail">${(p.selectedGenres || []).length ? `${p.selectedGenres.length}` : t('Mặc định', 'Default')}</span><span class="menu-chev">›</span>
+        </button>
+        ${authState.session ? `
+          <button class="menu-row danger" id="btn-out">
+            <span class="menu-ico">🚪</span><span class="grow">${t('Đăng xuất tài khoản', 'Sign Out')}</span><span class="menu-chev">›</span>
+          </button>` : ''}
+      </div>
+
+      ${ui.genrePickerOpen ? `
+        <div class="card" style="margin-top:12px">
+          <div class="row between" style="margin-bottom:10px">
+            <strong>${t('Chọn gu thể loại yêu thích', 'Pick Favorite Genres')}</strong>
+            ${(p.selectedGenres || []).length ? `<button class="pill-btn danger sm" id="btn-clear-genres">${t('Về mặc định', 'Reset')}</button>` : ''}
+          </div>
+          <div class="row wrap">
+            ${(ui.genreKeys || []).map((g) => `<button class="pill-btn sm ${(p.selectedGenres || []).includes(g) ? 'primary' : ''}" data-pickg="${esc(g)}">${esc(g)}</button>`).join('')}
+          </div>
+        </div>` : ''}
+
+      ${ui.settingsOpen ? `
+        <div class="settings-grid" style="margin-top:14px">
+          <div class="card">
+            <div style="font-weight:800;margin-bottom:10px">${t('Giao diện & Ngôn ngữ', 'Appearance & Language')}</div>
+            <div class="row wrap" style="margin-bottom:10px">
+              <button class="pill-btn sm ${lang !== 'EN' ? 'primary' : ''}" id="set-lang-vi">🇻🇳 Tiếng Việt</button>
+              <button class="pill-btn sm ${lang === 'EN' ? 'primary' : ''}" id="set-lang-en">🇬🇧 English</button>
+            </div>
+            <div class="row wrap" style="margin-bottom:10px">
+              <button class="pill-btn sm ${p.uiStyle !== 'LIQUID_GLASS' ? 'primary' : ''}" id="ui-oled">OLED</button>
+              <button class="pill-btn sm ${p.uiStyle === 'LIQUID_GLASS' ? 'primary' : ''}" id="ui-glass">Liquid Glass</button>
+              <button class="pill-btn sm ${p.vinylMode ? 'primary' : ''}" id="set-vinyl">${t('Đĩa xoay', 'Vinyl')}: ${p.vinylMode ? 'ON' : 'OFF'}</button>
+            </div>
+            <div class="row wrap">
+              <button class="pill-btn sm ${!p.landscapeLyricsOnLeft ? 'primary' : ''}" id="set-pos-r">${t('Đĩa Trái · Lời Phải', 'Disc Left')}</button>
+              <button class="pill-btn sm ${p.landscapeLyricsOnLeft ? 'primary' : ''}" id="set-pos-l">${t('Lời Trái · Đĩa Phải', 'Lyrics Left')}</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="row between" style="margin-bottom:8px">
+              <div style="font-weight:800">${t('Cập nhật Windows & Bảo mật', 'Windows Update & Backup')}</div>
+              <span class="badge">${ui.myBuildNum && ui.myBuildNum !== 999 ? `build-${ui.myBuildNum}` : 'v1.2.31'}</span>
+            </div>
+            <div class="track-sub" style="margin-bottom:10px">${esc(ui.updateMsg || (ui.desktopUpdate ? `Có bản mới ${ui.desktopUpdate.tag} (${ui.desktopUpdate.sizeMb} MB)` : t('Chung dữ liệu Google & Supabase với Android.', 'Synced with Android via Google & Supabase.')))}</div>
+            <div class="row wrap">
+              <button class="pill-btn sm" id="btn-check-upd" ${ui.updateChecking ? 'disabled' : ''}>${ico('refresh', 14)}<span>${ui.updateChecking ? '...' : t('Kiểm tra cập nhật', 'Check Updates')}</span></button>
+              ${ui.desktopUpdate ? `<button class="pill-btn primary sm" id="btn-install-upd">${ico('download', 14)}<span>${t('Cập nhật', 'Install')} ${esc(ui.desktopUpdate.tag)}</span></button>` : ''}
+              <button class="pill-btn sm" id="btn-pin-toggle">${pinOn ? t('Tắt PIN', 'Disable PIN') : t('Bật PIN', 'Enable PIN')}</button>
+              <button class="pill-btn sm" id="btn-export">${ico('download', 14)}<span>JSON</span></button>
+              <label class="pill-btn sm">${ico('upload', 14)}<span>${t('Khôi phục', 'Restore')}</span><input type="file" id="inp-import" accept="application/json" hidden /></label>
+              <button class="pill-btn sm" id="btn-disliked">${t('Đã ẩn', 'Hidden')} (${(library.disliked || []).length})</button>
+              ${authState.session ? `<button class="pill-btn danger sm" id="btn-out-all">${t('Đăng xuất mọi máy', 'Sign out all')}</button>` : ''}
+            </div>
+            ${ui.dislikedOpen ? `
+              <div style="margin-top:10px;max-height:150px;overflow-y:auto">
+                ${(library.disliked || []).length ? library.disliked.map((x, i) => `
+                  <div class="row between" style="padding:4px 0">
+                    <span class="trunc" style="font-size:12.5px">${esc(x.title)}</span>
+                    <button class="pill-btn sm" data-undis="${i}">${t('Bỏ ẩn', 'Unhide')}</button>
+                  </div>`).join('') : `<div class="track-sub">${t('Không có bài ẩn.', 'No hidden songs.')}</div>`}
+              </div>` : ''}
+          </div>
+        </div>` : ''}
+    </div>
+  `;
+}
+
+// ---- 7. Discord-Style Shop View ----
+export function renderShopTab({ library, ui }) {
+  const p = library.profile;
+  const lang = p.language || 'VI';
+  const t = (vi, en) => trOf(lang, vi, en);
+  const eco = p.economy || {};
+  const gems = Number(eco.gems || 0);
+  const stTab = ui.shopTab || 'combos';
+  const pvFrame = ui.shopPreview?.frame || p.avatarFrame;
+  const pvCard = ui.shopPreview?.cardEffect || p.profileCardEffect;
+  const pvName = ui.shopPreview?.nameEffect || p.nameEffect;
+  const pvFont = ui.shopPreview?.nameFont || p.nameFont;
+  const cardHex = argbToHex(p.profileCardColorHex, '#142E27');
+  const frameAccent = (FRAME_BY_ID[pvFrame]?.colors?.[0]) || '#2ee6a6';
+
+  let gridHtml = '';
+  if (stTab === 'combos') {
+    gridHtml = `
+      <div class="shop-combo-grid">
+        ${COSMETIC_COMBOS.map((c) => {
+          const owned = comboIsOwned(c, eco);
+          const price = comboEffectivePrice(c, eco);
+          const orig = comboOriginalPrice(c);
+          const rMeta = RARITY_META[c.rarity] || RARITY_META.EPIC;
+          const fr = FRAME_BY_ID[c.frame];
+          return `
+            <div class="shop-combo-card" style="--ca:${c.accent}">
+              <div class="row between" style="margin-bottom:10px">
+                <span class="rarity-pill" style="--rc:${rMeta.color}">${lang === 'EN' ? rMeta.labelEn : rMeta.label}</span>
+                <span class="badge" style="color:${c.accent};border-color:${c.accent}55">-22% COMBO</span>
+              </div>
+              <div class="row" style="gap:14px;margin-bottom:12px">
+                ${renderFramedAvatar({ avatarUrl: p.avatarPath, name: p.name, frameId: c.frame, size: 76 })}
+                <div class="grow" style="min-width:0">
+                  <div style="font-size:17px;font-weight:900">${esc(lang === 'EN' ? c.labelEn : c.label)}</div>
+                  <div class="track-sub" style="margin-top:4px;line-height:1.4">${esc(lang === 'EN' ? c.descEn : c.desc)}</div>
+                </div>
+              </div>
+              <div class="row between wrap">
+                <button class="pill-btn sm" data-try-combo="${c.id}">👁️ ${t('Thử lên thẻ', 'Try On')}</button>
+                ${owned
+                  ? `<button class="pill-btn primary sm" data-equip-combo="${c.id}">✓ ${t('Đeo cả bộ', 'Equip Set')}</button>`
+                  : `<button class="pill-btn primary sm" data-buy-combo="${c.id}">💎 ${price.toLocaleString()} <span style="opacity:0.6;text-decoration:line-through;font-size:11px;margin-left:4px">${orig.toLocaleString()}</span></button>`}
+              </div>
+            </div>`;
+        }).join('')}
+      </div>`;
+  } else if (stTab === 'frames') {
+    const items = AVATAR_FRAMES.filter((x) => x.gemPrice > 0);
+    gridHtml = `<div class="shop-item-grid">${items.map((f) => {
+      const owned = (eco.ownedFrames || []).includes(f.id);
+      const rMeta = RARITY_META[f.rarity] || RARITY_META.RARE;
+      return `
+        <div class="shop-card" style="--ca:${f.colors[0]}">
+          <div class="row between" style="margin-bottom:8px">
+            <span class="rarity-pill" style="--rc:${rMeta.color}">${lang === 'EN' ? rMeta.labelEn : rMeta.label}</span>
+            <button class="pill-btn sm" data-try="frame:${f.id}" style="padding:3px 9px;font-size:11px">👁️</button>
+          </div>
+          <div class="shop-stage">${renderFramedAvatar({ avatarUrl: p.avatarPath, name: p.name, frameId: f.id, size: 84 })}</div>
+          <div class="trunc" style="font-weight:800;font-size:14px;margin-top:8px">${esc(lang === 'EN' ? f.labelEn : f.label)}</div>
+          <div class="track-sub" style="font-size:11.5px;min-height:32px;margin:3px 0 10px">${esc(lang === 'EN' ? f.descEn : f.desc)}</div>
+          ${owned
+            ? `<button class="pill-btn sm ${p.avatarFrame === f.id ? 'primary' : ''}" style="width:100%" data-equip="frame:${f.id}">${p.avatarFrame === f.id ? t('Đang đeo', 'Equipped') : t('Trang bị', 'Equip')}</button>`
+            : `<button class="pill-btn primary sm" style="width:100%" data-buy="frame:${f.id}">💎 ${f.gemPrice.toLocaleString()}</button>`}
+        </div>`;
+    }).join('')}</div>`;
+  } else if (stTab === 'cards') {
+    const items = CARD_EFFECTS.filter((x) => x.gemPrice > 0);
+    gridHtml = `<div class="shop-item-grid">${items.map((fx) => {
+      const owned = (eco.ownedCardEffects || []).includes(fx.id);
+      const rMeta = RARITY_META[fx.rarity] || RARITY_META.RARE;
+      return `
+        <div class="shop-card" style="--ca:${fx.colors[0]}">
+          <div class="row between" style="margin-bottom:8px">
+            <span class="rarity-pill" style="--rc:${rMeta.color}">${lang === 'EN' ? rMeta.labelEn : rMeta.label}</span>
+            <button class="pill-btn sm" data-try="card:${fx.id}" style="padding:3px 9px;font-size:11px">👁️</button>
+          </div>
+          <div class="shop-card-vfx-preview" style="background:radial-gradient(circle at 30% 30%, ${fx.colors[0]}33, #0c1018)">
+            ${renderCardEffectLayer(fx.id)}
+            <span style="position:relative;z-index:2;font-weight:800;font-size:12px;color:#fff">${esc(lang === 'EN' ? fx.labelEn : fx.label)}</span>
+          </div>
+          <div class="track-sub" style="font-size:11.5px;min-height:32px;margin:8px 0 10px">${esc(lang === 'EN' ? fx.descEn : fx.desc)}</div>
+          ${owned
+            ? `<button class="pill-btn sm ${p.profileCardEffect === fx.id ? 'primary' : ''}" style="width:100%" data-equip="card:${fx.id}">${p.profileCardEffect === fx.id ? t('Đang dùng', 'Equipped') : t('Trang bị', 'Equip')}</button>`
+            : `<button class="pill-btn primary sm" style="width:100%" data-buy="card:${fx.id}">💎 ${fx.gemPrice.toLocaleString()}</button>`}
+        </div>`;
+    }).join('')}</div>`;
+  } else if (stTab === 'names') {
+    const items = NAME_EFFECTS.filter((x) => x.gemPrice > 0);
+    gridHtml = `<div class="shop-item-grid">${items.map((fx) => {
+      const owned = (eco.ownedNameEffects || []).includes(fx.id);
+      const rMeta = RARITY_META[fx.rarity] || RARITY_META.RARE;
+      return `
+        <div class="shop-card" style="--ca:${fx.colors[0]}">
+          <div class="row between" style="margin-bottom:8px">
+            <span class="rarity-pill" style="--rc:${rMeta.color}">${lang === 'EN' ? rMeta.labelEn : rMeta.label}</span>
+            <button class="pill-btn sm" data-try="name:${fx.id}" style="padding:3px 9px;font-size:11px">👁️</button>
+          </div>
+          <div class="shop-stage" style="min-height:66px">${renderStyledName({ text: p.name, effectId: fx.id, fontId: pvFont, sizePx: 20 })}</div>
+          <div class="trunc" style="font-weight:700;font-size:13px;margin:6px 0 10px">${esc(lang === 'EN' ? fx.labelEn : fx.label)}</div>
+          ${owned
+            ? `<button class="pill-btn sm ${p.nameEffect === fx.id ? 'primary' : ''}" style="width:100%" data-equip="name:${fx.id}">${p.nameEffect === fx.id ? t('Đang dùng', 'Equipped') : t('Trang bị', 'Equip')}</button>`
+            : `<button class="pill-btn primary sm" style="width:100%" data-buy="name:${fx.id}">💎 ${fx.gemPrice.toLocaleString()}</button>`}
+        </div>`;
+    }).join('')}</div>`;
+  } else {
+    gridHtml = `<div class="shop-item-grid">${NAME_FONTS.map((fn) => {
+      const owned = isNameFontUnlocked(fn, eco);
+      const rMeta = RARITY_META[fn.rarity] || RARITY_META.BASIC;
+      return `
+        <div class="shop-card" style="--ca:${fn.accent}">
+          <div class="row between" style="margin-bottom:8px">
+            <span class="rarity-pill" style="--rc:${rMeta.color}">${lang === 'EN' ? rMeta.labelEn : rMeta.label}</span>
+            <button class="pill-btn sm" data-try="font:${fn.id}" style="padding:3px 9px;font-size:11px">👁️</button>
+          </div>
+          <div class="shop-stage" style="min-height:66px">${renderStyledName({ text: p.name, effectId: pvName, fontId: fn.id, sizePx: 22 })}</div>
+          <div class="trunc" style="font-weight:700;font-size:13px;margin:6px 0 10px">${esc(lang === 'EN' ? fn.labelEn : fn.label)}</div>
+          ${owned
+            ? `<button class="pill-btn sm ${p.nameFont === fn.id ? 'primary' : ''}" style="width:100%" data-equip="font:${fn.id}">${p.nameFont === fn.id ? t('Đang dùng', 'Equipped') : t('Trang bị', 'Equip')}</button>`
+            : `<button class="pill-btn primary sm" style="width:100%" data-buy="font:${fn.id}">💎 ${fn.gemPrice.toLocaleString()}</button>`}
+        </div>`;
+    }).join('')}</div>`;
+  }
+
+  return `
+    <div class="row between wrap" style="margin-bottom:14px">
+      <div class="row">
+        <button class="pill-btn sm" id="shop-back">← ${t('Hồ sơ', 'Profile')}</button>
+        <h2 class="page-title">🛍️ ${t('Cửa hàng', 'Shop')}</h2>
+      </div>
+      <div class="row">
+        <button class="pill-btn sm" id="shop-goto-quests">🎯 ${t('Kiếm thêm Gem', 'Earn Gems')}</button>
+        <div class="gem-pill">💎 <span>${gems.toLocaleString()}</span></div>
+      </div>
+    </div>
+
+    <!-- Live Try-On Discord Hero Banner -->
+    <div class="vip-hero-card compact-preview" style="--card-tint:${cardHex};--frame-accent:${frameAccent};margin-bottom:16px">
+      ${renderCardEffectLayer(pvCard)}
+      ${renderFlexOverlay(pvFrame, pvCard, ui.flexNonce)}
+      <div class="vip-hero-inner">
+        <div class="row between wrap">
+          <div class="row" style="gap:16px">
+            ${renderFramedAvatar({ avatarUrl: p.avatarPath, name: p.name, frameId: pvFrame, size: 74 })}
+            <div>
+              <div style="font-size:10.5px;font-weight:800;letter-spacing:1px;color:var(--accent)">${t('PHÒNG THỬ ĐỒ TRỰC TIẾP', 'LIVE TRY-ON PREVIEW')}</div>
+              <div style="margin:4px 0">${renderStyledName({ text: p.name, effectId: pvName, fontId: pvFont, sizePx: 22 })}</div>
+              <div class="track-sub">${esc(lang === 'EN' ? FRAME_BY_ID[pvFrame]?.labelEn : FRAME_BY_ID[pvFrame]?.label)} · ${esc(lang === 'EN' ? CARD_EFFECT_BY_ID[pvCard]?.labelEn : CARD_EFFECT_BY_ID[pvCard]?.label)}</div>
+            </div>
+          </div>
+          ${ui.shopPreview ? `<button class="pill-btn sm" id="shop-reset-pv">${t('Về đồ đang đeo', 'Reset Preview')}</button>` : ''}
+        </div>
+      </div>
+    </div>
+
+    <div class="row wrap" style="margin-bottom:16px">
+      ${[
+        ['combos', `✨ ${t('Combo Bộ 3', 'Bundles')} (3)`],
+        ['frames', `🖼️ ${t('Khung AVT', 'Frames')} (${AVATAR_FRAMES.filter((x) => x.gemPrice > 0).length})`],
+        ['cards', `🎇 ${t('Hiệu ứng Thẻ', 'Card VFX')} (${CARD_EFFECTS.filter((x) => x.gemPrice > 0).length})`],
+        ['names', `🔥 ${t('Hiệu ứng Tên', 'Name VFX')} (${NAME_EFFECTS.filter((x) => x.gemPrice > 0).length})`],
+        ['fonts', `🔤 ${t('Phông chữ', 'Fonts')} (${NAME_FONTS.length})`],
+      ].map(([k, l]) => `<button class="pill-btn sm ${stTab === k ? 'primary' : ''}" data-shoptab="${k}">${l}</button>`).join('')}
+    </div>
+
+    ${gridHtml}
+  `;
+}
+
+// ---- 8. Customize Studio (52 Frames · 32 Card VFX · 15 Name VFX · 8 Fonts · 87 Titles · Info & 33 Card Colors) ----
+export function renderCustomizeTab({ library, ui, totalSec }) {
+  const p = library.profile;
+  const lang = p.language || 'VI';
+  const t = (vi, en) => trOf(lang, vi, en);
+  const eco = p.economy || {};
+  const tab = ui.custTab || 'frames';
+  const eligible = evaluateUnlockedTitleIds(library);
+  const claimedSet = new Set(eco.claimedTitleIds || []);
+  const cardHex = argbToHex(p.profileCardColorHex, '#142E27');
+  const frameAccent = (FRAME_BY_ID[p.avatarFrame]?.colors?.[0]) || '#2ee6a6';
+
+  let body = '';
+  if (tab === 'frames') {
+    body = `<div class="shop-item-grid">${AVATAR_FRAMES.map((f) => {
+      const unlocked = isFrameUnlocked(f, totalSec, eco);
+      const active = p.avatarFrame === f.id;
+      const rMeta = RARITY_META[f.rarity] || RARITY_META.BASIC;
+      const label = f.isSecret && !unlocked ? t('??? · Bí Ẩn Tối Thượng', '??? · Supreme Mystery') : (lang === 'EN' ? f.labelEn : f.label);
+      return `
+        <div class="shop-card ${active ? 'equipped' : ''} ${!unlocked ? 'locked' : ''}" style="--ca:${f.colors[0]}">
+          <div class="row between" style="margin-bottom:6px">
+            <span class="rarity-pill" style="--rc:${rMeta.color}">${lang === 'EN' ? rMeta.labelEn : rMeta.label}</span>
+            ${active ? `<span class="badge" style="color:var(--accent)">✓</span>` : ''}
+          </div>
+          <div class="shop-stage">${renderFramedAvatar({ avatarUrl: p.avatarPath, name: p.name, frameId: f.id, size: 78, secretLocked: f.isSecret && !unlocked })}</div>
+          <div class="trunc" style="font-weight:800;font-size:13.5px;margin-top:8px">${esc(label)}</div>
+          <div class="track-sub" style="font-size:11px;margin:2px 0 8px">${esc(unlocked ? t('Đã mở khoá', 'Unlocked') : (lang === 'EN' ? f.hintEn : f.hint))}</div>
+          ${unlocked
+            ? `<button class="pill-btn sm ${active ? 'primary' : ''}" style="width:100%" data-equip="frame:${f.id}">${active ? t('Đang đeo', 'Equipped') : t('Chọn khung', 'Equip')}</button>`
+            : f.gemPrice > 0
+              ? `<button class="pill-btn sm" style="width:100%" data-buy="frame:${f.id}">💎 ${t('Mua', 'Buy')} ${f.gemPrice.toLocaleString()}</button>`
+              : `<button class="pill-btn sm" style="width:100%" disabled>🔒 ${t('Chưa mở', 'Locked')}</button>`}
+        </div>`;
+    }).join('')}</div>`;
+  } else if (tab === 'cards') {
+    body = `<div class="shop-item-grid">${CARD_EFFECTS.map((fx) => {
+      const unlocked = isCardEffectUnlocked(fx, eco);
+      const active = p.profileCardEffect === fx.id;
+      return `
+        <div class="shop-card ${active ? 'equipped' : ''} ${!unlocked ? 'locked' : ''}" style="--ca:${fx.colors[0]}">
+          <div class="shop-card-vfx-preview" style="background:radial-gradient(circle at 30% 30%, ${fx.colors[0]}33, #0c1018)">
+            ${renderCardEffectLayer(fx.id)}
+            <span style="position:relative;z-index:2;font-weight:800;font-size:12px">${esc(lang === 'EN' ? fx.labelEn : fx.label)}</span>
+          </div>
+          <div class="track-sub" style="font-size:11px;margin:6px 0 8px">${esc(unlocked ? t('Đã sở hữu', 'Owned') : (lang === 'EN' ? fx.hintEn : fx.hint))}</div>
+          ${unlocked
+            ? `<button class="pill-btn sm ${active ? 'primary' : ''}" style="width:100%" data-equip="card:${fx.id}">${active ? t('Đang dùng', 'Equipped') : t('Áp dụng', 'Equip')}</button>`
+            : `<button class="pill-btn sm" style="width:100%" data-buy="card:${fx.id}">💎 ${fx.gemPrice.toLocaleString()}</button>`}
+        </div>`;
+    }).join('')}</div>`;
+  } else if (tab === 'names') {
+    body = `<div class="shop-item-grid">${NAME_EFFECTS.map((fx) => {
+      const unlocked = isNameEffectUnlocked(fx, totalSec, eco);
+      const active = p.nameEffect === fx.id;
+      return `
+        <div class="shop-card ${active ? 'equipped' : ''} ${!unlocked ? 'locked' : ''}" style="--ca:${fx.colors[0]}">
+          <div class="shop-stage" style="min-height:60px">${renderStyledName({ text: p.name, effectId: fx.id, fontId: p.nameFont, sizePx: 19 })}</div>
+          <div class="trunc" style="font-weight:700;font-size:13px">${esc(lang === 'EN' ? fx.labelEn : fx.label)}</div>
+          <div class="track-sub" style="font-size:11px;margin:2px 0 8px">${esc(unlocked ? t('Đã mở khoá', 'Unlocked') : (lang === 'EN' ? fx.hintEn : fx.hint))}</div>
+          ${unlocked
+            ? `<button class="pill-btn sm ${active ? 'primary' : ''}" style="width:100%" data-equip="name:${fx.id}">${active ? t('Đang dùng', 'Equipped') : t('Áp dụng', 'Equip')}</button>`
+            : fx.gemPrice > 0
+              ? `<button class="pill-btn sm" style="width:100%" data-buy="name:${fx.id}">💎 ${fx.gemPrice.toLocaleString()}</button>`
+              : `<button class="pill-btn sm" style="width:100%" disabled>🔒 ${t('Chưa mở', 'Locked')}</button>`}
+        </div>`;
+    }).join('')}</div>`;
+  } else if (tab === 'fonts') {
+    body = `<div class="shop-item-grid">${NAME_FONTS.map((fn) => {
+      const unlocked = isNameFontUnlocked(fn, eco);
+      const active = p.nameFont === fn.id;
+      return `
+        <div class="shop-card ${active ? 'equipped' : ''} ${!unlocked ? 'locked' : ''}" style="--ca:${fn.accent}">
+          <div class="shop-stage" style="min-height:62px">${renderStyledName({ text: p.name, effectId: p.nameEffect, fontId: fn.id, sizePx: 22 })}</div>
+          <div class="trunc" style="font-weight:700;font-size:13px">${esc(lang === 'EN' ? fn.labelEn : fn.label)}</div>
+          <div class="track-sub" style="font-size:11px;margin:2px 0 8px">${esc(unlocked ? t('Đã mở khoá', 'Unlocked') : (lang === 'EN' ? fn.hintEn : fn.hint))}</div>
+          ${unlocked
+            ? `<button class="pill-btn sm ${active ? 'primary' : ''}" style="width:100%" data-equip="font:${fn.id}">${active ? t('Đang dùng', 'Equipped') : t('Chọn phông', 'Equip')}</button>`
+            : `<button class="pill-btn sm" style="width:100%" data-buy="font:${fn.id}">💎 ${fn.gemPrice.toLocaleString()}</button>`}
+        </div>`;
+    }).join('')}</div>`;
+  } else if (tab === 'titles') {
+    const filter = ui.titleCat || 'ALL';
+    const list = PROFILE_TITLES.filter((x) => filter === 'ALL' || x.category === filter);
+    body = `
+      <div class="row wrap" style="margin-bottom:12px">
+        ${[['ALL', t('Tất cả', 'All')], ['MYTHIC', t('Siêu Danh Hiệu', 'Mythic')], ['GENERAL', t('Thành Tích', 'Achievements')], ['GENRE', t('Thể Loại', 'Genres')]].map(([k, l]) => `<button class="pill-btn sm ${filter === k ? 'primary' : ''}" data-tcat="${k}">${l}</button>`).join('')}
+        ${p.selectedTitleId ? `<button class="pill-btn sm" data-equip="title:">${t('Gỡ danh hiệu', 'Unequip')}</button>` : ''}
+      </div>
+      <div class="track-grid">
+        ${list.map((tl) => {
+          const isElig = eligible.has(tl.id);
+          const isClaimed = claimedSet.has(tl.id);
+          const isEquipped = p.selectedTitleId === tl.id;
+          const canClaim = isElig && !isClaimed;
+          const req = tl.isSecret && !isElig
+            ? t('Thử thách Tối Thượng ẩn · Chạm mốc 10.000 giờ để giải ấn', 'Hidden Supreme Trial · Reach 10,000h to unveil')
+            : (lang === 'EN' ? tl.reqEn : tl.req);
+          return `
+            <div class="card" style="padding:14px;border-color:${canClaim ? '#1ed76088' : isEquipped ? 'var(--accent)' : 'var(--border)'}">
+              <div class="row between" style="gap:8px;margin-bottom:6px">
+                ${renderTitleBadge(tl.id, lang, false, isElig || isClaimed)}
+                <span class="badge" style="color:#ffd54f">+${tl.gemReward} 💎</span>
+              </div>
+              <div class="track-sub" style="font-size:12px;margin-bottom:10px">${esc(req)}</div>
+              ${canClaim
+                ? `<button class="pill-btn primary sm" style="width:100%" data-claim-title="${tl.id}">🎁 ${t('Nhận Danh Hiệu & Gem', 'Claim Title & Gems')}${tl.rewardFrame ? ' + 🖼️' : ''}</button>`
+                : isClaimed || (tl.id === 'newbie' && isElig)
+                  ? `<button class="pill-btn sm ${isEquipped ? 'primary' : ''}" style="width:100%" data-equip="title:${tl.id}">${isEquipped ? t('Đang gắn', 'Equipped') : t('Gắn danh hiệu', 'Equip')}</button>`
+                  : `<div class="track-sub" style="font-size:11.5px">🔒 ${t('Chưa đạt điều kiện', 'Not unlocked yet')}</div>`}
+            </div>`;
+        }).join('')}
+      </div>`;
+  } else {
+    body = `
+      <div class="settings-grid">
+        <div class="card">
+          <div style="font-weight:800;margin-bottom:10px">${t('Tên hiển thị & Ảnh đại diện', 'Display Name & Avatar')}</div>
+          <div class="row" style="margin-bottom:12px">
+            <input class="search-input" id="cust-name-input" value="${esc(p.name)}" maxlength="40" style="background:var(--surface2);padding:10px 14px;border-radius:12px;border:1px solid var(--border)" />
+            <button class="pill-btn primary sm" id="cust-save-name">${t('Lưu tên', 'Save')}</button>
+          </div>
+          <div class="row wrap">
+            <label class="pill-btn sm">📷 ${t('Tải ảnh đại diện mới', 'Upload New Avatar')}<input type="file" id="cust-pick-avatar" accept="image/*" hidden /></label>
+          </div>
+          <div class="track-sub" style="margin-top:8px">${t('Tên & ảnh đại diện được đồng bộ lên đám mây chung với Android và không bao giờ bị đặt lại khi cập nhật.', 'Name & avatar sync across Windows & Android and never reset on updates.')}</div>
+        </div>
+        <div class="card">
+          <div style="font-weight:800;margin-bottom:10px">${t('Màu nền Thẻ OLED (33 màu)', 'OLED Card Colors (33)')}</div>
+          <div class="color-grid">
+            ${CARD_PALETTE.map((c) => {
+              const active = Number(p.profileCardColorHex) === c.argb;
+              return `<button class="color-swatch ${active ? 'active' : ''}" data-cardcol="${c.argb}" title="${esc(lang === 'EN' ? c.labelEn : c.label)}" style="background:${c.hex}">${active ? '✓' : ''}</button>`;
+            }).join('')}
+          </div>
+        </div>
+      </div>`;
+  }
+
+  return `
+    <div class="row between wrap" style="margin-bottom:14px">
+      <div class="row">
+        <button class="pill-btn sm" id="cust-back">← ${t('Hồ sơ', 'Profile')}</button>
+        <h2 class="page-title">✨ ${t('Tùy chỉnh Hồ sơ', 'Customize Studio')}</h2>
+      </div>
+      <div class="row">
+        <button class="pill-btn sm" id="cust-replay-flex">⚡ ${t('Phát lại Flex', 'Replay Flex')}</button>
+        <button class="pill-btn primary sm" id="cust-open-store">🛍️ ${t('Cửa hàng', 'Shop')}</button>
+      </div>
+    </div>
+
+    <div class="vip-hero-card compact-preview" style="--card-tint:${cardHex};--frame-accent:${frameAccent};margin-bottom:16px">
+      ${renderCardEffectLayer(p.profileCardEffect)}
+      ${renderFlexOverlay(p.avatarFrame, p.profileCardEffect, ui.flexNonce)}
+      <div class="vip-hero-inner">
+        <div class="row" style="gap:18px">
+          ${renderFramedAvatar({ avatarUrl: p.avatarPath, name: p.name, frameId: p.avatarFrame, size: 78 })}
+          <div style="display:flex;flex-direction:column;gap:5px">
+            ${renderStyledName({ text: p.name, effectId: p.nameEffect, fontId: p.nameFont, sizePx: 23 })}
+            ${p.selectedTitleId ? renderTitleBadge(p.selectedTitleId, lang) : ''}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="row wrap" style="margin-bottom:14px">
+      ${[
+        ['frames', `🖼️ ${t('Khung AVT', 'Frames')} (${AVATAR_FRAMES.length})`],
+        ['cards', `🎇 ${t('Hiệu ứng Thẻ', 'Card VFX')} (${CARD_EFFECTS.length})`],
+        ['names', `🔥 ${t('Hiệu ứng Tên', 'Name VFX')} (${NAME_EFFECTS.length})`],
+        ['fonts', `🔤 ${t('Phông chữ', 'Fonts')} (${NAME_FONTS.length})`],
+        ['titles', `🏆 ${t('Danh hiệu', 'Titles')} (${PROFILE_TITLES.length})`],
+        ['info', `🎨 ${t('Tên · Ảnh · Màu thẻ', 'Info & Colors')}`],
+      ].map(([k, l]) => `<button class="pill-btn sm ${tab === k ? 'primary' : ''}" data-custtab="${k}">${l}</button>`).join('')}
+    </div>
+    ${body}
+  `;
+}
+
+// ---- 9. Quests View ----
+export function renderQuestsTab({ library }) {
+  const lang = library.profile.language || 'VI';
+  const t = (vi, en) => trOf(lang, vi, en);
+  const eco = library.profile.economy || {};
+  const { daily, weekly } = evaluateQuests(library, lang);
+  const renderList = (list) => list.map((q) => {
+    const pct = Math.min(100, Math.round((q.current / Math.max(1, q.target)) * 100));
+    return `
+      <div class="card" style="padding:14px;border-color:${q.canClaim ? '#2ee6a688' : 'var(--border)'}">
+        <div class="row between" style="gap:10px">
+          <div class="row" style="gap:10px;min-width:0">
+            <span style="font-size:22px">${q.icon}</span>
+            <div style="min-width:0">
+              <div style="font-weight:800;font-size:14px">${esc(q.title)}</div>
+              <div class="track-sub" style="font-size:11.5px">${esc(q.subtitle)}</div>
+            </div>
+          </div>
+          ${q.canClaim
+            ? `<button class="pill-btn primary sm" data-claim-quest="${esc(q.claimKey)}:${q.gemReward}">+${q.gemReward} 💎</button>`
+            : q.claimed
+              ? `<span class="badge" style="color:var(--accent)">✓ ${t('Đã nhận', 'Claimed')}</span>`
+              : `<span class="badge">${q.current}/${q.target} · +${q.gemReward}💎</span>`}
+        </div>
+        <div class="quest-bar"><div style="width:${pct}%"></div></div>
+      </div>`;
+  }).join('');
+
+  return `
+    <div class="row between wrap" style="margin-bottom:14px">
+      <div class="row">
+        <button class="pill-btn sm" id="quests-back">← ${t('Hồ sơ', 'Profile')}</button>
+        <h2 class="page-title">🎯 ${t('Nhiệm vụ Gem', 'Gem Quests')}</h2>
+      </div>
+      <div class="gem-pill">💎 <span>${Number(eco.gems || 0).toLocaleString()}</span></div>
+    </div>
+    <div class="sec-title"><span>☀️ ${t('Nhiệm vụ hằng ngày', 'Daily Quests')}</span></div>
+    <div class="track-grid">${renderList(daily)}</div>
+    <div class="sec-title"><span>📅 ${t('Nhiệm vụ tuần', 'Weekly Quests')}</span></div>
+    <div class="track-grid">${renderList(weekly)}</div>
+  `;
+}
+
+// ---- 10. Friends & Music Chat View ----
+export function renderFriendsTab({ library, authState, ui, player }) {
+  const lang = library.profile.language || 'VI';
+  const t = (vi, en) => trOf(lang, vi, en);
+  if (!authState.session) {
+    return `
+      <div class="row" style="margin-bottom:14px"><button class="pill-btn sm" id="fr-back">← ${t('Hồ sơ', 'Profile')}</button><h2 class="page-title">👥 ${t('Bạn bè & Chat nhạc', 'Friends & Music Chat')}</h2></div>
+      <div class="card" style="text-align:center;padding:34px">
+        <div style="font-size:17px;font-weight:800;margin-bottom:8px">${t('Đăng nhập Google để kết bạn & xem bạn đang nghe gì', 'Sign in with Google to add friends & see what they listen to')}</div>
+        <button class="pill-btn primary" id="btn-prof-gg">${t('Đăng nhập Google', 'Sign in with Google')}</button>
+      </div>`;
+  }
+  const myCode = friendCodeOf(authState.session.userId);
+  const pMap = ui.socialProfileMap || {};
+  const friends = ui.friendsList || [];
+  const accepted = friends.filter((f) => f.status === 'accepted');
+  const pending = friends.filter((f) => f.status !== 'accepted');
+  const activeChat = ui.activeChatFriend;
+
+  const renderPerson = (u, actionsHtml) => {
+    const sc = pMap[u.userId];
+    const live = sc?.nowPlaying && isNowPlayingLive(sc.nowPlaying) ? sc.nowPlaying : null;
+    return `
+      <div class="card social-row" data-view-prof="${esc(u.userId)}" style="padding:12px 14px;cursor:pointer">
+        ${renderFramedAvatar({ avatarUrl: sc?.avatarUrl || u.avatarUrl, name: sc?.displayName || u.displayName, frameId: sc?.avatarFrame || 'NONE', size: 52 })}
+        <div class="grow" style="min-width:0">
+          <div class="row wrap" style="gap:6px">
+            ${renderStyledName({ text: sc?.displayName || u.displayName, effectId: sc?.nameEffect || 'DEFAULT', fontId: sc?.nameFont || 'DEFAULT', sizePx: 15 })}
+            ${sc?.titleId ? renderTitleBadge(sc.titleId, lang, true) : ''}
+          </div>
+          ${live
+            ? `<div class="trunc" style="font-size:12px;font-weight:700;color:var(--accent);margin-top:2px">🎧 ${t('Đang nghe', 'Listening')}: ${esc(live.title)}</div>`
+            : `<div class="track-sub trunc">${esc(u.friendCode)} · ${t('Chạm để xem hồ sơ', 'Click to view profile')}</div>`}
+        </div>
+        <div class="row" onclick="event.stopPropagation()">${actionsHtml}</div>
+      </div>`;
+  };
+
+  return `
+    <div class="row between wrap" style="margin-bottom:14px">
+      <div class="row">
+        <button class="pill-btn sm" id="fr-back">← ${t('Hồ sơ', 'Profile')}</button>
+        <h2 class="page-title">👥 ${t('Bạn bè & Chat nhạc', 'Friends & Music Chat')}</h2>
+      </div>
+      <div class="row">
+        <button class="pill-btn sm" id="fr-copy-code">📋 ${esc(myCode)}</button>
+        <button class="pill-btn sm" id="fr-refresh">🔄 ${t('Làm mới', 'Refresh')}</button>
+      </div>
+    </div>
+
+    <div class="friends-layout">
+      <div>
+        <form id="fr-search-form" class="search-field" style="margin-bottom:12px">
+          <input class="search-input" id="fr-search-inp" value="${esc(ui.friendQuery || '')}" placeholder="${t('Tìm bạn theo tên hoặc mã USR#...', 'Search by name or USR# code...')}" />
+          <button class="pill-btn primary sm" type="submit">${t('Tìm', 'Find')}</button>
+        </form>
+
+        ${(ui.friendSearchResults || []).length ? `
+          <div class="sec-title"><span>${t('Kết quả tìm kiếm', 'Search Results')}</span></div>
+          <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px">
+            ${ui.friendSearchResults.map((u) => renderPerson(u, `<button class="pill-btn primary sm" data-add-fr="${esc(u.userId)}">+ ${t('Kết bạn', 'Add')}</button>`)).join('')}
+          </div>` : ''}
+
+        ${pending.length ? `
+          <div class="sec-title"><span>${t('Lời mời chờ xử lý', 'Pending Requests')} (${pending.length})</span></div>
+          <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px">
+            ${pending.map((u) => renderPerson(u, u.incoming
+              ? `<button class="pill-btn primary sm" data-acc-fr="${esc(u.userId)}">${t('Chấp nhận', 'Accept')}</button>`
+              : `<span class="badge">${t('Đang chờ', 'Pending')}</span>`)).join('')}
+          </div>` : ''}
+
+        <div class="sec-title"><span>${t('Bạn bè', 'Friends')} (${accepted.length})</span></div>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          ${accepted.length
+            ? accepted.map((u) => renderPerson(u, `<button class="pill-btn sm ${activeChat?.userId === u.userId ? 'primary' : ''}" data-open-chat="${esc(u.userId)}">💬 Chat</button>`)).join('')
+            : `<div class="track-sub">${t('Chưa có bạn bè. Tìm mã USR# hoặc chọn người bên dưới để kết bạn!', 'No friends yet. Search a USR# code or add suggested members below!')}</div>`}
+        </div>
+
+        ${(ui.suggestedUsers || []).length ? `
+          <div class="sec-title"><span>${t('Thành viên gợi ý', 'Suggested Members')}</span></div>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            ${ui.suggestedUsers.slice(0, 6).map((u) => renderPerson(u, `<button class="pill-btn sm" data-add-fr="${esc(u.userId)}">+ ${t('Kết bạn', 'Add')}</button>`)).join('')}
+          </div>` : ''}
+      </div>
+
+      <!-- Music Chat Panel -->
+      <div class="card chat-panel">
+        ${activeChat ? `
+          <div class="row between" style="padding-bottom:10px;border-bottom:1px solid var(--border)">
+            <div class="row">
+              <strong>💬 ${esc(activeChat.displayName)}</strong>
+              <span class="track-sub">${esc(activeChat.friendCode)}</span>
+            </div>
+            <button class="pill-btn sm" id="chat-reload">🔄</button>
+          </div>
+          <div class="chat-messages" id="chat-messages">
+            ${(ui.chatMessages || []).length ? ui.chatMessages.map((m, idx) => {
+              const mine = m.senderId === authState.session.userId;
+              const tk = m.tracks[0];
+              return `
+                <div class="chat-bubble ${mine ? 'mine' : ''}">
+                  <div class="row" style="gap:10px">
+                    <div class="track-art" style="width:42px;height:42px;flex:0 0 42px">${tk?.thumbUrl ? `<img src="${esc(tk.thumbUrl)}" alt=""/>` : '🎵'}</div>
+                    <div class="grow" style="min-width:0">
+                      <div class="trunc" style="font-weight:700;font-size:13px">${esc(m.title || tk?.title)}</div>
+                      <div class="track-sub trunc">${esc(m.subtitle || tk?.artist)}</div>
+                    </div>
+                    <button class="pill-btn primary sm" data-play-chat="${idx}">▶</button>
+                  </div>
+                  ${m.note ? `<div style="margin-top:6px;font-size:12.5px;color:#e2e8f0">"${esc(m.note)}"</div>` : ''}
+                </div>`;
+            }).join('') : `<div class="track-sub" style="text-align:center;padding:30px 0">${t('Chưa có bài nhạc nào được chia sẻ. Gửi bài bạn đang nghe cho bạn ấy ngay!', 'No shared songs yet. Send what you are listening to!')}</div>`}
+          </div>
+          <div class="chat-compose">
+            <input class="search-input" id="chat-note-inp" placeholder="${t('Lời nhắn kèm bài hát đang phát...', 'Add a note with current song...')}" style="background:var(--surface2);padding:9px 12px;border-radius:12px;border:1px solid var(--border)" />
+            <button class="pill-btn primary sm" id="chat-send-cur" ${!player.track ? 'disabled' : ''}>📨 ${t('Gửi bài đang phát', 'Send Playing')}</button>
+          </div>`
+          : `<div style="text-align:center;padding:48px 16px;color:var(--muted)">
+              <div style="font-size:32px;margin-bottom:8px">💬</div>
+              <div style="font-weight:700;color:var(--text)">${t('Chọn 1 người bạn để mở Chat nhạc', 'Select a friend to open Music Chat')}</div>
+              <div class="track-sub" style="margin-top:4px">${t('Gửi thẳng bài đang nghe hoặc bấm vào hồ sơ để xem họ đang phát bài gì.', 'Share playing tracks or click profiles to see what they are listening to.')}</div>
+            </div>`}
+      </div>
+    </div>
+  `;
+}
+
+// ---- 11. Leaderboard View ----
+export function renderLeaderboardTab({ library, authState, ui }) {
+  const lang = library.profile.language || 'VI';
+  const t = (vi, en) => trOf(lang, vi, en);
+  const tab = ui.lbTab || 'MONTH';
+  const rows = ui.lbRows || [];
+  const myId = authState.session?.userId;
+
+  return `
+    <div class="row between wrap" style="margin-bottom:14px">
+      <div class="row">
+        <button class="pill-btn sm" id="lb-back">← ${t('Hồ sơ', 'Profile')}</button>
+        <h2 class="page-title">🏅 ${t('Bảng xếp hạng nghe nhạc', 'Listening Leaderboard')}</h2>
+      </div>
+      <div class="row">
+        ${[['MONTH', t('Tháng này', 'This Month')], ['ALL', t('Tất cả', 'All Time')], ['FRIENDS', t('Bạn bè', 'Friends')]].map(([k, l]) => `<button class="pill-btn sm ${tab === k ? 'primary' : ''}" data-lbtab="${k}">${l}</button>`).join('')}
+        <button class="pill-btn sm" id="lb-refresh">🔄</button>
+      </div>
+    </div>
+
+    ${ui.lbLoading ? `<div class="track-sub" style="padding:24px 0">${t('Đang tải bảng xếp hạng...', 'Loading leaderboard...')}</div>` : `
+      <div style="display:flex;flex-direction:column;gap:8px">
+        ${rows.map((e, i) => {
+          const rankCol = i === 0 ? '#ffd54f' : i === 1 ? '#d0d7e2' : i === 2 ? '#e09f67' : 'var(--muted)';
+          const sec = tab === 'MONTH' ? e.monthSeconds : e.totalSeconds;
+          const live = e.nowPlaying && isNowPlayingLive(e.nowPlaying) ? e.nowPlaying : null;
+          const isMe = myId && e.userId === myId;
+          return `
+            <div class="card social-row ${isMe ? 'lb-me' : ''}" data-view-prof="${esc(e.userId)}" style="padding:12px 16px;cursor:pointer">
+              <div style="width:28px;text-align:center;font-size:16px;font-weight:900;color:${rankCol}">#${i + 1}</div>
+              ${renderFramedAvatar({ avatarUrl: e.avatarUrl, name: e.displayName, frameId: e.avatarFrame || 'NONE', size: 52 })}
+              <div class="grow" style="min-width:0">
+                <div class="row wrap" style="gap:6px">
+                  ${renderStyledName({ text: isMe ? `${e.displayName} (${t('Bạn', 'You')})` : e.displayName, effectId: e.nameEffect || 'DEFAULT', fontId: e.nameFont || 'DEFAULT', sizePx: 15.5 })}
+                  ${e.titleId ? renderTitleBadge(e.titleId, lang, true) : ''}
+                </div>
+                ${live
+                  ? `<div class="trunc" style="font-size:12px;font-weight:700;color:var(--accent);margin-top:2px">🎧 ${t('Đang nghe', 'Listening')}: ${esc(live.title)}</div>`
+                  : `<div class="track-sub trunc">${e.totalPlays} ${t('lượt', 'plays')}${e.topArtist ? ` · ${esc(e.topArtist)}` : ''}</div>`}
+              </div>
+              <div style="text-align:right">
+                <div style="font-weight:900;color:var(--accent);font-size:15px">${fmtTotalLang(sec, lang)}</div>
+                <div class="track-sub" style="font-size:11px">${t('Xem hồ sơ ›', 'Profile ›')}</div>
+              </div>
+            </div>`;
+        }).join('')}
+      </div>`}
+  `;
+}
+
+// ---- 12. Community Music & Beat Store View ----
+export function renderCommunityTab({ library, authState, ui, player }) {
+  const lang = library.profile.language || 'VI';
+  const t = (vi, en) => trOf(lang, vi, en);
+  const kind = ui.commKind || 'all';
+  const list = (ui.commTracks || []).filter((x) => kind === 'all' || x.kind === kind);
+
+  return `
+    <div class="row between wrap" style="margin-bottom:14px">
+      <div class="row">
+        <button class="pill-btn sm" id="comm-back">← ${t('Hồ sơ', 'Profile')}</button>
+        <h2 class="page-title">☁️ ${t('Nhạc cộng đồng & Kho Beat', 'Community Music & Beat Store')}</h2>
+      </div>
+      <div class="row">
+        ${[['all', t('Tất cả', 'All')], ['song', t('Nhạc cộng đồng', 'Songs')], ['beat', t('Kho Beat', 'Beats')]].map(([k, l]) => `<button class="pill-btn sm ${kind === k ? 'primary' : ''}" data-commk="${k}">${l}</button>`).join('')}
+        <button class="pill-btn primary sm" id="comm-toggle-up">${ui.commUploadOpen ? t('Đóng form', 'Close') : `+ ${t('Đăng nhạc / Beat', 'Upload')}`}</button>
+        <button class="pill-btn sm" id="comm-refresh">🔄</button>
+      </div>
+    </div>
+
+    ${ui.commUploadOpen ? `
+      <form class="card" id="comm-upload-form" style="margin-bottom:16px">
+        <div style="font-weight:800;margin-bottom:10px">${t('Đăng bài hát hoặc Beat lên cộng đồng (tối đa 24 MB)', 'Upload Track or Beat (max 24 MB)')}</div>
+        ${!authState.session ? `<div class="track-sub">${t('Vui lòng đăng nhập Google để đăng tải.', 'Please sign in with Google to upload.')}</div>` : `
+          <div class="settings-grid" style="margin-bottom:10px">
+            <input class="search-input" id="cu-title" required placeholder="${t('Tên bài hát / Beat *', 'Title *')}" style="background:var(--surface2);padding:10px 12px;border-radius:12px;border:1px solid var(--border)" />
+            <input class="search-input" id="cu-artist" required placeholder="${t('Nghệ sĩ / Producer *', 'Artist / Producer *')}" style="background:var(--surface2);padding:10px 12px;border-radius:12px;border:1px solid var(--border)" />
+            <select id="cu-kind" style="background:var(--surface2);color:#fff;padding:10px 12px;border-radius:12px;border:1px solid var(--border)">
+              <option value="song">${t('Nhạc cộng đồng', 'Community Song')}</option>
+              <option value="beat">${t('Kho Beat', 'Beat')}</option>
+            </select>
+            <input class="search-input" id="cu-bpm" type="number" min="40" max="240" placeholder="BPM (tuỳ chọn cho Beat)" style="background:var(--surface2);padding:10px 12px;border-radius:12px;border:1px solid var(--border)" />
+          </div>
+          <div class="row wrap between">
+            <input type="file" id="cu-file" accept="audio/*" required />
+            <button class="pill-btn primary sm" type="submit" ${ui.commUploading ? 'disabled' : ''}>${ui.commUploading ? t('Đang tải lên...', 'Uploading...') : t('Đăng ngay', 'Publish')}</button>
+          </div>`}
+      </form>` : ''}
+
+    ${ui.commLoading ? `<div class="track-sub" style="padding:20px 0">${t('Đang tải nhạc cộng đồng...', 'Loading community tracks...')}</div>` : `
+      <div class="track-grid">
+        ${list.map((c, idx) => {
+          const playing = player.track?.id === `comm:${c.id}`;
+          return `
+            <div class="track-row ${playing ? 'playing-row' : ''}" data-play-comm="${idx}">
+              <div class="track-art">${c.coverUrl ? `<img src="${esc(c.coverUrl)}" alt=""/>` : (c.kind === 'beat' ? '🎹' : '🎵')}<div class="art-play">▶</div></div>
+              <div class="grow" style="min-width:0">
+                <div class="track-title trunc ${playing ? 'active' : ''}">${esc(c.title)}${c.kind === 'beat' && c.bpm ? ` (${c.bpm} BPM)` : ''}</div>
+                <div class="track-sub trunc">${esc(c.artist)} · ${c.kind === 'beat' ? 'Beat' : esc(c.uploaderName)} · ${c.playCount} ${t('lượt', 'plays')}</div>
+              </div>
+              <span class="badge">${c.kind === 'beat' ? 'BEAT' : 'SONG'}</span>
+            </div>`;
+        }).join('')}
+      </div>`}
+  `;
+}
+
+// ---- 13. Public Profile Dialog Modal (with Flex VFX + Live Now Playing "Nghe cùng" + Top 3 + Like) ----
+export function renderPublicProfileModal({ ui, authState, lang = 'VI' }) {
+  const sc = ui.viewingProfile;
+  if (!sc) return '';
+  const t = (vi, en) => trOf(lang, vi, en);
+  const isMe = Boolean(authState.session?.userId && sc.userId === authState.session.userId);
+  const isFriend = (ui.friendsList || []).some((f) => f.userId === sc.userId && f.status === 'accepted');
+  const cardHex = argbToHex(sc.cardColorHex, '#142E27');
+  const frameAccent = (FRAME_BY_ID[sc.avatarFrame]?.colors?.[0]) || '#2ee6a6';
+  const live = sc.nowPlaying && isNowPlayingLive(sc.nowPlaying) ? sc.nowPlaying : null;
+  const isSupreme = sc.avatarFrame === 'ETERNAL_SOVEREIGN';
+
+  return `
+    <div class="modal-backdrop" id="pub-prof-backdrop">
+      <div class="modal-card pub-profile-modal">
+        <div class="vip-hero-card" style="--card-tint:${cardHex};--frame-accent:${frameAccent};margin-bottom:12px">
+          ${renderCardEffectLayer(sc.profileCardEffect)}
+          ${renderFlexOverlay(sc.avatarFrame, sc.profileCardEffect, ui.pubFlexNonce)}
+          <div class="vip-hero-inner" style="text-align:center;align-items:center">
+            <button class="icon-btn pub-close-btn" id="pub-prof-close" aria-label="Close">✕</button>
+            ${isSupreme ? `<div style="font-size:10px;font-weight:900;letter-spacing:1.2px;color:#ffe57f;margin-bottom:8px">${t('✦ 10.000 GIỜ · TỐI THƯỢNG ✦', '✦ 10,000H · SUPREME ✦')}</div>` : ''}
+            <div style="margin:${isSupreme ? '14px 0 8px' : '4px 0 6px'}">
+              ${renderFramedAvatar({ avatarUrl: sc.avatarUrl, name: sc.displayName, frameId: sc.avatarFrame, size: 88 })}
+            </div>
+            <div>${renderStyledName({ text: isMe ? `${sc.displayName} (${t('Bạn', 'You')})` : sc.displayName, effectId: sc.nameEffect, fontId: sc.nameFont, sizePx: 22 })}</div>
+            ${sc.titleId ? `<div style="margin-top:4px">${renderTitleBadge(sc.titleId, lang)}</div>` : ''}
+            <div class="row" style="justify-content:center;margin-top:8px">
+              <span class="track-sub">${esc(sc.friendCode)}</span>
+              ${(!isMe || ui.viewingLikeCount > 0) ? `
+                <button class="pill-btn sm ${ui.viewingLikedByMe ? 'danger' : ''}" id="pub-like-btn" ${isMe || !authState.session || ui.viewingLikedByMe ? 'disabled' : ''}>
+                  ${ui.viewingLikedByMe ? '❤️' : '🤍'} ${ui.viewingLikedByMe ? t(`Đã thích (${ui.viewingLikeCount})`, `Liked (${ui.viewingLikeCount})`) : t(`Thích (${ui.viewingLikeCount})`, `Like (${ui.viewingLikeCount})`)}
+                </button>` : ''}
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Now Playing Music Presence -->
+        ${live ? renderNowPlayingCard({
+          title: live.title,
+          artist: live.artist,
+          thumbUrl: live.thumbUrl,
+          actionLabel: live.trackId && !live.trackId.startsWith('local:') ? t('Nghe cùng', 'Listen') : '',
+          btnId: live.trackId && !live.trackId.startsWith('local:') ? 'pub-listen-along' : '',
+          lang,
+        }) : (!ui.loadingProfile ? `
+          <div class="np-idle-pill"><span class="dot"></span><span>${t('Hiện không phát nhạc', 'Not listening right now')}</span></div>` : '')}
+
+        <div class="stat-strip" style="margin:12px 0;cursor:default">
+          <div class="stat-cell"><div class="stat-val" style="color:var(--accent);font-size:15px">${fmtTotalLang(sc.totalSeconds, lang)}</div><div class="stat-lbl">${t('Tổng nghe', 'Total')}</div></div>
+          <div class="stat-div"></div>
+          <div class="stat-cell"><div class="stat-val" style="color:#38bdf8;font-size:15px">${fmtTotalLang(sc.monthSeconds, lang)}</div><div class="stat-lbl">${t('Tháng này', 'Month')}</div></div>
+          <div class="stat-div"></div>
+          <div class="stat-cell"><div class="stat-val" style="color:#ffd54f;font-size:15px">${sc.totalPlays}</div><div class="stat-lbl">${t('Lượt nghe', 'Plays')}</div></div>
+        </div>
+
+        ${sc.topTracks?.length ? `
+          <div style="font-weight:800;font-size:13.5px;margin-bottom:6px">${t('Top 3 bài hát nghe nhiều nhất', 'Top 3 Most Played Songs')}</div>
+          <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:12px">
+            ${sc.topTracks.slice(0, 3).map((s, idx) => `
+              <div class="track-row" data-pub-track="${idx}" style="background:rgba(255,255,255,0.04);padding:7px 10px">
+                <strong style="color:${idx === 0 ? '#ffd54f' : idx === 1 ? '#d0d7e2' : '#e09f67'};width:18px">${idx + 1}</strong>
+                <div class="track-art" style="width:38px;height:38px;flex:0 0 38px">${s.thumbUrl ? `<img src="${esc(s.thumbUrl)}" alt=""/>` : '🎵'}</div>
+                <div class="grow" style="min-width:0">
+                  <div class="trunc" style="font-weight:700;font-size:13px">${esc(s.title)}</div>
+                  <div class="track-sub trunc">${esc(s.artist)} · ${s.playCount} ${t('lượt', 'plays')}</div>
+                </div>
+                <span style="color:var(--accent)">▶</span>
+              </div>`).join('')}
+          </div>` : ''}
+
+        ${sc.topArtists?.length ? `
+          <div style="font-weight:800;font-size:13.5px;margin-bottom:6px">${t('Top 3 nghệ sĩ yêu thích', 'Top 3 Favorite Artists')}</div>
+          <div class="row" style="gap:8px;margin-bottom:12px">
+            ${sc.topArtists.slice(0, 3).map((a, idx) => `
+              <div class="card" style="flex:1;padding:10px 6px;text-align:center;min-width:0">
+                <div style="font-size:11px;font-weight:900;color:${idx === 0 ? '#ffd54f' : idx === 1 ? '#d0d7e2' : '#e09f67'}">#${idx + 1}</div>
+                <div class="trunc" style="font-weight:700;font-size:12.5px;margin-top:2px">${esc(a.artist)}</div>
+                <div class="track-sub" style="font-size:10.5px">${a.playCount} ${t('lượt', 'plays')}</div>
+              </div>`).join('')}
+          </div>` : ''}
+
+        ${!isMe && authState.session ? `
+          <div class="row" style="gap:8px;margin-top:6px">
+            <button class="pill-btn primary" style="flex:1" id="pub-open-chat">💬 ${t('Chat nhạc', 'Music Chat')}</button>
+            ${!isFriend ? `<button class="pill-btn" style="flex:1" id="pub-add-friend">+ ${t('Kết bạn', 'Add Friend')}</button>` : ''}
+          </div>` : ''}
+      </div>
+    </div>
+  `;
+}
