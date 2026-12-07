@@ -17,6 +17,11 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Xuất thư mục web lên nhánh gh-pages (tự bật GitHub Pages cho iOS)
+        env:
+          GIT_AUTHOR_NAME: LilCal1609
+          GIT_AUTHOR_EMAIL: 232850907+LilCal1609@users.noreply.github.com
+          GIT_COMMITTER_NAME: LilCal1609
+          GIT_COMMITTER_EMAIL: 232850907+LilCal1609@users.noreply.github.com
         run: |
           TREE=$(git rev-parse HEAD:web)
           COMMIT=$(git commit-tree "$TREE" -m "deploy web/iOS PWA from $GITHUB_SHA")
