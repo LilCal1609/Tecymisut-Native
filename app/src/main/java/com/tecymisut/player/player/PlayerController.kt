@@ -78,6 +78,8 @@ data class LyricsUiState(
     val trackId: String? = null,
     val loading: Boolean = false,
     val data: LyricsData? = null,
+    val versionIndex: Int = 0,
+    val offsetMs: Long = 0L,
 )
 
 class PlayerController(
@@ -118,6 +120,9 @@ class PlayerController(
     // Theo dõi thời gian nghe thật của bài đang phát để ghi vào thống kê / Recap
     private var trackedSong: Track? = null
     private var trackedDurationMs: Long = 0L
+    private var lyricsLoadedTrackId: String? = null
+    private var lyricsLoadedDurationSec: Int = -1
+    private val trackLyricsOffsets = LinkedHashMap<String, Long>()
     private var accumulatedListenMs: Long = 0L
     private var playingSinceMs: Long = 0L
     private var completedCurrentRun: Boolean = false
@@ -150,6 +155,14 @@ class PlayerController(
                         val pos = c?.currentPosition ?: 0L
                         if (dur <= 0L || dur - pos > END_FADE_WINDOW_MS) {
                             endFadeTriggered = false
+                        }
+                        // Nếu thời lượng thật từ luồng phát khác >= 3s so với lúc mới nạp lời (vd: bài từ Recap/Liked có durationSec=0 hoặc bản MV), tải lại đúng bản lời theo thời lượng thật!
+                        val curTrack = _uiState.value.currentTrack
+                        val realDurSec = (dur / 1000L).toInt()
+                        if (curTrack != null && realDurSec >= 20 &&
+                            (lyricsLoadedTrackId != curTrack.id || kotlin.math.abs(realDurSec - lyricsLoadedDurationSec) >= 3)
+                        ) {
+                            loadLyricsFor(curTrack.copy(durationSec = realDurSec), silentRefresh = true)
                         }
                     }
                     if (pendingFadeIn) {
@@ -756,14 +769,53 @@ class PlayerController(
         }.getOrNull()
     }
 
-    private fun loadLyricsFor(track: Track) {
+    private fun loadLyricsFor(track: Track, silentRefresh: Boolean = false) {
         lyricsJob?.cancel()
-        _lyrics.value = LyricsUiState(trackId = track.id, loading = true, data = null)
+        lyricsLoadedTrackId = track.id
+        lyricsLoadedDurationSec = track.durationSec
+        val savedOffset = trackLyricsOffsets[track.id] ?: 0L
+        if (!silentRefresh || _lyrics.value.trackId != track.id) {
+            _lyrics.value = LyricsUiState(trackId = track.id, loading = true, data = null, versionIndex = 0, offsetMs = savedOffset)
+        }
         lyricsJob = scope.launch {
             val result = LyricsClient.fetchLyrics(track)
             if (_uiState.value.currentTrack?.id == track.id) {
-                _lyrics.value = LyricsUiState(trackId = track.id, loading = false, data = result)
+                val curOff = trackLyricsOffsets[track.id] ?: 0L
+                _lyrics.value = LyricsUiState(
+                    trackId = track.id,
+                    loading = false,
+                    data = result,
+                    versionIndex = 0,
+                    offsetMs = curOff,
+                )
             }
+        }
+    }
+
+    /** Chuyển sang bản lời đồng bộ khác (vd: bản Studio ↔ bản MV) nếu LRCLIB có nhiều phiên bản. */
+    fun cycleLyricsVersion() {
+        val cur = _lyrics.value
+        val data = cur.data ?: return
+        if (data.alternates.size < 2) return
+        val nextIdx = (cur.versionIndex + 1) % data.alternates.size
+        val nextLines = data.alternates[nextIdx]
+        _lyrics.value = cur.copy(
+            data = data.copy(lines = nextLines),
+            versionIndex = nextIdx,
+        )
+    }
+
+    /** Lưu độ lệch nhịp lời riêng cho từng bài (không làm lệch các bài kế tiếp). */
+    fun setTrackLyricsOffsetMs(offsetMs: Long) {
+        val id = _uiState.value.currentTrack?.id ?: return
+        val clamped = offsetMs.coerceIn(-15_000L, 15_000L)
+        trackLyricsOffsets[id] = clamped
+        if (trackLyricsOffsets.size > 100) {
+            val first = trackLyricsOffsets.keys.firstOrNull()
+            if (first != null) trackLyricsOffsets.remove(first)
+        }
+        if (_lyrics.value.trackId == id) {
+            _lyrics.value = _lyrics.value.copy(offsetMs = clamped)
         }
     }
 

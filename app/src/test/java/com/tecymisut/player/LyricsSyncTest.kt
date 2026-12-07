@@ -1,0 +1,110 @@
+package com.tecymisut.player
+
+import com.tecymisut.player.data.LyricsClient
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LyricsSyncTest {
+
+    @Test
+    fun parseLrc_appliesStandardOffsetHeaderTag() {
+        val lrcPlus = """
+            [offset:+1500]
+            [00:05.00] Line A
+            [00:10.00] Line B
+        """.trimIndent()
+        val linesPlus = LyricsClient.parseLrc(lrcPlus)
+        assertEquals(2, linesPlus.size)
+        assertEquals(3_500L, linesPlus[0].timeMs)
+        assertEquals(8_500L, linesPlus[1].timeMs)
+
+        val lrcMinus = """
+            [offset:-800]
+            [00:05.00] Line A
+        """.trimIndent()
+        val linesMinus = LyricsClient.parseLrc(lrcMinus)
+        assertEquals(5_800L, linesMinus[0].timeMs)
+    }
+
+    @Test
+    fun pickBestCandidate_prefersRealMvTimestampsOverUnshiftedCopyPaste() {
+        // Real LRCLIB scenario for "Chúng Ta Của Tương Lai" (277s MV):
+        // Candidate 0 has dur=277 but timestamps copy-pasted from 250s studio (ends 31s early).
+        // Candidate 1 has dur=277 with real MV timestamps (starts at 50.8s, ends at 4:29.55).
+        val arr = JSONArray()
+            .put(
+                JSONObject()
+                    .put("trackName", "Chúng Ta Của Tương Lai")
+                    .put("artistName", "Sơn Tùng M-TP")
+                    .put("duration", 277.0)
+                    .put(
+                        "syncedLyrics",
+                        """
+                        [00:27.56] Liệu mai sau phai vội mau
+                        [01:30.00] Câu giữa bài
+                        [02:45.00] Điệp khúc hai
+                        [03:35.00] Gần cuối bài
+                        [04:06.30] Hết bản studio sớm 31 giây
+                        """.trimIndent()
+                    )
+            )
+            .put(
+                JSONObject()
+                    .put("trackName", "Chúng Ta Của Tương Lai")
+                    .put("artistName", "Sơn Tùng M-TP")
+                    .put("duration", 277.0)
+                    .put(
+                        "syncedLyrics",
+                        """
+                        [00:50.81] Liệu mai sau phai vội mau
+                        [01:53.25] Câu giữa bài
+                        [03:08.25] Điệp khúc hai
+                        [03:58.25] Gần cuối bài
+                        [04:29.55] Hết đúng bản MV 277 giây
+                        """.trimIndent()
+                    )
+            )
+
+        val best = LyricsClient.pickBestCandidate(arr, "Chúng Ta Của Tương Lai", "Sơn Tùng M-TP", 276)
+        assertNotNull(best)
+        assertTrue(best!!.synced)
+        assertEquals(50_810L, best.lines.first().timeMs)
+        assertTrue("Should keep alternate synced version for 1-tap switching", best.alternates.size >= 2)
+    }
+
+    @Test
+    fun pickBestCandidate_rejectsCutShortVersionsAndCorruptOverflow() {
+        // Real LRCLIB scenario for "Nấu Ăn Cho Em" (245s): arr[0]=110s cut, arr[1]=corrupt overflow, arr[2]=241s full
+        val arr = JSONArray()
+            .put(
+                JSONObject()
+                    .put("trackName", "Nấu ăn cho em")
+                    .put("artistName", "Đen")
+                    .put("duration", 110.0)
+                    .put("syncedLyrics", "[00:10.00] A\n[00:40.00] B\n[01:10.00] C\n[01:42.00] D")
+            )
+            .put(
+                JSONObject()
+                    .put("trackName", "Nấu ăn cho em")
+                    .put("artistName", "Đen")
+                    .put("duration", 242.0)
+                    .put("syncedLyrics", "[00:10.00] A\n[01:00.00] B\n[02:30.00] C\n[04:55.00] Corrupt past end")
+            )
+            .put(
+                JSONObject()
+                    .put("trackName", "Nấu ăn cho em")
+                    .put("artistName", "Đen")
+                    .put("duration", 241.0)
+                    .put("syncedLyrics", "[00:14.20] A\n[01:12.00] B\n[02:45.00] C\n[03:54.00] Full song synced")
+            )
+
+        val best = LyricsClient.pickBestCandidate(arr, "Nấu Ăn Cho Em", "Đen", 245)
+        assertNotNull(best)
+        assertEquals(14_200L, best!!.lines.first().timeMs)
+        assertEquals("Full song synced", best.lines.last().text)
+    }
+}

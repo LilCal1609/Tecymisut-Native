@@ -1484,6 +1484,7 @@ data class LyricLine(
 data class LyricsData(
     val synced: Boolean,
     val lines: List<LyricLine>,
+    val alternates: List<List<LyricLine>> = emptyList(),
 )
 
 @Immutable

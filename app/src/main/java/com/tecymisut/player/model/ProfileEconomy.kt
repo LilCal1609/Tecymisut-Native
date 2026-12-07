@@ -258,15 +258,15 @@ data class WhatsNewHighlight(
 
 object AppChangelog {
     val LATEST_HIGHLIGHTS: List<WhatsNewHighlight> = listOf(
-        WhatsNewHighlight("🎧", "Hiện nhạc đang nghe trực tiếp ngay trong Hồ sơ", "Khi bạn hoặc bạn bè đang phát nhạc, thẻ 'Đang nghe nhạc' kèm sóng âm xanh lá nhảy nhịp sẽ hiển thị ngay trên Hồ sơ, danh sách Bạn bè & Bảng xếp hạng — chạm 1 phát để 'Nghe cùng'!"),
-        WhatsNewHighlight("✨", "Thiết kế lại giao diện Hồ sơ gọn gàng, sang & dễ dùng", "Dọn sạch các thẻ lộn xộn & trùng lặp, gom gọn thành 4 cụm trực quan kiểu Discord/Spotify: Thẻ Hồ sơ VIP · 3 chỉ số Recap · Lưới 2×2 tính năng chính · Menu gọn 1 khối."),
-        WhatsNewHighlight("⚡", "Animation FLEX 6 phong cách & 25 Khung AVT AAA VFX mới", "Giữ trọn 52 khung AVT, 32 hiệu ứng thẻ, 87 danh hiệu song ngữ & 6 hiệu ứng Flex mở màn siêu mượt."),
+        WhatsNewHighlight("🎤", "Sửa triệt để lỗi Lyrics chạy lệch lời / không khớp nhịp", "Tự nhận thời lượng thật của luồng phát để chọn đúng bản MV hay Studio, lọc bỏ bản lời copy-paste bị lệch intro hoặc cắt ngắn, hỗ trợ thẻ [offset] chuẩn LRC, lưu độ lệch nhịp riêng từng bài, khớp cả tốc độ phát & thêm nút 'Bản 1/N' đổi nhanh giữa các bản lời!"),
+        WhatsNewHighlight("🎧", "Hiện nhạc đang nghe trực tiếp ngay trong Hồ sơ", "Thẻ 'Đang nghe nhạc' kèm sóng âm xanh lá nhảy nhịp hiện trực tiếp trên Hồ sơ, Bạn bè & BXH — chạm 1 phát để 'Nghe cùng'!"),
+        WhatsNewHighlight("✨", "Giao diện Hồ sơ mới gọn gàng & đồng bộ Android ↔ Windows", "Trọn bộ 52 khung AVT, 32 hiệu ứng thẻ, 8 phông chữ, 87 danh hiệu & 6 Animation Flex đã có mặt đầy đủ trên cả Android lẫn Windows."),
     )
 
     val LATEST_HIGHLIGHTS_EN: List<WhatsNewHighlight> = listOf(
-        WhatsNewHighlight("🎧", "Live 'Listening Now' Presence on Profiles", "Whenever you or friends play music, a live green equalizer card appears directly on Profiles, Friends & Leaderboard — tap once to listen along!"),
-        WhatsNewHighlight("✨", "Clean, Redesigned Profile UI", "Removed cluttered & duplicate cards into 4 crisp Discord/Spotify-style sections: VIP Profile Card · Compact Recap Stats · 2×2 Quick Hub · Clean Menu."),
-        WhatsNewHighlight("⚡", "6-Style Flex Entrances & 25 AAA VFX Frames", "Includes all 52 Avatar Frames, 32 Card Effects, 87 bilingual Titles, and 6 smooth Flex entrance animations."),
+        WhatsNewHighlight("🎤", "Fixed Lyrics Sync & Timing Drift", "Automatically re-matches lyrics using actual audio duration (Studio vs MV), rejects unshifted copy-pasted/cut LRCs, applies standard [offset] LRC tags, saves per-track offsets, respects playback speed & adds a 1-tap version switcher!"),
+        WhatsNewHighlight("🎧", "Live 'Listening Now' Presence on Profiles", "Live green equalizer card appears directly on Profiles, Friends & Leaderboard — tap once to listen along!"),
+        WhatsNewHighlight("✨", "Redesigned Clean Profile UI & Windows Parity", "All 52 Avatar Frames, 32 Card Effects, 8 Name Fonts, 87 Titles & 6 Flex entrances synced seamlessly across Android & Windows."),
     )
 
     fun highlights(lang: AppLanguage): List<WhatsNewHighlight> =

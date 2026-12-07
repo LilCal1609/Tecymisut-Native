@@ -21,6 +21,7 @@ import {
   renderCustomizeTab, renderQuestsTab, renderFriendsTab, renderLeaderboardTab,
   renderCommunityTab, renderPublicProfileModal, trOf,
 } from './cosmetics_ui.js';
+import { fetchSmartLyrics, activeLineIndex } from './lyrics.js';
 
 const SUPABASE_URL = 'https://ykekybcmliysyvqfyytx.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_WsvPSq1B93IpX_wMdnXKyA_ZiQ2vkqT';
@@ -1084,33 +1085,57 @@ function resetZenTimer() {
   }
 }
 
-// ---- LRCLIB Synced Lyrics ----
-async function fetchLyrics(track) {
-  player.lyrics = null; player.lyricsLoading = true;
-  if (ui.playerOpen) render();
+// ---- LRCLIB Smart Synced Lyrics (v1.2.32: chuẩn thời lượng thật + timestamp fit + [offset] + đổi bản lời) ----
+const trackLyricsOffsets = new Map();
+let lyricsLoadedTrackId = '';
+let lyricsLoadedDurSec = -1;
+let lyricsVersionIdx = 0;
+
+function getTrackLyricOffsetMs(trackId = player.track?.id) {
+  if (!trackId) return 0;
+  return Number(trackLyricsOffsets.get(trackId) || 0);
+}
+
+function setTrackLyricOffsetMs(ms, trackId = player.track?.id) {
+  if (!trackId) return;
+  const clamped = Math.max(-15000, Math.min(15000, Math.round(ms)));
+  trackLyricsOffsets.set(trackId, clamped);
+}
+
+async function fetchLyrics(track, overrideDurSec = 0, silent = false) {
+  if (!track) return;
+  const durSec = Math.floor(overrideDurSec || track.durationSec || 0);
+  lyricsLoadedTrackId = track.id;
+  lyricsLoadedDurSec = durSec;
+  lyricsVersionIdx = 0;
+  if (!silent) {
+    player.lyrics = null;
+    player.lyricsLoading = true;
+    player.activeLine = -1;
+    if (ui.playerOpen) render();
+  }
   try {
-    const clean = track.title.replace(/\(.*?\)|\[.*?\]/g, '').trim();
-    const res = await fetch(`https://lrclib.net/api/search?q=${encodeURIComponent(`${clean} ${track.artist}`)}`);
-    const arr = await res.json();
-    const best = arr.find((x) => x.syncedLyrics) || arr.find((x) => x.plainLyrics);
+    const best = await fetchSmartLyrics(track, durSec);
     if (player.track?.id !== track.id) return;
-    if (best?.syncedLyrics) player.lyrics = { synced: true, lines: parseLrc(best.syncedLyrics) };
-    else if (best?.plainLyrics) player.lyrics = { synced: false, lines: best.plainLyrics.split('\n').filter(Boolean).map((t) => ({ timeMs: -1, text: t })) };
+    if (best) {
+      player.lyrics = best;
+      player.activeLine = -1;
+    } else if (!silent) {
+      player.lyrics = null;
+    }
   } catch {}
   player.lyricsLoading = false;
   if (ui.playerOpen) render();
 }
 
-function parseLrc(raw) {
-  const out = [];
-  for (const line of raw.split('\n')) {
-    const text = line.replace(/\[\d+:\d+(?:\.\d+)?\]/g, '').trim();
-    if (!text) continue;
-    for (const m of line.matchAll(/\[(\d+):(\d+)(?:\.(\d+))?\]/g)) {
-      out.push({ timeMs: Number(m[1]) * 60000 + Number(m[2]) * 1000 + Number((m[3] || '0').padEnd(3, '0').slice(0, 3)), text });
-    }
-  }
-  return out.sort((a, b) => a.timeMs - b.timeMs);
+function cycleLyricsVersion() {
+  const alts = player.lyrics?.alternates;
+  if (!Array.isArray(alts) || alts.length < 2) return;
+  lyricsVersionIdx = (lyricsVersionIdx + 1) % alts.length;
+  player.lyrics = { ...player.lyrics, lines: alts[lyricsVersionIdx] };
+  player.activeLine = -1;
+  showToast(`Đã chuyển sang Bản lời ${lyricsVersionIdx + 1}/${alts.length}`);
+  render();
 }
 
 // ---- Vòng lặp 60fps cập nhật thanh tiến trình + fill gradient + Karaoke ----
@@ -1134,6 +1159,12 @@ function animationLoop() {
       if (d > 0) player.durMs = d * 1000;
     }
 
+    // Khi luồng phát báo thời lượng thật khác >= 3s so với lúc mới tìm lời (vd: bản MV có intro hoặc durationSec=0), tự tải lại đúng bản lời khớp nhịp!
+    const realDurSec = Math.floor((player.durMs || 0) / 1000);
+    if (realDurSec >= 20 && player.track && (lyricsLoadedTrackId !== player.track.id || Math.abs(realDurSec - lyricsLoadedDurSec) >= 3)) {
+      fetchLyrics(player.track, realDurSec, true);
+    }
+
     const pct = player.durMs > 0 ? Math.min(100, (player.posMs / player.durMs) * 100) : 0;
     const bar = document.getElementById('mini-progress');
     if (bar) bar.style.width = `${pct}%`;
@@ -1152,7 +1183,7 @@ function animationLoop() {
     }
 
     if (ui.playerOpen && player.lyrics?.synced) {
-      updateKaraokeDom(player.posMs + Number(library.profile.lyricOffsetMs || 0));
+      updateKaraokeDom(Math.max(0, player.posMs + getTrackLyricOffsetMs()));
     }
   }
   requestAnimationFrame(animationLoop);
@@ -1171,10 +1202,7 @@ setInterval(() => {
 
 function updateKaraokeDom(posMs) {
   const lines = player.lyrics.lines;
-  let active = -1;
-  for (let i = 0; i < lines.length; i++) {
-    if (lines[i].timeMs <= posMs) active = i; else break;
-  }
+  const active = activeLineIndex(lines, posMs);
   const stage = document.getElementById('lyrics-stage');
   if (!stage) return;
 
@@ -1349,7 +1377,7 @@ function lyricAtSec(sec) {
   const lines = player.lyrics?.lines || [];
   if (!lines.length) return '';
   if (!player.lyrics?.synced) return lines[0].text;
-  const pos = sec * 1000 + Number(library.profile.lyricOffsetMs || 0);
+  const pos = sec * 1000 + getTrackLyricOffsetMs();
   let active = 0;
   for (let i = 0; i < lines.length; i++) {
     if (lines[i].timeMs <= pos) active = i; else break;
@@ -1576,7 +1604,7 @@ function drawExportFrame(ctx, W, H, coverImg, dtSec, posMsOverride = null, angle
 
   // 4. Vẽ Lời bài hát Karaoke đồng bộ phát sáng mượt
   const lines = player.lyrics?.lines || [];
-  const offset = Number(p.lyricOffsetMs || 0);
+  const offset = getTrackLyricOffsetMs(t.id);
   const posMs = (posMsOverride !== null ? posMsOverride : player.posMs) + offset;
   let active = 0;
   if (player.lyrics?.synced && lines.length) {
@@ -2564,7 +2592,8 @@ function renderPlayerSheet(isLiked) {
   const isWide = window.innerWidth >= 820;
   const showVinyl = isWide || !ui.lyricsMode;
   const showLyrics = isWide || ui.lyricsMode;
-  const offset = Number(p.lyricOffsetMs || 0);
+  const offset = getTrackLyricOffsetMs(t.id);
+  const altCount = player.lyrics?.alternates?.length || 0;
   const sleepActive = player.sleepUntilMs > 0 || player.sleepEndOfTrack;
   const pct = player.durMs > 0 ? Math.min(100, (player.posMs / player.durMs) * 100) : 0;
 
@@ -2587,9 +2616,10 @@ function renderPlayerSheet(isLiked) {
           ${isWide ? `<button class="pill-btn sm" id="sheet-swap" title="Đổi vị trí Đĩa & Lyrics">${ico('swap', 14)}<span>Đổi vị trí</span></button>` : ''}
           <button class="pill-btn sm ${p.vinylMode ? 'primary' : ''}" id="sheet-vinyl">${ico('disc', 14)}<span>Đĩa xoay</span></button>
           <button class="pill-btn sm" id="sheet-zen" title="Ẩn nhanh thanh công cụ ngay">${ico('sparkles', 14)}<span>Ẩn công cụ</span></button>
-          <button class="pill-btn sm" id="lyr-minus" title="Lùi lời 100ms">-100ms</button>
-          <span class="badge">${offset >= 0 ? `+${offset}` : offset}ms</span>
-          <button class="pill-btn sm" id="lyr-plus" title="Tới lời 100ms">+100ms</button>
+          <button class="pill-btn sm" id="lyr-minus" title="Lùi lời 250ms">-0.25s</button>
+          <button class="pill-btn sm" id="lyr-reset" title="Đặt lại nhịp lời bài này">${offset === 0 ? 'Nhịp chuẩn' : `${offset > 0 ? '+' : ''}${(offset / 1000).toFixed(2)}s`}</button>
+          <button class="pill-btn sm" id="lyr-plus" title="Tới lời 250ms">+0.25s</button>
+          ${altCount > 1 ? `<button class="pill-btn primary sm" id="lyr-ver" title="Chuyển sang bản lời đồng bộ khác (Studio / MV)">Bản ${lyricsVersionIdx + 1}/${altCount}</button>` : ''}
           <button class="pill-btn sm ${sleepActive ? 'primary' : ''}" id="sheet-sleep">${ico('moon', 14)}<span>Hẹn giờ</span></button>
           <button class="pill-btn sm" id="sheet-queue">${ico('queue', 14)}<span>Hàng đợi</span></button>
           <button class="icon-btn" id="sheet-export" aria-label="Tải Đĩa & Lyrics" title="Tải Đĩa & Lyrics (1080p)">${ico('download', 18)}</button>
@@ -2932,8 +2962,10 @@ function bindEvents(disSet) {
     ui.zenHidden = true;
     document.getElementById('player-sheet')?.classList.add('zen-hidden');
   });
-  document.getElementById('lyr-minus')?.addEventListener('click', () => { library.profile.lyricOffsetMs = Math.max(-2000, Number(library.profile.lyricOffsetMs || 0) - 100); saveLibrary(true); render(); });
-  document.getElementById('lyr-plus')?.addEventListener('click', () => { library.profile.lyricOffsetMs = Math.min(2000, Number(library.profile.lyricOffsetMs || 0) + 100); saveLibrary(true); render(); });
+  document.getElementById('lyr-minus')?.addEventListener('click', () => { setTrackLyricOffsetMs(getTrackLyricOffsetMs() - 250); render(); });
+  document.getElementById('lyr-reset')?.addEventListener('click', () => { if (getTrackLyricOffsetMs() !== 0) { setTrackLyricOffsetMs(0); render(); } });
+  document.getElementById('lyr-plus')?.addEventListener('click', () => { setTrackLyricOffsetMs(getTrackLyricOffsetMs() + 250); render(); });
+  document.getElementById('lyr-ver')?.addEventListener('click', cycleLyricsVersion);
   document.getElementById('sheet-sleep')?.addEventListener('click', () => {
     const pick = prompt('Hẹn giờ tắt nhạc:\n0 = Tắt hẹn giờ\n-1 = Hết bài này\nHoặc nhập số phút (15, 30, 45, 60):', '30');
     if (pick !== null && !Number.isNaN(Number(pick.trim()))) setSleepTimer(Number(pick.trim()));

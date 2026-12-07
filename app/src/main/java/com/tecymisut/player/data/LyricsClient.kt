@@ -21,6 +21,7 @@ import kotlin.math.abs
 object LyricsClient {
     private val cache = ConcurrentHashMap<String, LyricsData?>()
     private val LRC_TAG = Regex("\\[(\\d{1,2}):(\\d{2})(?:\\.(\\d{1,3}))?]")
+    private val LRC_OFFSET_TAG = Regex("\\[offset:\\s*([+-]?\\d+)\\s*]", RegexOption.IGNORE_CASE)
     private val BRACKET_NOISE = Regex(
         "\\s*[(\\[【][^)\\]】]*(official|m/v|mv|music video|lyric|audio|live|visualizer|feat\\.?|ft\\.?|prod\\.?|ver\\.?|version|remix|lofi|lo-fi|4k|hd|vietsub|karaoke|speed up|slowed|color coded|full|teaser|video|acoustic|cover)[^)\\]】]*[)\\]】]",
         RegexOption.IGNORE_CASE,
@@ -112,57 +113,59 @@ object LyricsClient {
     }
 
     suspend fun fetchLyrics(track: Track): LyricsData? = withContext(Dispatchers.IO) {
-        if (cache.containsKey(track.id)) return@withContext cache[track.id]
+        val cacheKey = "${track.id}:${track.durationSec}"
+        if (cache.containsKey(cacheKey)) return@withContext cache[cacheKey]
 
         val q = normalizeTitleAndArtist(track.title, track.artist)
+        val pooled = JSONArray()
+        val seenIds = HashSet<String>()
 
-        // 1. Khớp chính xác nhất qua /api/get (vẫn kiểm chứng lại tên bài + nghệ sĩ + thời lượng trả về)
-        val exact = queryGet(q.title, q.artist, track.durationSec, q.allArtists)
-        if (exact != null && exact.synced) {
-            cache[track.id] = exact
-            return@withContext exact
-        }
-
-        // 2. Tìm có cấu trúc (track_name + artist_name) và chấm điểm chặt theo tên + nghệ sĩ + thời lượng
-        val structured = if (q.artist.isNotBlank()) {
-            querySearchStructured(q.title, q.artist, track.durationSec, q.allArtists)
-        } else null
-        if (structured != null && structured.synced) {
-            cache[track.id] = structured
-            return@withContext structured
-        }
-
-        // 3. Tìm tự do: "<title> <artist>", rồi "<title>", rồi bản không dấu (MỌI kết quả vẫn bị lọc chặt theo nghệ sĩ & tên bài)
-        val asciiTitle = foldAscii(q.title)
-        val asciiArtist = foldAscii(q.artist)
-        val freeQueries = buildList {
-            if (q.artist.isNotBlank()) add("${q.title} ${q.artist}")
-            add(q.title)
-            if (asciiTitle.isNotBlank() && asciiTitle != q.title.lowercase()) {
-                if (asciiArtist.isNotBlank()) add("$asciiTitle $asciiArtist")
-                add(asciiTitle)
-            }
-        }.distinct()
-
-        var bestPlain: LyricsData? = exact ?: structured
-        for (queryStr in freeQueries) {
-            val found = querySearchFree(queryStr, q.title, q.artist, track.durationSec, q.allArtists)
-            if (found != null) {
-                if (found.synced) {
-                    cache[track.id] = found
-                    return@withContext found
+        fun mergeArr(arr: JSONArray?) {
+            if (arr == null) return
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val key = obj.optString("id").ifBlank {
+                    "${obj.optString("trackName")}|${obj.optString("artistName")}|${obj.optDouble("duration", 0.0)}|${obj.optString("syncedLyrics").take(32)}"
                 }
-                if (bestPlain == null) bestPlain = found
+                if (seenIds.add(key)) pooled.put(obj)
             }
         }
 
-        if (bestPlain != null) {
-            cache[track.id] = bestPlain
+        // 1. Khớp nhanh qua /api/get (có duration thật càng chuẩn xác)
+        val exactObj = fetchGetItem(q.title, q.artist, track.durationSec)
+        if (exactObj != null) mergeArr(JSONArray().put(exactObj))
+
+        // 2. Tìm có cấu trúc (track_name + artist_name) để thu thập đủ các bản Studio/MV
+        if (q.artist.isNotBlank()) mergeArr(fetchSearchStructuredItems(q.title, q.artist))
+
+        // 3. Nếu chưa có bản synced khớp sát thời lượng & dấu thời gian (điểm >= 200) -> mở rộng tìm tự do
+        val earlyPick = pickBestCandidateWithScore(pooled, q.title, q.artist, track.durationSec, q.allArtists)
+        val hasStrongSynced = earlyPick != null && earlyPick.first.synced && earlyPick.second >= 200
+        if (!hasStrongSynced) {
+            val asciiTitle = foldAscii(q.title)
+            val asciiArtist = foldAscii(q.artist)
+            val freeQueries = buildList {
+                if (q.artist.isNotBlank()) add("${q.title} ${q.artist}")
+                add(q.title)
+                if (asciiTitle.isNotBlank() && asciiTitle != q.title.lowercase()) {
+                    if (asciiArtist.isNotBlank()) add("$asciiTitle $asciiArtist")
+                    add(asciiTitle)
+                }
+            }.distinct()
+
+            for (queryStr in freeQueries) {
+                mergeArr(fetchSearchFreeItems(queryStr))
+                val check = pickBestCandidateWithScore(pooled, q.title, q.artist, track.durationSec, q.allArtists)
+                if (check != null && check.first.synced && check.second >= 200) break
+            }
         }
-        bestPlain
+
+        val best = pickBestCandidate(pooled, q.title, q.artist, track.durationSec, q.allArtists)
+        if (best != null) cache[cacheKey] = best
+        best
     }
 
-    private fun queryGet(title: String, artist: String, durationSec: Int, extraArtists: List<String>): LyricsData? {
+    private fun fetchGetItem(title: String, artist: String, durationSec: Int): JSONObject? {
         return try {
             val url = "https://lrclib.net/api/get".toHttpUrl().newBuilder()
                 .addQueryParameter("track_name", title)
@@ -178,60 +181,45 @@ object LyricsClient {
                 .build()
             InnerTubeClient.httpClient.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return null
-                val item = JSONObject(resp.body?.string().orEmpty())
-                pickBestCandidate(JSONArray().put(item), title, artist, durationSec, extraArtists)
+                JSONObject(resp.body?.string().orEmpty())
             }
         } catch (_: Exception) {
             null
         }
     }
 
-    private fun querySearchStructured(title: String, artist: String, durationSec: Int, extraArtists: List<String>): LyricsData? {
+    private fun fetchSearchStructuredItems(title: String, artist: String): JSONArray? {
         return try {
             val url = "https://lrclib.net/api/search".toHttpUrl().newBuilder()
                 .addQueryParameter("track_name", title)
                 .addQueryParameter("artist_name", artist)
                 .build()
-            executeAndPickBest(url.toString(), title, artist, durationSec, extraArtists)
+            executeSearchArray(url.toString())
         } catch (_: Exception) {
             null
         }
     }
 
-    private fun querySearchFree(
-        q: String,
-        targetTitle: String,
-        targetArtist: String,
-        durationSec: Int,
-        extraArtists: List<String>,
-    ): LyricsData? {
+    private fun fetchSearchFreeItems(q: String): JSONArray? {
         if (q.isBlank()) return null
         return try {
             val url = "https://lrclib.net/api/search".toHttpUrl().newBuilder()
                 .addQueryParameter("q", q)
                 .build()
-            executeAndPickBest(url.toString(), targetTitle, targetArtist, durationSec, extraArtists)
+            executeSearchArray(url.toString())
         } catch (_: Exception) {
             null
         }
     }
 
-    private fun executeAndPickBest(
-        url: String,
-        targetTitle: String,
-        targetArtist: String,
-        durationSec: Int,
-        extraArtists: List<String>,
-    ): LyricsData? {
+    private fun executeSearchArray(url: String): JSONArray? {
         val req = Request.Builder()
             .url(url)
             .header("User-Agent", "Tecymisut/1.2 (Android)")
             .get()
             .build()
         return InnerTubeClient.httpClient.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return null
-            val arr = JSONArray(resp.body?.string().orEmpty())
-            pickBestCandidate(arr, targetTitle, targetArtist, durationSec, extraArtists)
+            if (!resp.isSuccessful) null else JSONArray(resp.body?.string().orEmpty())
         }
     }
 
@@ -276,7 +264,15 @@ object LyricsClient {
         targetArtist: String,
         durationSec: Int,
         extraArtists: List<String> = emptyList(),
-    ): LyricsData? {
+    ): LyricsData? = pickBestCandidateWithScore(arr, targetTitle, targetArtist, durationSec, extraArtists)?.first
+
+    private fun pickBestCandidateWithScore(
+        arr: JSONArray,
+        targetTitle: String,
+        targetArtist: String,
+        durationSec: Int,
+        extraArtists: List<String> = emptyList(),
+    ): Pair<LyricsData, Int>? {
         val wantTitle = foldAscii(targetTitle)
         if (wantTitle.isBlank()) return null
         val wantTitleTokens = wantTitle.split(' ').filter { it.isNotBlank() }.toSet()
@@ -286,8 +282,7 @@ object LyricsClient {
             .filter { it !in GENERIC_ARTISTS }
             .distinct()
 
-        var bestSynced: LyricsData? = null
-        var bestSyncedScore = Int.MIN_VALUE
+        val syncedScored = mutableListOf<Pair<LyricsData, Int>>()
         var bestPlain: LyricsData? = null
         var bestPlainScore = Int.MIN_VALUE
 
@@ -306,7 +301,7 @@ object LyricsClient {
                 .filter { it !in GENERIC_ARTISTS }
                 .distinct()
 
-            // 1. Kiểm chứng tên bài chặt (chống trùng chuỗi ngắn kiểu "em" lọt vào "em beihold numb little bug")
+            // 1. Kiểm chứng tên bài chặt
             val titleScore = when {
                 candTitle == wantTitle -> 100
                 (candTitle.contains(wantTitle) || wantTitle.contains(candTitle)) &&
@@ -319,49 +314,85 @@ object LyricsClient {
                     if (overlap > 0 && recall >= 0.75f && precision >= 0.65f) {
                         ((recall + precision) * 35f).toInt()
                     } else {
-                        continue // Tên bài không khớp đủ chặt -> loại bỏ ngay, thà không hiện còn hơn lộn sang bài khác!
+                        continue
                     }
                 }
             }
 
-            // 2. Kiểm chứng nghệ sĩ bắt buộc khi đã biết nghệ sĩ (chặn tuyệt đối lấy lời bài cùng tên của ca sĩ khác!)
+            // 2. Kiểm chứng nghệ sĩ bắt buộc khi đã biết nghệ sĩ
             val artistScore = artistMatchScore(wantArtists, candArtists)
             if (wantArtists.isNotEmpty() && artistScore < 0) {
                 continue
             }
 
-            // 3. Kiểm chứng thời lượng (lệch quá 35 giây -> loại bỏ, tránh interlude 39s hoặc bản remix lệch hẳn)
+            // 3. Kiểm chứng thời lượng + độ khớp dấu thời gian thực tế (chặn bản copy-paste lệch intro & bản cắt ngắn!)
             var score = titleScore + artistScore
             val dur = item.optDouble("duration", 0.0).toInt()
             if (durationSec > 0 && dur > 0) {
                 val diff = abs(dur - durationSec)
                 if (diff > 35) continue
                 score += when {
-                    diff <= 2 -> 55
-                    diff <= 5 -> 40
-                    diff <= 10 -> 22
-                    diff <= 20 -> 5
-                    else -> -15
+                    diff <= 2 -> 70
+                    diff <= 5 -> 50
+                    diff <= 10 -> 20
+                    diff <= 18 -> -10
+                    else -> -45
+                }
+            } else if (durationSec > 0 && dur <= 0) {
+                score -= 10
+            }
+
+            if (parsed.synced) {
+                if (parsed.lines.size < 4) score -= 50
+                val refDur = if (durationSec > 0) durationSec else dur
+                if (refDur >= 30 && parsed.lines.isNotEmpty()) {
+                    val lastSec = (parsed.lines.last().timeMs / 1000L).toInt()
+                    val firstSec = (parsed.lines.first().timeMs / 1000L).toInt()
+                    score += when {
+                        // Dấu thời gian vượt quá độ dài bài hát -> file LRC lỗi/sai phiên bản
+                        lastSec > refDur + 8 -> -75
+                        // Khớp tự nhiên tới gần cuối bài (outro <= 18s) -> ưu tiên tuyệt đối (phân biệt bản MV vs bản Studio copy-paste!)
+                        (refDur - lastSec) in 0..18 -> 32
+                        (refDur - lastSec) in 19..28 -> 8
+                        // Kết thúc quá sớm (>28s khoảng trống cuối) -> nghi ngờ copy-paste từ bản ngắn hơn chưa dịch intro
+                        else -> -30
+                    }
+                    // Nếu thời lượng bài hát > 60s mà toàn bộ lời co cụm trong dưới 30% thời lượng -> phạt mạnh
+                    if (refDur >= 60 && (lastSec - firstSec) < (refDur * 0.25f).toInt()) {
+                        score -= 40
+                    }
                 }
             }
 
             if (score < 60) continue
 
             if (parsed.synced) {
-                if (score > bestSyncedScore) {
-                    bestSyncedScore = score
-                    bestSynced = parsed
-                }
+                syncedScored.add(parsed to score)
             } else if (score > bestPlainScore) {
                 bestPlainScore = score
                 bestPlain = parsed
             }
         }
-        // Không để 1 bản synced điểm thấp hơn hẳn đè lên bản plain khớp chính xác hơn
-        return when {
-            bestSynced != null && (bestPlain == null || bestSyncedScore >= bestPlainScore - 15) -> bestSynced
-            else -> bestPlain
+
+        val sortedSynced = syncedScored.sortedByDescending { it.second }
+        val bestSyncedPair = sortedSynced.firstOrNull()
+        if (bestSyncedPair != null && (bestPlain == null || bestSyncedPair.second >= bestPlainScore - 15)) {
+            // Giữ tối đa 4 bản lời đồng bộ khác nhau về mốc thời gian (chênh > 2s) để người dùng bấm "Đổi bản lời" nếu cần
+            val distinctAlts = mutableListOf<List<LyricLine>>()
+            val seenTiming = HashSet<String>()
+            for ((cand, _) in sortedSynced) {
+                val fBucket = (cand.lines.firstOrNull()?.timeMs ?: 0L) / 2000L
+                val lBucket = (cand.lines.lastOrNull()?.timeMs ?: 0L) / 2000L
+                val key = "$fBucket:$lBucket"
+                if (seenTiming.add(key)) {
+                    distinctAlts.add(cand.lines)
+                    if (distinctAlts.size >= 4) break
+                }
+            }
+            val enriched = bestSyncedPair.first.copy(alternates = distinctAlts)
+            return enriched to bestSyncedPair.second
         }
+        return bestPlain?.let { it to bestPlainScore }
     }
 
     private fun parseLrclibItem(obj: JSONObject): LyricsData? {
@@ -382,6 +413,8 @@ object LyricsClient {
     }
 
     internal fun parseLrc(raw: String): List<LyricLine> {
+        // Đọc thẻ chuẩn [offset:+N] / [offset:-N] trong file LRC (dương = lời hiện sớm hơn N ms)
+        val offsetMs = LRC_OFFSET_TAG.find(raw)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: 0L
         val out = mutableListOf<LyricLine>()
         raw.lines().forEach { line ->
             val matches = LRC_TAG.findAll(line).toList()
@@ -398,7 +431,8 @@ object LyricsClient {
                     3 -> fracRaw.toLongOrNull() ?: 0L
                     else -> 0L
                 }
-                out.add(LyricLine(timeMs = (min * 60L + sec) * 1000L + ms, text = text))
+                val rawTimeMs = (min * 60L + sec) * 1000L + ms
+                out.add(LyricLine(timeMs = (rawTimeMs - offsetMs).coerceAtLeast(0L), text = text))
             }
         }
         return out.sortedBy { it.timeMs }

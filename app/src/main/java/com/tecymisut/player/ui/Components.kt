@@ -430,6 +430,7 @@ fun FullPlayerSheet(
     likedIds: Set<String>,
     vinylMode: Boolean,
     lyricsOffsetMs: Long,
+    playbackSpeed: Float = 1.0f,
     landscapeStyle: LandscapePlayerStyle = LandscapePlayerStyle.STANDARD,
     landscapeLyricsOnLeft: Boolean = false,
     playCountOf: (String) -> Int,
@@ -446,6 +447,7 @@ fun FullPlayerSheet(
     onSetSleepTimer: (Int?) -> Unit,
     onToggleVinylMode: () -> Unit,
     onChangeLyricsOffset: (Long) -> Unit,
+    onCycleLyricsVersion: () -> Unit = {},
     onOpenReview: (Track) -> Unit,
     onOpenShare: (Track) -> Unit,
     onAddToPlaylist: (Track) -> Unit,
@@ -1289,9 +1291,11 @@ fun FullPlayerSheet(
                         lyricsState = if (lyricsState.trackId == track.id) lyricsState else LyricsUiState(trackId = track.id, loading = true, data = null),
                         positionMs = progress.positionMs,
                         lyricsOffsetMs = lyricsOffsetMs,
+                        playbackSpeed = playbackSpeed,
                         isPlaying = playback.isPlaying,
                         onSeek = onSeek,
                         onChangeLyricsOffset = onChangeLyricsOffset,
+                        onCycleLyricsVersion = onCycleLyricsVersion,
                         showOffsetBar = false,
                     )
                 }
@@ -1385,9 +1389,11 @@ fun FullPlayerSheet(
                             lyricsState = if (lyricsState.trackId == track.id) lyricsState else LyricsUiState(trackId = track.id, loading = true, data = null),
                             positionMs = progress.positionMs,
                             lyricsOffsetMs = lyricsOffsetMs,
+                            playbackSpeed = playbackSpeed,
                             isPlaying = playback.isPlaying,
                             onSeek = onSeek,
                             onChangeLyricsOffset = onChangeLyricsOffset,
+                            onCycleLyricsVersion = onCycleLyricsVersion,
                         )
                         Box(
                             modifier = Modifier
@@ -2028,9 +2034,11 @@ private fun SyncedLyricsPanel(
     lyricsState: LyricsUiState,
     positionMs: Long,
     lyricsOffsetMs: Long,
+    playbackSpeed: Float = 1.0f,
     isPlaying: Boolean,
     onSeek: (Long) -> Unit,
     onChangeLyricsOffset: (Long) -> Unit,
+    onCycleLyricsVersion: () -> Unit = {},
     showOffsetBar: Boolean = true,
 ) {
     if (lyricsState.loading) {
@@ -2053,15 +2061,16 @@ private fun SyncedLyricsPanel(
     }
 
     val lowSpec = LocalLowSpecMode.current
+    val safeSpeed = playbackSpeed.coerceIn(0.5f, 2.0f)
     var smoothPosMs by remember { mutableLongStateOf(positionMs) }
-    LaunchedEffect(positionMs, isPlaying) {
+    LaunchedEffect(positionMs, isPlaying, safeSpeed) {
         smoothPosMs = positionMs
         if (!isPlaying) return@LaunchedEffect
         val anchorNano = System.nanoTime()
         while (true) {
             withFrameNanos { now ->
-                val deltaMs = ((now - anchorNano) / 1_000_000L).coerceIn(0L, 1200L)
-                smoothPosMs = positionMs + deltaMs
+                val rawDeltaMs = ((now - anchorNano) / 1_000_000L).coerceIn(0L, 1200L)
+                smoothPosMs = positionMs + (rawDeltaMs * safeSpeed).toLong()
             }
         }
     }
@@ -2233,6 +2242,21 @@ private fun SyncedLyricsPanel(
                         .clickable { onChangeLyricsOffset(lyricsOffsetMs + 500L) }
                         .padding(horizontal = 7.dp, vertical = 4.dp),
                 )
+                if (data.alternates.size > 1) {
+                    Text(
+                        text = "Bản ${lyricsState.versionIndex + 1}/${data.alternates.size}",
+                        color = OledColors.Accent,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(99.dp))
+                            .background(OledColors.Accent.copy(alpha = 0.14f))
+                            .clickable(onClick = onCycleLyricsVersion)
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
             }
         }
     }
