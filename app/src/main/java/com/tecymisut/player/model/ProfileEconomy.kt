@@ -258,17 +258,17 @@ data class WhatsNewHighlight(
 
 object AppChangelog {
     val LATEST_HIGHLIGHTS: List<WhatsNewHighlight> = listOf(
-        WhatsNewHighlight("✨", "Hiệu ứng Thẻ Hồ Sơ kiểu Discord & VFX Hiệu ứng Tên", "Thêm 6 Hiệu ứng Thẻ 60fps liền mạch (Mưa Hoa Anh Đào, Sấm Sét Lôi Đình, Bão Lửa Địa Ngục, Mưa Cyber, Bão Tuyết, Cực Quang) & hạt VFX bay quanh tên người dùng!"),
-        WhatsNewHighlight("🎁", "3 Bộ Combo Độc Quyền + 10 Khung AVT & 10 Danh Hiệu Mới", "Ra mắt 3 Combo trọn bộ (Khung + Hiệu ứng Thẻ + Hiệu ứng Tên VFX) kèm 7 khung AAA độc quyền cho 10 danh hiệu mới — nâng tổng lên 26 khung & 36 danh hiệu."),
-        WhatsNewHighlight("🌀", "Sửa dứt điểm giật reset chu kỳ animation", "Toàn bộ khung AVT, hiệu ứng thẻ & hiệu ứng tên đều lặp 360° toán học liền mạch 100%, không còn khựng khi hết 1 vòng."),
-        WhatsNewHighlight("🌍", "Hỗ trợ đầy đủ Tiếng Anh (Full English)", "Khi chuyển ngôn ngữ sang English, toàn bộ Danh hiệu, Khung AVT, Hiệu ứng Thẻ, Hiệu ứng Tên, Nhiệm vụ & Cửa hàng đều tự đổi sang Tiếng Anh!"),
+        WhatsNewHighlight("🎯", "Khung AVT cố định sắc nét — chỉ chi tiết nổi bật chuyển động!", "Khung nền (đầu lâu, cánh, cổng đền, giáp...) giữ đứng yên vững chắc như Discord Nitro; chỉ lưỡi lửa, mắt phát sáng, tia sét, cánh hoa, vệt sáng & sóng nhạc mới chuyển động 60fps liền mạch."),
+        WhatsNewHighlight("✨", "Hiệu ứng Thẻ Hồ Sơ kiểu Discord & VFX Hiệu ứng Tên", "6 Hiệu ứng Thẻ 60fps liền mạch (Mưa Hoa Anh Đào, Sấm Sét Lôi Đình, Bão Lửa Địa Ngục, Mưa Cyber, Bão Tuyết, Cực Quang) & hạt VFX bay quanh tên người dùng!"),
+        WhatsNewHighlight("🎁", "3 Bộ Combo 3-in-1 + 10 Khung AVT & 10 Danh Hiệu Mới", "3 Combo đồng điệu (Khung + Hiệu ứng Thẻ + Hiệu ứng Tên VFX) kèm 7 khung AAA độc quyền cho 10 danh hiệu mới — nâng tổng lên 26 khung & 36 danh hiệu."),
+        WhatsNewHighlight("🌍", "Hỗ trợ đầy đủ Tiếng Anh (Full English)", "Khi chuyển sang English, toàn bộ Danh hiệu, Khung AVT, Hiệu ứng Thẻ, Hiệu ứng Tên, Combo, Nhiệm vụ & Cửa hàng tự đổi sang Tiếng Anh!"),
     )
 
     val LATEST_HIGHLIGHTS_EN: List<WhatsNewHighlight> = listOf(
-        WhatsNewHighlight("✨", "Discord-Style Profile Card Effects & Name VFX", "Added 6 seamless 60fps Card Effects (Sakura Storm, Thunderstorm Arcs, Inferno Emberstorm, Cyber Rain, Frost Blizzard, Starfall Aurora) plus live particle VFX on animated Name Effects!"),
-        WhatsNewHighlight("🎁", "3 Deluxe Bundles + 10 New AAA Frames & 10 New Titles", "Introducing 3 matching Theme Bundles (Frame + Card VFX + Name VFX) and 7 exclusive AAA frames rewarded from 10 brand-new Titles — now 26 frames & 36 titles total."),
-        WhatsNewHighlight("🌀", "100% Seamless Animation Loops (Zero Reset Hitch)", "Every Avatar Frame, Card Effect, and Name VFX now loops mathematically cleanly with zero jump at cycle end."),
-        WhatsNewHighlight("🌍", "Full English Localization", "Switching to English now translates every Title, Avatar Frame, Profile Card Effect, Name Effect, Quest, Store Bundle, and customization screen!"),
+        WhatsNewHighlight("🎯", "Rock-Solid Frames — Only Highlight VFX Elements Animate!", "Solid frame art (skulls, wings, torii shrine, armor) stays crisp & anchored like Discord Nitro, while flames, glowing eyes, lightning bolts, sakura petals, light glints & equalizer rays animate smoothly at 60fps."),
+        WhatsNewHighlight("✨", "Discord-Style Profile Card Effects & Name VFX", "6 seamless 60fps Card Effects (Sakura Storm, Thunderstorm Arcs, Inferno Emberstorm, Cyber Rain, Frost Blizzard, Starfall Aurora) plus live particle VFX on animated Name Effects!"),
+        WhatsNewHighlight("🎁", "3 Deluxe Bundles + 10 New AAA Frames & 10 New Titles", "3 matching Theme Bundles (Frame + Card VFX + Name VFX) and 7 exclusive AAA frames rewarded from 10 brand-new Titles — now 26 frames & 36 titles total."),
+        WhatsNewHighlight("🌍", "Full English Localization", "Switching to English translates every Title, Avatar Frame, Profile Card Effect, Name Effect, Quest, Store Bundle, and customization screen!"),
     )
 
     fun highlights(lang: AppLanguage): List<WhatsNewHighlight> =

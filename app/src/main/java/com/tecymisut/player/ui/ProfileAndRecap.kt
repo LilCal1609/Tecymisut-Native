@@ -191,6 +191,24 @@ private fun DrawScope.drawFourPointStar(cx: Float, cy: Float, r: Float, color: C
     drawPath(path = path, color = color)
 }
 
+/** Vẽ 1 lưỡi lửa/khói năng lượng thuôn nhọn bốc lên mượt (chỉ phần lửa động, giữ khung cố định). */
+private fun DrawScope.drawFlameWisp(cx: Float, cy: Float, width: Float, height: Float, outerColor: Color, coreColor: Color) {
+    val outer = Path().apply {
+        moveTo(cx, cy - height)
+        cubicTo(cx + width * 0.85f, cy - height * 0.35f, cx + width * 0.75f, cy + height * 0.35f, cx, cy + height * 0.55f)
+        cubicTo(cx - width * 0.75f, cy + height * 0.35f, cx - width * 0.85f, cy - height * 0.35f, cx, cy - height)
+        close()
+    }
+    drawPath(outer, color = outerColor)
+    val inner = Path().apply {
+        moveTo(cx, cy - height * 0.58f)
+        cubicTo(cx + width * 0.42f, cy - height * 0.12f, cx + width * 0.36f, cy + height * 0.25f, cx, cy + height * 0.36f)
+        cubicTo(cx - width * 0.36f, cy + height * 0.25f, cx - width * 0.42f, cy - height * 0.12f, cx, cy - height * 0.58f)
+        close()
+    }
+    drawPath(inner, color = coreColor)
+}
+
 private fun AvatarFrame.artworkResId(): Int? = when (this) {
     AvatarFrame.HADES_FLAME -> R.drawable.frame_hades_flame
     AvatarFrame.HELLFIRE_VORTEX -> R.drawable.frame_hellfire_vortex
@@ -361,84 +379,13 @@ fun AvatarCircle(
             }
         }
 
-        // 19 khung nghệ thuật WebP trong suốt sắc nét + chuyển động liền mạch 60fps
+        // 19 khung nghệ thuật WebP GIỮ NGUYÊN CỐ ĐỊNH sắc nét — CHỈ các chi tiết nổi bật (lửa, sét, mắt đầu lâu, cánh hoa, tia sáng...) mới chuyển động 60fps!
         if (artRes != null) {
-            val artPainter = painterResource(id = artRes)
-            val hasAuraEcho = frame == AvatarFrame.HADES_FLAME ||
-                frame == AvatarFrame.HELLFIRE_VORTEX ||
-                frame == AvatarFrame.SOUL_SYMPHONY ||
-                frame == AvatarFrame.ABYSSAL_DEMON ||
-                frame == AvatarFrame.PHANTOM_REAPER ||
-                frame == AvatarFrame.THUNDER_GOD ||
-                frame == AvatarFrame.SOLAR_PHOENIX
-            if (!lowSpec && hasAuraEcho) {
-                Image(
-                    painter = artPainter,
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            val s = 1.032f + 0.028f * fastPulse
-                            scaleX = s
-                            scaleY = s
-                            alpha = 0.24f + 0.20f * pulse
-                            rotationZ = when (frame) {
-                                AvatarFrame.HELLFIRE_VORTEX, AvatarFrame.SOUL_SYMPHONY -> -angle // Bội nguyên 360° -> không giật!
-                                else -> wave * 2.0f
-                            }
-                        },
-                )
-            }
             Image(
-                painter = artPainter,
+                painter = painterResource(id = artRes),
                 contentDescription = frame.label,
                 contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        if (!lowSpec) {
-                            when (frame) {
-                                AvatarFrame.HELLFIRE_VORTEX,
-                                AvatarFrame.INK_ECLIPSE,
-                                AvatarFrame.SOUL_SYMPHONY,
-                                AvatarFrame.ARCANE_MAESTRO -> {
-                                    // Đúng 1 vòng 360° mỗi chu kỳ -> liền mạch tuyệt đối!
-                                    rotationZ = angle
-                                    if (frame != AvatarFrame.INK_ECLIPSE && frame != AvatarFrame.ARCANE_MAESTRO) {
-                                        val s = 1f + 0.02f * pulse
-                                        scaleX = s; scaleY = s
-                                    }
-                                }
-                                AvatarFrame.HADES_FLAME, AvatarFrame.ABYSSAL_DEMON, AvatarFrame.PHANTOM_REAPER -> {
-                                    val s = 1f + 0.028f * pulse
-                                    scaleX = s; scaleY = s
-                                    rotationZ = wave * 1.5f
-                                }
-                                AvatarFrame.SHARK_FANG -> {
-                                    scaleY = 1.015f - 0.042f * fastPulse
-                                    scaleX = 0.995f + 0.024f * fastPulse
-                                }
-                                AvatarFrame.MOONLIGHT_CLOUD, AvatarFrame.SAKURA_SHRINE -> {
-                                    translationY = wave * 2.0f
-                                    val s = 1f + 0.016f * pulse
-                                    scaleX = s; scaleY = s
-                                }
-                                AvatarFrame.FROST_KITSUNE, AvatarFrame.SOLAR_PHOENIX, AvatarFrame.ROYAL_DRAGON -> {
-                                    rotationZ = wave * 2.2f
-                                    val s = 1f + 0.02f * pulse
-                                    scaleX = s; scaleY = s
-                                }
-                                AvatarFrame.THUNDER_GOD, AvatarFrame.CYBER_MECHA,
-                                AvatarFrame.CRYSTAL_PRISM, AvatarFrame.COSMIC_NEBULA,
-                                AvatarFrame.BLOOD_MOON, AvatarFrame.CHRONO_MASTER -> {
-                                    val s = 1f + 0.02f * pulse
-                                    scaleX = s; scaleY = s
-                                }
-                                else -> Unit
-                            }
-                        }
-                    },
+                modifier = Modifier.fillMaxSize(),
             )
         }
 
@@ -537,17 +484,18 @@ fun AvatarCircle(
                         }
                     }
 
-                    // --- VFX ĐỘNG LIỀN MẠCH CHO 19 KHUNG WEBP NGHỆ THUẬT ---
+                    // --- CHỈ PHẦN NỔI BẬT CHUYỂN ĐỘNG 60FPS LIỀN MẠCH (KHUNG NỀN ĐỨNG YÊN VỮNG CHẮC NHƯ DISCORD NITRO) ---
                     AvatarFrame.HADES_FLAME -> {
-                        val glowAlpha = 0.28f + 0.54f * fastPulse
+                        // Chỉ mắt 3 đầu lâu nhấp nháy xanh u lam + lưỡi lửa & tàn lửa bốc lên dọc hai bên!
+                        val glowAlpha = 0.35f + 0.60f * fastPulse
                         listOf(
-                            Offset(cx, cy + r * 0.84f) to (sw * 1.55f),
-                            Offset(cx - r * 0.52f, cy + r * 0.66f) to (sw * 1.05f),
-                            Offset(cx + r * 0.52f, cy + r * 0.66f) to (sw * 1.05f),
+                            Offset(cx, cy + r * 0.84f) to (sw * 1.75f),
+                            Offset(cx - r * 0.52f, cy + r * 0.66f) to (sw * 1.2f),
+                            Offset(cx + r * 0.52f, cy + r * 0.66f) to (sw * 1.2f),
                         ).forEach { (pt, rad) ->
                             drawCircle(
                                 brush = Brush.radialGradient(
-                                    colors = listOf(Color(0xFF99F6E4).copy(alpha = glowAlpha), Color(0xFF22D3EE).copy(alpha = glowAlpha * 0.45f), Color.Transparent),
+                                    colors = listOf(Color(0xFFE0F2FE).copy(alpha = glowAlpha), Color(0xFF22D3EE).copy(alpha = glowAlpha * 0.55f), Color.Transparent),
                                     center = pt,
                                     radius = rad,
                                 ),
@@ -555,115 +503,209 @@ fun AvatarCircle(
                                 center = pt,
                             )
                         }
-                        for (i in 0 until 8) {
+                        for (i in 0 until 10) {
                             val side = if (i % 2 == 0) -1f else 1f
-                            val lift = ((phase + i * 0.125f) % 1f)
-                            val wobble = sin(lift * twoPi + i) * dim * 0.028f
-                            val px = cx + side * r * (0.86f + 0.09f * sin(lift * PI.toFloat())) + wobble
-                            val py = cy + r * 0.48f - lift * r * 1.38f
+                            val lift = ((phase + i * 0.10f) % 1f)
                             val a = sin(lift * PI.toFloat()).coerceIn(0f, 1f)
-                            drawCircle(
-                                color = if (i % 3 == 0) Color(0xFFE0F2FE).copy(alpha = a) else Color(0xFF22D3EE).copy(alpha = a * 0.92f),
-                                radius = sw * (0.28f + 0.30f * a),
-                                center = Offset(px, py),
-                            )
+                            val wobble = sin(lift * twoPi + i) * dim * 0.032f
+                            val px = cx + side * r * (0.85f + 0.08f * sin(lift * PI.toFloat())) + wobble
+                            val py = cy + r * 0.52f - lift * r * 1.48f
+                            if (i % 2 == 0) {
+                                drawFlameWisp(
+                                    cx = px, cy = py,
+                                    width = sw * (0.52f + 0.35f * a),
+                                    height = sw * (1.25f + 0.75f * a),
+                                    outerColor = Color(0xFF0EA5E9).copy(alpha = a * 0.82f),
+                                    coreColor = Color(0xFFE0F2FE).copy(alpha = a * 0.95f),
+                                )
+                            } else {
+                                drawCircle(
+                                    color = Color(0xFF67E8F9).copy(alpha = a),
+                                    radius = sw * (0.24f + 0.28f * a),
+                                    center = Offset(px, py),
+                                )
+                            }
                         }
                     }
 
                     AvatarFrame.HELLFIRE_VORTEX -> {
+                        // Khung đứng yên — chỉ dải plasma tím-hồng xoáy mượt quanh viền + tia lửa bay!
+                        drawRotate(degrees = angle) {
+                            for (i in 0 until 3) {
+                                drawArc(
+                                    color = if (i % 2 == 0) Color(0xFFFF2E93).copy(alpha = 0.78f) else Color(0xFFC084FC).copy(alpha = 0.75f),
+                                    startAngle = i * 120f,
+                                    sweepAngle = 56f,
+                                    useCenter = false,
+                                    topLeft = Offset(cx - r * 0.96f, cy - r * 0.96f),
+                                    size = Size(r * 1.92f, r * 1.92f),
+                                    style = Stroke(width = sw * 0.52f, cap = StrokeCap.Round),
+                                )
+                            }
+                        }
+                        drawRotate(degrees = -angle) {
+                            drawArc(
+                                color = Color(0xFFFFD1E8).copy(alpha = 0.72f),
+                                startAngle = 20f,
+                                sweepAngle = 44f,
+                                useCenter = false,
+                                topLeft = Offset(cx - r * 1.02f, cy - r * 1.02f),
+                                size = Size(r * 2.04f, r * 2.04f),
+                                style = Stroke(width = sw * 0.28f, cap = StrokeCap.Round),
+                            )
+                        }
                         for (i in 0 until 8) {
                             val t = ((phase + i * 0.125f) % 1f)
                             val deg = angle + i * 45f
                             val rad = deg * PI / 180.0
-                            val spread = r * (0.90f + 0.18f * t)
-                            val px = cx + (spread * cos(rad)).toFloat()
-                            val py = cy + (spread * sin(rad)).toFloat()
+                            val spread = r * (0.90f + 0.20f * t)
                             val a = sin(t * PI.toFloat()).coerceIn(0f, 1f)
                             drawCircle(
                                 color = (if (i % 2 == 0) Color(0xFFFFD1E8) else Color(0xFFFF2E93)).copy(alpha = a),
                                 radius = sw * (0.26f + 0.28f * a),
-                                center = Offset(px, py),
+                                center = Offset(cx + (spread * cos(rad)).toFloat(), cy + (spread * sin(rad)).toFloat()),
                             )
                         }
                     }
 
                     AvatarFrame.MOONLIGHT_CLOUD -> {
-                        val s1 = sw * (0.55f + 0.55f * pulse)
-                        val s2 = sw * (0.55f + 0.55f * (1f - pulse))
+                        // Trăng & mây đứng yên — chỉ sao 4 cánh lấp lánh, hào quang trăng nhấp nháy & bụi sao trôi nhẹ
+                        val moonPt = Offset(cx, cy - r * 0.88f)
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(Color(0xFFF8FAFC).copy(alpha = 0.24f + 0.36f * pulse), Color.Transparent),
+                                center = moonPt,
+                                radius = sw * 2.2f,
+                            ),
+                            radius = sw * 2.2f,
+                            center = moonPt,
+                        )
+                        val s1 = sw * (0.55f + 0.60f * pulse)
+                        val s2 = sw * (0.55f + 0.60f * (1f - pulse))
                         drawFourPointStar(cx - r * 0.78f, cy - r * 0.62f, s1, Color.White)
                         drawFourPointStar(cx + r * 0.78f, cy - r * 0.56f, s2, Color(0xFFE0E7FF))
-                        drawFourPointStar(cx, cy - r * 0.96f, s1 * 0.85f, Color(0xFFF8FAFC))
-                        drawFourPointStar(cx - r * 0.82f, cy + r * 0.42f, s2 * 0.75f, Color(0xFFC4B5FD))
-                        drawFourPointStar(cx + r * 0.82f, cy + r * 0.42f, s1 * 0.75f, Color.White)
-                    }
-
-                    AvatarFrame.SHARK_FANG -> {
-                        val redAlpha = 0.4f + 0.6f * fastPulse
-                        listOf(Offset(cx - r * 0.90f, cy), Offset(cx + r * 0.90f, cy)).forEach { pt ->
-                            drawCircle(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(Color(0xFFFF3B5C).copy(alpha = redAlpha), Color.Transparent),
-                                    center = pt,
-                                    radius = sw * 1.4f,
-                                ),
-                                radius = sw * 1.4f,
-                                center = pt,
-                            )
+                        drawFourPointStar(cx, cy - r * 0.96f, s1 * 0.9f, Color(0xFFF8FAFC))
+                        drawFourPointStar(cx - r * 0.82f, cy + r * 0.42f, s2 * 0.8f, Color(0xFFC4B5FD))
+                        drawFourPointStar(cx + r * 0.82f, cy + r * 0.42f, s1 * 0.8f, Color.White)
+                        for (i in 0 until 5) {
+                            val t = ((phase + i * 0.2f) % 1f)
+                            val a = sin(t * PI.toFloat()).coerceIn(0f, 1f)
+                            val px = cx - r * 0.85f + t * r * 1.7f
+                            val py = cy + r * (0.35f + 0.45f * sin(i * 1.5f + t * twoPi))
+                            drawCircle(color = Color(0xFFE0E7FF).copy(alpha = a * 0.85f), radius = sw * 0.22f, center = Offset(px, py))
                         }
                     }
 
+                    AvatarFrame.SHARK_FANG -> {
+                        // Hàm thép đứng yên — chỉ mắt đỏ ruby hai bên khớp hàm nháy mạnh & ánh thép lướt qua răng nanh!
+                        val redAlpha = 0.35f + 0.65f * fastPulse
+                        listOf(Offset(cx - r * 0.90f, cy), Offset(cx + r * 0.90f, cy)).forEach { pt ->
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(Color(0xFFFF3B5C).copy(alpha = redAlpha), Color(0xFFFF1744).copy(alpha = redAlpha * 0.45f), Color.Transparent),
+                                    center = pt,
+                                    radius = sw * 1.7f,
+                                ),
+                                radius = sw * 1.7f,
+                                center = pt,
+                            )
+                        }
+                        val glintT = (phase * 2f) % 1f
+                        val glintA = sin(glintT * PI.toFloat()).coerceIn(0f, 1f)
+                        val gx = cx - r * 0.68f + glintT * r * 1.36f
+                        drawFourPointStar(gx, cy - r * 0.72f, sw * (0.75f * glintA), Color.White.copy(alpha = glintA))
+                        drawFourPointStar(cx + r * 0.68f - glintT * r * 1.36f, cy + r * 0.72f, sw * (0.70f * glintA), Color(0xFFFF8A80).copy(alpha = glintA))
+                    }
+
                     AvatarFrame.FROST_KITSUNE -> {
+                        // Mặt nạ hồ ly & khung đứng yên — chỉ mắt linh hồ phát sáng lam + tinh thể băng rơi & vệt hàn khí!
                         val foxPt = Offset(cx + r * 0.66f, cy - r * 0.58f)
                         drawCircle(
                             brush = Brush.radialGradient(
-                                colors = listOf(Color(0xFF38F9FF).copy(alpha = 0.25f + 0.45f * pulse), Color.Transparent),
+                                colors = listOf(Color(0xFF99F6E4).copy(alpha = 0.35f + 0.55f * fastPulse), Color(0xFF38F9FF).copy(alpha = 0.35f * pulse), Color.Transparent),
                                 center = foxPt,
-                                radius = sw * 2.1f,
+                                radius = sw * 2.2f,
                             ),
-                            radius = sw * 2.1f,
+                            radius = sw * 2.2f,
                             center = foxPt,
                         )
-                        drawFourPointStar(cx, cy + r * 0.90f, sw * (0.65f + 0.45f * fastPulse), Color(0xFFE0F2FE))
-                        for (i in 0 until 6) {
-                            val drift = ((phase + i / 6f) % 1f)
+                        drawFourPointStar(cx, cy + r * 0.90f, sw * (0.65f + 0.48f * fastPulse), Color(0xFFE0F2FE))
+                        for (i in 0 until 7) {
+                            val drift = ((phase + i / 7f) % 1f)
                             val a = sin(drift * PI.toFloat()).coerceIn(0f, 1f)
-                            val px = cx + r * (0.35f + 0.55f * cos(i * 1.7 + drift * twoPi))
-                            val py = cy - r * 0.85f + drift * r * 1.55f
-                            drawCircle(color = Color(0xFF7DD3FC).copy(alpha = a), radius = sw * (0.22f + 0.18f * a), center = Offset(px.toFloat(), py))
+                            val px = cx + r * (-0.75f + (i / 6f) * 1.50f) + sin(drift * twoPi + i) * sw * 0.9f
+                            val py = cy - r * 0.92f + drift * r * 1.84f
+                            if (i % 2 == 0) {
+                                drawFourPointStar(px, py, sw * (0.45f * a), Color(0xFFE0F2FE).copy(alpha = a))
+                            } else {
+                                drawCircle(color = Color(0xFF38F9FF).copy(alpha = a), radius = sw * (0.24f + 0.18f * a), center = Offset(px, py))
+                            }
                         }
                     }
 
                     AvatarFrame.INK_ECLIPSE -> {
+                        // Vòng mực đứng yên — chỉ vệt nhật thực lam-trắng quét quanh viền & sao xoay ngược chiều!
+                        drawRotate(degrees = angle) {
+                            drawArc(
+                                color = Color(0xFF67E8F9).copy(alpha = 0.85f),
+                                startAngle = 0f,
+                                sweepAngle = 64f,
+                                useCenter = false,
+                                topLeft = Offset(cx - r * 0.96f, cy - r * 0.96f),
+                                size = Size(r * 1.92f, r * 1.92f),
+                                style = Stroke(width = sw * 0.36f, cap = StrokeCap.Round),
+                            )
+                            drawArc(
+                                color = Color.White.copy(alpha = 0.85f),
+                                startAngle = 180f,
+                                sweepAngle = 52f,
+                                useCenter = false,
+                                topLeft = Offset(cx - r * 0.96f, cy - r * 0.96f),
+                                size = Size(r * 1.92f, r * 1.92f),
+                                style = Stroke(width = sw * 0.30f, cap = StrokeCap.Round),
+                            )
+                        }
                         drawRotate(degrees = -angle) {
-                            drawFourPointStar(cx - r * 0.92f, cy - r * 0.2f, sw * (0.55f + 0.4f * pulse), Color.White)
-                            drawFourPointStar(cx + r * 0.92f, cy + r * 0.2f, sw * (0.55f + 0.4f * (1f - pulse)), Color(0xFF67E8F9))
+                            drawFourPointStar(cx - r * 0.94f, cy - r * 0.15f, sw * (0.60f + 0.42f * pulse), Color.White)
+                            drawFourPointStar(cx + r * 0.94f, cy + r * 0.15f, sw * (0.60f + 0.42f * (1f - pulse)), Color(0xFF67E8F9))
                         }
                     }
 
                     AvatarFrame.CHRONO_MASTER -> {
+                        // Đồng hồ thiên văn đứng yên — chỉ vệt kim thời gian quét + đồng hồ cát sáng + sao quỹ đạo xoay!
                         drawRotate(degrees = angle) {
-                            drawFourPointStar(cx + r * 0.96f, cy, sw * 0.85f, Color(0xFFFFD54F))
-                            drawFourPointStar(cx - r * 0.96f, cy, sw * 0.72f, Color(0xFF38BDF8))
+                            drawArc(
+                                color = Color(0xFFFFD54F).copy(alpha = 0.80f),
+                                startAngle = -90f,
+                                sweepAngle = 48f,
+                                useCenter = false,
+                                topLeft = Offset(cx - r * 0.95f, cy - r * 0.95f),
+                                size = Size(r * 1.90f, r * 1.90f),
+                                style = Stroke(width = sw * 0.32f, cap = StrokeCap.Round),
+                            )
+                            drawFourPointStar(cx + r * 0.96f, cy, sw * 0.88f, Color(0xFFFFD54F))
+                            drawFourPointStar(cx - r * 0.96f, cy, sw * 0.74f, Color(0xFF38BDF8))
                         }
                         val topPt = Offset(cx, cy - r * 0.88f)
                         drawCircle(
                             brush = Brush.radialGradient(
-                                colors = listOf(Color(0xFF38BDF8).copy(alpha = 0.25f + 0.45f * fastPulse), Color.Transparent),
+                                colors = listOf(Color(0xFF38BDF8).copy(alpha = 0.32f + 0.52f * fastPulse), Color.Transparent),
                                 center = topPt,
-                                radius = sw * 1.6f,
+                                radius = sw * 1.75f,
                             ),
-                            radius = sw * 1.6f,
+                            radius = sw * 1.75f,
                             center = topPt,
                         )
                     }
 
                     AvatarFrame.SOUL_SYMPHONY -> {
+                        // Tinh vân đứng yên — chỉ 16 tia sóng nhạc equalizer nhảy theo nhịp & dải ánh sáng đa sắc xoay!
                         val bars = 16
                         for (i in 0 until bars) {
                             val rad = (i * (360.0 / bars) - angle) * PI / 180.0
-                            val hWave = 0.45f + 0.55f * sin(phase * 4f * PI.toFloat() + i * (twoPi / 4f))
-                            val inner = r * 0.92f
-                            val outer = r * (0.98f + 0.11f * hWave)
+                            val hWave = 0.42f + 0.58f * sin(phase * 4f * PI.toFloat() + i * (twoPi / 4f))
+                            val inner = r * 0.91f
+                            val outer = r * (0.99f + 0.13f * hWave)
                             val col = when (i % 4) {
                                 0 -> Color(0xFF1ED760)
                                 1 -> Color(0xFFFFD54F)
@@ -671,82 +713,101 @@ fun AvatarCircle(
                                 else -> Color(0xFF38BDF8)
                             }
                             drawLine(
-                                color = col.copy(alpha = 0.88f),
+                                color = col.copy(alpha = 0.92f),
                                 start = Offset(cx + (inner * cos(rad)).toFloat(), cy + (inner * sin(rad)).toFloat()),
                                 end = Offset(cx + (outer * cos(rad)).toFloat(), cy + (outer * sin(rad)).toFloat()),
-                                strokeWidth = sw * 0.36f,
+                                strokeWidth = sw * 0.40f,
                                 cap = StrokeCap.Round,
                             )
                         }
                     }
 
                     AvatarFrame.ARCANE_MAESTRO -> {
+                        // Ấn cổ ngữ đứng yên — chỉ vòng phép thuật phát sáng & 4 tia sao pha lê xoay mượt quanh viền!
+                        drawRotate(degrees = angle) {
+                            drawCircle(
+                                color = Color(0xFFC084FC).copy(alpha = 0.52f + 0.25f * pulse),
+                                radius = r * 0.98f,
+                                style = Stroke(
+                                    width = sw * 0.26f,
+                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(dim * 0.08f, dim * 0.05f)),
+                                ),
+                            )
+                        }
                         drawRotate(degrees = -angle) {
                             for (i in 0 until 4) {
                                 val rad = (i * 90.0) * PI / 180.0
                                 drawFourPointStar(
                                     cx + (r * 0.98f * cos(rad)).toFloat(),
                                     cy + (r * 0.98f * sin(rad)).toFloat(),
-                                    sw * (0.65f + 0.4f * pulse),
+                                    sw * (0.72f + 0.42f * pulse),
                                     if (i % 2 == 0) Color(0xFFFFD54F) else Color(0xFF38F9FF),
                                 )
                             }
                         }
                     }
 
-                    // --- 10 KHUNG MỚI (3 COMBO + 7 DANH HIỆU) VFX LIỀN MẠCH ---
+                    // --- 10 KHUNG MỚI: KHUNG CỐ ĐỊNH, CHỈ CHI TIẾT NỔI BẬT CHUYỂN ĐỘNG ---
                     AvatarFrame.SAKURA_SHRINE -> {
-                        for (i in 0 until 7) {
-                            val t = ((phase + i / 7f) % 1f)
+                        // Cổng đền Torii & cành hoa đứng yên — chỉ cánh hoa anh đào rơi xoay chéo & đá cổng đền lóe sáng!
+                        for (i in 0 until 8) {
+                            val t = ((phase + i / 8f) % 1f)
                             val a = sin(t * PI.toFloat()).coerceIn(0f, 1f)
-                            val px = cx + r * (-0.95f + t * 1.90f) * (if (i % 2 == 0) 1f else -1f) * 0.55f + sin(t * twoPi + i) * sw * 1.2f
-                            val py = cy - r * 0.95f + t * r * 1.90f
-                            drawOval(
-                                color = (if (i % 2 == 0) Color(0xFFFFB6D9) else Color(0xFFFF6B9D)).copy(alpha = a * 0.92f),
-                                topLeft = Offset(px - sw * 0.45f, py - sw * 0.28f),
-                                size = Size(sw * 0.9f, sw * 0.56f),
-                            )
+                            val startX = cx + r * (-0.75f + (i / 7f) * 1.50f)
+                            val px = startX - t * r * 0.35f + sin(t * twoPi + i) * sw * 1.1f
+                            val py = cy - r * 0.98f + t * r * 1.96f
+                            drawRotate(degrees = i * 45f + t * 360f, pivot = Offset(px, py)) {
+                                drawOval(
+                                    color = (if (i % 2 == 0) Color(0xFFFFB6D9) else Color(0xFFFF6B9D)).copy(alpha = a * 0.95f),
+                                    topLeft = Offset(px - sw * 0.52f, py - sw * 0.30f),
+                                    size = Size(sw * 1.04f, sw * 0.60f),
+                                )
+                            }
                         }
-                        drawFourPointStar(cx, cy - r * 0.96f, sw * (0.55f + 0.4f * pulse), Color(0xFFFFE082))
+                        drawFourPointStar(cx, cy - r * 0.94f, sw * (0.65f + 0.45f * fastPulse), Color(0xFFFFE082))
                     }
 
                     AvatarFrame.THUNDER_GOD -> {
-                        val zapAlpha = 0.32f + 0.62f * fastPulse
+                        // Cánh chiến thần đứng yên — chỉ 2 viên đá sấm phát xung + tia sét gãy khúc lam-vàng nổ lách tách quanh cánh!
+                        val zapAlpha = 0.38f + 0.60f * fastPulse
                         listOf(Offset(cx, cy - r * 0.92f), Offset(cx, cy + r * 0.92f)).forEach { pt ->
                             drawCircle(
                                 brush = Brush.radialGradient(
-                                    colors = listOf(Color(0xFF99F6E4).copy(alpha = zapAlpha), Color(0xFF38BDF8).copy(alpha = zapAlpha * 0.4f), Color.Transparent),
+                                    colors = listOf(Color(0xFFE0F2FE).copy(alpha = zapAlpha), Color(0xFF38F9FF).copy(alpha = zapAlpha * 0.5f), Color.Transparent),
                                     center = pt,
-                                    radius = sw * 1.65f,
+                                    radius = sw * 1.8f,
                                 ),
-                                radius = sw * 1.65f,
+                                radius = sw * 1.8f,
                                 center = pt,
                             )
                         }
                         for (i in 0 until 6) {
                             val t = ((phase + i / 6f) % 1f)
-                            val a = sin(t * PI.toFloat()).coerceIn(0f, 1f)
+                            val a = (sin(t * PI.toFloat()) * sin(t * PI.toFloat())).coerceIn(0f, 1f)
                             val deg = angle + i * 60f
                             val rad = deg * PI / 180.0
-                            val p1 = Offset(cx + (r * 0.88f * cos(rad)).toFloat(), cy + (r * 0.88f * sin(rad)).toFloat())
-                            val p2 = Offset(cx + (r * 1.04f * cos(rad + 0.14)).toFloat(), cy + (r * 1.04f * sin(rad + 0.14)).toFloat())
+                            val p1 = Offset(cx + (r * 0.86f * cos(rad)).toFloat(), cy + (r * 0.86f * sin(rad)).toFloat())
+                            val p2 = Offset(cx + (r * 1.08f * cos(rad + 0.14)).toFloat(), cy + (r * 1.08f * sin(rad + 0.14)).toFloat())
                             val p3 = Offset(cx + (r * 0.94f * cos(rad + 0.28)).toFloat(), cy + (r * 0.94f * sin(rad + 0.28)).toFloat())
+                            val p4 = Offset(cx + (r * 1.05f * cos(rad + 0.40)).toFloat(), cy + (r * 1.05f * sin(rad + 0.40)).toFloat())
                             val col = if (i % 2 == 0) Color(0xFF38F9FF) else Color(0xFFFFD54F)
-                            drawLine(col.copy(alpha = a), p1, p2, strokeWidth = sw * 0.34f, cap = StrokeCap.Round)
-                            drawLine(Color.White.copy(alpha = a * 0.9f), p2, p3, strokeWidth = sw * 0.22f, cap = StrokeCap.Round)
+                            drawLine(col.copy(alpha = a), p1, p2, strokeWidth = sw * 0.42f, cap = StrokeCap.Round)
+                            drawLine(col.copy(alpha = a), p2, p3, strokeWidth = sw * 0.38f, cap = StrokeCap.Round)
+                            drawLine(Color.White.copy(alpha = a * 0.95f), p2, p4, strokeWidth = sw * 0.22f, cap = StrokeCap.Round)
                         }
                     }
 
                     AvatarFrame.ABYSSAL_DEMON -> {
-                        val eyeAlpha = 0.32f + 0.58f * fastPulse
+                        // Sừng hắc long & 3 đầu lâu đứng yên — chỉ mắt đỏ-vàng phát sáng + lưỡi lửa dung nham bốc lên dọc 2 sừng!
+                        val eyeAlpha = 0.36f + 0.62f * fastPulse
                         listOf(
-                            Offset(cx, cy + r * 0.82f) to (sw * 1.55f),
-                            Offset(cx - r * 0.50f, cy + r * 0.64f) to (sw * 1.0f),
-                            Offset(cx + r * 0.50f, cy + r * 0.64f) to (sw * 1.0f),
+                            Offset(cx, cy + r * 0.82f) to (sw * 1.75f),
+                            Offset(cx - r * 0.50f, cy + r * 0.64f) to (sw * 1.15f),
+                            Offset(cx + r * 0.50f, cy + r * 0.64f) to (sw * 1.15f),
                         ).forEach { (pt, rad) ->
                             drawCircle(
                                 brush = Brush.radialGradient(
-                                    colors = listOf(Color(0xFFFFD54F).copy(alpha = eyeAlpha), Color(0xFFFF3D00).copy(alpha = eyeAlpha * 0.55f), Color.Transparent),
+                                    colors = listOf(Color(0xFFFFF59D).copy(alpha = eyeAlpha), Color(0xFFFF3D00).copy(alpha = eyeAlpha * 0.6f), Color.Transparent),
                                     center = pt,
                                     radius = rad,
                                 ),
@@ -754,65 +815,97 @@ fun AvatarCircle(
                                 center = pt,
                             )
                         }
-                        for (i in 0 until 8) {
+                        for (i in 0 until 10) {
                             val side = if (i % 2 == 0) -1f else 1f
-                            val lift = ((phase + i * 0.125f) % 1f)
+                            val lift = ((phase + i * 0.10f) % 1f)
                             val a = sin(lift * PI.toFloat()).coerceIn(0f, 1f)
-                            val px = cx + side * r * (0.86f + 0.08f * sin(lift * PI.toFloat())) + sin(lift * twoPi + i) * dim * 0.025f
-                            val py = cy + r * 0.52f - lift * r * 1.45f
-                            drawCircle(
-                                color = (if (i % 2 == 0) Color(0xFFFFD54F) else Color(0xFFFF3D00)).copy(alpha = a),
-                                radius = sw * (0.26f + 0.30f * a),
-                                center = Offset(px, py),
-                            )
+                            val px = cx + side * r * (0.85f + 0.08f * sin(lift * PI.toFloat())) + sin(lift * twoPi + i) * dim * 0.028f
+                            val py = cy + r * 0.54f - lift * r * 1.50f
+                            if (i % 2 == 0) {
+                                drawFlameWisp(
+                                    cx = px, cy = py,
+                                    width = sw * (0.52f + 0.34f * a),
+                                    height = sw * (1.28f + 0.72f * a),
+                                    outerColor = Color(0xFFFF3D00).copy(alpha = a * 0.86f),
+                                    coreColor = Color(0xFFFFE082).copy(alpha = a * 0.95f),
+                                )
+                            } else {
+                                drawCircle(
+                                    color = Color(0xFFFFD54F).copy(alpha = a),
+                                    radius = sw * (0.24f + 0.28f * a),
+                                    center = Offset(px, py),
+                                )
+                            }
                         }
                     }
 
                     AvatarFrame.PHANTOM_REAPER -> {
-                        val ghostAlpha = 0.28f + 0.52f * fastPulse
+                        // Song lưỡi hái & đầu lâu đứng yên — chỉ mắt u hồn tím-lam phát sáng + linh hỏa bay lên & ánh lưỡi hái quét!
+                        val ghostAlpha = 0.34f + 0.58f * fastPulse
                         drawCircle(
                             brush = Brush.radialGradient(
-                                colors = listOf(Color(0xFFC084FC).copy(alpha = ghostAlpha), Color(0xFF38F9FF).copy(alpha = ghostAlpha * 0.4f), Color.Transparent),
+                                colors = listOf(Color(0xFFE9D5FF).copy(alpha = ghostAlpha), Color(0xFFA855F7).copy(alpha = ghostAlpha * 0.5f), Color.Transparent),
                                 center = Offset(cx, cy + r * 0.82f),
-                                radius = sw * 1.6f,
+                                radius = sw * 1.75f,
                             ),
-                            radius = sw * 1.6f,
+                            radius = sw * 1.75f,
                             center = Offset(cx, cy + r * 0.82f),
                         )
-                        for (i in 0 until 6) {
-                            val lift = ((phase + i / 6f) % 1f)
+                        drawRotate(degrees = angle) {
+                            drawArc(
+                                color = Color(0xFF67E8F9).copy(alpha = 0.75f),
+                                startAngle = 15f,
+                                sweepAngle = 46f,
+                                useCenter = false,
+                                topLeft = Offset(cx - r * 0.98f, cy - r * 0.98f),
+                                size = Size(r * 1.96f, r * 1.96f),
+                                style = Stroke(width = sw * 0.28f, cap = StrokeCap.Round),
+                            )
+                        }
+                        for (i in 0 until 8) {
+                            val lift = ((phase + i * 0.125f) % 1f)
                             val a = sin(lift * PI.toFloat()).coerceIn(0f, 1f)
                             val side = if (i % 2 == 0) -1f else 1f
-                            val px = cx + side * r * 0.90f + sin(lift * twoPi + i) * sw
-                            val py = cy + r * 0.55f - lift * r * 1.40f
-                            drawCircle(color = Color(0xFFD8B4FE).copy(alpha = a), radius = sw * (0.25f + 0.24f * a), center = Offset(px, py))
+                            val px = cx + side * r * 0.88f + sin(lift * twoPi + i) * sw
+                            val py = cy + r * 0.55f - lift * r * 1.44f
+                            drawFlameWisp(
+                                cx = px, cy = py,
+                                width = sw * (0.42f + 0.26f * a),
+                                height = sw * (1.05f + 0.55f * a),
+                                outerColor = Color(0xFFA855F7).copy(alpha = a * 0.78f),
+                                coreColor = Color(0xFFE0F2FE).copy(alpha = a * 0.92f),
+                            )
                         }
                     }
 
                     AvatarFrame.SOLAR_PHOENIX -> {
-                        drawFourPointStar(cx, cy - r * 0.96f, sw * (0.75f + 0.45f * fastPulse), Color(0xFFFFF59D))
+                        // Cánh phượng hoàng đứng yên — chỉ viên ngọc mặt trời trên đỉnh lóe sáng + tia lửa vàng tỏa ra từ đầu cánh!
+                        drawFourPointStar(cx, cy - r * 0.95f, sw * (0.85f + 0.55f * fastPulse), Color(0xFFFFF59D))
                         for (i in 0 until 8) {
                             val t = ((phase + i * 0.125f) % 1f)
                             val a = sin(t * PI.toFloat()).coerceIn(0f, 1f)
-                            val deg = i * 45f + angle
-                            val rad = deg * PI / 180.0
-                            val dist = r * (0.88f + 0.18f * t)
-                            drawCircle(
-                                color = (if (i % 2 == 0) Color(0xFFFFE082) else Color(0xFFFF6D00)).copy(alpha = a),
-                                radius = sw * (0.24f + 0.25f * a),
-                                center = Offset(cx + (dist * cos(rad)).toFloat(), cy + (dist * sin(rad)).toFloat()),
+                            val side = if (i % 2 == 0) -1f else 1f
+                            val px = cx + side * r * (0.88f + 0.16f * t)
+                            val py = cy + r * (0.45f - (i / 2) * 0.34f) - t * r * 0.36f
+                            drawFlameWisp(
+                                cx = px, cy = py,
+                                width = sw * (0.44f + 0.25f * a),
+                                height = sw * (1.0f + 0.55f * a),
+                                outerColor = Color(0xFFFF6D00).copy(alpha = a * 0.82f),
+                                coreColor = Color(0xFFFFF59D).copy(alpha = a * 0.95f),
                             )
                         }
                     }
 
                     AvatarFrame.CRYSTAL_PRISM -> {
+                        // Các mảnh kim cương đứng yên — chỉ ánh tán sắc & 4 tia sao pha lê lướt mượt quanh viền!
                         drawRotate(degrees = angle) {
                             for (i in 0 until 4) {
                                 val rad = (i * 90.0) * PI / 180.0
                                 drawFourPointStar(
                                     cx + (r * 0.98f * cos(rad)).toFloat(),
                                     cy + (r * 0.98f * sin(rad)).toFloat(),
-                                    sw * (0.7f + 0.45f * pulse),
+                                    sw * (0.78f + 0.48f * pulse),
                                     if (i % 2 == 0) Color(0xFFE0F2FE) else Color(0xFFF5D0FE),
                                 )
                             }
@@ -820,70 +913,108 @@ fun AvatarCircle(
                     }
 
                     AvatarFrame.COSMIC_NEBULA -> {
+                        // Tinh vân & hành tinh đứng yên — chỉ sao chổi nhỏ & chòm sao xoay quanh vành quỹ đạo!
                         drawRotate(degrees = angle) {
-                            drawFourPointStar(cx + r * 0.94f, cy - r * 0.28f, sw * (0.72f + 0.35f * pulse), Color(0xFFFFE082))
-                            drawFourPointStar(cx - r * 0.94f, cy + r * 0.28f, sw * (0.65f + 0.35f * (1f - pulse)), Color(0xFF38F9FF))
-                            drawCircle(color = Color(0xFFE879F9).copy(alpha = 0.85f), radius = sw * 0.35f, center = Offset(cx, cy - r * 0.96f))
+                            drawArc(
+                                color = Color(0xFFFFE082).copy(alpha = 0.72f),
+                                startAngle = 30f,
+                                sweepAngle = 38f,
+                                useCenter = false,
+                                topLeft = Offset(cx - r * 0.98f, cy - r * 0.98f),
+                                size = Size(r * 1.96f, r * 1.96f),
+                                style = Stroke(width = sw * 0.24f, cap = StrokeCap.Round),
+                            )
+                            drawFourPointStar(cx + r * 0.95f, cy - r * 0.26f, sw * (0.76f + 0.38f * pulse), Color(0xFFFFE082))
+                            drawFourPointStar(cx - r * 0.95f, cy + r * 0.26f, sw * (0.68f + 0.38f * (1f - pulse)), Color(0xFF38F9FF))
+                            drawCircle(color = Color(0xFFE879F9).copy(alpha = 0.92f), radius = sw * 0.36f, center = Offset(cx, cy - r * 0.96f))
                         }
                     }
 
                     AvatarFrame.ROYAL_DRAGON -> {
-                        val jadeAlpha = 0.30f + 0.50f * pulse
+                        // Giáp cánh long vương đứng yên — chỉ 2 viên ngọc lục bảo trên/dưới phát xung + vệt long khí xanh-vàng lướt qua cánh!
+                        val jadeAlpha = 0.36f + 0.56f * fastPulse
                         listOf(Offset(cx, cy - r * 0.92f), Offset(cx, cy + r * 0.92f)).forEach { pt ->
                             drawCircle(
                                 brush = Brush.radialGradient(
-                                    colors = listOf(Color(0xFF69F0AE).copy(alpha = jadeAlpha), Color(0xFF1ED760).copy(alpha = jadeAlpha * 0.4f), Color.Transparent),
+                                    colors = listOf(Color(0xFFB9F6CA).copy(alpha = jadeAlpha), Color(0xFF1ED760).copy(alpha = jadeAlpha * 0.5f), Color.Transparent),
                                     center = pt,
-                                    radius = sw * 1.5f,
+                                    radius = sw * 1.75f,
                                 ),
-                                radius = sw * 1.5f,
+                                radius = sw * 1.75f,
                                 center = pt,
                             )
                         }
-                        drawFourPointStar(cx - r * 0.92f, cy - r * 0.12f, sw * (0.6f + 0.4f * pulse), Color(0xFFFFD54F))
-                        drawFourPointStar(cx + r * 0.92f, cy + r * 0.12f, sw * (0.6f + 0.4f * (1f - pulse)), Color(0xFF69F0AE))
+                        drawRotate(degrees = angle) {
+                            drawArc(
+                                color = Color(0xFF1ED760).copy(alpha = 0.78f),
+                                startAngle = -20f,
+                                sweepAngle = 45f,
+                                useCenter = false,
+                                topLeft = Offset(cx - r * 0.96f, cy - r * 0.96f),
+                                size = Size(r * 1.92f, r * 1.92f),
+                                style = Stroke(width = sw * 0.30f, cap = StrokeCap.Round),
+                            )
+                            drawArc(
+                                color = Color(0xFFFFD54F).copy(alpha = 0.78f),
+                                startAngle = 160f,
+                                sweepAngle = 45f,
+                                useCenter = false,
+                                topLeft = Offset(cx - r * 0.96f, cy - r * 0.96f),
+                                size = Size(r * 1.92f, r * 1.92f),
+                                style = Stroke(width = sw * 0.30f, cap = StrokeCap.Round),
+                            )
+                        }
+                        drawFourPointStar(cx - r * 0.92f, cy - r * 0.12f, sw * (0.65f + 0.42f * pulse), Color(0xFFFFD54F))
+                        drawFourPointStar(cx + r * 0.92f, cy + r * 0.12f, sw * (0.65f + 0.42f * (1f - pulse)), Color(0xFF69F0AE))
                     }
 
                     AvatarFrame.BLOOD_MOON -> {
+                        // Trăng máu & dây gai thép đứng yên — chỉ quầng trăng máu trên đỉnh nhấp nháy & tàn lửa đỏ trôi nhẹ quanh gai!
                         drawCircle(
                             brush = Brush.radialGradient(
-                                colors = listOf(Color(0xFFFF1744).copy(alpha = 0.32f + 0.48f * fastPulse), Color.Transparent),
+                                colors = listOf(Color(0xFFFF5252).copy(alpha = 0.38f + 0.54f * fastPulse), Color(0xFFFF1744).copy(alpha = 0.35f * pulse), Color.Transparent),
                                 center = Offset(cx, cy - r * 0.92f),
-                                radius = sw * 1.75f,
+                                radius = sw * 2.0f,
                             ),
-                            radius = sw * 1.75f,
+                            radius = sw * 2.0f,
                             center = Offset(cx, cy - r * 0.92f),
                         )
-                        for (i in 0 until 6) {
-                            val t = ((phase + i / 6f) % 1f)
+                        for (i in 0 until 8) {
+                            val t = ((phase + i * 0.125f) % 1f)
                             val a = sin(t * PI.toFloat()).coerceIn(0f, 1f)
-                            val px = cx + r * cos(i * 1.05 + t * 0.6).toFloat() * 0.94f
-                            val py = cy + r * (0.7f - t * 1.5f) * 0.6f
-                            drawCircle(color = Color(0xFFFF5252).copy(alpha = a), radius = sw * (0.22f + 0.24f * a), center = Offset(px, py))
+                            val deg = i * 45f + t * 36f
+                            val rad = deg * PI / 180.0
+                            val px = cx + (r * 0.94f * cos(rad)).toFloat()
+                            val py = cy + (r * 0.94f * sin(rad)).toFloat() - t * sw * 1.4f
+                            drawCircle(color = Color(0xFFFF5252).copy(alpha = a), radius = sw * (0.24f + 0.28f * a), center = Offset(px, py))
                         }
                     }
 
                     AvatarFrame.CYBER_MECHA -> {
+                        // Giáp titan đứng yên — chỉ tia quét HUD cyan/magenta xoay quanh viền & đèn LED cánh chớp nhịp!
                         drawRotate(degrees = angle) {
                             drawArc(
-                                color = Color(0xFF00F5D4).copy(alpha = 0.85f),
+                                color = Color(0xFF00F5D4).copy(alpha = 0.92f),
                                 startAngle = 0f,
-                                sweepAngle = 42f,
+                                sweepAngle = 48f,
                                 useCenter = false,
-                                topLeft = Offset(cx - r * 1.02f, cy - r * 1.02f),
-                                size = Size(r * 2.04f, r * 2.04f),
-                                style = Stroke(width = sw * 0.38f, cap = StrokeCap.Round),
+                                topLeft = Offset(cx - r * 1.00f, cy - r * 1.00f),
+                                size = Size(r * 2.00f, r * 2.00f),
+                                style = Stroke(width = sw * 0.40f, cap = StrokeCap.Round),
                             )
                             drawArc(
-                                color = Color(0xFFFF30A8).copy(alpha = 0.85f),
+                                color = Color(0xFFFF30A8).copy(alpha = 0.92f),
                                 startAngle = 180f,
-                                sweepAngle = 42f,
+                                sweepAngle = 48f,
                                 useCenter = false,
-                                topLeft = Offset(cx - r * 1.02f, cy - r * 1.02f),
-                                size = Size(r * 2.04f, r * 2.04f),
-                                style = Stroke(width = sw * 0.38f, cap = StrokeCap.Round),
+                                topLeft = Offset(cx - r * 1.00f, cy - r * 1.00f),
+                                size = Size(r * 2.00f, r * 2.00f),
+                                style = Stroke(width = sw * 0.40f, cap = StrokeCap.Round),
                             )
                         }
+                        val ledA = 0.35f + 0.65f * fastPulse
+                        drawCircle(color = Color(0xFF00F5D4).copy(alpha = ledA), radius = sw * 0.55f, center = Offset(cx - r * 0.96f, cy))
+                        drawCircle(color = Color(0xFFFF30A8).copy(alpha = 1f - ledA * 0.6f), radius = sw * 0.55f, center = Offset(cx + r * 0.96f, cy))
                     }
 
                     AvatarFrame.NONE -> Unit
