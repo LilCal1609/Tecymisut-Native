@@ -253,10 +253,9 @@ data class WhatsNewHighlight(
 
 object AppChangelog {
     val LATEST_HIGHLIGHTS: List<WhatsNewHighlight> = listOf(
-        WhatsNewHighlight("🎵", "Sửa triệt để lỗi lộn lời bài hát sang bài khác", "Siết chặt khớp tên bài, bắt buộc đúng nghệ sĩ & thời lượng (±35s), đồng thời khoá đồng bộ ID bài hát khi chuyển bài nhanh."),
+        WhatsNewHighlight("🔥", "Nâng cấp 9 Khung AVT đồ họa AAA + VFX động 60fps", "Toàn bộ 6 khung Cửa hàng (Lửa Minh Giới đầu lâu xanh lam, Hỏa Ngục Tím, Mây Trăng Bạc, Hàm Cá Mập, Hồ Ly Băng Kiếm, Nhật Thực Thủy Mặc) & 3 khung Thần Thoại nâng lên đồ họa sắc nét ngang Discord Nitro kèm lửa bay, mắt đầu lâu phát sáng & chuyển động mượt!"),
+        WhatsNewHighlight("🎵", "Sửa triệt để lỗi lộn lời bài hát sang bài khác", "Siết chặt khớp tên bài, bắt buộc đúng nghệ sĩ & thời lượng (±35s), khoá đồng bộ ID bài hát khi chuyển bài nhanh."),
         WhatsNewHighlight("☁️", "Đồng bộ tài khoản liền mạch giữa mọi điện thoại", "Đổi máy đăng nhập cùng tài khoản tự khôi phục ngay Khung AVT đang đeo, Hiệu ứng tên, Danh hiệu đã nhận, ví Gem & Nhiệm vụ."),
-        WhatsNewHighlight("✨", "6 Khung AVT động cao cấp & Cửa hàng Gem", "Mây Trăng Bạc, Hỏa Ngục Tím, Hàm Cá Mập, Hồ Ly Băng Kiếm, Nhật Thực Thủy Mặc, Lửa Minh Giới cùng 6 hiệu ứng tên phát sáng cực chất."),
-        WhatsNewHighlight("🎯", "Hệ thống Nhiệm vụ Ngày & Tuần kiếm Gem", "Nghe nhạc mỗi 10 phút nhận +30 Gem (tối đa 60p/ngày), yêu thích bài hát, thích hồ sơ bạn bè, gửi nhạc qua Chat... (30–200 Gem/nhiệm vụ)."),
-        WhatsNewHighlight("🏆", "26 Danh hiệu & 3 Siêu Danh Hiệu Thần Thoại", "Thêm 10 danh hiệu thể loại nhạc & 3 siêu danh hiệu tặng khung độc quyền: Kẻ Kiểm Soát Thời Gian, Nhạc Là Mạng Sống (1.000g), Phù Thủy Âm Nhạc (100 bài đăng)."),
+        WhatsNewHighlight("🎯", "Nhiệm vụ Ngày/Tuần (30–200 Gem) & 26 Danh hiệu", "Nghe mỗi 10p nhận +30 Gem (tối đa 60p/ngày), thích hồ sơ, gửi Chat nhạc & 3 Siêu Danh Hiệu tặng khung Thần Thoại độc quyền."),
     )
 }
