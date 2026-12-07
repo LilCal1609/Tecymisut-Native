@@ -114,4 +114,33 @@ class ProfileCosmeticsTest {
         assertEquals("LilCal", merged2.profile.name)
         assertEquals(12_000L, merged2.profile.nameUpdatedAtMs)
     }
+
+    @Test
+    fun supremeTenThousandHourSecretFrameStaysVeiledUntilUnlocked() {
+        val before = ProfileCosmetics.unlockedTitles(
+            totalListenSec = 9_999 * 3600,
+            nightSeconds = 0,
+            maxSingleTrackPlays = 0,
+            uniqueTracks = 0,
+            maxArtistPlays = 0,
+            likedCount = 0,
+            collectionCount = 0,
+        )
+        assertTrue(ProfileTitle.ETERNAL_SOVEREIGN !in before)
+        assertTrue(AvatarFrame.ETERNAL_SOVEREIGN.displayLabel(AppLanguage.VI, unlocked = false).contains("???"))
+        assertTrue(AvatarFrame.ETERNAL_SOVEREIGN.displayLabel(AppLanguage.EN, unlocked = false).contains("???"))
+
+        val after = ProfileCosmetics.unlockedTitles(
+            totalListenSec = 10_000 * 3600,
+            nightSeconds = 0,
+            maxSingleTrackPlays = 0,
+            uniqueTracks = 0,
+            maxArtistPlays = 0,
+            likedCount = 0,
+            collectionCount = 0,
+        )
+        assertTrue(ProfileTitle.ETERNAL_SOVEREIGN in after)
+        assertEquals(AvatarFrame.ETERNAL_SOVEREIGN, ProfileTitle.ETERNAL_SOVEREIGN.rewardFrame)
+        assertEquals("Eternal Sovereign", AvatarFrame.ETERNAL_SOVEREIGN.displayLabel(AppLanguage.EN, unlocked = true))
+    }
 }

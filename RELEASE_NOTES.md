@@ -1,6 +1,7 @@
-### ✨ Có gì mới ở bản v1.2.27
+### ✨ Có gì mới ở bản v1.2.28
 
-- **🔒 Sửa dứt điểm lỗi tự đặt lại tên hiển thị sau mỗi lần cập nhật app**:
-  - Tách riêng dấu thời gian đổi tên (`nameUpdatedAtMs`) độc lập với khung/danh hiệu, không còn coi tên người dùng tự đặt (kể cả `"Cal"`) là tên mặc định để Google/Cloud cũ ghi đè lại khi mở app sau khi update.
-  - Mọi lần đổi tên đều tự đẩy đồng bộ khẩn cấp lên cả Cloud chính & Hồ sơ công khai.
-- **🎯 Giữ nguyên bản nâng cấp `v1.2.26`**: Khung AVT cố định sắc nét chuẩn Discord Nitro (chỉ phần nổi bật chuyển động 60fps liền mạch), 6 Hiệu ứng Thẻ Discord, VFX Hiệu ứng Tên, 3 Bộ Combo 3-in-1, 10 Khung & 10 Danh hiệu mới và Full Tiếng Anh.
+- **⚜️ Khung Tối Thượng Bí Ẩn — Mốc 10.000 Giờ Nghe Nhạc (`Tối Thượng` / `Supreme`)**:
+  - **Giữ bí ẩn tuyệt đối khi chưa mở khóa**: Bị phong ấn dưới bóng mờ hắc ám + ấn `???` (không thể xem trước trong Cửa hàng / Tùy chỉnh cho đến khi đạt đủ **10.000 giờ**).
+  - **Không giới hạn trong vòng tròn nhỏ**: Đôi cánh thiên thần 2 tầng lồi hẳn ra ngoài khung, **tự vỗ cánh 3D 60fps liền mạch** (`frame_supreme_wing_left` + `frame_supreme_wing_right`) quanh lõi giáp vương miện đứng yên sắc nét.
+  - **Vòng tròn thiên thần xoay 3D trên đỉnh vương miện** cùng **6 tia sấm sét gãy khúc chuyển động** & kim cương đa sắc / ấn Vô Cực (`∞`) phát xung.
+  - **Hiệu ứng FLEX cực xịn khi mở Profile (`SupremeProfileFlexOverlay`)**: Tự bung sóng xung kích vàng-đa sắc, cột ánh sáng thiên đường quét chéo, tia sét 2 bên rìa thẻ & lông vũ ánh sáng bay liên tục mỗi khi bạn hoặc người khác mở hồ sơ của bạn!

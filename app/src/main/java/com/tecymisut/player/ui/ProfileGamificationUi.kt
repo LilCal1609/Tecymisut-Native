@@ -330,11 +330,12 @@ fun ProfileCustomizeScreen(
                                     name = profile.name,
                                     size = 56.dp,
                                     frame = frame,
+                                    secretLocked = frame.isSecret && !unlocked,
                                 )
                                 Spacer(Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Text(frame.label(lang), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                        Text(frame.displayLabel(lang, unlocked), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                                         Box(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(99.dp))
@@ -344,7 +345,7 @@ fun ProfileCustomizeScreen(
                                             Text(frame.rarity.label(lang), color = rarityCol, fontSize = 9.5.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
                                         }
                                     }
-                                    val descText = frame.desc(lang)
+                                    val descText = frame.displayDesc(lang, unlocked)
                                     if (descText.isNotBlank()) {
                                         Text(descText, color = OledColors.TextSecondary, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     }
@@ -537,7 +538,7 @@ fun ProfileCustomizeScreen(
                                 ) {
                                     val filterItems = listOf<Pair<TitleCategory?, String>>(
                                         null to tr("Tất cả (${ProfileTitle.entries.size})", "All (${ProfileTitle.entries.size})"),
-                                        TitleCategory.MYTHIC to "🔥 ${TitleCategory.MYTHIC.label(lang)} (3)",
+                                        TitleCategory.MYTHIC to "🔥 ${TitleCategory.MYTHIC.label(lang)} (4)",
                                         TitleCategory.GENERAL to "🏆 ${TitleCategory.GENERAL.label(lang)} (23)",
                                         TitleCategory.GENRE to "🎵 ${TitleCategory.GENRE.label(lang)} (10)",
                                     )
@@ -572,10 +573,12 @@ fun ProfileCustomizeScreen(
                         items(visibleTitles, key = { "tl:${it.id}" }) { title ->
                             val eligible = title in eligibleTitles
                             val claimed = title.id in eco.claimedTitleIds
+                            val revealed = !title.isSecret || claimed || eligible
                             val equipped = profile.selectedTitleId == title.id && claimed
                             val tint = Color(title.colorHex)
                             val isMythic = title.category == TitleCategory.MYTHIC
                             val extraProgress = when (title) {
+                                ProfileTitle.ETERNAL_SOVEREIGN -> if (en) "${totalListenSec / 3600}/10,000 hrs" else "${totalListenSec / 3600}/10.000 giờ"
                                 ProfileTitle.MUSIC_IS_LIFE -> if (en) "${totalListenSec / 3600}/1,000 hrs" else "${totalListenSec / 3600}/1.000 giờ"
                                 ProfileTitle.MUSIC_WIZARD -> if (en) "${eco.communityUploadCount}/100 uploads" else "${eco.communityUploadCount}/100 bài đăng"
                                 ProfileTitle.TIME_CONTROLLER -> if (eligible) tr("Đã hoàn thành 7 ngày liên tiếp", "7-day streak achieved") else tr("Nghe ≥90% vào 1 khung giờ suốt 7 ngày liền", "Listen ≥90% in 1 time slot for 7 days")
@@ -623,14 +626,14 @@ fun ProfileCustomizeScreen(
                                                 Toast.makeText(ctx, trLang(lang, "Đã nhận ${title.badge(lang)} (+${title.gemReward} 💎$frameBonus)!", "Claimed ${title.badge(lang)} (+${title.gemReward} 💎$frameBonus)!"), Toast.LENGTH_LONG).show()
                                             }
                                         } else {
-                                            Toast.makeText(ctx, title.requirement(lang), Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(ctx, title.displayRequirement(lang, revealed), Toast.LENGTH_SHORT).show()
                                         }
                                     }
                                     .padding(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    ProfileTitleBadge(title = title)
+                                    ProfileTitleBadge(title = title, revealed = revealed)
                                     Spacer(Modifier.weight(1f))
                                     Text(
                                         text = "+${title.gemReward} 💎",
@@ -641,10 +644,13 @@ fun ProfileCustomizeScreen(
                                         softWrap = false,
                                     )
                                 }
-                                Text(title.requirement(lang), color = OledColors.TextSecondary, fontSize = 11.5.sp)
+                                Text(title.displayRequirement(lang, revealed), color = OledColors.TextSecondary, fontSize = 11.5.sp)
                                 if (title.rewardFrame != null) {
                                     Text(
-                                        text = tr("🎁 Tặng kèm khung độc quyền: ${title.rewardFrame.label(lang)}", "🎁 Exclusive Frame Reward: ${title.rewardFrame.label(lang)}"),
+                                        text = tr(
+                                            "🎁 Tặng kèm khung độc quyền: ${title.rewardFrame.displayLabel(lang, revealed)}",
+                                            "🎁 Exclusive Frame Reward: ${title.rewardFrame.displayLabel(lang, revealed)}",
+                                        ),
                                         color = Color(0xFFFFD54F),
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
@@ -1473,13 +1479,13 @@ fun StoreScreen(
                         }
                     }
 
-                    // Tab 4: 10 Khung Độc Quyền tặng từ Danh hiệu (3 Siêu Danh Hiệu + 7 Danh Hiệu Mới)
+                    // Tab 4: 11 Khung Độc Quyền tặng từ Danh hiệu (1 Tối Thượng bí ẩn 10.000g + 3 Siêu Danh Hiệu + 7 Danh Hiệu Mới)
                     else -> {
                         item(key = "mythic_intro") {
                             Text(
                                 tr(
-                                    "10 Khung Độc Quyền không bán bằng Gem — chỉ tặng miễn phí khi chinh phục 3 Siêu Danh Hiệu & 7 Danh Hiệu Thành Tích mới!",
-                                    "10 Exclusive Frames cannot be bought with Gems — earn them free by unlocking 3 Mythic & 7 Achievement Titles!",
+                                    "11 Khung Độc Quyền không bán bằng Gem — bao gồm 1 Khung Tối Thượng Bí Ẩn (10.000 giờ), 3 Siêu Danh Hiệu & 7 Danh Hiệu Thành Tích mới!",
+                                    "11 Exclusive Frames cannot be bought with Gems — including 1 Secret Supreme Frame (10,000h), 3 Mythic & 7 Achievement Titles!",
                                 ),
                                 color = Color(0xFFFFD54F),
                                 fontSize = 12.sp,
@@ -1488,28 +1494,49 @@ fun StoreScreen(
                         }
                         items(titleRewardFrames, key = { "st_my:${it.name}" }) { frame ->
                             val owned = frame.name in eco.ownedFrames
+                            val hiddenMystery = frame.isSecret && !owned
                             val title = ProfileTitle.byId(frame.rewardTitleId)
-                            val accent = Color(frame.rarity.colorHex)
+                            val accent = if (hiddenMystery) Color(0xFFC084FC) else Color(frame.rarity.colorHex)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(18.dp))
                                     .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.18f), Color(0xFF101522))))
                                     .border(1.2.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
-                                    .clickable { previewFrame = frame }
+                                    .clickable {
+                                        if (hiddenMystery) {
+                                            Toast.makeText(
+                                                ctx,
+                                                trLang(lang, "🔒 Thánh tích Tối Thượng bị phong ấn — đạt 10.000 giờ nghe nhạc để giải ấn!", "🔒 Sealed Supreme Relic — reach 10,000 listening hours to unveil!"),
+                                                Toast.LENGTH_LONG,
+                                            ).show()
+                                        } else {
+                                            previewFrame = frame
+                                        }
+                                    }
                                     .padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                AvatarCircle(avatarPath = profile.avatarPath, name = profile.name, size = 62.dp, frame = frame)
+                                AvatarCircle(
+                                    avatarPath = profile.avatarPath,
+                                    name = profile.name,
+                                    size = 62.dp,
+                                    frame = frame,
+                                    secretLocked = hiddenMystery,
+                                )
                                 Spacer(Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text(frame.label(lang), color = Color(0xFFFFF8E1), fontSize = 14.5.sp, fontWeight = FontWeight.Black)
+                                    Text(frame.displayLabel(lang, owned), color = Color(0xFFFFF8E1), fontSize = 14.5.sp, fontWeight = FontWeight.Black)
                                     if (title != null) {
-                                        ProfileTitleBadge(title = title, compact = true)
-                                        Text(title.requirement(lang), color = OledColors.TextSecondary, fontSize = 11.sp)
+                                        ProfileTitleBadge(title = title, compact = true, revealed = !hiddenMystery)
+                                        Text(title.displayRequirement(lang, !hiddenMystery), color = OledColors.TextSecondary, fontSize = 11.sp)
                                     }
                                     Text(
-                                        if (owned) tr("✓ Đã sở hữu — chạm Đeo trong Tùy chỉnh", "✓ Owned — equip in Customize") else tr("Chạm để xem thử trên ảnh của bạn", "Tap to preview on your avatar"),
+                                        when {
+                                            owned -> tr("✓ Đã sở hữu — chạm Đeo trong Tùy chỉnh", "✓ Owned — equip in Customize")
+                                            hiddenMystery -> tr("🔒 Đang bị phong ấn — không thể xem trước", "🔒 Sealed mystery — preview locked")
+                                            else -> tr("Chạm để xem thử trên ảnh của bạn", "Tap to preview on your avatar")
+                                        },
                                         color = if (owned) OledColors.Accent else accent,
                                         fontSize = 10.5.sp,
                                         fontWeight = FontWeight.Bold,

@@ -258,17 +258,17 @@ data class WhatsNewHighlight(
 
 object AppChangelog {
     val LATEST_HIGHLIGHTS: List<WhatsNewHighlight> = listOf(
-        WhatsNewHighlight("🎯", "Khung AVT cố định sắc nét — chỉ chi tiết nổi bật chuyển động!", "Khung nền (đầu lâu, cánh, cổng đền, giáp...) giữ đứng yên vững chắc như Discord Nitro; chỉ lưỡi lửa, mắt phát sáng, tia sét, cánh hoa, vệt sáng & sóng nhạc mới chuyển động 60fps liền mạch."),
-        WhatsNewHighlight("✨", "Hiệu ứng Thẻ Hồ Sơ kiểu Discord & VFX Hiệu ứng Tên", "6 Hiệu ứng Thẻ 60fps liền mạch (Mưa Hoa Anh Đào, Sấm Sét Lôi Đình, Bão Lửa Địa Ngục, Mưa Cyber, Bão Tuyết, Cực Quang) & hạt VFX bay quanh tên người dùng!"),
-        WhatsNewHighlight("🎁", "3 Bộ Combo 3-in-1 + 10 Khung AVT & 10 Danh Hiệu Mới", "3 Combo đồng điệu (Khung + Hiệu ứng Thẻ + Hiệu ứng Tên VFX) kèm 7 khung AAA độc quyền cho 10 danh hiệu mới — nâng tổng lên 26 khung & 36 danh hiệu."),
-        WhatsNewHighlight("🌍", "Hỗ trợ đầy đủ Tiếng Anh (Full English)", "Khi chuyển sang English, toàn bộ Danh hiệu, Khung AVT, Hiệu ứng Thẻ, Hiệu ứng Tên, Combo, Nhiệm vụ & Cửa hàng tự đổi sang Tiếng Anh!"),
+        WhatsNewHighlight("⚜️", "Khung Tối Thượng Bí Ẩn (10.000 giờ nghe nhạc)", "Ẩn hoàn toàn dưới lớp phong ấn ??? trước mốc 10.000 giờ! Khi giải ấn: đôi cánh thiên thần lồi ngoài khung tự vỗ nhịp 3D, vòng tròn thiên thần xoay trên vương miện, sấm sét chuyển động & hiệu ứng FLEX cực xịn khi mở hồ sơ!"),
+        WhatsNewHighlight("🔒", "Giữ vĩnh viễn tên hiển thị qua mọi bản cập nhật", "Tách riêng dấu thời gian đổi tên (nameUpdatedAtMs), không còn bị Cloud/Google cũ đặt lại tên sau mỗi lần update app."),
+        WhatsNewHighlight("🎯", "Khung AVT cố định sắc nét — chỉ phần nổi bật chuyển động", "Khung nền đứng yên chuẩn Discord Nitro; chỉ lửa, mắt đầu lâu, tia sét, cánh hoa & sóng nhạc chuyển động 60fps liền mạch."),
+        WhatsNewHighlight("✨", "Hiệu ứng Thẻ Discord, 3 Combo 3-in-1 & Full Tiếng Anh", "6 Hiệu ứng Thẻ 60fps, VFX Hiệu ứng Tên, 10 Khung/Danh hiệu mới & dịch toàn diện sang Tiếng Anh."),
     )
 
     val LATEST_HIGHLIGHTS_EN: List<WhatsNewHighlight> = listOf(
-        WhatsNewHighlight("🎯", "Rock-Solid Frames — Only Highlight VFX Elements Animate!", "Solid frame art (skulls, wings, torii shrine, armor) stays crisp & anchored like Discord Nitro, while flames, glowing eyes, lightning bolts, sakura petals, light glints & equalizer rays animate smoothly at 60fps."),
-        WhatsNewHighlight("✨", "Discord-Style Profile Card Effects & Name VFX", "6 seamless 60fps Card Effects (Sakura Storm, Thunderstorm Arcs, Inferno Emberstorm, Cyber Rain, Frost Blizzard, Starfall Aurora) plus live particle VFX on animated Name Effects!"),
-        WhatsNewHighlight("🎁", "3 Deluxe Bundles + 10 New AAA Frames & 10 New Titles", "3 matching Theme Bundles (Frame + Card VFX + Name VFX) and 7 exclusive AAA frames rewarded from 10 brand-new Titles — now 26 frames & 36 titles total."),
-        WhatsNewHighlight("🌍", "Full English Localization", "Switching to English translates every Title, Avatar Frame, Profile Card Effect, Name Effect, Quest, Store Bundle, and customization screen!"),
+        WhatsNewHighlight("⚜️", "Secret Supreme Frame (10,000 Listening Hours)", "Shrouded in a ??? mystery seal until 10,000 hours! Unveils oversized flapping 3D seraph wings, a spinning angel halo above the crown, crackling lightning & an epic Profile Flex entrance!"),
+        WhatsNewHighlight("🔒", "Permanent Display Name Across Updates", "Dedicated nameUpdatedAtMs timestamp ensures your chosen display name is never reset by old cloud/Google data after updating."),
+        WhatsNewHighlight("🎯", "Rock-Solid Frames — Only Highlight VFX Animate", "Solid frame art stays anchored like Discord Nitro while flames, glowing eyes, lightning bolts, sakura petals & equalizers animate seamlessly at 60fps."),
+        WhatsNewHighlight("✨", "Discord Card VFX, 3 Theme Bundles & Full English", "6 Card Effects, Name VFX, 10 new Titles/Frames & complete English localization."),
     )
 
     fun highlights(lang: AppLanguage): List<WhatsNewHighlight> =

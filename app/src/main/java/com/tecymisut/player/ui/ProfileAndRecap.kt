@@ -12,6 +12,8 @@ import android.graphics.Typeface
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -42,6 +44,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -118,6 +121,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate as drawRotate
@@ -230,6 +234,7 @@ private fun AvatarFrame.artworkResId(): Int? = when (this) {
     AvatarFrame.ROYAL_DRAGON -> R.drawable.frame_royal_dragon
     AvatarFrame.BLOOD_MOON -> R.drawable.frame_blood_moon
     AvatarFrame.CYBER_MECHA -> R.drawable.frame_cyber_mecha
+    AvatarFrame.ETERNAL_SOVEREIGN -> R.drawable.frame_supreme_core
     else -> null
 }
 
@@ -238,6 +243,7 @@ private fun AvatarFrame.innerAvatarScale(): Float = when (this) {
     AvatarFrame.INK_ECLIPSE, AvatarFrame.CHRONO_MASTER -> 0.58f
     AvatarFrame.ARCANE_MAESTRO -> 0.54f
     AvatarFrame.THUNDER_GOD, AvatarFrame.ROYAL_DRAGON -> 0.58f
+    AvatarFrame.ETERNAL_SOVEREIGN -> 0.66f
     AvatarFrame.HADES_FLAME, AvatarFrame.HELLFIRE_VORTEX, AvatarFrame.MOONLIGHT_CLOUD,
     AvatarFrame.FROST_KITSUNE, AvatarFrame.SOUL_SYMPHONY,
     AvatarFrame.SAKURA_SHRINE, AvatarFrame.ABYSSAL_DEMON, AvatarFrame.PHANTOM_REAPER,
@@ -254,6 +260,7 @@ fun AvatarCircle(
     onClick: (() -> Unit)? = null,
     showCameraBadge: Boolean = false,
     frame: AvatarFrame = AvatarFrame.NONE,
+    secretLocked: Boolean = false,
 ) {
     val ctx = LocalContext.current
     val lowSpec = LocalLowSpecMode.current
@@ -359,7 +366,21 @@ fun AvatarCircle(
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            if (avatarData != null) {
+            if (frame == AvatarFrame.ETERNAL_SOVEREIGN && secretLocked) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0xFF0B0816)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "???",
+                        color = Color(0xFFD8B4FE),
+                        fontSize = (size.value * 0.25f).sp,
+                        fontWeight = FontWeight.Black,
+                    )
+                }
+            } else if (avatarData != null) {
                 AsyncImage(
                     model = ImageRequest.Builder(ctx)
                         .data(avatarData)
@@ -379,8 +400,141 @@ fun AvatarCircle(
             }
         }
 
-        // 19 khung nghệ thuật WebP GIỮ NGUYÊN CỐ ĐỊNH sắc nét — CHỈ các chi tiết nổi bật (lửa, sét, mắt đầu lâu, cánh hoa, tia sáng...) mới chuyển động 60fps!
-        if (artRes != null) {
+        // Khung Tối Thượng 10.000 giờ: lồi tự do ngoài vòng tròn + 2 cánh vỗ 3D 60fps + vòng thiên thần xoay trên vương miện + sấm sét!
+        if (frame == AvatarFrame.ETERNAL_SOVEREIGN) {
+            val supremeSize = size * 1.48f
+            if (secretLocked) {
+                Image(
+                    painter = painterResource(id = R.drawable.frame_supreme_locked),
+                    contentDescription = "???",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.requiredSize(size * 1.18f),
+                )
+            } else {
+                val flapWave = if (!lowSpec) wave else 0f
+                val flapPulse = if (!lowSpec) pulse else 0f
+                // Cánh trái vỗ nhịp 3D từ khớp vai
+                Image(
+                    painter = painterResource(id = R.drawable.frame_supreme_wing_left),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .requiredSize(supremeSize)
+                        .graphicsLayer {
+                            transformOrigin = TransformOrigin(0.38f, 0.50f)
+                            rotationZ = -7.5f * flapWave
+                            scaleX = 1f - 0.10f * flapPulse
+                        },
+                )
+                // Cánh phải vỗ nhịp 3D đối xứng từ khớp vai
+                Image(
+                    painter = painterResource(id = R.drawable.frame_supreme_wing_right),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .requiredSize(supremeSize)
+                        .graphicsLayer {
+                            transformOrigin = TransformOrigin(0.62f, 0.50f)
+                            rotationZ = 7.5f * flapWave
+                            scaleX = 1f - 0.10f * flapPulse
+                        },
+                )
+                // Lõi giáp vương miện & ấn Vô Cực đứng yên sắc nét quanh avatar
+                Image(
+                    painter = painterResource(id = R.drawable.frame_supreme_core),
+                    contentDescription = frame.label,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.requiredSize(supremeSize),
+                )
+                // Lớp VFX lồi ra ngoài: Vòng tròn thiên thần xoay 3D trên vương miện + Sấm sét chuyển động + Ánh kim cương & Vô Cực
+                ComposeCanvas(modifier = Modifier.requiredSize(supremeSize)) {
+                    val dim = this.size.minDimension
+                    val cx = this.size.width / 2f
+                    val cy = this.size.height / 2f
+                    val ringR = dim * 0.305f
+                    val sw = (dim * 0.036f).coerceIn(2.4f, 6.5f)
+
+                    // 1) Vòng tròn thiên thần (Angel Halo) xoay 3D ngay phía trên vương miện!
+                    val haloY = cy - dim * 0.348f
+                    val haloRx = dim * 0.185f
+                    val haloRy = dim * 0.044f
+                    drawOval(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color(0xFFFFF59D).copy(alpha = 0.28f + 0.18f * pulse), Color.Transparent),
+                            center = Offset(cx, haloY),
+                            radius = haloRx * 1.4f,
+                        ),
+                        topLeft = Offset(cx - haloRx * 1.4f, haloY - haloRy * 3.0f),
+                        size = Size(haloRx * 2.8f, haloRy * 6.0f),
+                    )
+                    drawOval(
+                        color = Color(0xFFFFD54F).copy(alpha = 0.90f),
+                        topLeft = Offset(cx - haloRx, haloY - haloRy),
+                        size = Size(haloRx * 2f, haloRy * 2f),
+                        style = Stroke(width = sw * 0.65f),
+                    )
+                    drawOval(
+                        color = Color(0xFFFFFFF0).copy(alpha = 0.95f),
+                        topLeft = Offset(cx - haloRx, haloY - haloRy),
+                        size = Size(haloRx * 2f, haloRy * 2f),
+                        style = Stroke(width = sw * 0.24f),
+                    )
+                    // Các hạt ngọc & tia sao xoay 360° quanh quỹ đạo elip 3D của vòng thiên thần (liền mạch tuyệt đối!)
+                    for (i in 0 until 6) {
+                        val deg = angle + i * 60f
+                        val rad = deg * PI / 180.0
+                        val hx = cx + (haloRx * cos(rad)).toFloat()
+                        val hy = haloY + (haloRy * sin(rad)).toFloat()
+                        val depth = 0.65f + 0.35f * sin(rad).toFloat() // To sáng khi qua mặt trước, nhỏ dịu khi ra mặt sau
+                        if (i % 2 == 0) {
+                            drawFourPointStar(hx, hy, sw * 1.15f * depth, Color(0xFFFFF8DC).copy(alpha = depth))
+                        } else {
+                            drawCircle(color = Color(0xFF67E8F9).copy(alpha = depth), radius = sw * 0.34f * depth, center = Offset(hx, hy))
+                        }
+                    }
+
+                    // 2) Tia sấm sét gãy khúc chuyển động quanh viền giáp & hai bên cánh thiên thần
+                    for (i in 0 until 6) {
+                        val t = ((phase + i / 6f) % 1f)
+                        val flash = (sin(t * PI.toFloat()) * sin(t * PI.toFloat())).coerceIn(0f, 1f)
+                        val baseDeg = angle + i * 60f
+                        val r0 = baseDeg * PI / 180.0
+                        val r1 = (baseDeg + 12.0) * PI / 180.0
+                        val r2 = (baseDeg + 24.0) * PI / 180.0
+                        val r3 = (baseDeg + 35.0) * PI / 180.0
+                        val p0 = Offset(cx + (ringR * 0.95f * cos(r0)).toFloat(), cy + (ringR * 0.95f * sin(r0)).toFloat())
+                        val p1 = Offset(cx + (ringR * 1.24f * cos(r1)).toFloat(), cy + (ringR * 1.24f * sin(r1)).toFloat())
+                        val p2 = Offset(cx + (ringR * 1.04f * cos(r2)).toFloat(), cy + (ringR * 1.04f * sin(r2)).toFloat())
+                        val p3 = Offset(cx + (ringR * 1.28f * cos(r3)).toFloat(), cy + (ringR * 1.28f * sin(r3)).toFloat())
+                        val col = when (i % 3) {
+                            0 -> Color(0xFFFFE082)
+                            1 -> Color(0xFF67E8F9)
+                            else -> Color(0xFFD8B4FE)
+                        }
+                        drawLine(col.copy(alpha = flash * 0.92f), p0, p1, strokeWidth = sw * 0.44f, cap = StrokeCap.Round)
+                        drawLine(col.copy(alpha = flash * 0.92f), p1, p2, strokeWidth = sw * 0.38f, cap = StrokeCap.Round)
+                        drawLine(col.copy(alpha = flash * 0.85f), p2, p3, strokeWidth = sw * 0.32f, cap = StrokeCap.Round)
+                        drawLine(Color.White.copy(alpha = flash), p0, p1, strokeWidth = sw * 0.16f, cap = StrokeCap.Round)
+                        drawLine(Color.White.copy(alpha = flash), p1, p2, strokeWidth = sw * 0.16f, cap = StrokeCap.Round)
+                    }
+
+                    // 3) Kim cương đỉnh vương miện & ấn Vô Cực đáy phát xung đa sắc
+                    val crownGem = Offset(cx, cy - dim * 0.278f)
+                    drawFourPointStar(crownGem.x, crownGem.y, sw * (1.2f + 0.7f * fastPulse), Color(0xFFFFFFFF))
+                    val infGem = Offset(cx, cy + dim * 0.285f)
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color(0xFF67E8F9).copy(alpha = 0.35f + 0.50f * fastPulse), Color(0xFFFF6B9D).copy(alpha = 0.30f * pulse), Color.Transparent),
+                            center = infGem,
+                            radius = sw * 2.1f,
+                        ),
+                        radius = sw * 2.1f,
+                        center = infGem,
+                    )
+                }
+            }
+        } else if (artRes != null) {
+            // 19 khung nghệ thuật WebP GIỮ NGUYÊN CỐ ĐỊNH sắc nét — CHỈ các chi tiết nổi bật chuyển động 60fps!
             Image(
                 painter = painterResource(id = artRes),
                 contentDescription = frame.label,
@@ -1017,6 +1171,21 @@ fun AvatarCircle(
                         drawCircle(color = Color(0xFFFF30A8).copy(alpha = 1f - ledA * 0.6f), radius = sw * 0.55f, center = Offset(cx + r * 0.96f, cy))
                     }
 
+                    AvatarFrame.ETERNAL_SOVEREIGN -> {
+                        // Khi bị khóa bí ẩn -> quầng tím hắc ám huyền bí nhấp nháy quanh bóng mờ ???
+                        if (secretLocked) {
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(Color(0xFFA855F7).copy(alpha = 0.22f + 0.20f * pulse), Color.Transparent),
+                                    center = Offset(cx, cy),
+                                    radius = r * 1.18f,
+                                ),
+                                radius = r * 1.18f,
+                                center = Offset(cx, cy),
+                            )
+                        }
+                    }
+
                     AvatarFrame.NONE -> Unit
                 }
             }
@@ -1431,30 +1600,154 @@ fun ProfileCardEffectOverlay(
     }
 }
 
+/**
+ * Hiệu ứng FLEX TỐI THƯỢNG (10.000 giờ) tự kích hoạt khi mở hồ sơ của người sở hữu Khung Vĩnh Hằng Thanh Âm:
+ * - Pha mở màn 1.8 giây: sóng xung kích vàng-đa sắc bung toàn thẻ + cột ánh sáng thiên đường quét chéo + 2 tia sét rìa thẻ!
+ * - Nền duy trì 60fps liền mạch: lông vũ ánh sáng bay lên, bụi sao vàng-tím & hào quang đế vương.
+ */
+@Composable
+fun SupremeProfileFlexOverlay(
+    active: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    if (!active) return
+    val lowSpec = LocalLowSpecMode.current
+    val burst = remember { Animatable(0f) }
+    LaunchedEffect(active) {
+        if (!lowSpec) {
+            burst.snapTo(0f)
+            burst.animateTo(1f, animationSpec = tween(durationMillis = 1800, easing = FastOutSlowInEasing))
+        } else {
+            burst.snapTo(1f)
+        }
+    }
+    val phase = if (!lowSpec) {
+        val inf = rememberInfiniteTransition(label = "supremeFlexAmbient")
+        inf.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 5600, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "supremeFlexPhase",
+        ).value
+    } else 0f
+
+    val twoPi = 2f * PI.toFloat()
+    val pulse = 0.5f + 0.5f * sin(phase * twoPi)
+    val b = burst.value
+
+    ComposeCanvas(modifier = modifier) {
+        val w = this.size.width
+        val h = this.size.height
+        if (w <= 4f || h <= 4f) return@ComposeCanvas
+
+        // Nền hào quang vàng kim – tím thiên hà sang trọng
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    Color(0xFFFFE57F).copy(alpha = 0.16f + 0.08f * pulse),
+                    Color(0xFFC084FC).copy(alpha = 0.10f),
+                    Color.Transparent,
+                ),
+                center = Offset(w * 0.5f, h * 0.35f),
+                radius = w * 0.85f,
+            )
+        )
+
+        // Pha mở màn FLEX 1.8s: Sóng xung kích bung rộng + Quét tia sáng chéo + Sét rìa 2 bên!
+        if (!lowSpec && b < 0.99f) {
+            val fade = (1f - b).coerceIn(0f, 1f)
+            val shockR = (w.coerceAtLeast(h)) * (0.12f + 1.10f * b)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color.Transparent, Color(0xFFFFE57F).copy(alpha = fade * 0.62f), Color(0xFF67E8F9).copy(alpha = fade * 0.45f), Color.Transparent),
+                    center = Offset(w * 0.5f, h * 0.45f),
+                    radius = shockR,
+                ),
+                radius = shockR,
+                center = Offset(w * 0.5f, h * 0.45f),
+            )
+            // Dải ánh sáng thiên đường quét chéo toàn thẻ
+            val sweepX = -w * 0.35f + b * w * 1.75f
+            drawLine(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(Color.Transparent, Color(0xFFFFF8DC).copy(alpha = fade * 0.55f), Color.Transparent),
+                    startX = sweepX - w * 0.22f,
+                    endX = sweepX + w * 0.22f,
+                ),
+                start = Offset(sweepX - 40f, 0f),
+                end = Offset(sweepX + 40f, h),
+                strokeWidth = w * 0.26f,
+            )
+            // Tia sét mở màn 2 cạnh thẻ
+            val boltA = sin(b * PI.toFloat()).coerceIn(0f, 1f)
+            listOf(w * 0.08f, w * 0.92f).forEachIndexed { idx, bx ->
+                val sign = if (idx == 0) 1f else -1f
+                val bolt = Path().apply {
+                    moveTo(bx, 0f)
+                    lineTo(bx + sign * 16f, h * 0.30f)
+                    lineTo(bx - sign * 8f, h * 0.58f)
+                    lineTo(bx + sign * 14f, h)
+                }
+                drawPath(bolt, color = Color(0xFFFFE082).copy(alpha = boltA * 0.85f), style = Stroke(width = 5f, cap = StrokeCap.Round))
+                drawPath(bolt, color = Color.White.copy(alpha = boltA), style = Stroke(width = 1.8f, cap = StrokeCap.Round))
+            }
+        }
+
+        // Hiệu ứng nền duy trì 60fps: lông vũ ánh sáng & bụi sao vàng-tím-lam bay lên liền mạch
+        val count = if (lowSpec) 6 else 18
+        for (i in 0 until count) {
+            val t = ((phase + i.toFloat() / count) % 1f)
+            val a = sin(t * PI.toFloat()).coerceIn(0f, 1f)
+            val px = ((i * 71 + 19) % 100) / 100f * w + sin(t * twoPi + i) * 12f
+            val py = h + 10f - t * (h + 24f)
+            if (i % 3 == 0) {
+                drawFourPointStar(px, py, (4.5f + (i % 3) * 2.2f) * a, Color(0xFFFFF59D).copy(alpha = a * 0.92f))
+            } else {
+                val col = if (i % 2 == 0) Color(0xFFFFE082) else Color(0xFFD8B4FE)
+                drawRotate(degrees = -25f + sin(t * twoPi + i) * 18f, pivot = Offset(px, py)) {
+                    drawOval(
+                        color = col.copy(alpha = a * 0.72f),
+                        topLeft = Offset(px - 7f, py - 2.4f),
+                        size = Size(14f, 4.8f),
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun ProfileTitleBadge(
     title: ProfileTitle,
     compact: Boolean = false,
     modifier: Modifier = Modifier,
+    revealed: Boolean = true,
 ) {
     val lang = LocalAppLanguage.current
-    val tint = Color(title.colorHex)
+    val isSecretLocked = title.isSecret && !revealed
+    val isSupreme = title == ProfileTitle.ETERNAL_SOVEREIGN && !isSecretLocked
+    val tint = if (isSecretLocked) Color(0xFFC084FC) else Color(title.colorHex)
     val isMythic = title.category == TitleCategory.MYTHIC
-    val bgBrush = if (isMythic) {
-        Brush.linearGradient(listOf(tint.copy(alpha = 0.28f), Color(0xFFFFD54F).copy(alpha = 0.18f), tint.copy(alpha = 0.24f)))
-    } else {
-        Brush.linearGradient(listOf(tint.copy(alpha = 0.22f), tint.copy(alpha = 0.09f)))
+    val bgBrush = when {
+        isSecretLocked -> Brush.linearGradient(listOf(Color(0xFF1F1432), Color(0xFF100C1A)))
+        isSupreme -> Brush.linearGradient(listOf(Color(0x55FFE57F), Color(0x44C084FC), Color(0x4467E8F9)))
+        isMythic -> Brush.linearGradient(listOf(tint.copy(alpha = 0.28f), Color(0xFFFFD54F).copy(alpha = 0.18f), tint.copy(alpha = 0.24f)))
+        else -> Brush.linearGradient(listOf(tint.copy(alpha = 0.22f), tint.copy(alpha = 0.09f)))
     }
-    val borderBrush = if (isMythic) {
-        Brush.linearGradient(listOf(Color(0xFFFFD54F), tint, Color.White.copy(alpha = 0.85f)))
-    } else {
-        Brush.linearGradient(listOf(tint.copy(alpha = 0.65f), tint.copy(alpha = 0.25f)))
+    val borderBrush = when {
+        isSecretLocked -> Brush.linearGradient(listOf(Color(0xFFC084FC).copy(alpha = 0.7f), Color(0xFF6B21A8)))
+        isSupreme -> Brush.linearGradient(listOf(Color(0xFFFFE57F), Color.White, Color(0xFF67E8F9), Color(0xFFC084FC)))
+        isMythic -> Brush.linearGradient(listOf(Color(0xFFFFD54F), tint, Color.White.copy(alpha = 0.85f)))
+        else -> Brush.linearGradient(listOf(tint.copy(alpha = 0.65f), tint.copy(alpha = 0.25f)))
     }
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(99.dp))
             .background(bgBrush)
-            .border(if (isMythic) 1.3.dp else 1.dp, borderBrush, RoundedCornerShape(99.dp))
+            .border(if (isSupreme || isMythic) 1.3.dp else 1.dp, borderBrush, RoundedCornerShape(99.dp))
             .padding(
                 horizontal = if (compact) 7.dp else 10.dp,
                 vertical = if (compact) 2.dp else 3.5.dp,
@@ -1463,14 +1756,14 @@ fun ProfileTitleBadge(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
-            text = title.icon,
+            text = if (isSecretLocked) "❓" else title.icon,
             fontSize = if (compact) 10.sp else 12.sp,
             maxLines = 1,
             softWrap = false,
         )
         Text(
-            text = title.badge(lang),
-            color = if (isMythic) Color(0xFFFFF8E1) else tint,
+            text = title.displayBadge(lang, revealed = !isSecretLocked),
+            color = if (isSecretLocked) Color(0xFFE9D5FF) else if (isMythic) Color(0xFFFFF8E1) else tint,
             fontSize = if (compact) 10.sp else 11.sp,
             fontWeight = FontWeight.ExtraBold,
             maxLines = 1,
@@ -1551,6 +1844,10 @@ fun PublicProfileDialog(
                     effect = showcase.profileCardEffect,
                     modifier = Modifier.matchParentSize(),
                 )
+                SupremeProfileFlexOverlay(
+                    active = showcase.avatarFrame == AvatarFrame.ETERNAL_SOVEREIGN,
+                    modifier = Modifier.matchParentSize(),
+                )
                 Box(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
                     IconButton(
                         onClick = onDismiss,
@@ -1563,12 +1860,28 @@ fun PublicProfileDialog(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
+                        if (showcase.avatarFrame == AvatarFrame.ETERNAL_SOVEREIGN) {
+                            Spacer(Modifier.height(14.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(99.dp))
+                                    .background(Brush.horizontalGradient(listOf(Color(0x55FFE57F), Color(0x55C084FC), Color(0x5567E8F9))))
+                                    .border(1.dp, Color(0xFFFFE57F), RoundedCornerShape(99.dp))
+                                    .padding(horizontal = 10.dp, vertical = 2.5.dp),
+                            ) {
+                                Text(tr("✦ 10.000 GIỜ · TỐI THƯỢNG ✦", "✦ 10,000H · SUPREME SOVEREIGN ✦"), color = Color(0xFFFFF8DC), fontSize = 9.5.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                            }
+                            Spacer(Modifier.height(10.dp))
+                        }
                         AvatarCircle(
                             avatarPath = showcase.avatarUrl,
                             name = showcase.displayName,
                             size = 86.dp,
                             frame = showcase.avatarFrame,
                         )
+                        if (showcase.avatarFrame == AvatarFrame.ETERNAL_SOVEREIGN) {
+                            Spacer(Modifier.height(6.dp))
+                        }
                         StyledProfileName(
                             text = if (isMe) "${showcase.displayName} (${tr("Bạn", "You")})" else showcase.displayName,
                             effect = showcase.nameEffect,
@@ -2363,6 +2676,10 @@ fun ProfileScreen(
                     effect = profile.profileCardEffect,
                     modifier = Modifier.matchParentSize(),
                 )
+                SupremeProfileFlexOverlay(
+                    active = profile.avatarFrame == AvatarFrame.ETERNAL_SOVEREIGN,
+                    modifier = Modifier.matchParentSize(),
+                )
                 Box(modifier = Modifier.fillMaxWidth().padding(18.dp)) {
                     Text(
                         text = "${tr("THẺ CỦA", "CARD OF")} ${profile.name.uppercase()}",
@@ -2418,8 +2735,16 @@ fun ProfileScreen(
                                 )
                             }
                         }
-                        Spacer(Modifier.height(14.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        val isSupremeEquipped = profile.avatarFrame == AvatarFrame.ETERNAL_SOVEREIGN
+                        Spacer(Modifier.height(if (isSupremeEquipped) 20.dp else 14.dp))
+                        Row(
+                            modifier = Modifier.padding(
+                                start = if (isSupremeEquipped) 14.dp else 0.dp,
+                                top = if (isSupremeEquipped) 6.dp else 0.dp,
+                                bottom = if (isSupremeEquipped) 6.dp else 0.dp,
+                            ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             AvatarCircle(
                                 avatarPath = profile.avatarPath,
                                 name = profile.name,
@@ -2427,13 +2752,13 @@ fun ProfileScreen(
                                 onClick = { onOpenCustomize(5) },
                                 frame = profile.avatarFrame,
                             )
-                            Spacer(Modifier.width(16.dp))
+                            Spacer(Modifier.width(if (isSupremeEquipped) 24.dp else 16.dp))
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
-                                    text = tr("THẺ CỦA", "PROFILE OF"),
-                                    color = Color.White.copy(alpha = 0.62f),
+                                    text = if (isSupremeEquipped) tr("✦ 10.000 GIỜ · TỐI THƯỢNG ✦", "✦ 10,000H · SUPREME ✦") else tr("THẺ CỦA", "PROFILE OF"),
+                                    color = if (isSupremeEquipped) Color(0xFFFFE57F) else Color.White.copy(alpha = 0.62f),
                                     fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Black,
                                     letterSpacing = 1.4.sp,
                                 )
                                 StyledProfileName(

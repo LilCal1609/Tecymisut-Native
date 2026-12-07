@@ -235,7 +235,8 @@ enum class CosmeticRarity(val label: String, val labelEn: String, val colorHex: 
     RARE("Hiếm", "Rare", 0xFF38BDF8),
     EPIC("Sử Thi", "Epic", 0xFFC084FC),
     LEGENDARY("Huyền Thoại", "Legendary", 0xFFFFB300),
-    MYTHIC("Thần Thoại", "Mythic", 0xFFFF4D6D);
+    MYTHIC("Thần Thoại", "Mythic", 0xFFFF4D6D),
+    SUPREME("Tối Thượng", "Supreme", 0xFFFFE57F);
     fun label(lang: AppLanguage): String = if (lang == AppLanguage.EN) labelEn else label
 }
 
@@ -253,6 +254,7 @@ enum class AvatarFrame(
     val desc: String = "",
     val descEn: String = "",
     val comboId: String? = null,
+    val isSecret: Boolean = false,
 ) {
     // --- 7 khung cũ (giữ nguyên) ---
     NONE("Mặc định", "Default", "Miễn phí", "Free", 0, listOf(0x33FFFFFF), false, rarity = CosmeticRarity.BASIC, desc = "Viền tối giản tinh gọn", descEn = "Clean minimalist border"),
@@ -424,14 +426,29 @@ enum class AvatarFrame(
         animated = true, rewardTitleId = "beat_architect", rarity = CosmeticRarity.LEGENDARY,
         desc = "Khung giáp titan công nghệ cao với đèn LED cyan-magenta chớp nhịp",
         descEn = "Hard-surface titanium mecha armor lit with pulsing cyan-magenta LEDs",
+    ),
+
+    // --- KHUNG TỐI THƯỢNG BÍ ẨN (10.000 GIỜ NGHE NHẠC) ---
+    ETERNAL_SOVEREIGN(
+        label = "Vĩnh Hằng Thanh Âm", labelEn = "Eternal Sovereign",
+        unlockHint = "Bí ẩn tối thượng · Chỉ hé lộ ở mốc 10.000 giờ nghe nhạc", unlockHintEn = "Supreme mystery · Unveiled only at 10,000 listening hours",
+        minListenMin = 0, colors = listOf(0xFFFFE57F, 0xFFC084FC, 0xFF67E8F9, 0xFFFFFFFF),
+        animated = true, rewardTitleId = "eternal_sovereign", rarity = CosmeticRarity.SUPREME,
+        desc = "Đôi cánh thiên thần vỗ nhịp lồi ngoài khung, vòng hào quang xoay trên vương miện, sấm sét & hiệu ứng Flex tối thượng khi mở hồ sơ",
+        descEn = "Oversized flapping seraph wings, spinning angel halo above the crown, crackling lightning & Supreme Profile Flex entrance",
+        isSecret = true,
     );
 
     val isStoreItem: Boolean get() = gemPrice > 0
     val isTitleReward: Boolean get() = rewardTitleId != null
 
     fun label(lang: AppLanguage): String = if (lang == AppLanguage.EN) labelEn else label
+    fun displayLabel(lang: AppLanguage, unlocked: Boolean): String =
+        if (isSecret && !unlocked) (if (lang == AppLanguage.EN) "??? · Supreme Mystery" else "??? · Bí Ẩn Tối Thượng") else label(lang)
     fun unlockHint(lang: AppLanguage): String = if (lang == AppLanguage.EN) unlockHintEn else unlockHint
     fun desc(lang: AppLanguage): String = if (lang == AppLanguage.EN) descEn else desc
+    fun displayDesc(lang: AppLanguage, unlocked: Boolean): String =
+        if (isSecret && !unlocked) (if (lang == AppLanguage.EN) "A forbidden relic shrouded in cosmic mist. Only those who transcend 10,000 hours may witness its true form..." else "Thánh tích bị phong ấn trong màn sương vũ trụ. Chỉ ai chạm tới 10.000 giờ nghe nhạc mới có thể hé lộ chân diện...") else desc(lang)
 
     fun isUnlocked(totalListenSec: Int, ownedFrames: Set<String> = emptySet()): Boolean {
         if (name in ownedFrames) return true
@@ -662,7 +679,19 @@ enum class ProfileTitle(
     val gemReward: Int,
     val category: TitleCategory = TitleCategory.GENERAL,
     val rewardFrame: AvatarFrame? = null,
+    val isSecret: Boolean = false,
 ) {
+    // --- DANH HIỆU TỐI THƯỢNG BÍ ẨN (10.000 GIỜ NGHE NHẠC) ---
+    ETERNAL_SOVEREIGN(
+        id = "eternal_sovereign",
+        badge = "Vĩnh Hằng Thanh Âm", badgeEn = "Eternal Sovereign",
+        icon = "⚜️", colorHex = 0xFFFFE57F,
+        requirement = "Bí ẩn tối thượng · Đạt mốc không tưởng 10.000 giờ nghe nhạc",
+        requirementEn = "Supreme mystery · Reach the transcendent 10,000 listening hours milestone",
+        gemReward = 2000, category = TitleCategory.MYTHIC, rewardFrame = AvatarFrame.ETERNAL_SOVEREIGN,
+        isSecret = true,
+    ),
+
     // --- 3 SIÊU DANH HIỆU CỰC KHÓ (tặng Gem khủng + Khung Thần Thoại Độc Quyền!) ---
     TIME_CONTROLLER(
         id = "time_controller",
@@ -729,7 +758,11 @@ enum class ProfileTitle(
     GENRE_JPOP("genre_jpop", "Lữ Khách J-Pop / OST", "J-Pop & OST Traveler", "🌸", 0xFFFDA4AF, "Nghe từ 20 lượt nhạc J-Pop / Anime / OST", "Play 20+ J-Pop / Anime / OST tracks", 80, TitleCategory.GENRE);
 
     fun badge(lang: AppLanguage): String = if (lang == AppLanguage.EN) badgeEn else badge
+    fun displayBadge(lang: AppLanguage, revealed: Boolean): String =
+        if (isSecret && !revealed) (if (lang == AppLanguage.EN) "??? · Supreme Mystery" else "??? · Bí Ẩn Tối Thượng") else badge(lang)
     fun requirement(lang: AppLanguage): String = if (lang == AppLanguage.EN) requirementEn else requirement
+    fun displayRequirement(lang: AppLanguage, revealed: Boolean): String =
+        if (isSecret && !revealed) (if (lang == AppLanguage.EN) "Hidden Supreme Trial · Reach 10,000 listening hours to unveil" else "Thử thách Tối Thượng ẩn · Chạm mốc 10.000 giờ nghe nhạc để giải ấn") else requirement(lang)
 
     companion object {
         fun byId(id: String?): ProfileTitle? = entries.firstOrNull { it.id == id }
@@ -892,10 +925,11 @@ object ProfileCosmetics {
         genreCounts.forEach { (title, plays) ->
             if (plays >= 20) add(title)
         }
-        // 3 siêu danh hiệu cực khó
+        // 3 siêu danh hiệu cực khó + 1 danh hiệu Tối Thượng 10.000 giờ
         if (controlledWeekSlot) add(ProfileTitle.TIME_CONTROLLER)
         if (totalListenSec >= 1000 * 3600) add(ProfileTitle.MUSIC_IS_LIFE)
         if (communityUploads >= 100) add(ProfileTitle.MUSIC_WIZARD)
+        if (totalListenSec >= 10_000 * 3600) add(ProfileTitle.ETERNAL_SOVEREIGN)
     }
 
     fun unlockedTitlesFor(
