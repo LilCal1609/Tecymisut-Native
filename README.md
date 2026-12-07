@@ -33,6 +33,7 @@
 - 👉 **Link tải trực tiếp:** [Download Windows (.exe)](https://github.com/LilCal1609/Tecymisut-Native/releases/download/windows-build-16/Tecymisut-Windows-Setup.exe) · [Xem tất cả bản Releases](https://github.com/LilCal1609/Tecymisut-Native/releases)
 - **Cách cài:** Chạy `Tecymisut-Windows-Setup.exe` (~4.7 MB, dùng WebView2 sẵn có trên Windows 10/11). Bản mới chỉ cần chạy cài đè trực tiếp hoặc bấm **Kiểm tra cập nhật** ngay trong app.
 
+<!--
 ---
 
 ## 🍎 iOS (iPhone / iPad)
@@ -44,6 +45,7 @@
   1. Mở link trên bằng **Safari**.
   2. Bấm nút **Chia sẻ (Share)** ở thanh dưới.
   3. Chọn **Thêm vào Màn hình chính (Add to Home Screen)** → bấm **Thêm**.
+-->
 
 ---
 
