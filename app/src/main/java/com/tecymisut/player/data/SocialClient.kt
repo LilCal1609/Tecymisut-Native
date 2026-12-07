@@ -898,6 +898,7 @@ object SocialClient {
             .put("topTracks", tracksArr)
             .put("topArtists", artistsArr)
             .put("profileUpdatedAtMs", showcase.profileUpdatedAtMs)
+            .put("nameUpdatedAtMs", showcase.nameUpdatedAtMs)
             .apply {
                 if (showcase.economy != null) {
                     put("economy", LibraryStore.encodeEconomyJson(showcase.economy))
@@ -986,6 +987,7 @@ object SocialClient {
             topTracks = topTracks,
             topArtists = topArtists,
             profileUpdatedAtMs = payload.optLong("profileUpdatedAtMs", 0L).coerceAtLeast(0L),
+            nameUpdatedAtMs = payload.optLong("nameUpdatedAtMs", 0L).coerceAtLeast(0L),
             economy = eco,
         )
     }
@@ -993,6 +995,7 @@ object SocialClient {
     fun showcaseFingerprint(showcase: PublicProfileShowcase): String {
         val raw = buildString {
             append(showcase.displayName.trim()).append('|')
+            append(showcase.nameUpdatedAtMs).append('|')
             append(showcase.avatarUrl.orEmpty()).append('|')
             append(showcase.cardColorHex).append('|')
             append(showcase.avatarFrame.name).append('|')
@@ -1074,12 +1077,14 @@ object SocialClient {
             val remotePayload = remoteRow?.optJSONObject("payload")
             if (remotePayload != null) {
                 val remoteProfTs = remotePayload.optLong("profileUpdatedAtMs", 0L)
+                val remoteNameTs = remotePayload.optLong("nameUpdatedAtMs", 0L)
                 val remoteEcoTs = remotePayload.optJSONObject("economy")?.optLong("updatedAtMs", 0L) ?: 0L
                 val localEcoTs = showcase.economy?.updatedAtMs ?: 0L
-                if (remoteProfTs > showcase.profileUpdatedAtMs && remoteEcoTs >= localEcoTs) {
+                val localHasNewerName = showcase.nameUpdatedAtMs > remoteNameTs
+                if (!localHasNewerName && remoteProfTs > showcase.profileUpdatedAtMs && remoteEcoTs >= localEcoTs) {
                     return@runCatching false
                 }
-                if (remoteEcoTs > localEcoTs && remoteProfTs >= showcase.profileUpdatedAtMs) {
+                if (!localHasNewerName && remoteEcoTs > localEcoTs && remoteProfTs >= showcase.profileUpdatedAtMs) {
                     return@runCatching false
                 }
             }

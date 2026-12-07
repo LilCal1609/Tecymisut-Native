@@ -3152,6 +3152,7 @@ fun ListeningLeaderboardScreen(
             topTracks = allRecap.topTracks.take(3),
             topArtists = allRecap.topArtists.take(3),
             profileUpdatedAtMs = library.profile.profileUpdatedAtMs,
+            nameUpdatedAtMs = library.profile.nameUpdatedAtMs,
             economy = library.profile.economy,
         )
     }

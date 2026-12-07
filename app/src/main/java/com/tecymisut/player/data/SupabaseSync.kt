@@ -86,7 +86,7 @@ class SupabaseSync(
 
     init {
         libraryStore.setOnLocalChangeListener { urgent ->
-            if (_state.value.session != null && cloudPulled) {
+            if (_state.value.session != null && (cloudPulled || urgent)) {
                 scheduleUpload(immediate = urgent)
             }
         }

@@ -621,7 +621,17 @@ class LibraryStore(private val context: Context) {
         val cleaned = name.trim().take(32)
         if (cleaned.isEmpty()) return
         val cur = _state.value
-        commit(cur.copy(profile = cur.profile.copy(name = cleaned, profileUpdatedAtMs = System.currentTimeMillis())), urgent = true)
+        val now = System.currentTimeMillis()
+        commit(
+            cur.copy(
+                profile = cur.profile.copy(
+                    name = cleaned,
+                    profileUpdatedAtMs = now,
+                    nameUpdatedAtMs = now,
+                )
+            ),
+            urgent = true,
+        )
     }
 
     fun saveGenres(genres: List<String>, markOnboarded: Boolean = true) {
@@ -703,7 +713,12 @@ class LibraryStore(private val context: Context) {
     fun applyGoogleAccountDefaults(displayName: String?, avatarUrl: String?, joinedAtMs: Long) {
         val cur = _state.value
         val p = cur.profile
-        val nextName = if (p.name == "Cal" && !displayName.isNullOrBlank()) displayName.trim().take(32) else p.name
+        // Chỉ điền tên mặc định từ Google nếu người dùng CHƯA từng tự đặt tên (nameUpdatedAtMs == 0L)
+        val nextName = if (p.nameUpdatedAtMs == 0L && (p.name.isBlank() || p.name == "Cal") && !displayName.isNullOrBlank()) {
+            displayName.trim().take(32)
+        } else {
+            p.name
+        }
         val nextAvatar = if (p.avatarPath.isNullOrBlank() && !avatarUrl.isNullOrBlank()) avatarUrl else p.avatarPath
         val nextJoined = if (p.joinedAtMs <= 0L && joinedAtMs > 0L) joinedAtMs else p.joinedAtMs
         if (nextName == p.name && nextAvatar == p.avatarPath && nextJoined == p.joinedAtMs) return
@@ -738,6 +753,7 @@ class LibraryStore(private val context: Context) {
                 profileCardEffect = showcase.profileCardEffect,
                 selectedTitleId = showcase.titleId,
                 profileUpdatedAtMs = showcase.profileUpdatedAtMs,
+                nameUpdatedAtMs = showcase.nameUpdatedAtMs,
                 economy = eco,
             )
         )
@@ -826,11 +842,16 @@ class LibraryStore(private val context: Context) {
                 !cp.avatarPath.isNullOrBlank() -> cp.avatarPath
                 else -> lp.avatarPath
             }
-            val localIsDefaultName = lp.name.isBlank() || lp.name == "Cal" || Regex("^user\\d{8}$").matches(lp.name)
-            val cloudIsCustomName = cp.name.isNotBlank() && cp.name != "Cal" && !Regex("^user\\d{8}$").matches(cp.name)
+            val mergedNameUpdatedAt = maxOf(lp.nameUpdatedAtMs, cp.nameUpdatedAtMs)
+            val localIsPlaceholder = lp.nameUpdatedAtMs == 0L && (lp.name.isBlank() || lp.name == "Cal" || lp.name == "Member" || Regex("^user\\d{8}$").matches(lp.name))
+            val cloudIsPlaceholder = cp.nameUpdatedAtMs == 0L && (cp.name.isBlank() || cp.name == "Cal" || cp.name == "Member" || Regex("^user\\d{8}$").matches(cp.name))
             val mergedName = when {
-                cloudProfileNewer && cloudIsCustomName -> cp.name
-                localIsDefaultName && cloudIsCustomName -> cp.name
+                lp.nameUpdatedAtMs > cp.nameUpdatedAtMs && lp.name.isNotBlank() -> lp.name
+                cp.nameUpdatedAtMs > lp.nameUpdatedAtMs && cp.name.isNotBlank() -> cp.name
+                lp.nameUpdatedAtMs > 0L && lp.name.isNotBlank() -> lp.name
+                cp.nameUpdatedAtMs > 0L && cp.name.isNotBlank() -> cp.name
+                localIsPlaceholder && !cloudIsPlaceholder -> cp.name
+                cloudProfileNewer && !cloudIsPlaceholder -> cp.name
                 else -> lp.name
             }
             val mergedGenres = (lp.selectedGenres + cp.selectedGenres).distinct()
@@ -947,6 +968,7 @@ class LibraryStore(private val context: Context) {
                     profileCardEffect = mergedCardEffect,
                     selectedTitleId = mergedSelectedTitle,
                     profileUpdatedAtMs = maxOf(lp.profileUpdatedAtMs, cp.profileUpdatedAtMs),
+                    nameUpdatedAtMs = mergedNameUpdatedAt,
                     economy = ProfileEconomy(
                         gems = mergedGems,
                         ownedFrames = mergedOwnedFrames,
@@ -1097,6 +1119,7 @@ class LibraryStore(private val context: Context) {
                 .put("profileCardEffect", snapshot.profile.profileCardEffect.name)
                 .put("selectedTitleId", snapshot.profile.selectedTitleId ?: JSONObject.NULL)
                 .put("profileUpdatedAtMs", snapshot.profile.profileUpdatedAtMs)
+                .put("nameUpdatedAtMs", snapshot.profile.nameUpdatedAtMs)
                 .put("economy", ecoJson)
                 .put("audioLab", labJson)
 
@@ -1187,6 +1210,7 @@ class LibraryStore(private val context: Context) {
                     profileCardEffect = cardEffect,
                     selectedTitleId = selectedTitleId,
                     profileUpdatedAtMs = profObj.optLong("profileUpdatedAtMs", 0L).coerceAtLeast(0L),
+                    nameUpdatedAtMs = profObj.optLong("nameUpdatedAtMs", 0L).coerceAtLeast(0L),
                     economy = eco,
                     audioLab = lab,
                 )

@@ -255,6 +255,7 @@ fun AppRoot(
         library.profile.profileCardEffect,
         library.profile.selectedTitleId,
         library.profile.profileUpdatedAtMs,
+        library.profile.nameUpdatedAtMs,
         library.profile.economy,
         library.listenEvents.size,
     ) {
@@ -301,6 +302,7 @@ fun AppRoot(
                 topTracks = allRecap.topTracks.take(3),
                 topArtists = allRecap.topArtists.take(3),
                 profileUpdatedAtMs = library.profile.profileUpdatedAtMs,
+                nameUpdatedAtMs = library.profile.nameUpdatedAtMs,
                 economy = library.profile.economy,
             ),
         )

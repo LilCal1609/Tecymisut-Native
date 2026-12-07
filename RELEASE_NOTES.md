@@ -1,5 +1,6 @@
-### ✨ Có gì mới ở bản v1.2.26
+### ✨ Có gì mới ở bản v1.2.27
 
-- **🎯 Khung AVT đứng yên sắc nét — CHỈ các chi tiết nổi bật chuyển động (chuẩn Discord Nitro)**:
-  - Khung nền (đầu lâu, sừng hắc long, cánh chiến thần, cổng Torii, hàm cá mập, mặt nạ hồ ly, giáp mecha...) được khóa cố định tuyệt đối quanh ảnh đại diện, không còn rung lắc hay xoay cả khung.
-  - **Chỉ phần hiệu ứng nổi bật sống động 60fps liền mạch**: lưỡi lửa u lam & dung nham bốc lên (`drawFlameWisp`), mắt 3 đầu lâu phát sáng nhấp nháy, tia sét gãy khúc lam-vàng nổ quanh cánh, ánh thép lướt qua hàm răng cá mập, cánh hoa anh đào xoay rơi chéo, vệt nhật thực, vòng cổ ngữ, tia quét HUD mecha & 16 tia sóng nhạc equalizer!
+- **🔒 Sửa dứt điểm lỗi tự đặt lại tên hiển thị sau mỗi lần cập nhật app**:
+  - Tách riêng dấu thời gian đổi tên (`nameUpdatedAtMs`) độc lập với khung/danh hiệu, không còn coi tên người dùng tự đặt (kể cả `"Cal"`) là tên mặc định để Google/Cloud cũ ghi đè lại khi mở app sau khi update.
+  - Mọi lần đổi tên đều tự đẩy đồng bộ khẩn cấp lên cả Cloud chính & Hồ sơ công khai.
+- **🎯 Giữ nguyên bản nâng cấp `v1.2.26`**: Khung AVT cố định sắc nét chuẩn Discord Nitro (chỉ phần nổi bật chuyển động 60fps liền mạch), 6 Hiệu ứng Thẻ Discord, VFX Hiệu ứng Tên, 3 Bộ Combo 3-in-1, 10 Khung & 10 Danh hiệu mới và Full Tiếng Anh.

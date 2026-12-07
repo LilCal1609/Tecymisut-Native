@@ -1,5 +1,7 @@
 package com.tecymisut.player
 
+import com.tecymisut.player.data.LibrarySnapshot
+import com.tecymisut.player.data.LibraryStore
 import com.tecymisut.player.model.AppLanguage
 import com.tecymisut.player.model.AvatarFrame
 import com.tecymisut.player.model.CosmeticCombo
@@ -8,6 +10,7 @@ import com.tecymisut.player.model.ProfileCardEffect
 import com.tecymisut.player.model.ProfileCosmetics
 import com.tecymisut.player.model.ProfileEconomy
 import com.tecymisut.player.model.ProfileTitle
+import com.tecymisut.player.model.UserProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -79,5 +82,36 @@ class ProfileCosmeticsTest {
             assertTrue(it.requirement(AppLanguage.EN).isNotBlank())
         }
         CosmeticCombo.entries.forEach { assertTrue(it.label(AppLanguage.EN).isNotBlank()) }
+    }
+
+    @Test
+    fun explicitRenameNeverResetsOnCloudMergeEvenWhenNamedCal() {
+        val local = LibrarySnapshot(
+            profile = UserProfile(
+                name = "Cal",
+                profileUpdatedAtMs = 5_000L,
+                nameUpdatedAtMs = 5_000L,
+            )
+        )
+        val cloudOldGoogle = LibrarySnapshot(
+            profile = UserProfile(
+                name = "Nguyen Van Old",
+                avatarFrame = AvatarFrame.HADES_FLAME,
+                profileUpdatedAtMs = 9_000L, // Frame changed later on cloud, but name was NOT changed later!
+                nameUpdatedAtMs = 1_000L,
+            )
+        )
+        val merged = LibraryStore.mergeSnapshots(local, cloudOldGoogle)
+        assertEquals("Cal", merged.profile.name)
+        assertEquals(5_000L, merged.profile.nameUpdatedAtMs)
+        assertEquals(AvatarFrame.HADES_FLAME, merged.profile.avatarFrame)
+
+        // Newer rename on another device DOES sync across cleanly
+        val cloudNewerRename = cloudOldGoogle.copy(
+            profile = cloudOldGoogle.profile.copy(name = "LilCal", nameUpdatedAtMs = 12_000L)
+        )
+        val merged2 = LibraryStore.mergeSnapshots(merged, cloudNewerRename)
+        assertEquals("LilCal", merged2.profile.name)
+        assertEquals(12_000L, merged2.profile.nameUpdatedAtMs)
     }
 }

@@ -941,6 +941,7 @@ data class PublicProfileShowcase(
     val topTracks: List<TrackStat> = emptyList(),
     val topArtists: List<ArtistStat> = emptyList(),
     val profileUpdatedAtMs: Long = 0L,
+    val nameUpdatedAtMs: Long = 0L,
     val economy: ProfileEconomy? = null,
 )
 
@@ -1026,6 +1027,7 @@ data class UserProfile(
     val profileCardEffect: ProfileCardEffect = ProfileCardEffect.NONE,
     val selectedTitleId: String? = ProfileTitle.NEWBIE.id,
     val profileUpdatedAtMs: Long = 0L,
+    val nameUpdatedAtMs: Long = 0L,
     val economy: ProfileEconomy = ProfileEconomy(),
     val audioLab: AudioLabSettings = AudioLabSettings(),
 )
