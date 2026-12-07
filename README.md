@@ -1,6 +1,18 @@
 # 🎵 Tecymisut
 
-Ứng dụng nghe nhạc siêu nhẹ (~2–3 MB), mượt 120fps, đồng bộ tài khoản **Google + Supabase** chung giữa **Android**, **Windows** và **iOS**.
+Ứng dụng nghe nhạc siêu nhẹ, mượt 120fps, đồng bộ tài khoản **Google + Supabase** chung giữa **Android**, **Windows** và **iOS**.
+
+<p align="center">
+  <a href="https://github.com/LilCal1609">
+    <img src="https://avatars.githubusercontent.com/u/232850907?v=4&s=160" width="76" height="76" alt="LilCal1609" style="border-radius:50%" />
+  </a>
+  &nbsp;&nbsp;&nbsp;<strong>×</strong>&nbsp;&nbsp;&nbsp;
+  <a href="https://github.com/google-deepmind">
+    <img src="https://avatars.githubusercontent.com/u/200291788?v=4&s=160" width="76" height="76" alt="Antigravity" style="border-radius:50%" />
+  </a>
+  <br />
+  <sub>🤝 <b>Cộng sự xây dựng:</b> <a href="https://github.com/LilCal1609"><b>LilCal1609</b></a> &amp; <b>Antigravity</b> (Google DeepMind)</sub>
+</p>
 
 ---
 
@@ -16,10 +28,10 @@
 
 ## 💻 WINDOWS
 
-[![Download Windows EXE](https://img.shields.io/badge/DOWNLOAD_WINDOWS-Tecymisut--Setup.exe-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/LilCal1609/Tecymisut-Native/releases/download/windows-build-4/Tecymisut-Windows-Setup.exe)
+[![Download Windows EXE](https://img.shields.io/badge/DOWNLOAD_WINDOWS-Tecymisut--Setup.exe-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/LilCal1609/Tecymisut-Native/releases/download/windows-build-16/Tecymisut-Windows-Setup.exe)
 
-- 👉 **Link tải trực tiếp:** [Download Windows (.exe)](https://github.com/LilCal1609/Tecymisut-Native/releases/download/windows-build-4/Tecymisut-Windows-Setup.exe) · [Xem tất cả bản Releases](https://github.com/LilCal1609/Tecymisut-Native/releases)
-- **Cách cài:** Chạy `Tecymisut-Windows-Setup.exe` (chỉ ~2.4 MB, dùng WebView2 sẵn có trên Windows 10/11). Bản mới chỉ cần chạy cài đè trực tiếp.
+- 👉 **Link tải trực tiếp:** [Download Windows (.exe)](https://github.com/LilCal1609/Tecymisut-Native/releases/download/windows-build-16/Tecymisut-Windows-Setup.exe) · [Xem tất cả bản Releases](https://github.com/LilCal1609/Tecymisut-Native/releases)
+- **Cách cài:** Chạy `Tecymisut-Windows-Setup.exe` (~4.7 MB, dùng WebView2 sẵn có trên Windows 10/11). Bản mới chỉ cần chạy cài đè trực tiếp hoặc bấm **Kiểm tra cập nhật** ngay trong app.
 
 ---
 
