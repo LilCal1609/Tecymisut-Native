@@ -1,7 +1,9 @@
-### ✨ Có gì mới trong bản cập nhật này
+### ✨ Có gì mới ở bản v1.2.25
 
-- **Nâng cấp trọn bộ 9 Khung AVT đồ họa AAA + VFX động 60fps (ngang Discord Nitro):**
-  - 6 khung Cửa hàng Gem: **Lửa Minh Giới** (3 đầu lâu hắc diện thạch mắt sáng & lửa xanh bay lên), **Hỏa Ngục Tím** (vòng xoáy lửa tím hồng xoay rực cháy), **Mây Trăng Bạc** (mây trắng bồng bềnh & sao lấp lánh), **Hàm Cá Mập** (hàm răng trắng đen nhịp cắn & ánh ruby), **Hồ Ly Băng Kiếm** (linh hồ lam & kiếm bạc), **Nhật Thực Thủy Mặc** (xoáy mực đen trắng tương phản mạnh).
-  - 3 khung Thần Thoại độc quyền danh hiệu: **Vòng Thời Gian**, **Thiên Hà Thanh Âm**, **Ấn Phù Thủy Âm Nhạc**.
-  - Siêu nhẹ (toàn bộ 9 khung WebP trong suốt chỉ ~318 KB), tự giảm động mượt mà ở chế độ Máy yếu.
-- **Sửa lỗi lộn lời bài hát (Lyrics) & Đồng bộ tài khoản liền mạch giữa nhiều điện thoại.**
+- **🌀 Sửa dứt điểm lỗi giật reset chu kỳ animation**: Toàn bộ 26 Khung AVT, Hiệu ứng Thẻ & Hiệu ứng Tên giờ dùng bội số nguyên 360° & sóng `sin(t·π)` nên lặp liền mạch 100%, không còn khựng khi hết 1 vòng.
+- **🎇 Hiệu ứng Thẻ Hồ Sơ kiểu Discord (Profile Card Effects — 60fps VFX)**: Thêm 6 hiệu ứng phủ toàn bộ thẻ hồ sơ (Mưa Hoa Anh Đào, Sấm Sét Lôi Đình, Bão Lửa Địa Ngục, Mưa Dữ Liệu Cyber, Bão Tuyết Băng Giá, Mưa Sao Băng Cực Quang), hiển thị trên Hồ sơ cá nhân, BXH & Hồ sơ công khai.
+- **✨ Hiệu ứng Tên có hạt VFX sống động**: Các hiệu ứng tên cao cấp & Combo nay có thêm tia sét, cánh hoa, tàn lửa, tinh thể băng & sao 4 cánh bay quanh tên người dùng.
+- **🎁 3 Bộ Combo 3-in-1 + 10 Khung AVT AAA & 10 Danh Hiệu Mới**:
+  - **3 Combo đồng điệu** (Khung AVT + Hiệu ứng Thẻ + Hiệu ứng Tên VFX, giảm ~22% & tự trừ giá món đã có): *Bộ Anh Đào Huyền Ảnh*, *Bộ Lôi Thần Bão Tố*, *Bộ Địa Ngục Hắc Long*.
+  - **10 Danh hiệu mới** kèm **7 Khung AVT AAA độc quyền** (*Lưỡi Hái Bóng Đêm, Phượng Hoàng Thái Dương, Lăng Kính Vĩnh Cửu, Tinh Vân Vô Cực, Long Vương Hoàng Kim, Huyết Nguyệt Ma Giới, Giáp Cơ Khí Neon*).
+- **🌍 Hỗ trợ đầy đủ Tiếng Anh (Full English)**: Khi chuyển sang `English`, toàn bộ Danh hiệu, Khung AVT, Hiệu ứng Thẻ, Hiệu ứng Tên, Combo, Nhiệm vụ, Thông báo danh hiệu & BXH đều đổi sang Tiếng Anh.

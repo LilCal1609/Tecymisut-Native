@@ -7,9 +7,10 @@ import java.time.temporal.WeekFields
 import java.util.Calendar
 import java.util.Locale
 
-enum class QuestPeriod(val label: String) {
-    DAILY("Nhiệm vụ ngày"),
-    WEEKLY("Nhiệm vụ tuần"),
+enum class QuestPeriod(val label: String, val labelEn: String = label) {
+    DAILY("Nhiệm vụ ngày", "Daily Quests"),
+    WEEKLY("Nhiệm vụ tuần", "Weekly Quests");
+    fun label(lang: AppLanguage): String = if (lang == AppLanguage.EN) labelEn else label
 }
 
 @Immutable
@@ -66,7 +67,9 @@ object QuestEngine {
         events: List<ListenEvent>,
         economy: ProfileEconomy,
         nowMs: Long = System.currentTimeMillis(),
+        lang: AppLanguage = AppLanguage.VI,
     ): List<QuestStatus> {
+        val en = lang == AppLanguage.EN
         val dKey = dayKey(nowMs)
         val todayEvents = events.filter { it.timestampMs > 0L && dayKey(it.timestampMs) == dKey }
         val listenMin = (todayEvents.sumOf { it.listenedSec.coerceAtLeast(0) } / 60).coerceAtMost(DAILY_LISTEN_CAP_MIN)
@@ -84,8 +87,8 @@ object QuestEngine {
             list += QuestStatus(
                 claimKey = key,
                 period = QuestPeriod.DAILY,
-                title = "Nghe nhạc $minTarget phút hôm nay",
-                subtitle = "Mỗi mốc 10 phút nhận +30 Gem (tối đa 60 phút/ngày)",
+                title = if (en) "Listen for $minTarget mins today" else "Nghe nhạc $minTarget phút hôm nay",
+                subtitle = if (en) "+30 Gems every 10 mins (max 60 mins/day)" else "Mỗi mốc 10 phút nhận +30 Gem (tối đa 60 phút/ngày)",
                 icon = "🎧",
                 current = listenMin.coerceAtMost(minTarget),
                 target = minTarget,
@@ -97,8 +100,8 @@ object QuestEngine {
             QuestStatus(
                 claimKey = "d:$dKey:like_3",
                 period = QuestPeriod.DAILY,
-                title = "Yêu thích 3 bài hát",
-                subtitle = "Thả tim cho 3 bài nhạc bạn thích hôm nay",
+                title = if (en) "Favorite 3 songs" else "Yêu thích 3 bài hát",
+                subtitle = if (en) "Heart 3 songs you love today" else "Thả tim cho 3 bài nhạc bạn thích hôm nay",
                 icon = "❤️",
                 current = likesToday.coerceAtMost(3),
                 target = 3,
@@ -108,8 +111,8 @@ object QuestEngine {
             QuestStatus(
                 claimKey = "d:$dKey:profile_like_2",
                 period = QuestPeriod.DAILY,
-                title = "Thích 2 hồ sơ thành viên",
-                subtitle = "Ghé BXH hoặc Bạn bè và bấm Thích hồ sơ của 2 người khác",
+                title = if (en) "Like 2 member profiles" else "Thích 2 hồ sơ thành viên",
+                subtitle = if (en) "Visit Leaderboard or Friends and like 2 profiles" else "Ghé BXH hoặc Bạn bè và bấm Thích hồ sơ của 2 người khác",
                 icon = "💖",
                 current = profileLikesToday.coerceAtMost(2),
                 target = 2,
@@ -119,8 +122,8 @@ object QuestEngine {
             QuestStatus(
                 claimKey = "d:$dKey:chat_1",
                 period = QuestPeriod.DAILY,
-                title = "Gửi 1 bài qua Chat nhạc",
-                subtitle = "Chia sẻ bài hát hoặc playlist trong phòng Chat nhạc",
+                title = if (en) "Share 1 track in Music Chat" else "Gửi 1 bài qua Chat nhạc",
+                subtitle = if (en) "Send a song or playlist in Music Chat" else "Chia sẻ bài hát hoặc playlist trong phòng Chat nhạc",
                 icon = "💬",
                 current = chatsToday.coerceAtMost(1),
                 target = 1,
@@ -130,8 +133,8 @@ object QuestEngine {
             QuestStatus(
                 claimKey = "d:$dKey:unique_5",
                 period = QuestPeriod.DAILY,
-                title = "Khám phá 5 bài hát khác nhau",
-                subtitle = "Thưởng thức ít nhất 5 bài nhạc khác nhau trong ngày",
+                title = if (en) "Discover 5 unique tracks" else "Khám phá 5 bài hát khác nhau",
+                subtitle = if (en) "Enjoy at least 5 different tracks today" else "Thưởng thức ít nhất 5 bài nhạc khác nhau trong ngày",
                 icon = "🧭",
                 current = uniqueToday.coerceAtMost(5),
                 target = 5,
@@ -141,8 +144,8 @@ object QuestEngine {
             QuestStatus(
                 claimKey = "d:$dKey:complete_5",
                 period = QuestPeriod.DAILY,
-                title = "Nghe trọn vẹn 5 bài hát",
-                subtitle = "Nghe hết bài không bấm bỏ qua sớm",
+                title = if (en) "Finish 5 full songs" else "Nghe trọn vẹn 5 bài hát",
+                subtitle = if (en) "Listen to 5 tracks without skipping early" else "Nghe hết bài không bấm bỏ qua sớm",
                 icon = "🎵",
                 current = completedToday.coerceAtMost(5),
                 target = 5,
@@ -158,7 +161,9 @@ object QuestEngine {
         events: List<ListenEvent>,
         economy: ProfileEconomy,
         nowMs: Long = System.currentTimeMillis(),
+        lang: AppLanguage = AppLanguage.VI,
     ): List<QuestStatus> {
+        val en = lang == AppLanguage.EN
         val wKey = weekKey(nowMs)
         val weekEvents = events.filter { it.timestampMs > 0L && weekKey(it.timestampMs) == wKey }
         val weekMinutes = weekEvents.sumOf { it.listenedSec.coerceAtLeast(0) } / 60
@@ -177,8 +182,8 @@ object QuestEngine {
             QuestStatus(
                 claimKey = "w:$wKey:listen_300",
                 period = QuestPeriod.WEEKLY,
-                title = "Nghe tích luỹ 5 giờ trong tuần",
-                subtitle = "Tích luỹ đủ 300 phút thưởng thức âm nhạc tuần này",
+                title = if (en) "Listen for 5 hours this week" else "Nghe tích luỹ 5 giờ trong tuần",
+                subtitle = if (en) "Accumulate 300 minutes of music this week" else "Tích luỹ đủ 300 phút thưởng thức âm nhạc tuần này",
                 icon = "⏱️",
                 current = weekMinutes.coerceAtMost(300),
                 target = 300,
@@ -188,8 +193,8 @@ object QuestEngine {
             QuestStatus(
                 claimKey = "w:$wKey:days_5",
                 period = QuestPeriod.WEEKLY,
-                title = "Chăm chỉ 5 ngày trong tuần",
-                subtitle = "Mở app nghe nhạc ít nhất 5 ngày khác nhau tuần này",
+                title = if (en) "Active 5 days this week" else "Chăm chỉ 5 ngày trong tuần",
+                subtitle = if (en) "Open & listen on at least 5 different days" else "Mở app nghe nhạc ít nhất 5 ngày khác nhau tuần này",
                 icon = "📅",
                 current = activeDays.coerceAtMost(5),
                 target = 5,
@@ -199,8 +204,8 @@ object QuestEngine {
             QuestStatus(
                 claimKey = "w:$wKey:profile_like_10",
                 period = QuestPeriod.WEEKLY,
-                title = "Thích 10 hồ sơ thành viên",
-                subtitle = "Giao lưu và thả tim cho 10 hồ sơ cộng đồng trong tuần",
+                title = if (en) "Like 10 member profiles" else "Thích 10 hồ sơ thành viên",
+                subtitle = if (en) "Show love to 10 community profiles this week" else "Giao lưu và thả tim cho 10 hồ sơ cộng đồng trong tuần",
                 icon = "💖",
                 current = profileLikesWeek.coerceAtMost(10),
                 target = 10,
@@ -210,8 +215,8 @@ object QuestEngine {
             QuestStatus(
                 claimKey = "w:$wKey:like_15",
                 period = QuestPeriod.WEEKLY,
-                title = "Yêu thích 15 bài hát",
-                subtitle = "Bổ sung 15 bài nhạc vào bộ sưu tập Yêu thích tuần này",
+                title = if (en) "Favorite 15 songs" else "Yêu thích 15 bài hát",
+                subtitle = if (en) "Add 15 new songs to your Favorites this week" else "Bổ sung 15 bài nhạc vào bộ sưu tập Yêu thích tuần này",
                 icon = "❤️",
                 current = likesWeek.coerceAtMost(15),
                 target = 15,
@@ -221,8 +226,8 @@ object QuestEngine {
             QuestStatus(
                 claimKey = "w:$wKey:chat_5",
                 period = QuestPeriod.WEEKLY,
-                title = "Chia sẻ 5 bài nhạc với bạn bè",
-                subtitle = "Gửi 5 thẻ bài hát/playlist qua phòng Chat nhạc",
+                title = if (en) "Share 5 songs with friends" else "Chia sẻ 5 bài nhạc với bạn bè",
+                subtitle = if (en) "Send 5 track/playlist cards via Music Chat" else "Gửi 5 thẻ bài hát/playlist qua phòng Chat nhạc",
                 icon = "📨",
                 current = chatsWeek.coerceAtMost(5),
                 target = 5,
@@ -232,8 +237,8 @@ object QuestEngine {
             QuestStatus(
                 claimKey = "w:$wKey:artists_20",
                 period = QuestPeriod.WEEKLY,
-                title = "Khám phá 20 nghệ sĩ khác nhau",
-                subtitle = "Mở rộng gu âm nhạc qua 20 nghệ sĩ mới trong tuần",
+                title = if (en) "Explore 20 unique artists" else "Khám phá 20 nghệ sĩ khác nhau",
+                subtitle = if (en) "Broaden your taste across 20 artists this week" else "Mở rộng gu âm nhạc qua 20 nghệ sĩ mới trong tuần",
                 icon = "🌟",
                 current = uniqueArtists.coerceAtMost(20),
                 target = 20,
@@ -253,9 +258,19 @@ data class WhatsNewHighlight(
 
 object AppChangelog {
     val LATEST_HIGHLIGHTS: List<WhatsNewHighlight> = listOf(
-        WhatsNewHighlight("🔥", "Nâng cấp 9 Khung AVT đồ họa AAA + VFX động 60fps", "Toàn bộ 6 khung Cửa hàng (Lửa Minh Giới đầu lâu xanh lam, Hỏa Ngục Tím, Mây Trăng Bạc, Hàm Cá Mập, Hồ Ly Băng Kiếm, Nhật Thực Thủy Mặc) & 3 khung Thần Thoại nâng lên đồ họa sắc nét ngang Discord Nitro kèm lửa bay, mắt đầu lâu phát sáng & chuyển động mượt!"),
-        WhatsNewHighlight("🎵", "Sửa triệt để lỗi lộn lời bài hát sang bài khác", "Siết chặt khớp tên bài, bắt buộc đúng nghệ sĩ & thời lượng (±35s), khoá đồng bộ ID bài hát khi chuyển bài nhanh."),
-        WhatsNewHighlight("☁️", "Đồng bộ tài khoản liền mạch giữa mọi điện thoại", "Đổi máy đăng nhập cùng tài khoản tự khôi phục ngay Khung AVT đang đeo, Hiệu ứng tên, Danh hiệu đã nhận, ví Gem & Nhiệm vụ."),
-        WhatsNewHighlight("🎯", "Nhiệm vụ Ngày/Tuần (30–200 Gem) & 26 Danh hiệu", "Nghe mỗi 10p nhận +30 Gem (tối đa 60p/ngày), thích hồ sơ, gửi Chat nhạc & 3 Siêu Danh Hiệu tặng khung Thần Thoại độc quyền."),
+        WhatsNewHighlight("✨", "Hiệu ứng Thẻ Hồ Sơ kiểu Discord & VFX Hiệu ứng Tên", "Thêm 6 Hiệu ứng Thẻ 60fps liền mạch (Mưa Hoa Anh Đào, Sấm Sét Lôi Đình, Bão Lửa Địa Ngục, Mưa Cyber, Bão Tuyết, Cực Quang) & hạt VFX bay quanh tên người dùng!"),
+        WhatsNewHighlight("🎁", "3 Bộ Combo Độc Quyền + 10 Khung AVT & 10 Danh Hiệu Mới", "Ra mắt 3 Combo trọn bộ (Khung + Hiệu ứng Thẻ + Hiệu ứng Tên VFX) kèm 7 khung AAA độc quyền cho 10 danh hiệu mới — nâng tổng lên 26 khung & 36 danh hiệu."),
+        WhatsNewHighlight("🌀", "Sửa dứt điểm giật reset chu kỳ animation", "Toàn bộ khung AVT, hiệu ứng thẻ & hiệu ứng tên đều lặp 360° toán học liền mạch 100%, không còn khựng khi hết 1 vòng."),
+        WhatsNewHighlight("🌍", "Hỗ trợ đầy đủ Tiếng Anh (Full English)", "Khi chuyển ngôn ngữ sang English, toàn bộ Danh hiệu, Khung AVT, Hiệu ứng Thẻ, Hiệu ứng Tên, Nhiệm vụ & Cửa hàng đều tự đổi sang Tiếng Anh!"),
     )
+
+    val LATEST_HIGHLIGHTS_EN: List<WhatsNewHighlight> = listOf(
+        WhatsNewHighlight("✨", "Discord-Style Profile Card Effects & Name VFX", "Added 6 seamless 60fps Card Effects (Sakura Storm, Thunderstorm Arcs, Inferno Emberstorm, Cyber Rain, Frost Blizzard, Starfall Aurora) plus live particle VFX on animated Name Effects!"),
+        WhatsNewHighlight("🎁", "3 Deluxe Bundles + 10 New AAA Frames & 10 New Titles", "Introducing 3 matching Theme Bundles (Frame + Card VFX + Name VFX) and 7 exclusive AAA frames rewarded from 10 brand-new Titles — now 26 frames & 36 titles total."),
+        WhatsNewHighlight("🌀", "100% Seamless Animation Loops (Zero Reset Hitch)", "Every Avatar Frame, Card Effect, and Name VFX now loops mathematically cleanly with zero jump at cycle end."),
+        WhatsNewHighlight("🌍", "Full English Localization", "Switching to English now translates every Title, Avatar Frame, Profile Card Effect, Name Effect, Quest, Store Bundle, and customization screen!"),
+    )
+
+    fun highlights(lang: AppLanguage): List<WhatsNewHighlight> =
+        if (lang == AppLanguage.EN) LATEST_HIGHLIGHTS_EN else LATEST_HIGHLIGHTS
 }

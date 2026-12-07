@@ -173,3 +173,10 @@ private val EnStrings = AppStrings(
 fun stringsFor(lang: AppLanguage): AppStrings = if (lang == AppLanguage.EN) EnStrings else ViStrings
 
 val LocalStrings = staticCompositionLocalOf { ViStrings }
+
+val LocalAppLanguage = staticCompositionLocalOf { AppLanguage.VI }
+
+@androidx.compose.runtime.Composable
+fun tr(vi: String, en: String): String = if (LocalAppLanguage.current == AppLanguage.EN) en else vi
+
+fun trLang(lang: AppLanguage, vi: String, en: String): String = if (lang == AppLanguage.EN) en else vi

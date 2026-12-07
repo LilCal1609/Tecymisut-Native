@@ -136,6 +136,7 @@ import com.tecymisut.player.model.LandscapePlayerStyle
 import com.tecymisut.player.model.LeaderboardEntry
 import com.tecymisut.player.model.LeaderboardTab
 import com.tecymisut.player.model.MUSIC_CHAT_VIBES
+import com.tecymisut.player.model.musicChatVibes
 import com.tecymisut.player.model.MusicChatMessage
 import com.tecymisut.player.model.MusicPlatform
 import com.tecymisut.player.model.NameEffect
@@ -569,7 +570,7 @@ fun SettingsScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(
-                                            text = style.label,
+                                            text = style.label(LocalAppLanguage.current),
                                             color = if (selected) OledColors.Accent else OledColors.TextPrimary,
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.ExtraBold,
@@ -664,7 +665,7 @@ fun SettingsScreen(
                             }
                         }
 
-                        Text("Kiểu ảnh trên thanh thông báo & đảo động", color = OledColors.TextSecondary, fontSize = 12.sp)
+                        Text(tr("Kiểu ảnh trên thanh thông báo & đảo động", "Notification & Dynamic Island artwork style"), color = OledColors.TextSecondary, fontSize = 12.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                             NotifArtStyle.entries.forEach { st ->
                                 val active = profile.notifArtStyle == st
@@ -677,7 +678,7 @@ fun SettingsScreen(
                                         .padding(vertical = 10.dp, horizontal = 8.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Text(st.label, color = if (active) Color.Black else OledColors.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                    Text(st.label(LocalAppLanguage.current), color = if (active) Color.Black else OledColors.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                                 }
                             }
                         }
@@ -785,10 +786,10 @@ fun SettingsScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.ScreenRotation, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Chế độ xoay ngang (Đĩa & Lyrics)", color = OledColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            Text(tr("Chế độ xoay ngang (Đĩa & Lyrics)", "Landscape Mode (Vinyl & Lyrics)"), color = OledColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                         }
 
-                        Text("Kiểu hiển thị khi xoay ngang", color = OledColors.TextSecondary, fontSize = 12.sp)
+                        Text(tr("Kiểu hiển thị khi xoay ngang", "Landscape display style"), color = OledColors.TextSecondary, fontSize = 12.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                             LandscapePlayerStyle.entries.forEach { st ->
                                 val active = profile.landscapeStyle == st
@@ -801,7 +802,7 @@ fun SettingsScreen(
                                         .padding(vertical = 10.dp, horizontal = 8.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Text(st.label, color = if (active) Color.Black else OledColors.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                    Text(st.label(LocalAppLanguage.current), color = if (active) Color.Black else OledColors.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                                 }
                             }
                         }
@@ -2613,9 +2614,11 @@ private fun MusicChatPickerDialog(
     onDismiss: () -> Unit,
     onPick: (kind: String, title: String, subtitle: String, tracks: List<Track>, vibe: String) -> Unit,
 ) {
+    val lang = LocalAppLanguage.current
+    val vibes = remember(lang) { musicChatVibes(lang) }
     var tab by remember { mutableIntStateOf(0) } // 0=Gần đây, 1=Yêu thích, 2=Playlist, 3=Tuyển tập
-    var selectedVibe by remember { mutableStateOf(MUSIC_CHAT_VIBES.first()) }
-    val tabs = listOf("Gần đây", "Yêu thích", "Playlist", "Tuyển tập")
+    var selectedVibe by remember(lang) { mutableStateOf(vibes.first()) }
+    val tabs = listOf(tr("Gần đây", "Recent"), tr("Yêu thích", "Favorites"), tr("Playlist", "Playlists"), tr("Tuyển tập", "Collections"))
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -2632,9 +2635,9 @@ private fun MusicChatPickerDialog(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Chọn nhạc trong app để gửi", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                Text(tr("Chọn nhạc trong app để gửi", "Pick in-app music to share"), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
                 IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Đóng", tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.Close, contentDescription = tr("Đóng", "Close"), tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
                 }
             }
 
@@ -2643,7 +2646,7 @@ private fun MusicChatPickerDialog(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                MUSIC_CHAT_VIBES.forEach { vibe ->
+                vibes.forEach { vibe ->
                     val sel = selectedVibe == vibe
                     Box(
                         modifier = Modifier
@@ -3126,6 +3129,7 @@ fun ListeningLeaderboardScreen(
             topArtist = topArtist,
             avatarFrame = library.profile.avatarFrame,
             nameEffect = library.profile.nameEffect,
+            profileCardEffect = library.profile.profileCardEffect,
             titleId = myTitleId,
             cardColorHex = library.profile.profileCardColorHex,
         )
@@ -3140,6 +3144,7 @@ fun ListeningLeaderboardScreen(
             cardColorHex = selfEntry.cardColorHex,
             avatarFrame = selfEntry.avatarFrame,
             nameEffect = selfEntry.nameEffect,
+            profileCardEffect = selfEntry.profileCardEffect,
             titleId = selfEntry.titleId,
             totalSeconds = selfEntry.totalSeconds,
             monthSeconds = selfEntry.monthSeconds,
@@ -3227,6 +3232,7 @@ fun ListeningLeaderboardScreen(
             row.copy(
                 avatarFrame = sc.avatarFrame,
                 nameEffect = sc.nameEffect,
+                profileCardEffect = sc.profileCardEffect,
                 titleId = sc.titleId,
                 cardColorHex = sc.cardColorHex,
             )
@@ -3317,16 +3323,18 @@ fun ListeningLeaderboardScreen(
                 IconButton(onClick = onBack) {
                     Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = OledColors.TextPrimary)
                 }
+                val lang = LocalAppLanguage.current
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Bảng xếp hạng nghe nhạc", color = OledColors.TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("Chạm vào bất kỳ thành viên nào để xem hồ sơ & Top 3 nhạc", color = OledColors.TextSecondary, fontSize = 11.sp)
+                    Text(tr("Bảng xếp hạng nghe nhạc", "Listening Leaderboard"), color = OledColors.TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(tr("Chạm vào bất kỳ thành viên nào để xem hồ sơ & Top 3 nhạc", "Tap any member to inspect their profile card & Top 3 music"), color = OledColors.TextSecondary, fontSize = 11.sp)
                 }
                 IconButton(onClick = { reload(activeTab) }) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = "Làm mới", tint = OledColors.Accent)
+                    Icon(Icons.Rounded.Refresh, contentDescription = tr("Làm mới", "Refresh"), tint = OledColors.Accent)
                 }
             }
 
             // 3 tab: Tháng này · Tất cả · Bạn bè
+            val lbLang = LocalAppLanguage.current
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -3345,7 +3353,7 @@ fun ListeningLeaderboardScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = tab.label,
+                            text = tab.label(lbLang),
                             color = if (selected) Color.Black else OledColors.TextPrimary,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
@@ -3369,15 +3377,15 @@ fun ListeningLeaderboardScreen(
                     val chaseText = if (myRankIdx > 0) {
                         val aboveSec = metricSeconds(ranked[myRankIdx - 1])
                         val diffSec = (aboveSec - mySec).coerceAtLeast(60L)
-                        "Còn ${formatListenTotal(diffSec.toInt())} nữa để vượt hạng #$myRankIdx"
+                        tr("Còn ${formatListenTotal(diffSec.toInt(), lbLang)} nữa để vượt hạng #$myRankIdx", "${formatListenTotal(diffSec.toInt(), lbLang)} more to pass #$myRankIdx")
                     } else if (myRankIdx == 0 && ranked.size > 1) {
-                        "Bạn đang dẫn đầu bảng xếp hạng!"
+                        tr("Bạn đang dẫn đầu bảng xếp hạng!", "You are #1 on the leaderboard!")
                     } else if (session == null) {
-                        "Đăng nhập Google để ghi danh lên BXH cộng đồng"
+                        tr("Đăng nhập Google để ghi danh lên BXH cộng đồng", "Sign in with Google to join the community leaderboard")
                     } else {
-                        "Tiếp tục nghe nhạc để nâng cao thứ hạng của bạn"
+                        tr("Tiếp tục nghe nhạc để nâng cao thứ hạng của bạn", "Keep listening to climb higher!")
                     }
-                    Row(
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(20.dp))
@@ -3387,34 +3395,38 @@ fun ListeningLeaderboardScreen(
                                 )
                             )
                             .border(1.dp, OledColors.Accent.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
-                            .clickable { openEntryProfile(selfEntry) }
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                            .clickable { openEntryProfile(selfEntry) },
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(OledColors.Accent.copy(alpha = 0.18f)),
-                            contentAlignment = Alignment.Center,
+                        ProfileCardEffectOverlay(effect = selfEntry.profileCardEffect, modifier = Modifier.matchParentSize())
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(rankLabel, color = OledColors.Accent, fontSize = 18.sp, fontWeight = FontWeight.Black)
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            StyledProfileName(
-                                text = "${selfEntry.displayName} (Bạn)",
-                                effect = selfEntry.nameEffect,
-                                fontSize = 15.sp,
-                            )
-                            if (myTitle != null) {
-                                ProfileTitleBadge(title = myTitle, compact = true)
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(OledColors.Accent.copy(alpha = 0.18f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(rankLabel, color = OledColors.Accent, fontSize = 18.sp, fontWeight = FontWeight.Black)
                             }
-                            Text(chaseText, color = OledColors.TextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(formatListenTotal(mySec.toInt()), color = OledColors.Accent, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
-                            Text("${selfEntry.totalPlays} lượt", color = OledColors.TextSecondary, fontSize = 11.sp)
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                StyledProfileName(
+                                    text = "${selfEntry.displayName} (${tr("Bạn", "You")})",
+                                    effect = selfEntry.nameEffect,
+                                    fontSize = 15.sp,
+                                )
+                                if (myTitle != null) {
+                                    ProfileTitleBadge(title = myTitle, compact = true)
+                                }
+                                Text(chaseText, color = OledColors.TextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(formatListenTotal(mySec.toInt(), lbLang), color = OledColors.Accent, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                                Text("${selfEntry.totalPlays} ${tr("lượt", "plays")}", color = OledColors.TextSecondary, fontSize = 11.sp)
+                            }
                         }
                     }
                 }
@@ -3538,7 +3550,7 @@ fun ListeningLeaderboardScreen(
                             Spacer(Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 StyledProfileName(
-                                    text = if (isMe) "${entry.displayName} (Bạn)" else entry.displayName,
+                                    text = if (isMe) "${entry.displayName} (${tr("Bạn", "You")})" else entry.displayName,
                                     effect = entry.nameEffect,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
@@ -3547,10 +3559,10 @@ fun ListeningLeaderboardScreen(
                                     ProfileTitleBadge(title = entryTitle, compact = true)
                                 }
                                 val sub = if (entry.totalSeconds == 0L && entry.totalPlays == 0) {
-                                    "Chưa đồng bộ thời lượng"
+                                    tr("Chưa đồng bộ thời lượng", "Not synced yet")
                                 } else {
                                     buildString {
-                                        append("${entry.totalPlays} lượt")
+                                        append("${entry.totalPlays} ${tr("lượt", "plays")}")
                                         if (!entry.topArtist.isNullOrBlank()) append(" · ${entry.topArtist}")
                                     }
                                 }
@@ -3559,14 +3571,14 @@ fun ListeningLeaderboardScreen(
                             Column(horizontalAlignment = Alignment.End) {
                                 val sec = metricSeconds(entry)
                                 Text(
-                                    text = if (sec == 0L && entry.totalPlays == 0) "—" else formatListenTotal(sec.toInt()),
+                                    text = if (sec == 0L && entry.totalPlays == 0) "—" else formatListenTotal(sec.toInt(), lbLang),
                                     color = if (idx < 3 || isMe) OledColors.Accent else OledColors.TextPrimary,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                 )
                                 if (session != null && !isMe && !isFriend) {
                                     Text(
-                                        text = "+ Kết bạn",
+                                        text = tr("+ Kết bạn", "+ Add"),
                                         color = OledColors.Accent,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
@@ -3651,7 +3663,7 @@ private fun LeaderboardPodiumSlot(
             )
         } else {
             Text(
-                text = "Trống",
+                text = tr("Trống", "Empty"),
                 color = OledColors.TextSecondary,
                 fontSize = if (elevated) 13.sp else 12.sp,
                 fontWeight = FontWeight.Bold,
@@ -3663,6 +3675,7 @@ private fun LeaderboardPodiumSlot(
             ProfileTitleBadge(title = title, compact = true)
         }
         // Bục kính 3D bậc thang theo hạng 1 / 2 / 3
+        val podLang = LocalAppLanguage.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -3675,7 +3688,7 @@ private fun LeaderboardPodiumSlot(
         ) {
             Text("#$rank", color = medalColor, fontSize = if (elevated) 15.sp else 12.5.sp, fontWeight = FontWeight.Black)
             Text(
-                text = if (entry != null) formatListenTotal(seconds.toInt()) else "—",
+                text = if (entry != null) formatListenTotal(seconds.toInt(), podLang) else "—",
                 color = Color.White,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.ExtraBold,

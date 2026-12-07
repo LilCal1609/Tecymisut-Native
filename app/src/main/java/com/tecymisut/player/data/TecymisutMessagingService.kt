@@ -84,37 +84,48 @@ class TecymisutMessagingService : FirebaseMessagingService() {
 
         /** Gửi thông báo hệ thống khi người dùng vừa đạt điều kiện mở danh hiệu mới (nhắc vào mục Danh hiệu để nhận). */
         @SuppressLint("MissingPermission")
-        fun notifyNewTitles(context: android.content.Context, titles: List<com.tecymisut.player.model.ProfileTitle>) {
+        fun notifyNewTitles(
+            context: android.content.Context,
+            titles: List<com.tecymisut.player.model.ProfileTitle>,
+            lang: com.tecymisut.player.model.AppLanguage = com.tecymisut.player.model.AppLanguage.VI,
+        ) {
             if (titles.isEmpty()) return
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
             ) {
                 return
             }
+            val en = lang == com.tecymisut.player.model.AppLanguage.EN
             val nm = context.getSystemService(NotificationManager::class.java)
             if (nm != null && nm.getNotificationChannel(TITLE_CHANNEL_ID) == null) {
                 nm.createNotificationChannel(
                     NotificationChannel(
                         TITLE_CHANNEL_ID,
-                        "Danh hiệu & Thành tích",
+                        if (en) "Titles & Achievements" else "Danh hiệu & Thành tích",
                         NotificationManager.IMPORTANCE_DEFAULT,
                     ).apply {
-                        description = "Thông báo khi đạt danh hiệu mới trên Tecymisut"
+                        description = if (en) "Alerts when you unlock a new Tecymisut title" else "Thông báo khi đạt danh hiệu mới trên Tecymisut"
                     }
                 )
             }
             val first = titles.first()
             val totalGems = titles.sumOf { it.gemReward }
             val heading = if (titles.size == 1) {
-                "🏆 Mở khoá danh hiệu: ${first.icon} ${first.badge}"
+                if (en) "🏆 Title Unlocked: ${first.icon} ${first.badge(lang)}"
+                else "🏆 Mở khoá danh hiệu: ${first.icon} ${first.badge(lang)}"
             } else {
-                "🏆 Đạt ${titles.size} danh hiệu mới (+$totalGems Gem)!"
+                if (en) "🏆 ${titles.size} New Titles Unlocked (+$totalGems Gems)!"
+                else "🏆 Đạt ${titles.size} danh hiệu mới (+$totalGems Gem)!"
             }
             val body = if (titles.size == 1) {
-                val frameNote = first.rewardFrame?.let { " + khung ${it.label}" }.orEmpty()
-                "Vào Hồ sơ → Tùy chỉnh → Danh hiệu để nhận (+${first.gemReward} Gem$frameNote)!"
+                val frameNote = first.rewardFrame?.let {
+                    if (en) " + ${it.label(lang)} Frame" else " + khung ${it.label(lang)}"
+                }.orEmpty()
+                if (en) "Open Profile → Customize → Titles to claim (+${first.gemReward} Gems$frameNote)!"
+                else "Vào Hồ sơ → Tùy chỉnh → Danh hiệu để nhận (+${first.gemReward} Gem$frameNote)!"
             } else {
-                "Bao gồm ${first.badge} và ${titles.size - 1} danh hiệu khác. Vào mục Danh hiệu để nhận ngay!"
+                if (en) "Includes ${first.badge(lang)} and ${titles.size - 1} more. Open Titles to claim now!"
+                else "Bao gồm ${first.badge(lang)} và ${titles.size - 1} danh hiệu khác. Vào mục Danh hiệu để nhận ngay!"
             }
             val intent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP

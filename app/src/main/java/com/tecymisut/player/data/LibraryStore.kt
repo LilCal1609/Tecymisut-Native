@@ -7,11 +7,13 @@ import com.tecymisut.player.model.ArtistStat
 import com.tecymisut.player.model.AudioLabSettings
 import com.tecymisut.player.model.AvatarFrame
 import com.tecymisut.player.model.ClockStyle
+import com.tecymisut.player.model.CosmeticCombo
 import com.tecymisut.player.model.LandscapePlayerStyle
 import com.tecymisut.player.model.LinkedCollection
 import com.tecymisut.player.model.ListenEvent
 import com.tecymisut.player.model.NameEffect
 import com.tecymisut.player.model.NotifArtStyle
+import com.tecymisut.player.model.ProfileCardEffect
 import com.tecymisut.player.model.ProfileEconomy
 import com.tecymisut.player.model.ProfileTitle
 import com.tecymisut.player.model.PublicProfileShowcase
@@ -243,6 +245,29 @@ class LibraryStore(private val context: Context) {
         commit(cur.copy(profile = cur.profile.copy(nameEffect = effect, profileUpdatedAtMs = System.currentTimeMillis())), urgent = true)
     }
 
+    fun updateProfileCardEffect(effect: ProfileCardEffect) {
+        val cur = _state.value
+        if (cur.profile.profileCardEffect == effect) return
+        commit(cur.copy(profile = cur.profile.copy(profileCardEffect = effect, profileUpdatedAtMs = System.currentTimeMillis())), urgent = true)
+    }
+
+    fun equipCombo(combo: CosmeticCombo) {
+        val cur = _state.value
+        val eco = cur.profile.economy
+        if (!combo.isFullyOwned(eco)) return
+        commit(
+            cur.copy(
+                profile = cur.profile.copy(
+                    avatarFrame = combo.frame,
+                    profileCardEffect = combo.cardEffect,
+                    nameEffect = combo.nameEffect,
+                    profileUpdatedAtMs = System.currentTimeMillis(),
+                )
+            ),
+            urgent = true,
+        )
+    }
+
     fun updateSelectedTitle(titleId: String?) {
         val cur = _state.value
         if (cur.profile.selectedTitleId == titleId) return
@@ -313,12 +338,13 @@ class LibraryStore(private val context: Context) {
     fun purchaseFrame(frame: AvatarFrame): Result<Unit> {
         val cur = _state.value
         val eco = cur.profile.economy
+        val en = cur.profile.language == AppLanguage.EN
         if (frame.name in eco.ownedFrames) {
             updateAvatarFrame(frame)
             return Result.success(Unit)
         }
-        if (frame.gemPrice <= 0) return Result.failure(IllegalStateException("Khung này không bán trong Cửa hàng"))
-        if (eco.gems < frame.gemPrice) return Result.failure(IllegalStateException("Cần thêm ${frame.gemPrice - eco.gems} Gem để mua khung này"))
+        if (frame.gemPrice <= 0) return Result.failure(IllegalStateException(if (en) "This frame is not sold in the Store" else "Khung này không bán trong Cửa hàng"))
+        if (eco.gems < frame.gemPrice) return Result.failure(IllegalStateException(if (en) "Need ${frame.gemPrice - eco.gems} more Gems" else "Cần thêm ${frame.gemPrice - eco.gems} Gem để mua khung này"))
         val now = System.currentTimeMillis()
         commit(
             cur.copy(
@@ -340,12 +366,13 @@ class LibraryStore(private val context: Context) {
     fun purchaseNameEffect(effect: NameEffect): Result<Unit> {
         val cur = _state.value
         val eco = cur.profile.economy
+        val en = cur.profile.language == AppLanguage.EN
         if (effect.name in eco.ownedNameEffects) {
             updateNameEffect(effect)
             return Result.success(Unit)
         }
-        if (effect.gemPrice <= 0) return Result.failure(IllegalStateException("Hiệu ứng này không bán trong Cửa hàng"))
-        if (eco.gems < effect.gemPrice) return Result.failure(IllegalStateException("Cần thêm ${effect.gemPrice - eco.gems} Gem để mua hiệu ứng này"))
+        if (effect.gemPrice <= 0) return Result.failure(IllegalStateException(if (en) "This effect is not sold in the Store" else "Hiệu ứng này không bán trong Cửa hàng"))
+        if (eco.gems < effect.gemPrice) return Result.failure(IllegalStateException(if (en) "Need ${effect.gemPrice - eco.gems} more Gems" else "Cần thêm ${effect.gemPrice - eco.gems} Gem để mua hiệu ứng này"))
         val now = System.currentTimeMillis()
         commit(
             cur.copy(
@@ -355,6 +382,66 @@ class LibraryStore(private val context: Context) {
                     economy = eco.copy(
                         gems = eco.gems - effect.gemPrice,
                         ownedNameEffects = eco.ownedNameEffects + effect.name,
+                        updatedAtMs = now,
+                    ),
+                )
+            ),
+            urgent = true,
+        )
+        return Result.success(Unit)
+    }
+
+    fun purchaseCardEffect(effect: ProfileCardEffect): Result<Unit> {
+        val cur = _state.value
+        val eco = cur.profile.economy
+        val en = cur.profile.language == AppLanguage.EN
+        if (effect == ProfileCardEffect.NONE || effect.name in eco.ownedCardEffects) {
+            updateProfileCardEffect(effect)
+            return Result.success(Unit)
+        }
+        if (effect.gemPrice <= 0) return Result.failure(IllegalStateException(if (en) "This card effect is not sold in the Store" else "Hiệu ứng thẻ này không bán trong Cửa hàng"))
+        if (eco.gems < effect.gemPrice) return Result.failure(IllegalStateException(if (en) "Need ${effect.gemPrice - eco.gems} more Gems" else "Cần thêm ${effect.gemPrice - eco.gems} Gem để mua hiệu ứng thẻ này"))
+        val now = System.currentTimeMillis()
+        commit(
+            cur.copy(
+                profile = cur.profile.copy(
+                    profileCardEffect = effect,
+                    profileUpdatedAtMs = now,
+                    economy = eco.copy(
+                        gems = eco.gems - effect.gemPrice,
+                        ownedCardEffects = eco.ownedCardEffects + effect.name,
+                        updatedAtMs = now,
+                    ),
+                )
+            ),
+            urgent = true,
+        )
+        return Result.success(Unit)
+    }
+
+    fun purchaseCombo(combo: CosmeticCombo): Result<Unit> {
+        val cur = _state.value
+        val eco = cur.profile.economy
+        val en = cur.profile.language == AppLanguage.EN
+        if (combo.isFullyOwned(eco)) {
+            equipCombo(combo)
+            return Result.success(Unit)
+        }
+        val cost = combo.effectivePrice(eco)
+        if (eco.gems < cost) return Result.failure(IllegalStateException(if (en) "Need ${cost - eco.gems} more Gems for this bundle" else "Cần thêm ${cost - eco.gems} Gem để mua bộ Combo này"))
+        val now = System.currentTimeMillis()
+        commit(
+            cur.copy(
+                profile = cur.profile.copy(
+                    avatarFrame = combo.frame,
+                    profileCardEffect = combo.cardEffect,
+                    nameEffect = combo.nameEffect,
+                    profileUpdatedAtMs = now,
+                    economy = eco.copy(
+                        gems = (eco.gems - cost).coerceAtLeast(0),
+                        ownedFrames = eco.ownedFrames + combo.frame.name,
+                        ownedCardEffects = eco.ownedCardEffects + combo.cardEffect.name,
+                        ownedNameEffects = eco.ownedNameEffects + combo.nameEffect.name,
                         updatedAtMs = now,
                     ),
                 )
@@ -637,6 +724,7 @@ class LibraryStore(private val context: Context) {
         val eco = showcase.economy ?: ProfileEconomy(
             ownedFrames = if (showcase.avatarFrame != AvatarFrame.NONE) setOf(showcase.avatarFrame.name) else emptySet(),
             ownedNameEffects = if (showcase.nameEffect != NameEffect.DEFAULT) setOf(showcase.nameEffect.name) else emptySet(),
+            ownedCardEffects = if (showcase.profileCardEffect != ProfileCardEffect.NONE) setOf(showcase.profileCardEffect.name) else emptySet(),
             claimedTitleIds = setOfNotNull(showcase.titleId),
             notifiedTitleIds = setOfNotNull(showcase.titleId),
         )
@@ -647,6 +735,7 @@ class LibraryStore(private val context: Context) {
                 profileCardColorHex = showcase.cardColorHex,
                 avatarFrame = showcase.avatarFrame,
                 nameEffect = showcase.nameEffect,
+                profileCardEffect = showcase.profileCardEffect,
                 selectedTitleId = showcase.titleId,
                 profileUpdatedAtMs = showcase.profileUpdatedAtMs,
                 economy = eco,
@@ -718,6 +807,7 @@ class LibraryStore(private val context: Context) {
             val cloudHasAnyIdentity = cp.profileUpdatedAtMs > 0L ||
                 cp.avatarFrame != AvatarFrame.NONE ||
                 cp.nameEffect != NameEffect.DEFAULT ||
+                cp.profileCardEffect != ProfileCardEffect.NONE ||
                 cp.profileCardColorHex != 0xFF142E27 ||
                 (!cp.selectedTitleId.isNullOrBlank() && cp.selectedTitleId != ProfileTitle.NEWBIE.id)
             val cloudProfileNewer = cp.profileUpdatedAtMs > lp.profileUpdatedAtMs ||
@@ -766,6 +856,11 @@ class LibraryStore(private val context: Context) {
                 lp.nameEffect == NameEffect.DEFAULT && cp.nameEffect != NameEffect.DEFAULT -> cp.nameEffect
                 else -> lp.nameEffect
             }
+            val mergedCardEffect = when {
+                cloudProfileNewer -> cp.profileCardEffect
+                lp.profileCardEffect == ProfileCardEffect.NONE && cp.profileCardEffect != ProfileCardEffect.NONE -> cp.profileCardEffect
+                else -> lp.profileCardEffect
+            }
             val mergedSelectedTitle = when {
                 cloudProfileNewer -> cp.selectedTitleId
                 (lp.selectedTitleId.isNullOrBlank() || lp.selectedTitleId == ProfileTitle.NEWBIE.id) &&
@@ -778,6 +873,7 @@ class LibraryStore(private val context: Context) {
             val ce = cp.economy
             val mergedOwnedFrames = le.ownedFrames + ce.ownedFrames
             val mergedOwnedEffects = le.ownedNameEffects + ce.ownedNameEffects
+            val mergedOwnedCardEffects = le.ownedCardEffects + ce.ownedCardEffects
             val mergedClaimedTitles = le.claimedTitleIds + ce.claimedTitleIds
             val mergedNotifiedTitles = le.notifiedTitleIds + ce.notifiedTitleIds + mergedClaimedTitles
             val mergedClaimedQuests = (le.claimedQuestKeys + ce.claimedQuestKeys).toList().takeLast(200).toSet()
@@ -848,12 +944,14 @@ class LibraryStore(private val context: Context) {
                     profileCardColorHex = mergedCardColor,
                     avatarFrame = mergedFrame,
                     nameEffect = mergedNameEffect,
+                    profileCardEffect = mergedCardEffect,
                     selectedTitleId = mergedSelectedTitle,
                     profileUpdatedAtMs = maxOf(lp.profileUpdatedAtMs, cp.profileUpdatedAtMs),
                     economy = ProfileEconomy(
                         gems = mergedGems,
                         ownedFrames = mergedOwnedFrames,
                         ownedNameEffects = mergedOwnedEffects,
+                        ownedCardEffects = mergedOwnedCardEffects,
                         claimedTitleIds = mergedClaimedTitles,
                         notifiedTitleIds = mergedNotifiedTitles,
                         claimedQuestKeys = mergedClaimedQuests,
@@ -880,6 +978,7 @@ class LibraryStore(private val context: Context) {
             .put("gems", eco.gems)
             .put("ownedFrames", JSONArray(eco.ownedFrames.toList()))
             .put("ownedNameEffects", JSONArray(eco.ownedNameEffects.toList()))
+            .put("ownedCardEffects", JSONArray(eco.ownedCardEffects.toList()))
             .put("claimedTitleIds", JSONArray(eco.claimedTitleIds.toList()))
             .put("notifiedTitleIds", JSONArray(eco.notifiedTitleIds.toList()))
             .put("claimedQuestKeys", JSONArray(eco.claimedQuestKeys.toList()))
@@ -902,6 +1001,7 @@ class LibraryStore(private val context: Context) {
                 gems = ecoObj.optInt("gems", 0).coerceAtLeast(0),
                 ownedFrames = decodeStringsStatic(ecoObj.optJSONArray("ownedFrames")).toSet(),
                 ownedNameEffects = decodeStringsStatic(ecoObj.optJSONArray("ownedNameEffects")).toSet(),
+                ownedCardEffects = decodeStringsStatic(ecoObj.optJSONArray("ownedCardEffects")).toSet(),
                 claimedTitleIds = decodeStringsStatic(ecoObj.optJSONArray("claimedTitleIds")).toSet(),
                 notifiedTitleIds = decodeStringsStatic(ecoObj.optJSONArray("notifiedTitleIds")).toSet(),
                 claimedQuestKeys = decodeStringsStatic(ecoObj.optJSONArray("claimedQuestKeys")).toSet(),
@@ -994,6 +1094,7 @@ class LibraryStore(private val context: Context) {
                 .put("profileCardColorHex", snapshot.profile.profileCardColorHex)
                 .put("avatarFrame", snapshot.profile.avatarFrame.name)
                 .put("nameEffect", snapshot.profile.nameEffect.name)
+                .put("profileCardEffect", snapshot.profile.profileCardEffect.name)
                 .put("selectedTitleId", snapshot.profile.selectedTitleId ?: JSONObject.NULL)
                 .put("profileUpdatedAtMs", snapshot.profile.profileUpdatedAtMs)
                 .put("economy", ecoJson)
@@ -1043,6 +1144,7 @@ class LibraryStore(private val context: Context) {
                 val landStyle = runCatching { LandscapePlayerStyle.valueOf(profObj.optString("landscapeStyle")) }.getOrDefault(LandscapePlayerStyle.STANDARD)
                 val avatarFrame = runCatching { AvatarFrame.valueOf(profObj.optString("avatarFrame")) }.getOrDefault(AvatarFrame.NONE)
                 val nameEffect = runCatching { NameEffect.valueOf(profObj.optString("nameEffect")) }.getOrDefault(NameEffect.DEFAULT)
+                val cardEffect = runCatching { ProfileCardEffect.valueOf(profObj.optString("profileCardEffect")) }.getOrDefault(ProfileCardEffect.NONE)
                 val selectedTitleId = profObj.optString("selectedTitleId").takeIf { it.isNotBlank() && it != "null" }
                     ?: if (profObj.has("selectedTitleId")) null else ProfileTitle.NEWBIE.id
                 val labObj = profObj.optJSONObject("audioLab")
@@ -1082,6 +1184,7 @@ class LibraryStore(private val context: Context) {
                     profileCardColorHex = profObj.optLong("profileCardColorHex", 0xFF142E27),
                     avatarFrame = avatarFrame,
                     nameEffect = nameEffect,
+                    profileCardEffect = cardEffect,
                     selectedTitleId = selectedTitleId,
                     profileUpdatedAtMs = profObj.optLong("profileUpdatedAtMs", 0L).coerceAtLeast(0L),
                     economy = eco,

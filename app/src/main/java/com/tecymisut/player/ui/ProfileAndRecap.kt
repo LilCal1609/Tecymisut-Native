@@ -149,11 +149,14 @@ import com.tecymisut.player.data.SecurityManager
 import com.tecymisut.player.data.SyncStatus
 import com.tecymisut.player.data.UpdateUiState
 import com.tecymisut.player.data.YouTubeSyncState
+import com.tecymisut.player.model.AppLanguage
 import com.tecymisut.player.model.AvatarFrame
 import com.tecymisut.player.model.CosmeticRarity
 import com.tecymisut.player.model.GENRE_LIST
 import com.tecymisut.player.model.NameEffect
+import com.tecymisut.player.model.NameVfxStyle
 import com.tecymisut.player.model.PROFILE_CARD_PALETTE
+import com.tecymisut.player.model.ProfileCardEffect
 import com.tecymisut.player.model.ProfileCosmetics
 import com.tecymisut.player.model.ProfileTitle
 import com.tecymisut.player.model.PublicProfileShowcase
@@ -198,6 +201,17 @@ private fun AvatarFrame.artworkResId(): Int? = when (this) {
     AvatarFrame.CHRONO_MASTER -> R.drawable.frame_chrono_master
     AvatarFrame.SOUL_SYMPHONY -> R.drawable.frame_soul_symphony
     AvatarFrame.ARCANE_MAESTRO -> R.drawable.frame_arcane_maestro
+    // 3 Combo frames + 7 Title-exclusive frames
+    AvatarFrame.SAKURA_SHRINE -> R.drawable.frame_sakura_shrine
+    AvatarFrame.THUNDER_GOD -> R.drawable.frame_thunder_god
+    AvatarFrame.ABYSSAL_DEMON -> R.drawable.frame_abyssal_demon
+    AvatarFrame.PHANTOM_REAPER -> R.drawable.frame_phantom_reaper
+    AvatarFrame.SOLAR_PHOENIX -> R.drawable.frame_solar_phoenix
+    AvatarFrame.CRYSTAL_PRISM -> R.drawable.frame_crystal_prism
+    AvatarFrame.COSMIC_NEBULA -> R.drawable.frame_cosmic_nebula
+    AvatarFrame.ROYAL_DRAGON -> R.drawable.frame_royal_dragon
+    AvatarFrame.BLOOD_MOON -> R.drawable.frame_blood_moon
+    AvatarFrame.CYBER_MECHA -> R.drawable.frame_cyber_mecha
     else -> null
 }
 
@@ -205,8 +219,12 @@ private fun AvatarFrame.innerAvatarScale(): Float = when (this) {
     AvatarFrame.SHARK_FANG -> 0.62f
     AvatarFrame.INK_ECLIPSE, AvatarFrame.CHRONO_MASTER -> 0.58f
     AvatarFrame.ARCANE_MAESTRO -> 0.54f
+    AvatarFrame.THUNDER_GOD, AvatarFrame.ROYAL_DRAGON -> 0.58f
     AvatarFrame.HADES_FLAME, AvatarFrame.HELLFIRE_VORTEX, AvatarFrame.MOONLIGHT_CLOUD,
-    AvatarFrame.FROST_KITSUNE, AvatarFrame.SOUL_SYMPHONY -> 0.65f
+    AvatarFrame.FROST_KITSUNE, AvatarFrame.SOUL_SYMPHONY,
+    AvatarFrame.SAKURA_SHRINE, AvatarFrame.ABYSSAL_DEMON, AvatarFrame.PHANTOM_REAPER,
+    AvatarFrame.SOLAR_PHOENIX, AvatarFrame.CRYSTAL_PRISM, AvatarFrame.COSMIC_NEBULA,
+    AvatarFrame.BLOOD_MOON, AvatarFrame.CYBER_MECHA -> 0.64f
     else -> 0.80f
 }
 
@@ -236,6 +254,7 @@ fun AvatarCircle(
         else -> (size * 0.115f).coerceIn(4.dp, 10.dp)
     }
 
+    // Chu kỳ phase [0..1) tuyến tính — MỌI góc quay dùng bội SỐ NGUYÊN của 360° & MỌI hạt dùng sin(t*PI) nên lặp 100% liền mạch không bao giờ giật reset!
     val phase = if (hasFrame && frame.animated && !lowSpec) {
         val inf = rememberInfiniteTransition(label = "avatarFrameAnim")
         inf.animateFloat(
@@ -244,12 +263,16 @@ fun AvatarCircle(
             animationSpec = infiniteRepeatable(
                 animation = tween(
                     durationMillis = when (frame) {
-                        AvatarFrame.HELLFIRE_VORTEX -> 4200
-                        AvatarFrame.HADES_FLAME -> 2800
-                        AvatarFrame.INK_ECLIPSE, AvatarFrame.SOUL_SYMPHONY -> 5400
-                        AvatarFrame.SHARK_FANG -> 2400
-                        AvatarFrame.ARCANE_MAESTRO, AvatarFrame.CHRONO_MASTER -> 7000
-                        else -> 5200
+                        AvatarFrame.HELLFIRE_VORTEX -> 5200
+                        AvatarFrame.HADES_FLAME, AvatarFrame.ABYSSAL_DEMON, AvatarFrame.PHANTOM_REAPER -> 3400
+                        AvatarFrame.INK_ECLIPSE -> 6400
+                        AvatarFrame.SOUL_SYMPHONY -> 7600
+                        AvatarFrame.SHARK_FANG -> 2600
+                        AvatarFrame.ARCANE_MAESTRO -> 12000
+                        AvatarFrame.CHRONO_MASTER -> 8400
+                        AvatarFrame.THUNDER_GOD, AvatarFrame.CYBER_MECHA -> 4200
+                        AvatarFrame.COSMIC_NEBULA -> 9000
+                        else -> 5400
                     },
                     easing = LinearEasing,
                 ),
@@ -260,7 +283,8 @@ fun AvatarCircle(
     } else 0f
 
     val angle = phase * 360f
-    val wave = sin(phase * 2f * PI.toFloat())
+    val twoPi = 2f * PI.toFloat()
+    val wave = sin(phase * twoPi)
     val pulse = 0.5f + 0.5f * wave
     val fastPulse = 0.5f + 0.5f * sin(phase * 4f * PI.toFloat())
 
@@ -337,11 +361,17 @@ fun AvatarCircle(
             }
         }
 
-        // 9 khung nghệ thuật WebP trong suốt sắc nét + chuyển động sống động 60fps
+        // 19 khung nghệ thuật WebP trong suốt sắc nét + chuyển động liền mạch 60fps
         if (artRes != null) {
             val artPainter = painterResource(id = artRes)
-            // Lớp ánh lửa/hào quang mờ thứ 2 phập phồng cho các khung lửa & thiên hà
-            if (!lowSpec && (frame == AvatarFrame.HADES_FLAME || frame == AvatarFrame.HELLFIRE_VORTEX || frame == AvatarFrame.SOUL_SYMPHONY)) {
+            val hasAuraEcho = frame == AvatarFrame.HADES_FLAME ||
+                frame == AvatarFrame.HELLFIRE_VORTEX ||
+                frame == AvatarFrame.SOUL_SYMPHONY ||
+                frame == AvatarFrame.ABYSSAL_DEMON ||
+                frame == AvatarFrame.PHANTOM_REAPER ||
+                frame == AvatarFrame.THUNDER_GOD ||
+                frame == AvatarFrame.SOLAR_PHOENIX
+            if (!lowSpec && hasAuraEcho) {
                 Image(
                     painter = artPainter,
                     contentDescription = null,
@@ -349,14 +379,13 @@ fun AvatarCircle(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            val s = 1.035f + 0.03f * fastPulse
+                            val s = 1.032f + 0.028f * fastPulse
                             scaleX = s
                             scaleY = s
-                            alpha = 0.26f + 0.22f * pulse
+                            alpha = 0.24f + 0.20f * pulse
                             rotationZ = when (frame) {
-                                AvatarFrame.HELLFIRE_VORTEX -> -angle * 0.5f
-                                AvatarFrame.SOUL_SYMPHONY -> -angle * 0.35f
-                                else -> wave * 2.2f
+                                AvatarFrame.HELLFIRE_VORTEX, AvatarFrame.SOUL_SYMPHONY -> -angle // Bội nguyên 360° -> không giật!
+                                else -> wave * 2.0f
                             }
                         },
                 )
@@ -370,44 +399,40 @@ fun AvatarCircle(
                     .graphicsLayer {
                         if (!lowSpec) {
                             when (frame) {
-                                AvatarFrame.HELLFIRE_VORTEX -> {
-                                    rotationZ = angle
-                                    val s = 1f + 0.025f * pulse
-                                    scaleX = s; scaleY = s
-                                }
-                                AvatarFrame.INK_ECLIPSE -> {
-                                    rotationZ = angle
-                                }
-                                AvatarFrame.SOUL_SYMPHONY -> {
-                                    rotationZ = angle * 0.75f
-                                    val s = 1f + 0.02f * pulse
-                                    scaleX = s; scaleY = s
-                                }
+                                AvatarFrame.HELLFIRE_VORTEX,
+                                AvatarFrame.INK_ECLIPSE,
+                                AvatarFrame.SOUL_SYMPHONY,
                                 AvatarFrame.ARCANE_MAESTRO -> {
-                                    rotationZ = angle * 0.5f
+                                    // Đúng 1 vòng 360° mỗi chu kỳ -> liền mạch tuyệt đối!
+                                    rotationZ = angle
+                                    if (frame != AvatarFrame.INK_ECLIPSE && frame != AvatarFrame.ARCANE_MAESTRO) {
+                                        val s = 1f + 0.02f * pulse
+                                        scaleX = s; scaleY = s
+                                    }
                                 }
-                                AvatarFrame.HADES_FLAME -> {
-                                    val s = 1f + 0.03f * pulse
+                                AvatarFrame.HADES_FLAME, AvatarFrame.ABYSSAL_DEMON, AvatarFrame.PHANTOM_REAPER -> {
+                                    val s = 1f + 0.028f * pulse
                                     scaleX = s; scaleY = s
-                                    rotationZ = wave * 1.6f
+                                    rotationZ = wave * 1.5f
                                 }
                                 AvatarFrame.SHARK_FANG -> {
-                                    // Nhịp cắn nhẹ kiểu hàm cá mập
-                                    scaleY = 1.015f - 0.045f * fastPulse
-                                    scaleX = 0.995f + 0.025f * fastPulse
+                                    scaleY = 1.015f - 0.042f * fastPulse
+                                    scaleX = 0.995f + 0.024f * fastPulse
                                 }
-                                AvatarFrame.MOONLIGHT_CLOUD -> {
-                                    translationY = wave * 2.2f
-                                    val s = 1f + 0.018f * pulse
+                                AvatarFrame.MOONLIGHT_CLOUD, AvatarFrame.SAKURA_SHRINE -> {
+                                    translationY = wave * 2.0f
+                                    val s = 1f + 0.016f * pulse
                                     scaleX = s; scaleY = s
                                 }
-                                AvatarFrame.FROST_KITSUNE -> {
-                                    rotationZ = wave * 2.6f
+                                AvatarFrame.FROST_KITSUNE, AvatarFrame.SOLAR_PHOENIX, AvatarFrame.ROYAL_DRAGON -> {
+                                    rotationZ = wave * 2.2f
                                     val s = 1f + 0.02f * pulse
                                     scaleX = s; scaleY = s
                                 }
-                                AvatarFrame.CHRONO_MASTER -> {
-                                    val s = 1f + 0.018f * pulse
+                                AvatarFrame.THUNDER_GOD, AvatarFrame.CYBER_MECHA,
+                                AvatarFrame.CRYSTAL_PRISM, AvatarFrame.COSMIC_NEBULA,
+                                AvatarFrame.BLOOD_MOON, AvatarFrame.CHRONO_MASTER -> {
+                                    val s = 1f + 0.02f * pulse
                                     scaleX = s; scaleY = s
                                 }
                                 else -> Unit
@@ -417,7 +442,7 @@ fun AvatarCircle(
             )
         }
 
-        // Lớp VFX hạt động 60fps (lửa bay, mắt đầu lâu phát sáng, sao lấp lánh, sóng nhạc, cánh hoa...)
+        // Lớp VFX hạt động 60fps liền mạch tuyệt đối (mọi hạt fade-in/out bằng sin(t*PI))
         if (hasFrame) {
             ComposeCanvas(modifier = Modifier.fillMaxSize()) {
                 val dim = this.size.minDimension
@@ -427,7 +452,7 @@ fun AvatarCircle(
                 val sw = (dim * 0.055f).coerceIn(2.6f, 7.5f)
 
                 when (frame) {
-                    // --- 6 KHUNG CŨ (GIỮ NGUYÊN HOẠ TIẾT) ---
+                    // --- 6 KHUNG CŨ (GIỮ NGUYÊN HOẠ TIẾT, ĐÃ SỬA LIỀN MẠCH) ---
                     AvatarFrame.EMERALD_NEON -> {
                         drawCircle(
                             color = Color(0xFF1ED760).copy(alpha = 0.55f),
@@ -502,7 +527,7 @@ fun AvatarCircle(
                     }
 
                     AvatarFrame.RAINBOW_HALO -> {
-                        drawRotate(degrees = -angle * 0.7f) {
+                        drawRotate(degrees = -angle) {
                             for (i in 0 until 4) {
                                 val rad = (i * 90.0) * PI / 180.0
                                 val px = cx + (r * 1.02f * cos(rad)).toFloat()
@@ -512,16 +537,14 @@ fun AvatarCircle(
                         }
                     }
 
-                    // --- VFX ĐỘNG CHỒNG LÊN 9 KHUNG WEBP NGHỆ THUẬT ---
+                    // --- VFX ĐỘNG LIỀN MẠCH CHO 19 KHUNG WEBP NGHỆ THUẬT ---
                     AvatarFrame.HADES_FLAME -> {
-                        // Lửa u lam bay lên 2 bên + mắt 3 đầu lâu phát sáng nhấp nháy!
-                        val glowAlpha = 0.25f + 0.55f * fastPulse
-                        val skullGlows = listOf(
+                        val glowAlpha = 0.28f + 0.54f * fastPulse
+                        listOf(
                             Offset(cx, cy + r * 0.84f) to (sw * 1.55f),
                             Offset(cx - r * 0.52f, cy + r * 0.66f) to (sw * 1.05f),
                             Offset(cx + r * 0.52f, cy + r * 0.66f) to (sw * 1.05f),
-                        )
-                        skullGlows.forEach { (pt, rad) ->
+                        ).forEach { (pt, rad) ->
                             drawCircle(
                                 brush = Brush.radialGradient(
                                     colors = listOf(Color(0xFF99F6E4).copy(alpha = glowAlpha), Color(0xFF22D3EE).copy(alpha = glowAlpha * 0.45f), Color.Transparent),
@@ -535,36 +558,36 @@ fun AvatarCircle(
                         for (i in 0 until 8) {
                             val side = if (i % 2 == 0) -1f else 1f
                             val lift = ((phase + i * 0.125f) % 1f)
-                            val wobble = sin((lift * 4f + i) * PI.toFloat()) * dim * 0.03f
-                            val px = cx + side * r * (0.86f + 0.10f * sin(lift * PI.toFloat())) + wobble
+                            val wobble = sin(lift * twoPi + i) * dim * 0.028f
+                            val px = cx + side * r * (0.86f + 0.09f * sin(lift * PI.toFloat())) + wobble
                             val py = cy + r * 0.48f - lift * r * 1.38f
-                            val a = (1f - lift).coerceIn(0f, 1f)
+                            val a = sin(lift * PI.toFloat()).coerceIn(0f, 1f)
                             drawCircle(
-                                color = if (i % 3 == 0) Color(0xFFE0F2FE).copy(alpha = a) else Color(0xFF22D3EE).copy(alpha = a * 0.9f),
-                                radius = sw * (0.28f + 0.32f * (1f - lift)),
+                                color = if (i % 3 == 0) Color(0xFFE0F2FE).copy(alpha = a) else Color(0xFF22D3EE).copy(alpha = a * 0.92f),
+                                radius = sw * (0.28f + 0.30f * a),
                                 center = Offset(px, py),
                             )
                         }
                     }
 
                     AvatarFrame.HELLFIRE_VORTEX -> {
-                        // Tia lửa plasma tím hồng bắn ra quanh vòng xoáy
                         for (i in 0 until 8) {
-                            val deg = angle * 1.35f + i * 45f
+                            val t = ((phase + i * 0.125f) % 1f)
+                            val deg = angle + i * 45f
                             val rad = deg * PI / 180.0
-                            val spread = r * (0.94f + 0.12f * ((phase + i * 0.2f) % 1f))
+                            val spread = r * (0.90f + 0.18f * t)
                             val px = cx + (spread * cos(rad)).toFloat()
                             val py = cy + (spread * sin(rad)).toFloat()
+                            val a = sin(t * PI.toFloat()).coerceIn(0f, 1f)
                             drawCircle(
-                                color = if (i % 2 == 0) Color(0xFFFFD1E8) else Color(0xFFFF2E93),
-                                radius = sw * (0.26f + 0.25f * pulse),
+                                color = (if (i % 2 == 0) Color(0xFFFFD1E8) else Color(0xFFFF2E93)).copy(alpha = a),
+                                radius = sw * (0.26f + 0.28f * a),
                                 center = Offset(px, py),
                             )
                         }
                     }
 
                     AvatarFrame.MOONLIGHT_CLOUD -> {
-                        // Sao 4 cánh bạc nhấp nháy quanh mây trăng
                         val s1 = sw * (0.55f + 0.55f * pulse)
                         val s2 = sw * (0.55f + 0.55f * (1f - pulse))
                         drawFourPointStar(cx - r * 0.78f, cy - r * 0.62f, s1, Color.White)
@@ -575,7 +598,6 @@ fun AvatarCircle(
                     }
 
                     AvatarFrame.SHARK_FANG -> {
-                        // Ánh đỏ ruby nhấp nháy 2 bên khớp hàm cá mập
                         val redAlpha = 0.4f + 0.6f * fastPulse
                         listOf(Offset(cx - r * 0.90f, cy), Offset(cx + r * 0.90f, cy)).forEach { pt ->
                             drawCircle(
@@ -591,7 +613,6 @@ fun AvatarCircle(
                     }
 
                     AvatarFrame.FROST_KITSUNE -> {
-                        // Đốm mắt linh hồ lam phát sáng + tinh thể băng rơi nhẹ
                         val foxPt = Offset(cx + r * 0.66f, cy - r * 0.58f)
                         drawCircle(
                             brush = Brush.radialGradient(
@@ -603,24 +624,23 @@ fun AvatarCircle(
                             center = foxPt,
                         )
                         drawFourPointStar(cx, cy + r * 0.90f, sw * (0.65f + 0.45f * fastPulse), Color(0xFFE0F2FE))
-                        for (i in 0 until 4) {
-                            val drift = ((phase + i * 0.25f) % 1f)
-                            val px = cx + r * (0.4f + 0.5f * cos((i * 1.7 + drift * 2.0)))
-                            val py = cy - r * 0.85f + drift * r * 1.4f
-                            drawCircle(color = Color(0xFF7DD3FC).copy(alpha = 1f - drift), radius = sw * 0.28f, center = Offset(px.toFloat(), py))
+                        for (i in 0 until 6) {
+                            val drift = ((phase + i / 6f) % 1f)
+                            val a = sin(drift * PI.toFloat()).coerceIn(0f, 1f)
+                            val px = cx + r * (0.35f + 0.55f * cos(i * 1.7 + drift * twoPi))
+                            val py = cy - r * 0.85f + drift * r * 1.55f
+                            drawCircle(color = Color(0xFF7DD3FC).copy(alpha = a), radius = sw * (0.22f + 0.18f * a), center = Offset(px.toFloat(), py))
                         }
                     }
 
                     AvatarFrame.INK_ECLIPSE -> {
-                        // Giọt mực & ánh nhật thực lam xoay ngược chiều
-                        drawRotate(degrees = -angle * 0.8f) {
+                        drawRotate(degrees = -angle) {
                             drawFourPointStar(cx - r * 0.92f, cy - r * 0.2f, sw * (0.55f + 0.4f * pulse), Color.White)
                             drawFourPointStar(cx + r * 0.92f, cy + r * 0.2f, sw * (0.55f + 0.4f * (1f - pulse)), Color(0xFF67E8F9))
                         }
                     }
 
                     AvatarFrame.CHRONO_MASTER -> {
-                        // Vệt sao thiên văn xoay quanh đồng hồ vàng + đồng hồ cát đỉnh sáng nhấp nháy
                         drawRotate(degrees = angle) {
                             drawFourPointStar(cx + r * 0.96f, cy, sw * 0.85f, Color(0xFFFFD54F))
                             drawFourPointStar(cx - r * 0.96f, cy, sw * 0.72f, Color(0xFF38BDF8))
@@ -638,11 +658,10 @@ fun AvatarCircle(
                     }
 
                     AvatarFrame.SOUL_SYMPHONY -> {
-                        // 16 tia sóng nhạc thiên hà nhảy theo nhịp quanh vòng đa sắc
                         val bars = 16
                         for (i in 0 until bars) {
-                            val rad = (i * (360.0 / bars) - angle * 0.4) * PI / 180.0
-                            val hWave = 0.4f + 0.6f * sin(phase * 4f * PI.toFloat() + i * 0.85f)
+                            val rad = (i * (360.0 / bars) - angle) * PI / 180.0
+                            val hWave = 0.45f + 0.55f * sin(phase * 4f * PI.toFloat() + i * (twoPi / 4f))
                             val inner = r * 0.92f
                             val outer = r * (0.98f + 0.11f * hWave)
                             val col = when (i % 4) {
@@ -662,8 +681,7 @@ fun AvatarCircle(
                     }
 
                     AvatarFrame.ARCANE_MAESTRO -> {
-                        // Vòng phép thuật xoay ngược chiều & sao vàng phát sáng trên 4 đỉnh pha lê
-                        drawRotate(degrees = -angle * 0.9f) {
+                        drawRotate(degrees = -angle) {
                             for (i in 0 until 4) {
                                 val rad = (i * 90.0) * PI / 180.0
                                 drawFourPointStar(
@@ -673,6 +691,198 @@ fun AvatarCircle(
                                     if (i % 2 == 0) Color(0xFFFFD54F) else Color(0xFF38F9FF),
                                 )
                             }
+                        }
+                    }
+
+                    // --- 10 KHUNG MỚI (3 COMBO + 7 DANH HIỆU) VFX LIỀN MẠCH ---
+                    AvatarFrame.SAKURA_SHRINE -> {
+                        for (i in 0 until 7) {
+                            val t = ((phase + i / 7f) % 1f)
+                            val a = sin(t * PI.toFloat()).coerceIn(0f, 1f)
+                            val px = cx + r * (-0.95f + t * 1.90f) * (if (i % 2 == 0) 1f else -1f) * 0.55f + sin(t * twoPi + i) * sw * 1.2f
+                            val py = cy - r * 0.95f + t * r * 1.90f
+                            drawOval(
+                                color = (if (i % 2 == 0) Color(0xFFFFB6D9) else Color(0xFFFF6B9D)).copy(alpha = a * 0.92f),
+                                topLeft = Offset(px - sw * 0.45f, py - sw * 0.28f),
+                                size = Size(sw * 0.9f, sw * 0.56f),
+                            )
+                        }
+                        drawFourPointStar(cx, cy - r * 0.96f, sw * (0.55f + 0.4f * pulse), Color(0xFFFFE082))
+                    }
+
+                    AvatarFrame.THUNDER_GOD -> {
+                        val zapAlpha = 0.32f + 0.62f * fastPulse
+                        listOf(Offset(cx, cy - r * 0.92f), Offset(cx, cy + r * 0.92f)).forEach { pt ->
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(Color(0xFF99F6E4).copy(alpha = zapAlpha), Color(0xFF38BDF8).copy(alpha = zapAlpha * 0.4f), Color.Transparent),
+                                    center = pt,
+                                    radius = sw * 1.65f,
+                                ),
+                                radius = sw * 1.65f,
+                                center = pt,
+                            )
+                        }
+                        for (i in 0 until 6) {
+                            val t = ((phase + i / 6f) % 1f)
+                            val a = sin(t * PI.toFloat()).coerceIn(0f, 1f)
+                            val deg = angle + i * 60f
+                            val rad = deg * PI / 180.0
+                            val p1 = Offset(cx + (r * 0.88f * cos(rad)).toFloat(), cy + (r * 0.88f * sin(rad)).toFloat())
+                            val p2 = Offset(cx + (r * 1.04f * cos(rad + 0.14)).toFloat(), cy + (r * 1.04f * sin(rad + 0.14)).toFloat())
+                            val p3 = Offset(cx + (r * 0.94f * cos(rad + 0.28)).toFloat(), cy + (r * 0.94f * sin(rad + 0.28)).toFloat())
+                            val col = if (i % 2 == 0) Color(0xFF38F9FF) else Color(0xFFFFD54F)
+                            drawLine(col.copy(alpha = a), p1, p2, strokeWidth = sw * 0.34f, cap = StrokeCap.Round)
+                            drawLine(Color.White.copy(alpha = a * 0.9f), p2, p3, strokeWidth = sw * 0.22f, cap = StrokeCap.Round)
+                        }
+                    }
+
+                    AvatarFrame.ABYSSAL_DEMON -> {
+                        val eyeAlpha = 0.32f + 0.58f * fastPulse
+                        listOf(
+                            Offset(cx, cy + r * 0.82f) to (sw * 1.55f),
+                            Offset(cx - r * 0.50f, cy + r * 0.64f) to (sw * 1.0f),
+                            Offset(cx + r * 0.50f, cy + r * 0.64f) to (sw * 1.0f),
+                        ).forEach { (pt, rad) ->
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(Color(0xFFFFD54F).copy(alpha = eyeAlpha), Color(0xFFFF3D00).copy(alpha = eyeAlpha * 0.55f), Color.Transparent),
+                                    center = pt,
+                                    radius = rad,
+                                ),
+                                radius = rad,
+                                center = pt,
+                            )
+                        }
+                        for (i in 0 until 8) {
+                            val side = if (i % 2 == 0) -1f else 1f
+                            val lift = ((phase + i * 0.125f) % 1f)
+                            val a = sin(lift * PI.toFloat()).coerceIn(0f, 1f)
+                            val px = cx + side * r * (0.86f + 0.08f * sin(lift * PI.toFloat())) + sin(lift * twoPi + i) * dim * 0.025f
+                            val py = cy + r * 0.52f - lift * r * 1.45f
+                            drawCircle(
+                                color = (if (i % 2 == 0) Color(0xFFFFD54F) else Color(0xFFFF3D00)).copy(alpha = a),
+                                radius = sw * (0.26f + 0.30f * a),
+                                center = Offset(px, py),
+                            )
+                        }
+                    }
+
+                    AvatarFrame.PHANTOM_REAPER -> {
+                        val ghostAlpha = 0.28f + 0.52f * fastPulse
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(Color(0xFFC084FC).copy(alpha = ghostAlpha), Color(0xFF38F9FF).copy(alpha = ghostAlpha * 0.4f), Color.Transparent),
+                                center = Offset(cx, cy + r * 0.82f),
+                                radius = sw * 1.6f,
+                            ),
+                            radius = sw * 1.6f,
+                            center = Offset(cx, cy + r * 0.82f),
+                        )
+                        for (i in 0 until 6) {
+                            val lift = ((phase + i / 6f) % 1f)
+                            val a = sin(lift * PI.toFloat()).coerceIn(0f, 1f)
+                            val side = if (i % 2 == 0) -1f else 1f
+                            val px = cx + side * r * 0.90f + sin(lift * twoPi + i) * sw
+                            val py = cy + r * 0.55f - lift * r * 1.40f
+                            drawCircle(color = Color(0xFFD8B4FE).copy(alpha = a), radius = sw * (0.25f + 0.24f * a), center = Offset(px, py))
+                        }
+                    }
+
+                    AvatarFrame.SOLAR_PHOENIX -> {
+                        drawFourPointStar(cx, cy - r * 0.96f, sw * (0.75f + 0.45f * fastPulse), Color(0xFFFFF59D))
+                        for (i in 0 until 8) {
+                            val t = ((phase + i * 0.125f) % 1f)
+                            val a = sin(t * PI.toFloat()).coerceIn(0f, 1f)
+                            val deg = i * 45f + angle
+                            val rad = deg * PI / 180.0
+                            val dist = r * (0.88f + 0.18f * t)
+                            drawCircle(
+                                color = (if (i % 2 == 0) Color(0xFFFFE082) else Color(0xFFFF6D00)).copy(alpha = a),
+                                radius = sw * (0.24f + 0.25f * a),
+                                center = Offset(cx + (dist * cos(rad)).toFloat(), cy + (dist * sin(rad)).toFloat()),
+                            )
+                        }
+                    }
+
+                    AvatarFrame.CRYSTAL_PRISM -> {
+                        drawRotate(degrees = angle) {
+                            for (i in 0 until 4) {
+                                val rad = (i * 90.0) * PI / 180.0
+                                drawFourPointStar(
+                                    cx + (r * 0.98f * cos(rad)).toFloat(),
+                                    cy + (r * 0.98f * sin(rad)).toFloat(),
+                                    sw * (0.7f + 0.45f * pulse),
+                                    if (i % 2 == 0) Color(0xFFE0F2FE) else Color(0xFFF5D0FE),
+                                )
+                            }
+                        }
+                    }
+
+                    AvatarFrame.COSMIC_NEBULA -> {
+                        drawRotate(degrees = angle) {
+                            drawFourPointStar(cx + r * 0.94f, cy - r * 0.28f, sw * (0.72f + 0.35f * pulse), Color(0xFFFFE082))
+                            drawFourPointStar(cx - r * 0.94f, cy + r * 0.28f, sw * (0.65f + 0.35f * (1f - pulse)), Color(0xFF38F9FF))
+                            drawCircle(color = Color(0xFFE879F9).copy(alpha = 0.85f), radius = sw * 0.35f, center = Offset(cx, cy - r * 0.96f))
+                        }
+                    }
+
+                    AvatarFrame.ROYAL_DRAGON -> {
+                        val jadeAlpha = 0.30f + 0.50f * pulse
+                        listOf(Offset(cx, cy - r * 0.92f), Offset(cx, cy + r * 0.92f)).forEach { pt ->
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(Color(0xFF69F0AE).copy(alpha = jadeAlpha), Color(0xFF1ED760).copy(alpha = jadeAlpha * 0.4f), Color.Transparent),
+                                    center = pt,
+                                    radius = sw * 1.5f,
+                                ),
+                                radius = sw * 1.5f,
+                                center = pt,
+                            )
+                        }
+                        drawFourPointStar(cx - r * 0.92f, cy - r * 0.12f, sw * (0.6f + 0.4f * pulse), Color(0xFFFFD54F))
+                        drawFourPointStar(cx + r * 0.92f, cy + r * 0.12f, sw * (0.6f + 0.4f * (1f - pulse)), Color(0xFF69F0AE))
+                    }
+
+                    AvatarFrame.BLOOD_MOON -> {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(Color(0xFFFF1744).copy(alpha = 0.32f + 0.48f * fastPulse), Color.Transparent),
+                                center = Offset(cx, cy - r * 0.92f),
+                                radius = sw * 1.75f,
+                            ),
+                            radius = sw * 1.75f,
+                            center = Offset(cx, cy - r * 0.92f),
+                        )
+                        for (i in 0 until 6) {
+                            val t = ((phase + i / 6f) % 1f)
+                            val a = sin(t * PI.toFloat()).coerceIn(0f, 1f)
+                            val px = cx + r * cos(i * 1.05 + t * 0.6).toFloat() * 0.94f
+                            val py = cy + r * (0.7f - t * 1.5f) * 0.6f
+                            drawCircle(color = Color(0xFFFF5252).copy(alpha = a), radius = sw * (0.22f + 0.24f * a), center = Offset(px, py))
+                        }
+                    }
+
+                    AvatarFrame.CYBER_MECHA -> {
+                        drawRotate(degrees = angle) {
+                            drawArc(
+                                color = Color(0xFF00F5D4).copy(alpha = 0.85f),
+                                startAngle = 0f,
+                                sweepAngle = 42f,
+                                useCenter = false,
+                                topLeft = Offset(cx - r * 1.02f, cy - r * 1.02f),
+                                size = Size(r * 2.04f, r * 2.04f),
+                                style = Stroke(width = sw * 0.38f, cap = StrokeCap.Round),
+                            )
+                            drawArc(
+                                color = Color(0xFFFF30A8).copy(alpha = 0.85f),
+                                startAngle = 180f,
+                                sweepAngle = 42f,
+                                useCenter = false,
+                                topLeft = Offset(cx - r * 1.02f, cy - r * 1.02f),
+                                size = Size(r * 2.04f, r * 2.04f),
+                                style = Stroke(width = sw * 0.38f, cap = StrokeCap.Round),
+                            )
                         }
                     }
 
@@ -693,7 +903,7 @@ fun AvatarCircle(
             ) {
                 Icon(
                     Icons.Rounded.CameraAlt,
-                    contentDescription = "Đổi ảnh đại diện",
+                    contentDescription = "Change avatar",
                     tint = Color.Black,
                     modifier = Modifier.size(14.dp),
                 )
@@ -730,7 +940,7 @@ fun StyledProfileName(
     val colors = remember(effect) { effect.colors.map { Color(it) } }
     val glowShadow = remember(effect, lowSpec) {
         if (lowSpec || effect.glowColorHex == 0L) null
-        else Shadow(color = Color(effect.glowColorHex), offset = Offset(0f, 0f), blurRadius = 14f)
+        else Shadow(color = Color(effect.glowColorHex), offset = Offset(0f, 0f), blurRadius = 16f)
     }
     val shift = if (effect.animated && !lowSpec) {
         val inf = rememberInfiniteTransition(label = "nameEffectShift")
@@ -739,7 +949,7 @@ fun StyledProfileName(
             targetValue = 460f,
             animationSpec = infiniteRepeatable(
                 animation = tween(
-                    durationMillis = if (effect == NameEffect.PRISMATIC_GOD_NAME) 2200 else 3400,
+                    durationMillis = if (effect == NameEffect.PRISMATIC_GOD_NAME) 2400 else 3400,
                     easing = LinearEasing,
                 ),
                 repeatMode = RepeatMode.Reverse,
@@ -747,25 +957,347 @@ fun StyledProfileName(
             label = "nameShiftPx",
         ).value
     } else 0f
+
+    val hasVfx = effect.vfxStyle != NameVfxStyle.NONE && !lowSpec
+    val vfxPhase = if (hasVfx) {
+        val infVfx = rememberInfiniteTransition(label = "nameVfxAnim")
+        infVfx.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2800, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "nameVfxPhase",
+        ).value
+    } else 0f
+
     val brush = Brush.linearGradient(
         colors = colors,
         start = Offset(shift, 0f),
         end = Offset(shift + 320f, 52f),
         tileMode = TileMode.Mirror,
     )
-    Text(
-        text = text,
-        style = TextStyle(
-            brush = brush,
-            fontSize = fontSize,
-            fontWeight = fontWeight,
-            textAlign = textAlign ?: TextAlign.Start,
-            shadow = glowShadow,
-        ),
-        maxLines = maxLines,
-        overflow = TextOverflow.Ellipsis,
-        modifier = modifier,
-    )
+    Box(modifier = modifier, contentAlignment = Alignment.CenterStart) {
+        Text(
+            text = text,
+            style = TextStyle(
+                brush = brush,
+                fontSize = fontSize,
+                fontWeight = fontWeight,
+                textAlign = textAlign ?: TextAlign.Start,
+                shadow = glowShadow,
+            ),
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (hasVfx) {
+            ComposeCanvas(modifier = Modifier.matchParentSize()) {
+                val w = this.size.width
+                val h = this.size.height
+                if (w <= 4f || h <= 4f) return@ComposeCanvas
+                val twoPi = 2f * PI.toFloat()
+                when (effect.vfxStyle) {
+                    NameVfxStyle.SPARKLE -> {
+                        for (i in 0 until 5) {
+                            val t = ((vfxPhase + i * 0.2f) % 1f)
+                            val a = sin(t * PI.toFloat()).coerceIn(0f, 1f)
+                            val sx = w * (0.08f + ((i * 0.21f) % 0.86f))
+                            val sy = h * (if (i % 2 == 0) 0.16f else 0.80f) - t * h * 0.18f
+                            drawFourPointStar(sx, sy, (h * 0.16f) * (0.5f + 0.6f * a), colors[i % colors.size].copy(alpha = a))
+                        }
+                    }
+                    NameVfxStyle.FLAME -> {
+                        for (i in 0 until 7) {
+                            val t = ((vfxPhase + i / 7f) % 1f)
+                            val a = sin(t * PI.toFloat()).coerceIn(0f, 1f)
+                            val sx = w * (0.06f + (i / 6.5f) * 0.88f) + sin(t * twoPi + i) * 4f
+                            val sy = h * 0.88f - t * h * 1.15f
+                            val col = if (i % 2 == 0) colors.first() else colors.last()
+                            drawCircle(color = col.copy(alpha = a * 0.92f), radius = (h * 0.10f) * (0.5f + 0.6f * a), center = Offset(sx, sy))
+                        }
+                    }
+                    NameVfxStyle.THUNDER -> {
+                        for (i in 0 until 4) {
+                            val t = ((vfxPhase + i * 0.25f) % 1f)
+                            val a = (sin(t * PI.toFloat()) * sin(t * PI.toFloat())).coerceIn(0f, 1f)
+                            val bx = w * (0.12f + i * 0.24f)
+                            val by = h * (if (i % 2 == 0) 0.18f else 0.78f)
+                            val p0 = Offset(bx - 7f, by - 4f)
+                            val p1 = Offset(bx + 1f, by + 3f)
+                            val p2 = Offset(bx + 8f, by - 3f)
+                            val c = if (i % 2 == 0) Color(0xFF38F9FF) else Color(0xFFFFD54F)
+                            drawLine(c.copy(alpha = a), p0, p1, strokeWidth = 2.4f, cap = StrokeCap.Round)
+                            drawLine(Color.White.copy(alpha = a), p1, p2, strokeWidth = 1.8f, cap = StrokeCap.Round)
+                        }
+                    }
+                    NameVfxStyle.PETALS -> {
+                        for (i in 0 until 6) {
+                            val t = ((vfxPhase + i / 6f) % 1f)
+                            val a = sin(t * PI.toFloat()).coerceIn(0f, 1f)
+                            val px = w * (0.05f + ((i * 0.19f + t * 0.22f) % 0.92f))
+                            val py = h * 0.05f + t * h * 0.95f
+                            drawOval(
+                                color = (if (i % 2 == 0) Color(0xFFFFB6D9) else Color(0xFFFFE082)).copy(alpha = a * 0.9f),
+                                topLeft = Offset(px - 3.5f, py - 2f),
+                                size = Size(7f, 4f),
+                            )
+                        }
+                    }
+                    NameVfxStyle.FROST -> {
+                        for (i in 0 until 6) {
+                            val t = ((vfxPhase + i / 6f) % 1f)
+                            val a = sin(t * PI.toFloat()).coerceIn(0f, 1f)
+                            val px = w * (0.08f + i * 0.16f) + sin(t * twoPi + i) * 3f
+                            val py = h * 0.08f + t * h * 0.88f
+                            drawFourPointStar(px, py, h * 0.13f * a, Color(0xFFE0F2FE).copy(alpha = a))
+                        }
+                    }
+                    NameVfxStyle.PRISM -> {
+                        for (i in 0 until 6) {
+                            val t = ((vfxPhase + i / 6f) % 1f)
+                            val a = sin(t * PI.toFloat()).coerceIn(0f, 1f)
+                            val sx = w * (0.06f + ((i * 0.17f + t * 0.15f) % 0.90f))
+                            val sy = h * (0.20f + 0.60f * (0.5f + 0.5f * sin(t * twoPi + i)))
+                            drawFourPointStar(sx, sy, h * 0.16f * (0.4f + 0.6f * a), colors[i % colors.size].copy(alpha = a))
+                        }
+                    }
+                    NameVfxStyle.NONE -> Unit
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Hiệu ứng Thẻ Hồ Sơ kiểu Discord (Profile Card Effect VFX) chạy 60fps liền mạch trên toàn bộ thẻ hồ sơ.
+ */
+@Composable
+fun ProfileCardEffectOverlay(
+    effect: ProfileCardEffect,
+    modifier: Modifier = Modifier,
+) {
+    if (effect == ProfileCardEffect.NONE) return
+    val lowSpec = LocalLowSpecMode.current
+    val phase = if (!lowSpec) {
+        val inf = rememberInfiniteTransition(label = "profileCardEffectAnim")
+        inf.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(
+                    durationMillis = when (effect) {
+                        ProfileCardEffect.CARD_THUNDER_STORM -> 3600
+                        ProfileCardEffect.CARD_INFERNO_EMBERS -> 4400
+                        ProfileCardEffect.CARD_CYBER_MATRIX -> 4000
+                        else -> 6000
+                    },
+                    easing = LinearEasing,
+                ),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "cardEffectPhase",
+        ).value
+    } else 0f
+
+    val twoPi = 2f * PI.toFloat()
+    val pulse = 0.5f + 0.5f * sin(phase * twoPi)
+    val fastPulse = 0.5f + 0.5f * sin(phase * 4f * PI.toFloat())
+
+    ComposeCanvas(modifier = modifier) {
+        val w = this.size.width
+        val h = this.size.height
+        if (w <= 4f || h <= 4f) return@ComposeCanvas
+
+        when (effect) {
+            ProfileCardEffect.CARD_SAKURA_STORM -> {
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color(0xFFFF85B3).copy(alpha = 0.22f + 0.08f * pulse), Color.Transparent),
+                        center = Offset(w * 0.85f, h * 0.15f),
+                        radius = w * 0.68f,
+                    )
+                )
+                val count = if (lowSpec) 6 else 18
+                for (i in 0 until count) {
+                    val t = ((phase + i.toFloat() / count) % 1f)
+                    val a = sin(t * PI.toFloat()).coerceIn(0f, 1f)
+                    val startX = ((i * 97) % 100) / 100f * w * 1.15f
+                    val px = startX - t * w * 0.42f + sin(t * twoPi + i) * 14f
+                    val py = -10f + t * (h + 24f)
+                    val pw = 9f + (i % 4) * 2.5f
+                    val ph = pw * 0.58f
+                    drawRotate(degrees = (i * 37f) + t * 360f, pivot = Offset(px, py)) {
+                        drawOval(
+                            color = (if (i % 3 == 0) Color(0xFFFFD1E8) else Color(0xFFFF85B3)).copy(alpha = a * 0.78f),
+                            topLeft = Offset(px - pw / 2f, py - ph / 2f),
+                            size = Size(pw, ph),
+                        )
+                    }
+                }
+                if (!lowSpec) {
+                    drawFourPointStar(w * 0.86f, h * 0.22f, 7f + 4f * pulse, Color(0xFFFFF0F6).copy(alpha = 0.8f))
+                    drawFourPointStar(w * 0.74f, h * 0.78f, 6f + 4f * (1f - pulse), Color(0xFFFFE082).copy(alpha = 0.75f))
+                }
+            }
+
+            ProfileCardEffect.CARD_THUNDER_STORM -> {
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color(0xFF38F9FF).copy(alpha = 0.16f + 0.14f * fastPulse), Color.Transparent),
+                        center = Offset(w * 0.82f, h * 0.25f),
+                        radius = w * 0.65f,
+                    )
+                )
+                val boltCount = if (lowSpec) 2 else 5
+                for (i in 0 until boltCount) {
+                    val t = ((phase + i.toFloat() / boltCount) % 1f)
+                    val flash = (sin(t * PI.toFloat()) * sin(t * PI.toFloat())).coerceIn(0f, 1f)
+                    val bx = w * (0.14f + (i * 0.21f) % 0.78f)
+                    val path = Path().apply {
+                        moveTo(bx, 0f)
+                        lineTo(bx + (if (i % 2 == 0) 18f else -16f), h * 0.28f)
+                        lineTo(bx + (if (i % 2 == 0) -10f else 12f), h * 0.56f)
+                        lineTo(bx + (if (i % 2 == 0) 20f else -18f), h * 0.88f)
+                    }
+                    val col = if (i % 2 == 0) Color(0xFF38F9FF) else Color(0xFFFFD54F)
+                    drawPath(path, color = col.copy(alpha = flash * 0.55f), style = Stroke(width = 5.5f, cap = StrokeCap.Round))
+                    drawPath(path, color = Color.White.copy(alpha = flash * 0.88f), style = Stroke(width = 1.8f, cap = StrokeCap.Round))
+                }
+                if (!lowSpec) {
+                    for (i in 0 until 10) {
+                        val t = ((phase + i * 0.1f) % 1f)
+                        val a = sin(t * PI.toFloat()).coerceIn(0f, 1f)
+                        val sx = ((i * 73) % 100) / 100f * w
+                        val sy = ((i * 41) % 100) / 100f * h
+                        drawCircle(
+                            color = (if (i % 2 == 0) Color(0xFF38F9FF) else Color(0xFFFFD54F)).copy(alpha = a * 0.85f),
+                            radius = 2.5f + 2.2f * a,
+                            center = Offset(sx, sy),
+                        )
+                    }
+                }
+            }
+
+            ProfileCardEffect.CARD_INFERNO_EMBERS -> {
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(Color.Transparent, Color(0xFFFF3D00).copy(alpha = 0.26f + 0.12f * pulse)),
+                        startY = h * 0.35f,
+                        endY = h,
+                    )
+                )
+                val count = if (lowSpec) 8 else 22
+                for (i in 0 until count) {
+                    val t = ((phase + i.toFloat() / count) % 1f)
+                    val a = sin(t * PI.toFloat()).coerceIn(0f, 1f)
+                    val baseX = ((i * 61 + 17) % 100) / 100f * w
+                    val px = baseX + sin(t * twoPi + i) * 14f
+                    val py = h + 6f - t * (h + 18f)
+                    val col = when (i % 3) {
+                        0 -> Color(0xFFFFE082)
+                        1 -> Color(0xFFFF6D00)
+                        else -> Color(0xFFFF1744)
+                    }
+                    drawCircle(
+                        color = col.copy(alpha = a * 0.90f),
+                        radius = (2.4f + (i % 3) * 1.6f) * (0.5f + 0.5f * a),
+                        center = Offset(px, py),
+                    )
+                }
+            }
+
+            ProfileCardEffect.CARD_CYBER_MATRIX -> {
+                val cols = if (lowSpec) 6 else 14
+                for (i in 0 until cols) {
+                    val t = ((phase + (i * 0.17f) % 1f) % 1f)
+                    val a = sin(t * PI.toFloat()).coerceIn(0f, 1f)
+                    val x = w * (0.05f + i * (0.90f / cols))
+                    val len = h * (0.22f + (i % 3) * 0.12f)
+                    val yHead = -len + t * (h + len * 1.4f)
+                    val c = if (i % 2 == 0) Color(0xFF00F5D4) else Color(0xFF1ED760)
+                    drawLine(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, c.copy(alpha = a * 0.65f), Color.White.copy(alpha = a * 0.85f)),
+                            startY = yHead - len,
+                            endY = yHead,
+                        ),
+                        start = Offset(x, yHead - len),
+                        end = Offset(x, yHead),
+                        strokeWidth = 2.6f,
+                        cap = StrokeCap.Round,
+                    )
+                }
+            }
+
+            ProfileCardEffect.CARD_FROST_BLIZZARD -> {
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color(0xFF38BDF8).copy(alpha = 0.22f + 0.08f * pulse), Color.Transparent),
+                        center = Offset(w * 0.15f, h * 0.15f),
+                        radius = w * 0.72f,
+                    )
+                )
+                val count = if (lowSpec) 7 else 20
+                for (i in 0 until count) {
+                    val t = ((phase + i.toFloat() / count) % 1f)
+                    val a = sin(t * PI.toFloat()).coerceIn(0f, 1f)
+                    val sx = ((i * 83) % 100) / 100f * w
+                    val px = (sx + t * w * 0.28f + sin(t * twoPi + i) * 8f) % (w + 16f) - 8f
+                    val py = -8f + t * (h + 16f)
+                    val sz = 3f + (i % 4) * 1.8f
+                    if (i % 3 == 0) {
+                        drawFourPointStar(px, py, sz * 1.4f, Color(0xFFE0F2FE).copy(alpha = a * 0.85f))
+                    } else {
+                        drawCircle(color = Color(0xFFBAE6FD).copy(alpha = a * 0.78f), radius = sz * 0.65f, center = Offset(px, py))
+                    }
+                }
+            }
+
+            ProfileCardEffect.CARD_STARFALL_AURORA -> {
+                val auroraPath = Path().apply {
+                    moveTo(0f, h * 0.24f)
+                    cubicTo(
+                        w * 0.30f, h * (0.06f + 0.14f * pulse),
+                        w * 0.68f, h * (0.42f - 0.14f * pulse),
+                        w, h * 0.18f,
+                    )
+                }
+                drawPath(
+                    path = auroraPath,
+                    brush = Brush.horizontalGradient(
+                        listOf(
+                            Color(0xFF1ED760).copy(alpha = 0.26f),
+                            Color(0xFF38F9FF).copy(alpha = 0.34f),
+                            Color(0xFFC084FC).copy(alpha = 0.28f),
+                        )
+                    ),
+                    style = Stroke(width = h * 0.24f, cap = StrokeCap.Round),
+                )
+                val meteors = if (lowSpec) 2 else 5
+                for (i in 0 until meteors) {
+                    val t = ((phase + i.toFloat() / meteors) % 1f)
+                    val a = sin(t * PI.toFloat()).coerceIn(0f, 1f)
+                    val mx = w * (0.25f + (i * 0.23f) % 0.75f) - t * w * 0.55f
+                    val my = h * (0.04f + (i * 0.17f) % 0.45f) + t * h * 0.65f
+                    drawLine(
+                        brush = Brush.linearGradient(
+                            colors = listOf(Color.Transparent, Color.White.copy(alpha = a * 0.92f)),
+                            start = Offset(mx + 34f, my - 24f),
+                            end = Offset(mx, my),
+                        ),
+                        start = Offset(mx + 34f, my - 24f),
+                        end = Offset(mx, my),
+                        strokeWidth = 2.4f,
+                        cap = StrokeCap.Round,
+                    )
+                    drawFourPointStar(mx, my, 4.5f * a, Color.White.copy(alpha = a))
+                }
+            }
+
+            ProfileCardEffect.NONE -> Unit
+        }
+    }
 }
 
 @Composable
@@ -774,6 +1306,7 @@ fun ProfileTitleBadge(
     compact: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    val lang = LocalAppLanguage.current
     val tint = Color(title.colorHex)
     val isMythic = title.category == TitleCategory.MYTHIC
     val bgBrush = if (isMythic) {
@@ -805,7 +1338,7 @@ fun ProfileTitleBadge(
             softWrap = false,
         )
         Text(
-            text = title.badge,
+            text = title.badge(lang),
             color = if (isMythic) Color(0xFFFFF8E1) else tint,
             fontSize = if (compact) 10.sp else 11.sp,
             fontWeight = FontWeight.ExtraBold,
@@ -831,6 +1364,7 @@ fun PublicProfileDialog(
     onAddFriend: (() -> Unit)? = null,
     onOpenChat: (() -> Unit)? = null,
 ) {
+    val lang = LocalAppLanguage.current
     val activeTitle = remember(showcase.titleId) { ProfileTitle.byId(showcase.titleId) }
     val cardTint = Color(showcase.cardColorHex)
     val frameAccent = remember(showcase.avatarFrame) { Color(showcase.avatarFrame.colors.first()) }
@@ -865,7 +1399,7 @@ fun PublicProfileDialog(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Hero Banner VIP kiểu thẻ thành viên có hào quang
+            // Hero Banner VIP kiểu thẻ thành viên có hào quang + Hiệu ứng Thẻ Discord VFX
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -880,74 +1414,81 @@ fun PublicProfileDialog(
                         1.dp,
                         Brush.linearGradient(listOf(Color.White.copy(alpha = 0.28f), frameAccent.copy(alpha = 0.3f), Color.Transparent)),
                         RoundedCornerShape(22.dp),
-                    )
-                    .padding(16.dp),
+                    ),
             ) {
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.align(Alignment.TopEnd).size(28.dp),
-                ) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Đóng", tint = Color.White.copy(alpha = 0.78f), modifier = Modifier.size(18.dp))
-                }
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    AvatarCircle(
-                        avatarPath = showcase.avatarUrl,
-                        name = showcase.displayName,
-                        size = 86.dp,
-                        frame = showcase.avatarFrame,
-                    )
-                    StyledProfileName(
-                        text = if (isMe) "${showcase.displayName} (Bạn)" else showcase.displayName,
-                        effect = showcase.nameEffect,
-                        fontSize = 21.sp,
-                        textAlign = TextAlign.Center,
-                    )
-                    if (activeTitle != null) {
-                        ProfileTitleBadge(title = activeTitle)
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ProfileCardEffectOverlay(
+                    effect = showcase.profileCardEffect,
+                    modifier = Modifier.matchParentSize(),
+                )
+                Box(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.align(Alignment.TopEnd).size(28.dp),
                     ) {
-                        Text(
-                            text = showcase.friendCode,
-                            color = Color.White.copy(alpha = 0.65f),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
+                        Icon(Icons.Rounded.Close, contentDescription = tr("Đóng", "Close"), tint = Color.White.copy(alpha = 0.78f), modifier = Modifier.size(18.dp))
+                    }
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        AvatarCircle(
+                            avatarPath = showcase.avatarUrl,
+                            name = showcase.displayName,
+                            size = 86.dp,
+                            frame = showcase.avatarFrame,
                         )
-                        if (likeCount > 0 || !isMe) {
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(99.dp))
-                                    .background(if (isProfileLiked) Color(0xFFFF4D6D).copy(alpha = 0.22f) else Color.White.copy(alpha = 0.10f))
-                                    .border(
-                                        1.dp,
-                                        if (isProfileLiked) Color(0xFFFF4D6D).copy(alpha = 0.65f) else Color.White.copy(alpha = 0.18f),
-                                        RoundedCornerShape(99.dp),
+                        StyledProfileName(
+                            text = if (isMe) "${showcase.displayName} (${tr("Bạn", "You")})" else showcase.displayName,
+                            effect = showcase.nameEffect,
+                            fontSize = 21.sp,
+                            textAlign = TextAlign.Center,
+                        )
+                        if (activeTitle != null) {
+                            ProfileTitleBadge(title = activeTitle)
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = showcase.friendCode,
+                                color = Color.White.copy(alpha = 0.65f),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            if (likeCount > 0 || !isMe) {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(99.dp))
+                                        .background(if (isProfileLiked) Color(0xFFFF4D6D).copy(alpha = 0.22f) else Color.White.copy(alpha = 0.10f))
+                                        .border(
+                                            1.dp,
+                                            if (isProfileLiked) Color(0xFFFF4D6D).copy(alpha = 0.65f) else Color.White.copy(alpha = 0.18f),
+                                            RoundedCornerShape(99.dp),
+                                        )
+                                        .clickable(enabled = !isMe && canSocialAction && onLikeProfile != null) { onLikeProfile?.invoke() }
+                                        .padding(horizontal = 9.dp, vertical = 3.5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = if (isProfileLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                        contentDescription = tr("Thích hồ sơ", "Like profile"),
+                                        tint = if (isProfileLiked) Color(0xFFFF4D6D) else Color.White.copy(alpha = 0.85f),
+                                        modifier = Modifier.size(13.dp),
                                     )
-                                    .clickable(enabled = !isMe && canSocialAction && onLikeProfile != null) { onLikeProfile?.invoke() }
-                                    .padding(horizontal = 9.dp, vertical = 3.5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Icon(
-                                    imageVector = if (isProfileLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                    contentDescription = "Thích hồ sơ",
-                                    tint = if (isProfileLiked) Color(0xFFFF4D6D) else Color.White.copy(alpha = 0.85f),
-                                    modifier = Modifier.size(13.dp),
-                                )
-                                Text(
-                                    text = if (isProfileLiked) "Đã thích ($likeCount)" else if (likeCount > 0) "Thích ($likeCount)" else "Thích hồ sơ",
-                                    color = if (isProfileLiked) Color(0xFFFF8FA3) else Color.White,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
+                                    Text(
+                                        text = if (isProfileLiked) tr("Đã thích ($likeCount)", "Liked ($likeCount)")
+                                        else if (likeCount > 0) tr("Thích ($likeCount)", "Like ($likeCount)")
+                                        else tr("Thích hồ sơ", "Like profile"),
+                                        color = if (isProfileLiked) Color(0xFFFF8FA3) else Color.White,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
                             }
                         }
                     }
@@ -960,9 +1501,9 @@ fun PublicProfileDialog(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 listOf(
-                    Triple(formatListenTotal(showcase.totalSeconds.toInt()), "Tổng nghe", OledColors.Accent),
-                    Triple(formatListenTotal(showcase.monthSeconds.toInt()), "Tháng này", Color(0xFF38BDF8)),
-                    Triple("${showcase.totalPlays}", "Lượt nghe", Color(0xFFFFD54F)),
+                    Triple(formatListenTotal(showcase.totalSeconds.toInt(), lang), tr("Tổng nghe", "Total time"), OledColors.Accent),
+                    Triple(formatListenTotal(showcase.monthSeconds.toInt(), lang), tr("Tháng này", "This month"), Color(0xFF38BDF8)),
+                    Triple("${showcase.totalPlays}", tr("Lượt nghe", "Plays"), Color(0xFFFFD54F)),
                 ).forEach { (value, label, col) ->
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -986,9 +1527,9 @@ fun PublicProfileDialog(
             }
 
             // Top 3 bài hát nghe nhiều nhất
-            Text("Top 3 bài hát nghe nhiều nhất", color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+            Text(tr("Top 3 bài hát nghe nhiều nhất", "Top 3 Most Played Songs"), color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
             if (showcase.topTracks.isEmpty()) {
-                Text("Người dùng chưa đồng bộ Top bài hát.", color = OledColors.TextSecondary, fontSize = 12.sp)
+                Text(tr("Người dùng chưa đồng bộ Top bài hát.", "User hasn't synced Top songs yet."), color = OledColors.TextSecondary, fontSize = 12.sp)
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     showcase.topTracks.take(3).forEachIndexed { idx, stat ->
@@ -1025,23 +1566,23 @@ fun PublicProfileDialog(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(stat.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
-                                    "${stat.artist} · ${stat.playCount} lượt · ${formatListenTotal(stat.totalSec)}",
+                                    "${stat.artist} · ${stat.playCount} ${tr("lượt", "plays")} · ${formatListenTotal(stat.totalSec, lang)}",
                                     color = OledColors.TextSecondary,
                                     fontSize = 11.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            Icon(Icons.Rounded.PlayArrow, contentDescription = "Phát", tint = OledColors.Accent, modifier = Modifier.size(20.dp))
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = tr("Phát", "Play"), tint = OledColors.Accent, modifier = Modifier.size(20.dp))
                         }
                     }
                 }
             }
 
             // Top 3 nghệ sĩ dạng 3 cột nổi bật
-            Text("Top 3 nghệ sĩ yêu thích", color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+            Text(tr("Top 3 nghệ sĩ yêu thích", "Top 3 Favorite Artists"), color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
             if (showcase.topArtists.isEmpty()) {
-                Text("Người dùng chưa đồng bộ Top nghệ sĩ.", color = OledColors.TextSecondary, fontSize = 12.sp)
+                Text(tr("Người dùng chưa đồng bộ Top nghệ sĩ.", "User hasn't synced Top artists yet."), color = OledColors.TextSecondary, fontSize = 12.sp)
             } else {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1077,7 +1618,7 @@ fun PublicProfileDialog(
                                 }
                             }
                             Text(a.artist, color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-                            Text("${a.playCount} lượt", color = OledColors.TextSecondary, fontSize = 10.sp, maxLines = 1)
+                            Text("${a.playCount} ${tr("lượt", "plays")}", color = OledColors.TextSecondary, fontSize = 10.sp, maxLines = 1)
                         }
                     }
                 }
@@ -1098,7 +1639,7 @@ fun PublicProfileDialog(
                         ) {
                             Icon(Icons.Rounded.ChatBubbleOutline, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Chat nhạc", fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+                            Text(tr("Chat nhạc", "Music Chat"), fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
                         }
                     }
                     if (!isFriend && onAddFriend != null) {
@@ -1110,7 +1651,7 @@ fun PublicProfileDialog(
                         ) {
                             Icon(Icons.Rounded.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Kết bạn", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                            Text(tr("Kết bạn", "Add Friend"), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -1667,7 +2208,7 @@ fun ProfileScreen(
             }
         }
 
-        // Thẻ thành viên VIP + 1 nút duy nhất "Tùy chỉnh giao diện" (gom toàn bộ Khung/Tên/Danh hiệu/Màu/Ảnh)
+        // Thẻ thành viên VIP + Hiệu ứng Thẻ Discord VFX + nút "Tùy chỉnh giao diện"
         item(key = "card_profile") {
             val cardTint = Color(profile.profileCardColorHex)
             val frameAccent = remember(profile.avatarFrame) { Color(profile.avatarFrame.colors.first()) }
@@ -1685,94 +2226,99 @@ fun ProfileScreen(
                         1.2.dp,
                         Brush.linearGradient(listOf(frameAccent.copy(alpha = 0.55f), Color.White.copy(alpha = 0.22f), Color.Transparent)),
                         RoundedCornerShape(24.dp),
-                    )
-                    .padding(18.dp),
+                    ),
             ) {
-                Text(
-                    text = "THẺ CỦA ${profile.name.uppercase()}",
-                    color = Color.White.copy(alpha = 0.07f),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 2.sp,
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .rotate(90f),
+                ProfileCardEffectOverlay(
+                    effect = profile.profileCardEffect,
+                    modifier = Modifier.matchParentSize(),
                 )
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = if (cloud.session != null) "HỒ SƠ THÀNH VIÊN · VIP" else "HỒ SƠ KHÁCH",
-                            color = Color.White.copy(alpha = 0.72f),
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 8.dp),
-                        )
+                Box(modifier = Modifier.fillMaxWidth().padding(18.dp)) {
+                    Text(
+                        text = "${tr("THẺ CỦA", "CARD OF")} ${profile.name.uppercase()}",
+                        color = Color.White.copy(alpha = 0.07f),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 2.sp,
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .rotate(90f),
+                    )
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(99.dp))
-                                .background(OledColors.Accent.copy(alpha = 0.18f))
-                                .border(1.dp, OledColors.Accent.copy(alpha = 0.55f), RoundedCornerShape(99.dp))
-                                .clickable { onOpenCustomize(0) }
-                                .padding(horizontal = 11.dp, vertical = 5.5.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(
-                                Icons.Rounded.AutoAwesome,
-                                contentDescription = "Tùy chỉnh giao diện",
-                                tint = OledColors.Accent,
-                                modifier = Modifier.size(14.dp),
-                            )
-                            Spacer(Modifier.width(5.dp))
                             Text(
-                                text = "Tùy chỉnh giao diện",
-                                color = Color.White,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1,
-                                softWrap = false,
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        AvatarCircle(
-                            avatarPath = profile.avatarPath,
-                            name = profile.name,
-                            size = 86.dp,
-                            onClick = { onOpenCustomize(4) },
-                            frame = profile.avatarFrame,
-                        )
-                        Spacer(Modifier.width(16.dp))
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = "THẺ CỦA",
-                                color = Color.White.copy(alpha = 0.62f),
-                                fontSize = 10.sp,
+                                text = if (cloud.session != null) tr("HỒ SƠ THÀNH VIÊN · VIP", "MEMBER PROFILE · VIP") else tr("HỒ SƠ KHÁCH", "GUEST PROFILE"),
+                                color = Color.White.copy(alpha = 0.72f),
+                                fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.4.sp,
+                                letterSpacing = 1.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 8.dp),
                             )
-                            StyledProfileName(
-                                text = profile.name,
-                                effect = profile.nameEffect,
-                                fontSize = 23.sp,
-                            )
-                            if (activeTitle != null) {
-                                ProfileTitleBadge(title = activeTitle)
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(99.dp))
+                                    .background(OledColors.Accent.copy(alpha = 0.18f))
+                                    .border(1.dp, OledColors.Accent.copy(alpha = 0.55f), RoundedCornerShape(99.dp))
+                                    .clickable { onOpenCustomize(0) }
+                                    .padding(horizontal = 11.dp, vertical = 5.5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    Icons.Rounded.AutoAwesome,
+                                    contentDescription = tr("Tùy chỉnh giao diện", "Customize"),
+                                    tint = OledColors.Accent,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    text = tr("Tùy chỉnh giao diện", "Customize"),
+                                    color = Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
                             }
-                            Text(
-                                text = joinedLabel,
-                                color = Color.White.copy(alpha = 0.68f),
-                                fontSize = 11.5.sp,
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            AvatarCircle(
+                                avatarPath = profile.avatarPath,
+                                name = profile.name,
+                                size = 86.dp,
+                                onClick = { onOpenCustomize(5) },
+                                frame = profile.avatarFrame,
                             )
+                            Spacer(Modifier.width(16.dp))
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = tr("THẺ CỦA", "PROFILE OF"),
+                                    color = Color.White.copy(alpha = 0.62f),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.4.sp,
+                                )
+                                StyledProfileName(
+                                    text = profile.name,
+                                    effect = profile.nameEffect,
+                                    fontSize = 23.sp,
+                                )
+                                if (activeTitle != null) {
+                                    ProfileTitleBadge(title = activeTitle)
+                                }
+                                Text(
+                                    text = joinedLabel,
+                                    color = Color.White.copy(alpha = 0.68f),
+                                    fontSize = 11.5.sp,
+                                )
+                            }
                         }
                     }
                 }
@@ -1824,8 +2370,8 @@ fun ProfileScreen(
 
                 HubPill(
                     emoji = "🎯",
-                    title = "Nhiệm vụ",
-                    sub = if (claimableQuestsCount > 0) "$claimableQuestsCount chờ nhận" else "Kiếm Gem",
+                    title = tr("Nhiệm vụ", "Quests"),
+                    sub = if (claimableQuestsCount > 0) tr("$claimableQuestsCount chờ nhận", "$claimableQuestsCount ready") else tr("Kiếm Gem", "Earn Gems"),
                     accent = Color(0xFF1ED760),
                     badgeCount = claimableQuestsCount,
                     onClick = onOpenQuests,
@@ -1833,7 +2379,7 @@ fun ProfileScreen(
                 )
                 HubPill(
                     emoji = "🛍️",
-                    title = "Cửa hàng",
+                    title = tr("Cửa hàng", "Store"),
                     sub = "${profile.economy.gems} 💎",
                     accent = Color(0xFF38BDF8),
                     badgeCount = 0,
@@ -1842,11 +2388,11 @@ fun ProfileScreen(
                 )
                 HubPill(
                     emoji = "🏆",
-                    title = "Danh hiệu",
-                    sub = if (unclaimedTitlesCount > 0) "$unclaimedTitlesCount mới!" else "${profile.economy.claimedTitleIds.size}/${ProfileTitle.entries.size}",
+                    title = tr("Danh hiệu", "Titles"),
+                    sub = if (unclaimedTitlesCount > 0) tr("$unclaimedTitlesCount mới!", "$unclaimedTitlesCount new!") else "${profile.economy.claimedTitleIds.size}/${ProfileTitle.entries.size}",
                     accent = Color(0xFFFFD54F),
                     badgeCount = unclaimedTitlesCount,
-                    onClick = { onOpenCustomize(2) },
+                    onClick = { onOpenCustomize(3) },
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -1867,15 +2413,15 @@ fun ProfileScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         val (syncIcon, syncColor, syncLabel) = when (cloud.syncStatus) {
-                            SyncStatus.SYNCING -> Triple(Icons.Rounded.CloudSync, OledColors.Accent, "Đang đồng bộ tài khoản giữa các thiết bị...")
-                            SyncStatus.SYNCED -> Triple(Icons.Rounded.CloudDone, OledColors.Accent, "Đã đồng bộ an toàn · Chạm để kéo bản mới nhất")
+                            SyncStatus.SYNCING -> Triple(Icons.Rounded.CloudSync, OledColors.Accent, tr("Đang đồng bộ tài khoản giữa các thiết bị...", "Syncing account across devices..."))
+                            SyncStatus.SYNCED -> Triple(Icons.Rounded.CloudDone, OledColors.Accent, tr("Đã đồng bộ an toàn · Chạm để kéo bản mới nhất", "Synced safely · Tap to pull latest"))
                             SyncStatus.ERROR -> Triple(
                                 Icons.Rounded.CloudOff,
                                 Color(0xFFFFB74D),
-                                cloud.syncError?.takeIf { it.isNotBlank() }?.let { "Lỗi đồng bộ ($it) — chạm thử lại" }
-                                    ?: "Chưa đồng bộ được — chạm thử lại",
+                                cloud.syncError?.takeIf { it.isNotBlank() }?.let { tr("Lỗi đồng bộ ($it) — chạm thử lại", "Sync error ($it) — tap to retry") }
+                                    ?: tr("Chưa đồng bộ được — chạm thử lại", "Sync failed — tap to retry"),
                             )
-                            SyncStatus.IDLE -> Triple(Icons.Rounded.CloudDone, OledColors.TextSecondary, "Tự động đồng bộ đa thiết bị")
+                            SyncStatus.IDLE -> Triple(Icons.Rounded.CloudDone, OledColors.TextSecondary, tr("Tự động đồng bộ đa thiết bị", "Automatic multi-device cloud sync"))
                         }
                         Icon(syncIcon, contentDescription = null, tint = syncColor, modifier = Modifier.size(26.dp))
                         Spacer(Modifier.width(12.dp))
@@ -2026,15 +2572,16 @@ fun ProfileScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        val profLang = LocalAppLanguage.current
                         Column {
                             Text(
-                                text = formatListenTotal(library.totalListenSec),
+                                text = formatListenTotal(library.totalListenSec, profLang),
                                 color = OledColors.TextPrimary,
                                 fontSize = 36.sp,
                                 fontWeight = FontWeight.ExtraBold,
                             )
                             Text(
-                                text = "Tổng thời gian nghe · ${library.totalCompletedPlays} lượt trọn bài",
+                                text = tr("Tổng thời gian nghe · ${library.totalCompletedPlays} lượt trọn bài", "Total listening time · ${library.totalCompletedPlays} completed plays"),
                                 color = OledColors.TextSecondary,
                                 fontSize = 13.sp,
                             )
@@ -2057,7 +2604,7 @@ fun ProfileScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "Xem thống kê & Recap",
+                            text = tr("Xem thống kê & Recap", "View Stats & Recap"),
                             color = OledColors.Accent,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
@@ -2071,6 +2618,7 @@ fun ProfileScreen(
         // Thẻ Top 3 bài hát & Top 3 nghệ sĩ nghe nhiều nhất ngay trên Hồ sơ
         if (allRecap.topTracks.isNotEmpty() || allRecap.topArtists.isNotEmpty()) {
             item(key = "card_top3_showcase") {
+                val top3Lang = LocalAppLanguage.current
                 val top3Tracks = remember(allRecap.topTracks) {
                     allRecap.topTracks.take(3).map {
                         Track(
@@ -2090,23 +2638,23 @@ fun ProfileScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text(
-                        text = "Top 3 bài hát nghe nhiều nhất",
+                        text = tr("Top 3 bài hát nghe nhiều nhất", "Top 3 Most Played Songs"),
                         color = OledColors.TextPrimary,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.ExtraBold,
                     )
                     if (allRecap.topTracks.isEmpty()) {
-                        Text("Chưa có dữ liệu nghe nhạc.", color = OledColors.TextSecondary, fontSize = 12.sp)
+                        Text(tr("Chưa có dữ liệu nghe nhạc.", "No listening data yet."), color = OledColors.TextSecondary, fontSize = 12.sp)
                     } else {
                         allRecap.topTracks.take(3).forEachIndexed { idx, st ->
-                            val tr = top3Tracks.getOrNull(idx)
+                            val trackItem = top3Tracks.getOrNull(idx)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(Color.White.copy(alpha = 0.05f))
-                                    .clickable(enabled = tr != null) {
-                                        if (tr != null) onPlayTrack(tr, top3Tracks)
+                                    .clickable(enabled = trackItem != null) {
+                                        if (trackItem != null) onPlayTrack(trackItem, top3Tracks)
                                     }
                                     .padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -2127,14 +2675,14 @@ fun ProfileScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(st.title, color = OledColors.TextPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(
-                                        "${st.artist} · ${st.playCount} lượt · ${formatListenTotal(st.totalSec)}",
+                                        "${st.artist} · ${st.playCount} ${tr("lượt", "plays")} · ${formatListenTotal(st.totalSec, top3Lang)}",
                                         color = OledColors.TextSecondary,
                                         fontSize = 11.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 }
-                                Icon(Icons.Rounded.PlayArrow, contentDescription = "Phát", tint = OledColors.Accent, modifier = Modifier.size(20.dp))
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = tr("Phát", "Play"), tint = OledColors.Accent, modifier = Modifier.size(20.dp))
                             }
                         }
                     }
@@ -2142,7 +2690,7 @@ fun ProfileScreen(
                     if (allRecap.topArtists.isNotEmpty()) {
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            text = "Top 3 nghệ sĩ nghe nhiều nhất",
+                            text = tr("Top 3 nghệ sĩ nghe nhiều nhất", "Top 3 Favorite Artists"),
                             color = OledColors.TextPrimary,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.ExtraBold,

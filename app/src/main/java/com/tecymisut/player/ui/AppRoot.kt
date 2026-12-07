@@ -252,6 +252,7 @@ fun AppRoot(
         library.profile.profileCardColorHex,
         library.profile.avatarFrame,
         library.profile.nameEffect,
+        library.profile.profileCardEffect,
         library.profile.selectedTitleId,
         library.profile.profileUpdatedAtMs,
         library.profile.economy,
@@ -292,6 +293,7 @@ fun AppRoot(
                 cardColorHex = library.profile.profileCardColorHex,
                 avatarFrame = library.profile.avatarFrame,
                 nameEffect = library.profile.nameEffect,
+                profileCardEffect = library.profile.profileCardEffect,
                 titleId = validTitleId,
                 totalSeconds = allRecap.totalSeconds.toLong(),
                 monthSeconds = monthRecap.totalSeconds.toLong(),
@@ -333,7 +335,7 @@ fun AppRoot(
         val eco = library.profile.economy
         val newlyUnlocked = eligible.filter { it.id !in eco.claimedTitleIds && it.id !in eco.notifiedTitleIds && it != ProfileTitle.NEWBIE }
         if (newlyUnlocked.isNotEmpty()) {
-            TecymisutMessagingService.notifyNewTitles(titleNotifCtx, newlyUnlocked)
+            TecymisutMessagingService.notifyNewTitles(titleNotifCtx, newlyUnlocked, library.profile.language)
             libraryStore.markTitlesNotified(newlyUnlocked.mapTo(HashSet()) { it.id })
         }
     }
@@ -744,6 +746,7 @@ fun AppRoot(
         LocalUiStyle provides uiStyle,
         LocalLowSpecMode provides lowSpec,
         LocalStrings provides strings,
+        LocalAppLanguage provides library.profile.language,
         LocalQuickPlaylist provides quickPlaylistController,
     ) {
         // Hộp thoại đăng nhập YouTube Music để ghi Lịch sử & Thời gian nghe vào tài khoản YouTube
@@ -1335,6 +1338,7 @@ fun AppRoot(
                     onRename = { libraryStore.updateProfileName(it) },
                     onChangeCardColor = { libraryStore.updateProfileCardColor(it) },
                     onChangeFrame = { libraryStore.updateAvatarFrame(it) },
+                    onChangeCardEffect = { libraryStore.updateProfileCardEffect(it) },
                     onChangeNameEffect = { libraryStore.updateNameEffect(it) },
                     onChangeTitle = { libraryStore.updateSelectedTitle(it) },
                     onClaimTitle = { title -> libraryStore.claimTitle(title) },
@@ -1358,7 +1362,7 @@ fun AppRoot(
                 )
             }
 
-            // Màn Cửa hàng Gem (6 Khung AVT động + 6 Hiệu ứng tên phát sáng + Xem thử 3 Khung Thần Thoại)
+            // Màn Cửa hàng Gem (Combo 3-in-1 · Khung AVT · Hiệu ứng thẻ Discord · Hiệu ứng tên VFX · 10 Khung Độc Quyền)
             AnimatedVisibility(
                 visible = storeOpen,
                 enter = if (lowSpec) fadeIn(tween(110)) else slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { it / 2 } + fadeIn(tween(180)),
@@ -1366,9 +1370,13 @@ fun AppRoot(
             ) {
                 StoreScreen(
                     library = library,
+                    onBuyCombo = { combo -> libraryStore.purchaseCombo(combo) },
+                    onEquipCombo = { combo -> libraryStore.equipCombo(combo) },
                     onBuyFrame = { frame -> libraryStore.purchaseFrame(frame) },
+                    onBuyCardEffect = { ce -> libraryStore.purchaseCardEffect(ce) },
                     onBuyNameEffect = { eff -> libraryStore.purchaseNameEffect(eff) },
                     onEquipFrame = { frame -> libraryStore.updateAvatarFrame(frame) },
+                    onEquipCardEffect = { ce -> libraryStore.updateProfileCardEffect(ce) },
                     onEquipNameEffect = { eff -> libraryStore.updateNameEffect(eff) },
                     onOpenQuests = {
                         storeOpen = false
