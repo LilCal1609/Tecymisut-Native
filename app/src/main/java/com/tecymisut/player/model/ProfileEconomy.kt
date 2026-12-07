@@ -253,10 +253,10 @@ data class WhatsNewHighlight(
 
 object AppChangelog {
     val LATEST_HIGHLIGHTS: List<WhatsNewHighlight> = listOf(
+        WhatsNewHighlight("☁️", "Đồng bộ tài khoản liền mạch giữa mọi điện thoại", "Đổi máy đăng nhập cùng tài khoản sẽ tự khôi phục ngay Khung AVT đang đeo, Hiệu ứng tên, Danh hiệu đã nhận, ví Gem & Nhiệm vụ (không phải nhận lại danh hiệu hay trang bị lại khung)."),
         WhatsNewHighlight("✨", "6 Khung AVT động cao cấp & Cửa hàng Gem", "Mây Trăng Bạc, Hỏa Ngục Tím, Hàm Cá Mập, Hồ Ly Băng Kiếm, Nhật Thực Thủy Mặc, Lửa Minh Giới cùng 6 hiệu ứng tên phát sáng cực chất."),
         WhatsNewHighlight("🎯", "Hệ thống Nhiệm vụ Ngày & Tuần kiếm Gem", "Nghe nhạc mỗi 10 phút nhận +30 Gem (tối đa 60p/ngày), yêu thích bài hát, thích hồ sơ bạn bè, gửi nhạc qua Chat... (30–200 Gem/nhiệm vụ)."),
-        WhatsNewHighlight("🏆", "26 Danh hiệu & 3 Siêu Danh Hiệu Thần Thoại", "Thêm 10 danh hiệu thể loại nhạc & 3 siêu danh hiệu tặng khung độc quyền: Kẻ Kiểm Soát Thời Gian (7 ngày cố định khung giờ), Nhạc Là Mạng Sống (1.000g), Phù Thủy Âm Nhạc (100 bài đăng). Tự báo máy khi đạt danh hiệu mới!"),
-        WhatsNewHighlight("🎨", "Tùy chỉnh giao diện hợp nhất 1 nơi", "Gộp toàn bộ Khung AVT, Hiệu ứng tên, Danh hiệu, Màu thẻ, Ảnh & Tên vào màn Tùy chỉnh giao diện kèm xem trước thẻ trực tiếp."),
-        WhatsNewHighlight("💖", "Thích hồ sơ cộng đồng & Bục BXH nâng cấp", "Thả tim hồ sơ bạn bè ngay trên Hồ sơ công khai, bục Top 3 BXH kính 3D phát sáng."),
+        WhatsNewHighlight("🏆", "26 Danh hiệu & 3 Siêu Danh Hiệu Thần Thoại", "Thêm 10 danh hiệu thể loại nhạc & 3 siêu danh hiệu tặng khung độc quyền: Kẻ Kiểm Soát Thời Gian (7 ngày cố định khung giờ), Nhạc Là Mạng Sống (1.000g), Phù Thủy Âm Nhạc (100 bài đăng)."),
+        WhatsNewHighlight("🎨", "Tùy chỉnh giao diện hợp nhất & Bục BXH 3D", "Gộp toàn bộ Khung AVT, Hiệu ứng tên, Danh hiệu, Màu thẻ, Ảnh & Tên vào 1 nơi kèm xem trước thẻ trực tiếp."),
     )
 }

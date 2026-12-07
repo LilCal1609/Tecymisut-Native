@@ -208,6 +208,7 @@ class MainActivity : ComponentActivity() {
             hasNotifPermission = ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         }
         appUpdater.checkOnResumeIfStale()
+        supabaseSync.refreshOnResumeIfStale()
         if (intent?.data?.scheme != SupabaseSync.OAUTH_SCHEME) {
             supabaseSync.cancelPendingAuthIfIdle()
         }

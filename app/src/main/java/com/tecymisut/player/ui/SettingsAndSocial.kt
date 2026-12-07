@@ -3075,6 +3075,7 @@ fun QuickPlaylistPickerDialog(
 fun ListeningLeaderboardScreen(
     library: LibrarySnapshot,
     session: AuthSession?,
+    cloudSyncedOnce: Boolean = true,
     onOpenFriends: () -> Unit,
     onLikeProfile: (String) -> Unit = {},
     onPlayTracks: (Track, List<Track>) -> Unit = { _, _ -> },
@@ -3130,7 +3131,7 @@ fun ListeningLeaderboardScreen(
         )
     }
 
-    val selfShowcase = remember(selfEntry, allRecap) {
+    val selfShowcase = remember(selfEntry, allRecap, library.profile.profileUpdatedAtMs, library.profile.economy) {
         PublicProfileShowcase(
             userId = selfEntry.userId,
             friendCode = selfEntry.friendCode,
@@ -3145,6 +3146,8 @@ fun ListeningLeaderboardScreen(
             totalPlays = selfEntry.totalPlays,
             topTracks = allRecap.topTracks.take(3),
             topArtists = allRecap.topArtists.take(3),
+            profileUpdatedAtMs = library.profile.profileUpdatedAtMs,
+            economy = library.profile.economy,
         )
     }
 
@@ -3192,17 +3195,19 @@ fun ListeningLeaderboardScreen(
         scope.launch {
             loading = true
             if (session != null) {
-                SocialClient.syncDirectoryEntry(session, selfEntry.displayName, selfEntry.avatarUrl)
-                SocialClient.syncListeningStats(
-                    session = session,
-                    displayName = selfEntry.displayName,
-                    avatarUrl = selfEntry.avatarUrl,
-                    totalSeconds = selfEntry.totalSeconds,
-                    monthSeconds = selfEntry.monthSeconds,
-                    totalPlays = selfEntry.totalPlays,
-                    topArtist = selfEntry.topArtist,
-                )
-                SocialClient.syncPublicProfileShowcase(session, selfShowcase)
+                if (cloudSyncedOnce) {
+                    SocialClient.syncDirectoryEntry(session, selfEntry.displayName, selfEntry.avatarUrl)
+                    SocialClient.syncListeningStats(
+                        session = session,
+                        displayName = selfEntry.displayName,
+                        avatarUrl = selfEntry.avatarUrl,
+                        totalSeconds = selfEntry.totalSeconds,
+                        monthSeconds = selfEntry.monthSeconds,
+                        totalPlays = selfEntry.totalPlays,
+                        topArtist = selfEntry.topArtist,
+                    )
+                    SocialClient.syncPublicProfileShowcase(session, selfShowcase)
+                }
                 friends = SocialClient.fetchFriends(session)
             }
             remoteRows = SocialClient.fetchListeningLeaderboard(tab, limit = 50)

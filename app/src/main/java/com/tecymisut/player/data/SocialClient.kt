@@ -895,6 +895,12 @@ object SocialClient {
             .put("totalPlays", showcase.totalPlays.coerceAtLeast(0))
             .put("topTracks", tracksArr)
             .put("topArtists", artistsArr)
+            .put("profileUpdatedAtMs", showcase.profileUpdatedAtMs)
+            .apply {
+                if (showcase.economy != null) {
+                    put("economy", LibraryStore.encodeEconomyJson(showcase.economy))
+                }
+            }
     }
 
     fun decodePublicProfileShowcase(
@@ -960,6 +966,7 @@ object SocialClient {
                 }
             }
         }.take(3)
+        val eco = payload.optJSONObject("economy")?.let { LibraryStore.decodeEconomyJson(it) }
         return PublicProfileShowcase(
             userId = userId,
             friendCode = friendCode.ifBlank { friendCodeOf(userId) },
@@ -974,6 +981,8 @@ object SocialClient {
             totalPlays = maxOf(payload.optInt("totalPlays", 0), fallbackPlays),
             topTracks = topTracks,
             topArtists = topArtists,
+            profileUpdatedAtMs = payload.optLong("profileUpdatedAtMs", 0L).coerceAtLeast(0L),
+            economy = eco,
         )
     }
 
@@ -991,8 +1000,43 @@ object SocialClient {
             showcase.topTracks.take(3).forEach { append(it.trackId).append(':').append(it.playCount).append(',') }
             append('|')
             showcase.topArtists.take(3).forEach { append(it.artist).append(':').append(it.playCount).append(',') }
+            showcase.economy?.let { e ->
+                append("|g=").append(e.gems)
+                append("|f=").append(e.ownedFrames.sorted().joinToString(","))
+                append("|ne=").append(e.ownedNameEffects.sorted().joinToString(","))
+                append("|t=").append(e.claimedTitleIds.sorted().joinToString(","))
+                append("|q=").append(e.claimedQuestKeys.size)
+                append("|u=").append(e.communityUploadCount)
+            }
         }
         return "fp_" + Integer.toHexString(raw.hashCode())
+    }
+
+    /** Đọc bản sao hồ sơ & ví Gem mới nhất của chính tài khoản từ `tecymisut-social` (kênh dự phòng siêu nhanh khi đổi máy). */
+    suspend fun fetchLatestOwnShowcase(userId: String): PublicProfileShowcase? = withContext(Dispatchers.IO) {
+        if (userId.isBlank()) return@withContext null
+        val token = ensureSocialToken() ?: return@withContext null
+        runCatching {
+            val encUid = encodeQueryValue(userId)
+            val req = Request.Builder()
+                .url("$SOCIAL_URL/rest/v1/shared_music?select=payload,sender_name&sender_id=eq.$encUid&receiver_id=eq.$PROFILE_SHOWCASE_RECEIVER&item_kind=eq.$PROFILE_SHOWCASE_KIND&order=created_at.desc&limit=1")
+                .get()
+                .header("apikey", SOCIAL_KEY)
+                .header("Authorization", "Bearer $token")
+                .build()
+            http.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@runCatching null
+                val row = JSONArray(resp.body?.string().orEmpty()).optJSONObject(0) ?: return@runCatching null
+                val payload = row.optJSONObject("payload") ?: return@runCatching null
+                decodePublicProfileShowcase(
+                    userId = userId,
+                    friendCode = friendCodeOf(userId),
+                    displayName = row.optString("sender_name"),
+                    avatarUrl = null,
+                    payload = payload,
+                )
+            }
+        }.getOrNull()
     }
 
     // shortcut: shared_music is append-only (no UPDATE RLS); deduplicate by fingerprint in note so a row is added only on real changes
@@ -1006,18 +1050,32 @@ object SocialClient {
         runCatching {
             val encMe = encodeQueryValue(session.userId)
             val checkReq = Request.Builder()
-                .url("$SOCIAL_URL/rest/v1/shared_music?select=note&sender_id=eq.$encMe&receiver_id=eq.$PROFILE_SHOWCASE_RECEIVER&item_kind=eq.$PROFILE_SHOWCASE_KIND&order=created_at.desc&limit=1")
+                .url("$SOCIAL_URL/rest/v1/shared_music?select=note,payload&sender_id=eq.$encMe&receiver_id=eq.$PROFILE_SHOWCASE_RECEIVER&item_kind=eq.$PROFILE_SHOWCASE_KIND&order=created_at.desc&limit=1")
                 .get()
                 .header("apikey", SOCIAL_KEY)
                 .header("Authorization", "Bearer $token")
                 .build()
-            val remoteSig = http.newCall(checkReq).execute().use { resp ->
+            val remoteRow = http.newCall(checkReq).execute().use { resp ->
                 if (!resp.isSuccessful) null
-                else JSONArray(resp.body?.string().orEmpty()).optJSONObject(0)?.optString("note")
+                else JSONArray(resp.body?.string().orEmpty()).optJSONObject(0)
             }
+            val remoteSig = remoteRow?.optString("note")
             if (remoteSig == sig) {
                 lastShowcaseSig = sig
                 return@runCatching true
+            }
+            // Không ghi đè nếu máy chủ đang giữ bản hồ sơ / ví Gem mới hơn (chống máy cũ ghi đè máy mới)
+            val remotePayload = remoteRow?.optJSONObject("payload")
+            if (remotePayload != null) {
+                val remoteProfTs = remotePayload.optLong("profileUpdatedAtMs", 0L)
+                val remoteEcoTs = remotePayload.optJSONObject("economy")?.optLong("updatedAtMs", 0L) ?: 0L
+                val localEcoTs = showcase.economy?.updatedAtMs ?: 0L
+                if (remoteProfTs > showcase.profileUpdatedAtMs && remoteEcoTs >= localEcoTs) {
+                    return@runCatching false
+                }
+                if (remoteEcoTs > localEcoTs && remoteProfTs >= showcase.profileUpdatedAtMs) {
+                    return@runCatching false
+                }
             }
             val body = JSONObject()
                 .put("sender_id", session.userId)

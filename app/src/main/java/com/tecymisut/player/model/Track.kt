@@ -472,6 +472,7 @@ data class ProfileEconomy(
     val likedProfileIds: Set<String> = emptySet(),
     val totalMusicChatsSent: Int = 0,
     val communityUploadCount: Int = 0,
+    val updatedAtMs: Long = 0L,
 )
 
 object ProfileCosmetics {
@@ -625,6 +626,8 @@ data class PublicProfileShowcase(
     val totalPlays: Int = 0,
     val topTracks: List<TrackStat> = emptyList(),
     val topArtists: List<ArtistStat> = emptyList(),
+    val profileUpdatedAtMs: Long = 0L,
+    val economy: ProfileEconomy? = null,
 )
 
 @Immutable
@@ -696,6 +699,7 @@ data class UserProfile(
     val avatarFrame: AvatarFrame = AvatarFrame.NONE,
     val nameEffect: NameEffect = NameEffect.DEFAULT,
     val selectedTitleId: String? = ProfileTitle.NEWBIE.id,
+    val profileUpdatedAtMs: Long = 0L,
     val economy: ProfileEconomy = ProfileEconomy(),
     val audioLab: AudioLabSettings = AudioLabSettings(),
 )

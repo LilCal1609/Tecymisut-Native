@@ -779,5 +779,73 @@ class InnerTubeParserTest {
         assertEquals("m1", parsedChat.first().id)
         assertEquals("🌙 Đêm khuya", parsedChat.first().note)
         assertEquals("t1", parsedChat.first().tracks.first().id)
+
+        // Đồng bộ 2 điện thoại cùng 1 tài khoản (không bắt nhận lại danh hiệu / không mất khung đã trang bị / không lệch Gem)
+        val phoneA = LibrarySnapshot(
+            profile = UserProfile(
+                name = "Cal VIP",
+                avatarPath = "https://cdn/avatars/u1.jpg",
+                profileCardColorHex = 0xFF281B3E,
+                avatarFrame = com.tecymisut.player.model.AvatarFrame.HADES_FLAME,
+                nameEffect = com.tecymisut.player.model.NameEffect.HELLFIRE_NAME,
+                selectedTitleId = com.tecymisut.player.model.ProfileTitle.GRINDER.id,
+                profileUpdatedAtMs = 2_000L,
+                economy = com.tecymisut.player.model.ProfileEconomy(
+                    gems = 150,
+                    ownedFrames = setOf("HADES_FLAME", "GOLD_ROYAL"),
+                    ownedNameEffects = setOf("HELLFIRE_NAME"),
+                    claimedTitleIds = setOf("newbie", "grinder"),
+                    notifiedTitleIds = setOf("newbie", "grinder"),
+                    claimedQuestKeys = setOf("d:2026-12-07:listen_10"),
+                    dailyDateKey = "2026-12-07",
+                    dailyLikes = 3,
+                    updatedAtMs = 2_000L,
+                ),
+            )
+        )
+        // Trường hợp 1: Máy B mới đăng nhập (rỗng) → nhận đủ 100% khung, hiệu ứng, danh hiệu, Gem của Máy A
+        val freshPhoneB = LibrarySnapshot(profile = UserProfile(joinedAtMs = 5_000L))
+        val syncedFreshB = LibraryStore.mergeSnapshots(freshPhoneB, phoneA)
+        assertEquals("Cal VIP", syncedFreshB.profile.name)
+        assertEquals(com.tecymisut.player.model.AvatarFrame.HADES_FLAME, syncedFreshB.profile.avatarFrame)
+        assertEquals(com.tecymisut.player.model.NameEffect.HELLFIRE_NAME, syncedFreshB.profile.nameEffect)
+        assertEquals(com.tecymisut.player.model.ProfileTitle.GRINDER.id, syncedFreshB.profile.selectedTitleId)
+        assertEquals(0xFF281B3E, syncedFreshB.profile.profileCardColorHex)
+        assertEquals(150, syncedFreshB.profile.economy.gems)
+        assertTrue("grinder" in syncedFreshB.profile.economy.claimedTitleIds)
+        assertTrue("HADES_FLAME" in syncedFreshB.profile.economy.ownedFrames)
+
+        // Trường hợp 2: Máy B từng trang bị khung cũ EMERALD_NEON & có 1.200 Gem trước khi Máy A mua HADES_FLAME (còn 150 Gem)
+        // → Khi đồng bộ, Máy B phải chuyển sang HADES_FLAME, danh hiệu GRINDER và giữ đúng 150 Gem (không cộng lại Gem đã tiêu!)
+        val stalePhoneB = LibrarySnapshot(
+            profile = UserProfile(
+                name = "Cal Old",
+                avatarFrame = com.tecymisut.player.model.AvatarFrame.EMERALD_NEON,
+                nameEffect = com.tecymisut.player.model.NameEffect.EMERALD,
+                selectedTitleId = com.tecymisut.player.model.ProfileTitle.MUSIC_LOVER.id,
+                profileUpdatedAtMs = 1_000L,
+                economy = com.tecymisut.player.model.ProfileEconomy(
+                    gems = 1200,
+                    claimedTitleIds = setOf("newbie", "music_lover"),
+                    updatedAtMs = 1_000L,
+                ),
+            )
+        )
+        val syncedStaleB = LibraryStore.mergeSnapshots(stalePhoneB, phoneA)
+        assertEquals(com.tecymisut.player.model.AvatarFrame.HADES_FLAME, syncedStaleB.profile.avatarFrame)
+        assertEquals(com.tecymisut.player.model.NameEffect.HELLFIRE_NAME, syncedStaleB.profile.nameEffect)
+        assertEquals(com.tecymisut.player.model.ProfileTitle.GRINDER.id, syncedStaleB.profile.selectedTitleId)
+        // Máy B có danh hiệu music_lover (+50 Gem) mà máy A chưa có -> giữ cả 2 danh hiệu và cộng đúng 50 Gem không mất thưởng!
+        assertEquals(200, syncedStaleB.profile.economy.gems)
+        assertTrue("music_lover" in syncedStaleB.profile.economy.claimedTitleIds)
+        assertTrue("grinder" in syncedStaleB.profile.economy.claimedTitleIds)
+        assertTrue("HADES_FLAME" in syncedStaleB.profile.economy.ownedFrames)
+
+        // Showcase mirror trên tecymisut-social giữ đầy đủ profileUpdatedAtMs & economy
+        val scWithEco = showcase.copy(profileUpdatedAtMs = 3_000L, economy = phoneA.profile.economy)
+        val scEcoDecoded = SocialClient.decodePublicProfileShowcase("u123", "USR#U123", "Cal", null, SocialClient.encodePublicProfileShowcase(scWithEco))
+        assertEquals(3_000L, scEcoDecoded.profileUpdatedAtMs)
+        assertEquals(150, scEcoDecoded.economy?.gems)
+        assertTrue("grinder" in (scEcoDecoded.economy?.claimedTitleIds ?: emptySet()))
     }
 }

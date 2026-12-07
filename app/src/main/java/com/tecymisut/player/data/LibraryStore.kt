@@ -14,6 +14,7 @@ import com.tecymisut.player.model.NameEffect
 import com.tecymisut.player.model.NotifArtStyle
 import com.tecymisut.player.model.ProfileEconomy
 import com.tecymisut.player.model.ProfileTitle
+import com.tecymisut.player.model.PublicProfileShowcase
 import com.tecymisut.player.model.QuestEngine
 import com.tecymisut.player.model.RecapMonthKey
 import com.tecymisut.player.model.RecapPeriod
@@ -71,9 +72,9 @@ class LibraryStore(private val context: Context) {
     val state: StateFlow<LibrarySnapshot> = _state.asStateFlow()
 
     @Volatile
-    private var onLocalChange: (() -> Unit)? = null
+    private var onLocalChange: ((urgent: Boolean) -> Unit)? = null
 
-    fun setOnLocalChangeListener(listener: (() -> Unit)?) {
+    fun setOnLocalChangeListener(listener: ((urgent: Boolean) -> Unit)?) {
         onLocalChange = listener
     }
 
@@ -107,6 +108,7 @@ class LibraryStore(private val context: Context) {
                 economy = eco.copy(
                     dailyLikes = eco.dailyLikes + 1,
                     weeklyLikes = eco.weeklyLikes + 1,
+                    updatedAtMs = System.currentTimeMillis(),
                 )
             )
         } else cur.profile
@@ -226,25 +228,25 @@ class LibraryStore(private val context: Context) {
     fun updateProfileCardColor(colorHex: Long) {
         val cur = _state.value
         if (cur.profile.profileCardColorHex == colorHex) return
-        commit(cur.copy(profile = cur.profile.copy(profileCardColorHex = colorHex)))
+        commit(cur.copy(profile = cur.profile.copy(profileCardColorHex = colorHex, profileUpdatedAtMs = System.currentTimeMillis())), urgent = true)
     }
 
     fun updateAvatarFrame(frame: AvatarFrame) {
         val cur = _state.value
         if (cur.profile.avatarFrame == frame) return
-        commit(cur.copy(profile = cur.profile.copy(avatarFrame = frame)))
+        commit(cur.copy(profile = cur.profile.copy(avatarFrame = frame, profileUpdatedAtMs = System.currentTimeMillis())), urgent = true)
     }
 
     fun updateNameEffect(effect: NameEffect) {
         val cur = _state.value
         if (cur.profile.nameEffect == effect) return
-        commit(cur.copy(profile = cur.profile.copy(nameEffect = effect)))
+        commit(cur.copy(profile = cur.profile.copy(nameEffect = effect, profileUpdatedAtMs = System.currentTimeMillis())), urgent = true)
     }
 
     fun updateSelectedTitle(titleId: String?) {
         val cur = _state.value
         if (cur.profile.selectedTitleId == titleId) return
-        commit(cur.copy(profile = cur.profile.copy(selectedTitleId = titleId)))
+        commit(cur.copy(profile = cur.profile.copy(selectedTitleId = titleId, profileUpdatedAtMs = System.currentTimeMillis())), urgent = true)
     }
 
     private fun bumpPeriodCounters(eco: ProfileEconomy, nowMs: Long = System.currentTimeMillis()): ProfileEconomy {
@@ -273,9 +275,11 @@ class LibraryStore(private val context: Context) {
                     economy = eco.copy(
                         gems = (eco.gems + gemReward).coerceAtLeast(0),
                         claimedQuestKeys = prunedKeys,
+                        updatedAtMs = System.currentTimeMillis(),
                     )
                 )
-            )
+            ),
+            urgent = true,
         )
         return true
     }
@@ -286,13 +290,15 @@ class LibraryStore(private val context: Context) {
         val eco = cur.profile.economy
         if (title.id in eco.claimedTitleIds) return false
         val nextOwnedFrames = if (title.rewardFrame != null) eco.ownedFrames + title.rewardFrame.name else eco.ownedFrames
+        val now = System.currentTimeMillis()
         val nextEco = eco.copy(
             gems = (eco.gems + title.gemReward).coerceAtLeast(0),
             claimedTitleIds = eco.claimedTitleIds + title.id,
             notifiedTitleIds = eco.notifiedTitleIds + title.id,
             ownedFrames = nextOwnedFrames,
+            updatedAtMs = now,
         )
-        commit(cur.copy(profile = cur.profile.copy(economy = nextEco)))
+        commit(cur.copy(profile = cur.profile.copy(economy = nextEco)), urgent = true)
         return true
     }
 
@@ -313,16 +319,20 @@ class LibraryStore(private val context: Context) {
         }
         if (frame.gemPrice <= 0) return Result.failure(IllegalStateException("Khung này không bán trong Cửa hàng"))
         if (eco.gems < frame.gemPrice) return Result.failure(IllegalStateException("Cần thêm ${frame.gemPrice - eco.gems} Gem để mua khung này"))
+        val now = System.currentTimeMillis()
         commit(
             cur.copy(
                 profile = cur.profile.copy(
                     avatarFrame = frame,
+                    profileUpdatedAtMs = now,
                     economy = eco.copy(
                         gems = eco.gems - frame.gemPrice,
                         ownedFrames = eco.ownedFrames + frame.name,
+                        updatedAtMs = now,
                     ),
                 )
-            )
+            ),
+            urgent = true,
         )
         return Result.success(Unit)
     }
@@ -336,16 +346,20 @@ class LibraryStore(private val context: Context) {
         }
         if (effect.gemPrice <= 0) return Result.failure(IllegalStateException("Hiệu ứng này không bán trong Cửa hàng"))
         if (eco.gems < effect.gemPrice) return Result.failure(IllegalStateException("Cần thêm ${effect.gemPrice - eco.gems} Gem để mua hiệu ứng này"))
+        val now = System.currentTimeMillis()
         commit(
             cur.copy(
                 profile = cur.profile.copy(
                     nameEffect = effect,
+                    profileUpdatedAtMs = now,
                     economy = eco.copy(
                         gems = eco.gems - effect.gemPrice,
                         ownedNameEffects = eco.ownedNameEffects + effect.name,
+                        updatedAtMs = now,
                     ),
                 )
-            )
+            ),
+            urgent = true,
         )
         return Result.success(Unit)
     }
@@ -362,9 +376,11 @@ class LibraryStore(private val context: Context) {
                         likedProfileIds = eco.likedProfileIds + targetUserId,
                         dailyProfileLikes = eco.dailyProfileLikes + 1,
                         weeklyProfileLikes = eco.weeklyProfileLikes + 1,
+                        updatedAtMs = System.currentTimeMillis(),
                     )
                 )
-            )
+            ),
+            urgent = true,
         )
         return true
     }
@@ -379,9 +395,11 @@ class LibraryStore(private val context: Context) {
                         dailyMusicChats = eco.dailyMusicChats + 1,
                         weeklyMusicChats = eco.weeklyMusicChats + 1,
                         totalMusicChatsSent = eco.totalMusicChatsSent + 1,
+                        updatedAtMs = System.currentTimeMillis(),
                     )
                 )
-            )
+            ),
+            urgent = true,
         )
     }
 
@@ -390,7 +408,17 @@ class LibraryStore(private val context: Context) {
         val eco = cur.profile.economy
         val nextCount = if (minServerCount > 0) maxOf(eco.communityUploadCount, minServerCount) else eco.communityUploadCount + 1
         if (nextCount == eco.communityUploadCount) return
-        commit(cur.copy(profile = cur.profile.copy(economy = eco.copy(communityUploadCount = nextCount))))
+        commit(
+            cur.copy(
+                profile = cur.profile.copy(
+                    economy = eco.copy(
+                        communityUploadCount = nextCount,
+                        updatedAtMs = System.currentTimeMillis(),
+                    )
+                )
+            ),
+            urgent = true,
+        )
     }
 
     fun updateAudioLab(lab: AudioLabSettings) {
@@ -506,7 +534,7 @@ class LibraryStore(private val context: Context) {
         val cleaned = name.trim().take(32)
         if (cleaned.isEmpty()) return
         val cur = _state.value
-        commit(cur.copy(profile = cur.profile.copy(name = cleaned)))
+        commit(cur.copy(profile = cur.profile.copy(name = cleaned, profileUpdatedAtMs = System.currentTimeMillis())), urgent = true)
     }
 
     fun saveGenres(genres: List<String>, markOnboarded: Boolean = true) {
@@ -516,8 +544,10 @@ class LibraryStore(private val context: Context) {
                 profile = cur.profile.copy(
                     selectedGenres = genres.distinct(),
                     onboardingDone = markOnboarded || cur.profile.onboardingDone,
+                    profileUpdatedAtMs = System.currentTimeMillis(),
                 )
-            )
+            ),
+            urgent = true,
         )
     }
 
@@ -549,7 +579,7 @@ class LibraryStore(private val context: Context) {
 
         // Dọn ảnh avatar cũ của app trong filesDir
         val oldPath = _state.value.profile.avatarPath
-        commit(_state.value.copy(profile = _state.value.profile.copy(avatarPath = outFile.absolutePath)))
+        commit(_state.value.copy(profile = _state.value.profile.copy(avatarPath = outFile.absolutePath, profileUpdatedAtMs = System.currentTimeMillis())), urgent = true)
         if (!oldPath.isNullOrBlank() && oldPath != outFile.absolutePath && !oldPath.startsWith("http", ignoreCase = true)) {
             runCatching { File(oldPath).delete() }
         }
@@ -558,7 +588,7 @@ class LibraryStore(private val context: Context) {
         if (!cloudUserId.isNullOrBlank()) {
             val publicUrl = SocialClient.uploadProfileAvatar(cloudUserId, rawBytes)
             if (!publicUrl.isNullOrBlank()) {
-                commit(_state.value.copy(profile = _state.value.profile.copy(avatarPath = publicUrl)))
+                commit(_state.value.copy(profile = _state.value.profile.copy(avatarPath = publicUrl, profileUpdatedAtMs = System.currentTimeMillis())), urgent = true)
             }
         }
     }
@@ -567,7 +597,7 @@ class LibraryStore(private val context: Context) {
         if (publicUrl.isBlank()) return
         val cur = _state.value
         if (cur.profile.avatarPath == publicUrl) return
-        commit(cur.copy(profile = cur.profile.copy(avatarPath = publicUrl)))
+        commit(cur.copy(profile = cur.profile.copy(avatarPath = publicUrl, profileUpdatedAtMs = System.currentTimeMillis())), urgent = true)
     }
 
     fun addSearchHistory(query: String) {
@@ -595,111 +625,43 @@ class LibraryStore(private val context: Context) {
 
     fun exportSnapshotJson(): JSONObject = encodeSnapshot(_state.value)
 
-    /** Gộp dữ liệu tải về từ Supabase vào máy (không mất dữ liệu cục bộ hiện có). */
+    /** Gộp dữ liệu tải về từ Supabase vào máy — giữ đồng bộ tuyệt đối giữa nhiều điện thoại đăng nhập cùng 1 tài khoản. */
     fun mergeFromCloud(cloud: LibrarySnapshot) {
-        val cur = _state.value
-        val mergedLiked = (cur.liked + cloud.liked).distinctBy { it.id }
-        val mergedDisliked = (cur.disliked + cloud.disliked).distinctBy { it.id }
-        val dislikedSet = mergedDisliked.mapTo(HashSet()) { it.id }
-        val mergedRecent = (cur.recent + cloud.recent)
-            .distinctBy { it.id }
-            .filterNot { it.id in dislikedSet }
-            .take(60)
-        val mergedHistory = (cur.searchHistory + cloud.searchHistory)
-            .distinctBy { it.lowercase() }
-            .take(12)
-        val mergedEvents = (cur.listenEvents + cloud.listenEvents)
-            .distinctBy { "${it.trackId}:${it.timestampMs}" }
-            .sortedByDescending { it.timestampMs }
-            .take(5000)
-
-        val cp = cloud.profile
-        val lp = cur.profile
-        val localIsCustomFile = !lp.avatarPath.isNullOrBlank() &&
-            !lp.avatarPath.startsWith("http", ignoreCase = true) &&
-            File(lp.avatarPath).exists()
-        val localIsCustomCloud = lp.avatarPath?.contains("/community_audio/avatars/", ignoreCase = true) == true
-        val cloudIsCustomCloud = cp.avatarPath?.contains("/community_audio/avatars/", ignoreCase = true) == true
-        val mergedAvatar = when {
-            localIsCustomFile || localIsCustomCloud -> lp.avatarPath
-            cloudIsCustomCloud -> cp.avatarPath
-            !lp.avatarPath.isNullOrBlank() -> lp.avatarPath
-            !cp.avatarPath.isNullOrBlank() -> cp.avatarPath
-            else -> lp.avatarPath
-        }
-        val localIsDefaultName = lp.name.isBlank() || lp.name == "Cal" || Regex("^user\\d{8}$").matches(lp.name)
-        val cloudIsCustomName = cp.name.isNotBlank() && cp.name != "Cal" && !Regex("^user\\d{8}$").matches(cp.name)
-        val mergedName = if (localIsDefaultName && cloudIsCustomName) cp.name else lp.name
-        val mergedGenres = (lp.selectedGenres + cp.selectedGenres).distinct()
-        val mergedOnboarded = lp.onboardingDone || cp.onboardingDone || mergedGenres.isNotEmpty()
-        val mergedUiStyle = if (lp.uiStyle == UiStyle.DEFAULT && cp.uiStyle != UiStyle.DEFAULT) cp.uiStyle else lp.uiStyle
-        val mergedJoined = listOf(lp.joinedAtMs, cp.joinedAtMs).filter { it > 0L }.minOrNull() ?: System.currentTimeMillis()
-
-        val mergedPlaylists = mergePlaylists(cur.playlists, cloud.playlists)
-        val mergedLinked = (cur.linkedCollections + cloud.linkedCollections).distinctBy { it.sourceUrl.trim().lowercase() }
-        val next = LibrarySnapshot(
-            liked = mergedLiked.filterNot { it.id in dislikedSet },
-            disliked = mergedDisliked,
-            recent = mergedRecent,
-            playlists = mergedPlaylists,
-            linkedCollections = mergedLinked,
-            searchHistory = mergedHistory,
-            profile = UserProfile(
-                name = mergedName,
-                avatarPath = mergedAvatar,
-                selectedGenres = mergedGenres,
-                onboardingDone = mergedOnboarded,
-                uiStyle = mergedUiStyle,
-                joinedAtMs = mergedJoined,
-                language = lp.language,
-                lowSpecMode = lp.lowSpecMode,
-                clockStyle = lp.clockStyle,
-                linkedPlatforms = (lp.linkedPlatforms + cp.linkedPlatforms + mergedLinked.map { it.platform }).distinct(),
-                lyricsOffsetMs = lp.lyricsOffsetMs,
-                vinylMode = lp.vinylMode,
-                notifArtStyle = lp.notifArtStyle,
-                dynamicIslandEnabled = lp.dynamicIslandEnabled,
-                landscapeStyle = lp.landscapeStyle,
-                landscapeLyricsOnLeft = lp.landscapeLyricsOnLeft,
-                smoothEndFade = lp.smoothEndFade,
-                profileCardColorHex = if (lp.profileCardColorHex == 0xFF142E27 && cp.profileCardColorHex != 0xFF142E27) cp.profileCardColorHex else lp.profileCardColorHex,
-                avatarFrame = if (lp.avatarFrame == AvatarFrame.NONE && cp.avatarFrame != AvatarFrame.NONE) cp.avatarFrame else lp.avatarFrame,
-                nameEffect = if (lp.nameEffect == NameEffect.DEFAULT && cp.nameEffect != NameEffect.DEFAULT) cp.nameEffect else lp.nameEffect,
-                selectedTitleId = if ((lp.selectedTitleId.isNullOrBlank() || lp.selectedTitleId == ProfileTitle.NEWBIE.id) && !cp.selectedTitleId.isNullOrBlank() && cp.selectedTitleId != ProfileTitle.NEWBIE.id) cp.selectedTitleId else lp.selectedTitleId,
-                economy = ProfileEconomy(
-                    gems = maxOf(lp.economy.gems, cp.economy.gems),
-                    ownedFrames = lp.economy.ownedFrames + cp.economy.ownedFrames,
-                    ownedNameEffects = lp.economy.ownedNameEffects + cp.economy.ownedNameEffects,
-                    claimedTitleIds = lp.economy.claimedTitleIds + cp.economy.claimedTitleIds,
-                    notifiedTitleIds = lp.economy.notifiedTitleIds + cp.economy.notifiedTitleIds,
-                    claimedQuestKeys = (lp.economy.claimedQuestKeys + cp.economy.claimedQuestKeys).toList().takeLast(200).toSet(),
-                    dailyDateKey = if (lp.economy.dailyDateKey >= cp.economy.dailyDateKey) lp.economy.dailyDateKey else cp.economy.dailyDateKey,
-                    dailyLikes = maxOf(lp.economy.dailyLikes, cp.economy.dailyLikes),
-                    dailyProfileLikes = maxOf(lp.economy.dailyProfileLikes, cp.economy.dailyProfileLikes),
-                    dailyMusicChats = maxOf(lp.economy.dailyMusicChats, cp.economy.dailyMusicChats),
-                    weeklyKey = if (lp.economy.weeklyKey >= cp.economy.weeklyKey) lp.economy.weeklyKey else cp.economy.weeklyKey,
-                    weeklyLikes = maxOf(lp.economy.weeklyLikes, cp.economy.weeklyLikes),
-                    weeklyProfileLikes = maxOf(lp.economy.weeklyProfileLikes, cp.economy.weeklyProfileLikes),
-                    weeklyMusicChats = maxOf(lp.economy.weeklyMusicChats, cp.economy.weeklyMusicChats),
-                    likedProfileIds = lp.economy.likedProfileIds + cp.economy.likedProfileIds,
-                    totalMusicChatsSent = maxOf(lp.economy.totalMusicChatsSent, cp.economy.totalMusicChatsSent),
-                    communityUploadCount = maxOf(lp.economy.communityUploadCount, cp.economy.communityUploadCount),
-                ),
-                audioLab = lp.audioLab,
-            ),
-            listenEvents = mergedEvents,
-        )
+        val next = mergeSnapshots(_state.value, cloud)
         _state.value = next
         scope.launch { saveToDisk(next) }
     }
 
-    private fun commit(next: LibrarySnapshot) {
+    /** Khôi phục / gộp thêm bản sao hồ sơ & ví Gem từ `tecymisut-social` (kênh dự phòng siêu nhanh khi đổi điện thoại). */
+    fun mergeFromSocialShowcase(showcase: PublicProfileShowcase) {
+        val eco = showcase.economy ?: ProfileEconomy(
+            ownedFrames = if (showcase.avatarFrame != AvatarFrame.NONE) setOf(showcase.avatarFrame.name) else emptySet(),
+            ownedNameEffects = if (showcase.nameEffect != NameEffect.DEFAULT) setOf(showcase.nameEffect.name) else emptySet(),
+            claimedTitleIds = setOfNotNull(showcase.titleId),
+            notifiedTitleIds = setOfNotNull(showcase.titleId),
+        )
+        val overlay = LibrarySnapshot(
+            profile = UserProfile(
+                name = showcase.displayName,
+                avatarPath = showcase.avatarUrl,
+                profileCardColorHex = showcase.cardColorHex,
+                avatarFrame = showcase.avatarFrame,
+                nameEffect = showcase.nameEffect,
+                selectedTitleId = showcase.titleId,
+                profileUpdatedAtMs = showcase.profileUpdatedAtMs,
+                economy = eco,
+            )
+        )
+        mergeFromCloud(overlay)
+    }
+
+    private fun commit(next: LibrarySnapshot, urgent: Boolean = false) {
         val withJoin = if (next.profile.joinedAtMs <= 0L) {
             next.copy(profile = next.profile.copy(joinedAtMs = System.currentTimeMillis()))
         } else next
         _state.value = withJoin
         scope.launch { saveToDisk(withJoin) }
-        onLocalChange?.invoke()
+        onLocalChange?.invoke(urgent)
     }
 
     private fun loadFromDisk(targetFile: File = file): LibrarySnapshot {
@@ -733,6 +695,230 @@ class LibraryStore(private val context: Context) {
     companion object {
         const val MAX_PLAYLIST_TRACKS = 200
         const val MAX_COLLECTION_TRACKS = 200
+
+        /** Gộp 2 snapshot cục bộ & đám mây theo mốc thời gian mới nhất (Last-Write-Wins cho trang bị & Gem, hợp nhất cho kho vật phẩm/danh hiệu/nhạc). */
+        fun mergeSnapshots(local: LibrarySnapshot, cloud: LibrarySnapshot): LibrarySnapshot {
+            val mergedLiked = (local.liked + cloud.liked).distinctBy { it.id }
+            val mergedDisliked = (local.disliked + cloud.disliked).distinctBy { it.id }
+            val dislikedSet = mergedDisliked.mapTo(HashSet()) { it.id }
+            val mergedRecent = (local.recent + cloud.recent)
+                .distinctBy { it.id }
+                .filterNot { it.id in dislikedSet }
+                .take(60)
+            val mergedHistory = (local.searchHistory + cloud.searchHistory)
+                .distinctBy { it.lowercase() }
+                .take(12)
+            val mergedEvents = (local.listenEvents + cloud.listenEvents)
+                .distinctBy { "${it.trackId}:${it.timestampMs}" }
+                .sortedByDescending { it.timestampMs }
+                .take(5000)
+
+            val cp = cloud.profile
+            val lp = local.profile
+            val cloudHasAnyIdentity = cp.profileUpdatedAtMs > 0L ||
+                cp.avatarFrame != AvatarFrame.NONE ||
+                cp.nameEffect != NameEffect.DEFAULT ||
+                cp.profileCardColorHex != 0xFF142E27 ||
+                (!cp.selectedTitleId.isNullOrBlank() && cp.selectedTitleId != ProfileTitle.NEWBIE.id)
+            val cloudProfileNewer = cp.profileUpdatedAtMs > lp.profileUpdatedAtMs ||
+                (lp.profileUpdatedAtMs == 0L && cloudHasAnyIdentity)
+
+            val localIsCustomFile = !lp.avatarPath.isNullOrBlank() &&
+                !lp.avatarPath.startsWith("http", ignoreCase = true) &&
+                File(lp.avatarPath).exists()
+            val localIsCustomCloud = lp.avatarPath?.contains("/community_audio/avatars/", ignoreCase = true) == true
+            val cloudIsCustomCloud = cp.avatarPath?.contains("/community_audio/avatars/", ignoreCase = true) == true
+            val mergedAvatar = when {
+                cloudProfileNewer && !cp.avatarPath.isNullOrBlank() && cp.avatarPath.startsWith("http", ignoreCase = true) -> cp.avatarPath
+                localIsCustomFile || localIsCustomCloud -> lp.avatarPath
+                cloudIsCustomCloud -> cp.avatarPath
+                !lp.avatarPath.isNullOrBlank() -> lp.avatarPath
+                !cp.avatarPath.isNullOrBlank() -> cp.avatarPath
+                else -> lp.avatarPath
+            }
+            val localIsDefaultName = lp.name.isBlank() || lp.name == "Cal" || Regex("^user\\d{8}$").matches(lp.name)
+            val cloudIsCustomName = cp.name.isNotBlank() && cp.name != "Cal" && !Regex("^user\\d{8}$").matches(cp.name)
+            val mergedName = when {
+                cloudProfileNewer && cloudIsCustomName -> cp.name
+                localIsDefaultName && cloudIsCustomName -> cp.name
+                else -> lp.name
+            }
+            val mergedGenres = (lp.selectedGenres + cp.selectedGenres).distinct()
+            val mergedOnboarded = lp.onboardingDone || cp.onboardingDone || mergedGenres.isNotEmpty()
+            val mergedUiStyle = when {
+                cloudProfileNewer && cp.profileUpdatedAtMs > 0L -> cp.uiStyle
+                lp.uiStyle == UiStyle.DEFAULT && cp.uiStyle != UiStyle.DEFAULT -> cp.uiStyle
+                else -> lp.uiStyle
+            }
+            val mergedJoined = listOf(lp.joinedAtMs, cp.joinedAtMs).filter { it > 0L }.minOrNull() ?: System.currentTimeMillis()
+            val mergedCardColor = when {
+                cloudProfileNewer -> cp.profileCardColorHex
+                lp.profileCardColorHex == 0xFF142E27 && cp.profileCardColorHex != 0xFF142E27 -> cp.profileCardColorHex
+                else -> lp.profileCardColorHex
+            }
+            val mergedFrame = when {
+                cloudProfileNewer -> cp.avatarFrame
+                lp.avatarFrame == AvatarFrame.NONE && cp.avatarFrame != AvatarFrame.NONE -> cp.avatarFrame
+                else -> lp.avatarFrame
+            }
+            val mergedNameEffect = when {
+                cloudProfileNewer -> cp.nameEffect
+                lp.nameEffect == NameEffect.DEFAULT && cp.nameEffect != NameEffect.DEFAULT -> cp.nameEffect
+                else -> lp.nameEffect
+            }
+            val mergedSelectedTitle = when {
+                cloudProfileNewer -> cp.selectedTitleId
+                (lp.selectedTitleId.isNullOrBlank() || lp.selectedTitleId == ProfileTitle.NEWBIE.id) &&
+                    !cp.selectedTitleId.isNullOrBlank() && cp.selectedTitleId != ProfileTitle.NEWBIE.id -> cp.selectedTitleId
+                else -> lp.selectedTitleId
+            }
+
+            // Gộp ProfileEconomy chính xác giữa nhiều máy (không mất danh hiệu/khung đã mua, không nhân đôi hay làm mất Gem đã chi)
+            val le = lp.economy
+            val ce = cp.economy
+            val mergedOwnedFrames = le.ownedFrames + ce.ownedFrames
+            val mergedOwnedEffects = le.ownedNameEffects + ce.ownedNameEffects
+            val mergedClaimedTitles = le.claimedTitleIds + ce.claimedTitleIds
+            val mergedNotifiedTitles = le.notifiedTitleIds + ce.notifiedTitleIds + mergedClaimedTitles
+            val mergedClaimedQuests = (le.claimedQuestKeys + ce.claimedQuestKeys).toList().takeLast(200).toSet()
+            val mergedLikedProfiles = le.likedProfileIds + ce.likedProfileIds
+
+            val mergedGems = when {
+                ce.updatedAtMs > le.updatedAtMs -> {
+                    val offlineLocalTitlesBonus = (le.claimedTitleIds - ce.claimedTitleIds)
+                        .sumOf { ProfileTitle.byId(it)?.gemReward ?: 0 }
+                    (ce.gems + offlineLocalTitlesBonus).coerceAtLeast(0)
+                }
+                le.updatedAtMs > ce.updatedAtMs -> {
+                    val offlineCloudTitlesBonus = (ce.claimedTitleIds - le.claimedTitleIds)
+                        .sumOf { ProfileTitle.byId(it)?.gemReward ?: 0 }
+                    (le.gems + offlineCloudTitlesBonus).coerceAtLeast(0)
+                }
+                else -> maxOf(le.gems, ce.gems)
+            }
+
+            val (dKey, dLikes, dProfLikes, dChats) = when {
+                ce.dailyDateKey > le.dailyDateKey -> listOf(ce.dailyDateKey, ce.dailyLikes, ce.dailyProfileLikes, ce.dailyMusicChats)
+                le.dailyDateKey > ce.dailyDateKey -> listOf(le.dailyDateKey, le.dailyLikes, le.dailyProfileLikes, le.dailyMusicChats)
+                else -> listOf(
+                    le.dailyDateKey.ifBlank { ce.dailyDateKey },
+                    maxOf(le.dailyLikes, ce.dailyLikes),
+                    maxOf(le.dailyProfileLikes, ce.dailyProfileLikes),
+                    maxOf(le.dailyMusicChats, ce.dailyMusicChats),
+                )
+            }
+            val (wKey, wLikes, wProfLikes, wChats) = when {
+                ce.weeklyKey > le.weeklyKey -> listOf(ce.weeklyKey, ce.weeklyLikes, ce.weeklyProfileLikes, ce.weeklyMusicChats)
+                le.weeklyKey > ce.weeklyKey -> listOf(le.weeklyKey, le.weeklyLikes, le.weeklyProfileLikes, le.weeklyMusicChats)
+                else -> listOf(
+                    le.weeklyKey.ifBlank { ce.weeklyKey },
+                    maxOf(le.weeklyLikes, ce.weeklyLikes),
+                    maxOf(le.weeklyProfileLikes, ce.weeklyProfileLikes),
+                    maxOf(le.weeklyMusicChats, ce.weeklyMusicChats),
+                )
+            }
+
+            val mergedPlaylists = mergePlaylists(local.playlists, cloud.playlists)
+            val mergedLinked = (local.linkedCollections + cloud.linkedCollections).distinctBy { it.sourceUrl.trim().lowercase() }
+            return LibrarySnapshot(
+                liked = mergedLiked.filterNot { it.id in dislikedSet },
+                disliked = mergedDisliked,
+                recent = mergedRecent,
+                playlists = mergedPlaylists,
+                linkedCollections = mergedLinked,
+                searchHistory = mergedHistory,
+                profile = UserProfile(
+                    name = mergedName,
+                    avatarPath = mergedAvatar,
+                    selectedGenres = mergedGenres,
+                    onboardingDone = mergedOnboarded,
+                    uiStyle = mergedUiStyle,
+                    joinedAtMs = mergedJoined,
+                    language = lp.language,
+                    lowSpecMode = lp.lowSpecMode,
+                    clockStyle = lp.clockStyle,
+                    linkedPlatforms = (lp.linkedPlatforms + cp.linkedPlatforms + mergedLinked.map { it.platform }).distinct(),
+                    lyricsOffsetMs = lp.lyricsOffsetMs,
+                    vinylMode = lp.vinylMode,
+                    notifArtStyle = lp.notifArtStyle,
+                    dynamicIslandEnabled = lp.dynamicIslandEnabled,
+                    landscapeStyle = lp.landscapeStyle,
+                    landscapeLyricsOnLeft = lp.landscapeLyricsOnLeft,
+                    smoothEndFade = lp.smoothEndFade,
+                    profileCardColorHex = mergedCardColor,
+                    avatarFrame = mergedFrame,
+                    nameEffect = mergedNameEffect,
+                    selectedTitleId = mergedSelectedTitle,
+                    profileUpdatedAtMs = maxOf(lp.profileUpdatedAtMs, cp.profileUpdatedAtMs),
+                    economy = ProfileEconomy(
+                        gems = mergedGems,
+                        ownedFrames = mergedOwnedFrames,
+                        ownedNameEffects = mergedOwnedEffects,
+                        claimedTitleIds = mergedClaimedTitles,
+                        notifiedTitleIds = mergedNotifiedTitles,
+                        claimedQuestKeys = mergedClaimedQuests,
+                        dailyDateKey = dKey as String,
+                        dailyLikes = dLikes as Int,
+                        dailyProfileLikes = dProfLikes as Int,
+                        dailyMusicChats = dChats as Int,
+                        weeklyKey = wKey as String,
+                        weeklyLikes = wLikes as Int,
+                        weeklyProfileLikes = wProfLikes as Int,
+                        weeklyMusicChats = wChats as Int,
+                        likedProfileIds = mergedLikedProfiles,
+                        totalMusicChatsSent = maxOf(le.totalMusicChatsSent, ce.totalMusicChatsSent),
+                        communityUploadCount = maxOf(le.communityUploadCount, ce.communityUploadCount),
+                        updatedAtMs = maxOf(le.updatedAtMs, ce.updatedAtMs),
+                    ),
+                    audioLab = lp.audioLab,
+                ),
+                listenEvents = mergedEvents,
+            )
+        }
+
+        fun encodeEconomyJson(eco: ProfileEconomy): JSONObject = JSONObject()
+            .put("gems", eco.gems)
+            .put("ownedFrames", JSONArray(eco.ownedFrames.toList()))
+            .put("ownedNameEffects", JSONArray(eco.ownedNameEffects.toList()))
+            .put("claimedTitleIds", JSONArray(eco.claimedTitleIds.toList()))
+            .put("notifiedTitleIds", JSONArray(eco.notifiedTitleIds.toList()))
+            .put("claimedQuestKeys", JSONArray(eco.claimedQuestKeys.toList()))
+            .put("dailyDateKey", eco.dailyDateKey)
+            .put("dailyLikes", eco.dailyLikes)
+            .put("dailyProfileLikes", eco.dailyProfileLikes)
+            .put("dailyMusicChats", eco.dailyMusicChats)
+            .put("weeklyKey", eco.weeklyKey)
+            .put("weeklyLikes", eco.weeklyLikes)
+            .put("weeklyProfileLikes", eco.weeklyProfileLikes)
+            .put("weeklyMusicChats", eco.weeklyMusicChats)
+            .put("likedProfileIds", JSONArray(eco.likedProfileIds.toList()))
+            .put("totalMusicChatsSent", eco.totalMusicChatsSent)
+            .put("communityUploadCount", eco.communityUploadCount)
+            .put("updatedAtMs", eco.updatedAtMs)
+
+        fun decodeEconomyJson(ecoObj: JSONObject?): ProfileEconomy {
+            if (ecoObj == null) return ProfileEconomy()
+            return ProfileEconomy(
+                gems = ecoObj.optInt("gems", 0).coerceAtLeast(0),
+                ownedFrames = decodeStringsStatic(ecoObj.optJSONArray("ownedFrames")).toSet(),
+                ownedNameEffects = decodeStringsStatic(ecoObj.optJSONArray("ownedNameEffects")).toSet(),
+                claimedTitleIds = decodeStringsStatic(ecoObj.optJSONArray("claimedTitleIds")).toSet(),
+                notifiedTitleIds = decodeStringsStatic(ecoObj.optJSONArray("notifiedTitleIds")).toSet(),
+                claimedQuestKeys = decodeStringsStatic(ecoObj.optJSONArray("claimedQuestKeys")).toSet(),
+                dailyDateKey = ecoObj.optString("dailyDateKey"),
+                dailyLikes = ecoObj.optInt("dailyLikes", 0).coerceAtLeast(0),
+                dailyProfileLikes = ecoObj.optInt("dailyProfileLikes", 0).coerceAtLeast(0),
+                dailyMusicChats = ecoObj.optInt("dailyMusicChats", 0).coerceAtLeast(0),
+                weeklyKey = ecoObj.optString("weeklyKey"),
+                weeklyLikes = ecoObj.optInt("weeklyLikes", 0).coerceAtLeast(0),
+                weeklyProfileLikes = ecoObj.optInt("weeklyProfileLikes", 0).coerceAtLeast(0),
+                weeklyMusicChats = ecoObj.optInt("weeklyMusicChats", 0).coerceAtLeast(0),
+                likedProfileIds = decodeStringsStatic(ecoObj.optJSONArray("likedProfileIds")).toSet(),
+                totalMusicChatsSent = ecoObj.optInt("totalMusicChatsSent", 0).coerceAtLeast(0),
+                communityUploadCount = ecoObj.optInt("communityUploadCount", 0).coerceAtLeast(0),
+                updatedAtMs = ecoObj.optLong("updatedAtMs", 0L).coerceAtLeast(0L),
+            )
+        }
 
         /** Gộp danh sách phát từ máy & đám mây: ưu tiên bản cục bộ khi trùng ID và giữ nguyên toàn bộ playlist đã tạo. */
         internal fun mergePlaylists(local: List<UserPlaylist>, cloud: List<UserPlaylist>): List<UserPlaylist> {
@@ -785,25 +971,7 @@ class LibraryStore(private val context: Context) {
                 .put("bandLevels", JSONArray(lab.bandLevels))
                 .put("playbackSpeed", lab.playbackSpeed.toDouble())
 
-            val eco = snapshot.profile.economy
-            val ecoJson = JSONObject()
-                .put("gems", eco.gems)
-                .put("ownedFrames", JSONArray(eco.ownedFrames.toList()))
-                .put("ownedNameEffects", JSONArray(eco.ownedNameEffects.toList()))
-                .put("claimedTitleIds", JSONArray(eco.claimedTitleIds.toList()))
-                .put("notifiedTitleIds", JSONArray(eco.notifiedTitleIds.toList()))
-                .put("claimedQuestKeys", JSONArray(eco.claimedQuestKeys.toList()))
-                .put("dailyDateKey", eco.dailyDateKey)
-                .put("dailyLikes", eco.dailyLikes)
-                .put("dailyProfileLikes", eco.dailyProfileLikes)
-                .put("dailyMusicChats", eco.dailyMusicChats)
-                .put("weeklyKey", eco.weeklyKey)
-                .put("weeklyLikes", eco.weeklyLikes)
-                .put("weeklyProfileLikes", eco.weeklyProfileLikes)
-                .put("weeklyMusicChats", eco.weeklyMusicChats)
-                .put("likedProfileIds", JSONArray(eco.likedProfileIds.toList()))
-                .put("totalMusicChatsSent", eco.totalMusicChatsSent)
-                .put("communityUploadCount", eco.communityUploadCount)
+            val ecoJson = encodeEconomyJson(snapshot.profile.economy)
 
             val profJson = JSONObject()
                 .put("name", snapshot.profile.name)
@@ -827,6 +995,7 @@ class LibraryStore(private val context: Context) {
                 .put("avatarFrame", snapshot.profile.avatarFrame.name)
                 .put("nameEffect", snapshot.profile.nameEffect.name)
                 .put("selectedTitleId", snapshot.profile.selectedTitleId ?: JSONObject.NULL)
+                .put("profileUpdatedAtMs", snapshot.profile.profileUpdatedAtMs)
                 .put("economy", ecoJson)
                 .put("audioLab", labJson)
 
@@ -891,28 +1060,7 @@ class LibraryStore(private val context: Context) {
                         playbackSpeed = labObj.optDouble("playbackSpeed", 1.0).toFloat().coerceIn(0.5f, 2.0f),
                     )
                 } else AudioLabSettings()
-                val ecoObj = profObj.optJSONObject("economy")
-                val eco = if (ecoObj != null) {
-                    ProfileEconomy(
-                        gems = ecoObj.optInt("gems", 0).coerceAtLeast(0),
-                        ownedFrames = decodeStringsStatic(ecoObj.optJSONArray("ownedFrames")).toSet(),
-                        ownedNameEffects = decodeStringsStatic(ecoObj.optJSONArray("ownedNameEffects")).toSet(),
-                        claimedTitleIds = decodeStringsStatic(ecoObj.optJSONArray("claimedTitleIds")).toSet(),
-                        notifiedTitleIds = decodeStringsStatic(ecoObj.optJSONArray("notifiedTitleIds")).toSet(),
-                        claimedQuestKeys = decodeStringsStatic(ecoObj.optJSONArray("claimedQuestKeys")).toSet(),
-                        dailyDateKey = ecoObj.optString("dailyDateKey"),
-                        dailyLikes = ecoObj.optInt("dailyLikes", 0).coerceAtLeast(0),
-                        dailyProfileLikes = ecoObj.optInt("dailyProfileLikes", 0).coerceAtLeast(0),
-                        dailyMusicChats = ecoObj.optInt("dailyMusicChats", 0).coerceAtLeast(0),
-                        weeklyKey = ecoObj.optString("weeklyKey"),
-                        weeklyLikes = ecoObj.optInt("weeklyLikes", 0).coerceAtLeast(0),
-                        weeklyProfileLikes = ecoObj.optInt("weeklyProfileLikes", 0).coerceAtLeast(0),
-                        weeklyMusicChats = ecoObj.optInt("weeklyMusicChats", 0).coerceAtLeast(0),
-                        likedProfileIds = decodeStringsStatic(ecoObj.optJSONArray("likedProfileIds")).toSet(),
-                        totalMusicChatsSent = ecoObj.optInt("totalMusicChatsSent", 0).coerceAtLeast(0),
-                        communityUploadCount = ecoObj.optInt("communityUploadCount", 0).coerceAtLeast(0),
-                    )
-                } else ProfileEconomy()
+                val eco = decodeEconomyJson(profObj.optJSONObject("economy"))
                 UserProfile(
                     name = profObj.optString("name").ifBlank { "Cal" },
                     avatarPath = profObj.optString("avatarPath").takeIf { it.isNotBlank() && it != "null" },
@@ -935,6 +1083,7 @@ class LibraryStore(private val context: Context) {
                     avatarFrame = avatarFrame,
                     nameEffect = nameEffect,
                     selectedTitleId = selectedTitleId,
+                    profileUpdatedAtMs = profObj.optLong("profileUpdatedAtMs", 0L).coerceAtLeast(0L),
                     economy = eco,
                     audioLab = lab,
                 )

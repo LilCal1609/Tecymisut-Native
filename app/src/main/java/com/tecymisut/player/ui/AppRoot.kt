@@ -242,18 +242,23 @@ fun AppRoot(
         if (biometricUnlockSignal > 0) appUnlocked = true
     }
 
-    // Cập nhật danh bạ bạn bè, bảng xếp hạng & hồ sơ công khai (khung AVT, hiệu ứng tên, danh hiệu, Top 3) lên Supabase
+    // Cập nhật danh bạ bạn bè, bảng xếp hạng & hồ sơ công khai (khung AVT, hiệu ứng tên, danh hiệu, ví Gem, Top 3) lên Supabase
+    // CHỈ đẩy sau khi cloudSyncedOnce == true để máy mới đăng nhập KHÔNG BAO GIỜ ghi đè dữ liệu rỗng lên tài khoản!
     LaunchedEffect(
         cloud.session?.userId,
+        cloud.cloudSyncedOnce,
         library.profile.name,
         library.profile.avatarPath,
         library.profile.profileCardColorHex,
         library.profile.avatarFrame,
         library.profile.nameEffect,
         library.profile.selectedTitleId,
+        library.profile.profileUpdatedAtMs,
+        library.profile.economy,
         library.listenEvents.size,
     ) {
         val s = cloud.session ?: return@LaunchedEffect
+        if (!cloud.cloudSyncedOnce) return@LaunchedEffect
         val avatar = library.profile.avatarPath?.takeIf { it.startsWith("http", ignoreCase = true) } ?: s.avatarUrl
         SocialClient.syncDirectoryEntry(s, library.profile.name, avatar)
         val allRecap = LibraryStore.buildRecap(library.listenEvents, RecapPeriod.ALL)
@@ -293,6 +298,8 @@ fun AppRoot(
                 totalPlays = allRecap.totalPlays,
                 topTracks = allRecap.topTracks.take(3),
                 topArtists = allRecap.topArtists.take(3),
+                profileUpdatedAtMs = library.profile.profileUpdatedAtMs,
+                economy = library.profile.economy,
             ),
         )
         val remoteUploads = SocialClient.fetchUserCommunityUploadCount(s.userId)
@@ -301,9 +308,11 @@ fun AppRoot(
         }
     }
 
-    // Tự động gửi thông báo về máy khi đạt điều kiện mở danh hiệu mới (nhắc vào mục Danh hiệu để nhận)
+    // Tự động gửi thông báo về máy khi đạt điều kiện mở danh hiệu mới (chờ đồng bộ cloud xong để không báo trùng khi đổi máy)
     val titleNotifCtx = LocalContext.current.applicationContext
     LaunchedEffect(
+        cloud.session?.userId,
+        cloud.cloudSyncedOnce,
         library.listenEvents.size,
         library.liked.size,
         library.playlists.size,
@@ -312,6 +321,7 @@ fun AppRoot(
         library.profile.economy.totalMusicChatsSent,
         library.profile.economy.communityUploadCount,
     ) {
+        if (cloud.session != null && !cloud.cloudSyncedOnce) return@LaunchedEffect
         val allRecap = LibraryStore.buildRecap(library.listenEvents, RecapPeriod.ALL)
         val eligible = ProfileCosmetics.unlockedTitlesFor(
             recap = allRecap,
@@ -1293,6 +1303,7 @@ fun AppRoot(
                 ListeningLeaderboardScreen(
                     library = library,
                     session = cloud.session,
+                    cloudSyncedOnce = cloud.cloudSyncedOnce,
                     onOpenFriends = {
                         leaderboardOpen = false
                         friendsOpen = true

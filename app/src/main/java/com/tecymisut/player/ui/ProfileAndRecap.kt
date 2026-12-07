@@ -1897,10 +1897,15 @@ fun ProfileScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         val (syncIcon, syncColor, syncLabel) = when (cloud.syncStatus) {
-                            SyncStatus.SYNCING -> Triple(Icons.Rounded.CloudSync, OledColors.Accent, "Đang tự đồng bộ đám mây...")
-                            SyncStatus.SYNCED -> Triple(Icons.Rounded.CloudDone, OledColors.Accent, "Đã sao lưu an toàn trên đám mây")
-                            SyncStatus.ERROR -> Triple(Icons.Rounded.CloudOff, Color(0xFFFFB74D), "Chưa đồng bộ được — chạm thử lại")
-                            SyncStatus.IDLE -> Triple(Icons.Rounded.CloudDone, OledColors.TextSecondary, "Tự động sao lưu đám mây")
+                            SyncStatus.SYNCING -> Triple(Icons.Rounded.CloudSync, OledColors.Accent, "Đang đồng bộ tài khoản giữa các thiết bị...")
+                            SyncStatus.SYNCED -> Triple(Icons.Rounded.CloudDone, OledColors.Accent, "Đã đồng bộ an toàn · Chạm để kéo bản mới nhất")
+                            SyncStatus.ERROR -> Triple(
+                                Icons.Rounded.CloudOff,
+                                Color(0xFFFFB74D),
+                                cloud.syncError?.takeIf { it.isNotBlank() }?.let { "Lỗi đồng bộ ($it) — chạm thử lại" }
+                                    ?: "Chưa đồng bộ được — chạm thử lại",
+                            )
+                            SyncStatus.IDLE -> Triple(Icons.Rounded.CloudDone, OledColors.TextSecondary, "Tự động đồng bộ đa thiết bị")
                         }
                         Icon(syncIcon, contentDescription = null, tint = syncColor, modifier = Modifier.size(26.dp))
                         Spacer(Modifier.width(12.dp))

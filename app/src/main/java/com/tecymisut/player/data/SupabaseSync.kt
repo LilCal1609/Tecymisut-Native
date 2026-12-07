@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
@@ -48,6 +50,8 @@ data class CloudUiState(
     val authBusy: Boolean = false,
     val authError: String? = null,
     val syncStatus: SyncStatus = SyncStatus.IDLE,
+    val syncError: String? = null,
+    val cloudSyncedOnce: Boolean = false,
     val lastSyncedMs: Long = 0L,
 )
 
@@ -74,19 +78,23 @@ class SupabaseSync(
     @Volatile
     private var cloudPulled: Boolean = false
 
+    @Volatile
+    private var lastPullMs: Long = 0L
+
+    private val syncMutex = Mutex()
     private var uploadJob: Job? = null
 
     init {
-        libraryStore.setOnLocalChangeListener {
+        libraryStore.setOnLocalChangeListener { urgent ->
             if (_state.value.session != null && cloudPulled) {
-                scheduleUpload(immediate = false)
+                scheduleUpload(immediate = urgent)
             }
         }
         // Tách vùng lưu trữ theo đúng tài khoản đang đăng nhập rồi mới tự động đồng bộ Supabase
         val existing = _state.value.session
         if (existing != null) {
             libraryStore.switchAccount(existing.userId)
-            scope.launch { autoSyncOnStart(existing) }
+            scope.launch { pullAndPush(existing) }
         } else {
             libraryStore.switchAccount("guest")
         }
@@ -157,6 +165,7 @@ class SupabaseSync(
         val old = _state.value.session
         uploadJob?.cancel()
         cloudPulled = false
+        lastPullMs = 0L
         serverRootCache = JSONObject()
         _state.value = CloudUiState(session = null, guestMode = true)
         saveStoredState(_state.value)
@@ -178,11 +187,17 @@ class SupabaseSync(
         }
     }
 
+    /** Luôn KÉO từ đám mây → GỘP theo mốc thời gian mới nhất → ĐẨY lên lại để 2 máy luôn khớp 100%. */
     fun syncNow() {
         val s = _state.value.session ?: return
-        scope.launch {
-            if (!cloudPulled) autoSyncOnStart(s) else uploadNow()
-        }
+        scope.launch { pullAndPush(s) }
+    }
+
+    /** Tự kéo bản mới nhất từ máy khác khi người dùng quay lại app (nếu đã quá 20 giây từ lần kéo gần nhất). */
+    fun refreshOnResumeIfStale() {
+        val s = _state.value.session ?: return
+        if (System.currentTimeMillis() - lastPullMs < 20_000L && cloudPulled) return
+        scope.launch { pullAndPush(s) }
     }
 
     fun flushOnBackground() {
@@ -192,6 +207,8 @@ class SupabaseSync(
     }
 
     private suspend fun completeSignIn(session: AuthSession) {
+        cloudPulled = false
+        lastPullMs = 0L
         libraryStore.switchAccount(session.userId)
         _state.update {
             it.copy(
@@ -199,56 +216,94 @@ class SupabaseSync(
                 guestMode = false,
                 authBusy = false,
                 authError = null,
+                cloudSyncedOnce = false,
             )
         }
         saveStoredState(_state.value)
-        // Kéo dữ liệu đã sao lưu từ đám mây TRƯỚC rồi mới điền tên/ảnh mặc định Google (tránh ghi đè tên/avatar đã đổi!)
-        autoSyncOnStart(session)
+        // Kéo dữ liệu đã sao lưu từ đám mây TRƯỚC rồi mới điền tên/ảnh mặc định Google (tránh ghi đè tên/avatar/khung/danh hiệu đã lưu!)
+        pullAndPush(session)
         libraryStore.applyGoogleAccountDefaults(session.displayName, session.avatarUrl, session.joinedAtMs)
     }
 
-    private suspend fun autoSyncOnStart(initial: AuthSession) {
-        _state.update { it.copy(syncStatus = SyncStatus.SYNCING) }
+    private suspend fun pullAndPush(initial: AuthSession) = syncMutex.withLock {
+        _state.update { it.copy(syncStatus = SyncStatus.SYNCING, syncError = null) }
         try {
-            val valid = ensureValidSession(initial) ?: return
-            pullFromCloud(valid)
+            val valid = ensureValidSession(initial) ?: return@withLock
+            pullFromAllClouds(valid)
             cloudPulled = true
-            // Gửi lại bản đã gộp lên Supabase để luôn khớp mới nhất
+            lastPullMs = System.currentTimeMillis()
+            // Gửi lại bản đã gộp lên Supabase để luôn khớp mới nhất trên mọi thiết bị
             uploadInternal(valid)
             _state.update {
                 it.copy(
                     syncStatus = SyncStatus.SYNCED,
+                    syncError = null,
+                    cloudSyncedOnce = true,
                     lastSyncedMs = System.currentTimeMillis(),
                 )
             }
-        } catch (_: Exception) {
-            _state.update { it.copy(syncStatus = SyncStatus.ERROR) }
+        } catch (e: Exception) {
+            _state.update {
+                it.copy(
+                    syncStatus = SyncStatus.ERROR,
+                    syncError = e.message?.take(120) ?: "Chưa đồng bộ được",
+                )
+            }
         }
     }
 
     private fun scheduleUpload(immediate: Boolean) {
         uploadJob?.cancel()
         uploadJob = scope.launch {
-            if (!immediate) delay(2_500L)
+            delay(if (immediate) 350L else 2_500L)
             uploadNow()
         }
     }
 
-    private suspend fun uploadNow() {
-        val current = _state.value.session ?: return
-        if (!cloudPulled) return
-        _state.update { it.copy(syncStatus = SyncStatus.SYNCING) }
+    private suspend fun uploadNow() = syncMutex.withLock {
+        val current = _state.value.session ?: return@withLock
+        _state.update { it.copy(syncStatus = SyncStatus.SYNCING, syncError = null) }
         try {
-            val valid = ensureValidSession(current) ?: return
+            val valid = ensureValidSession(current) ?: return@withLock
+            // Nếu chưa kéo lần nào hoặc đã quá 15 giây từ lần kéo cuối → kéo & gộp trước khi đẩy để không bao giờ ghi đè máy kia!
+            if (!cloudPulled || (System.currentTimeMillis() - lastPullMs) > 15_000L) {
+                pullFromAllClouds(valid)
+                cloudPulled = true
+                lastPullMs = System.currentTimeMillis()
+            }
             uploadInternal(valid)
             _state.update {
                 it.copy(
                     syncStatus = SyncStatus.SYNCED,
+                    syncError = null,
+                    cloudSyncedOnce = true,
                     lastSyncedMs = System.currentTimeMillis(),
                 )
             }
-        } catch (_: Exception) {
-            _state.update { it.copy(syncStatus = SyncStatus.ERROR) }
+        } catch (e: Exception) {
+            _state.update {
+                it.copy(
+                    syncStatus = SyncStatus.ERROR,
+                    syncError = e.message?.take(120) ?: "Chưa đồng bộ được",
+                )
+            }
+        }
+    }
+
+    /** Kéo đồng thời từ cả bảng `library_backups` chính lẫn bản sao hồ sơ/ví Gem trên `tecymisut-social`. */
+    private suspend fun pullFromAllClouds(session: AuthSession) {
+        var primaryErr: Exception? = null
+        try {
+            pullFromCloud(session)
+        } catch (e: Exception) {
+            primaryErr = e
+        }
+        val socialMirror = runCatching { SocialClient.fetchLatestOwnShowcase(session.userId) }.getOrNull()
+        if (socialMirror != null) {
+            libraryStore.mergeFromSocialShowcase(socialMirror)
+        }
+        if (primaryErr != null && socialMirror == null) {
+            throw primaryErr
         }
     }
 
@@ -323,16 +378,35 @@ class SupabaseSync(
             JSONArray(resp.body?.string().orEmpty()).length() > 0
         }
         if (!updatedExisting) {
+            val postPayload = JSONObject()
+                .put("user_id", session.userId)
+                .put("data", mergedData)
+                .put("updated_at", Instant.now().toString())
             val postReq = Request.Builder()
                 .url("$SUPABASE_URL/rest/v1/library_backups")
-                .post(bodyStr.toRequestBody(JSON_MEDIA))
+                .post(postPayload.toString().toRequestBody(JSON_MEDIA))
                 .header("apikey", SUPABASE_KEY)
                 .header("Authorization", "Bearer ${session.accessToken}")
                 .header("Prefer", "return=minimal")
                 .build()
-            http.newCall(postReq).execute().use { resp ->
-                if (!resp.isSuccessful) error("Sao lưu đám mây lỗi (POST HTTP ${resp.code})")
+            val postOk = http.newCall(postReq).execute().use { resp ->
+                if (resp.isSuccessful) true
+                else {
+                    // Fallback nếu bảng không cho truyền user_id tường minh (tự dùng DEFAULT auth.uid())
+                    val fallbackReq = Request.Builder()
+                        .url("$SUPABASE_URL/rest/v1/library_backups")
+                        .post(bodyStr.toRequestBody(JSON_MEDIA))
+                        .header("apikey", SUPABASE_KEY)
+                        .header("Authorization", "Bearer ${session.accessToken}")
+                        .header("Prefer", "return=minimal")
+                        .build()
+                    http.newCall(fallbackReq).execute().use { fb ->
+                        if (!fb.isSuccessful) error("Sao lưu đám mây lỗi (POST HTTP ${fb.code})")
+                        true
+                    }
+                }
             }
+            if (!postOk) error("Sao lưu đám mây thất bại")
         }
         serverRootCache = mergedData
     }
