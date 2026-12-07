@@ -198,6 +198,11 @@ fun ProfileCustomizeScreen(
                     effect = profile.profileCardEffect,
                     modifier = Modifier.matchParentSize(),
                 )
+                ProfileFlexOverlay(
+                    frame = profile.avatarFrame,
+                    cardEffect = profile.profileCardEffect,
+                    modifier = Modifier.matchParentSize(),
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1133,15 +1138,17 @@ fun StoreScreen(
     val allFonts = remember { NameFont.entries }
     val titleRewardFrames = remember { AvatarFrame.entries.filter { it.isTitleReward } }
 
-    // Danh sách nổi bật xen kẽ Khung + Hiệu ứng Thẻ giống hàng thẻ trên cùng của Discord Shop
+    // Danh sách nổi bật ưu tiên loạt Khung AAA & Hiệu ứng Thẻ mới nhất xen kẽ kiểu Discord Shop
     val featuredShelf = remember(storeFrames, storeCardEffects) {
+        val newestFrames = storeFrames.reversed()
+        val newestCards = storeCardEffects.reversed()
         buildList<StoreInspectItem> {
-            val maxN = maxOf(storeFrames.size, storeCardEffects.size)
+            val maxN = maxOf(newestFrames.size, newestCards.size)
             for (i in 0 until maxN) {
-                if (i < storeFrames.size) add(StoreInspectItem.Frame(storeFrames[i]))
-                if (i < storeCardEffects.size) add(StoreInspectItem.CardVfx(storeCardEffects[i]))
+                if (i < newestFrames.size) add(StoreInspectItem.Frame(newestFrames[i]))
+                if (i < newestCards.size) add(StoreInspectItem.CardVfx(newestCards[i]))
             }
-        }.take(10)
+        }.take(16)
     }
 
     Box(
@@ -2290,9 +2297,7 @@ private fun StoreInspectDialog(
                     .border(1.1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(20.dp)),
             ) {
                 ProfileCardEffectOverlay(effect = previewCard, modifier = Modifier.matchParentSize())
-                if (previewFrame == AvatarFrame.ETERNAL_SOVEREIGN) {
-                    SupremeProfileFlexOverlay(active = true, modifier = Modifier.matchParentSize())
-                }
+                ProfileFlexOverlay(frame = previewFrame, cardEffect = previewCard, modifier = Modifier.matchParentSize())
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp),
                     verticalAlignment = Alignment.CenterVertically,

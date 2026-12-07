@@ -94,6 +94,32 @@ val PROFILE_CARD_PALETTE: List<Pair<String, Long>> = listOf(
     "Hổ phách" to 0xFF3A2914,
     "Hồng trầm" to 0xFF3B1F30,
     "Đen tuyền" to 0xFF14151B,
+    // --- 25 Màu nền Thẻ mở rộng OLED ---
+    "Băng Sơn Lam" to 0xFF0E2A3B,
+    "Tím Neon Mèo" to 0xFF2B143D,
+    "Đỏ Sơn Mài" to 0xFF3A1219,
+    "Hoàng Hôn Sen" to 0xFF3A1E2B,
+    "Xanh Cánh Bướm" to 0xFF132F36,
+    "Đen Phòng Thu" to 0xFF1A1B24,
+    "Huyết Hồng Cổ" to 0xFF36101B,
+    "Đồng Cổ Điển" to 0xFF332314,
+    "Lam Hồ Cẩm Lý" to 0xFF0E2B33,
+    "Vũ Trụ Thẳm" to 0xFF0E1530,
+    "Rừng Ngọc Bích" to 0xFF0F2D1E,
+    "Vàng Chiến Thần" to 0xFF362B12,
+    "Hoàng Hôn Synth" to 0xFF2D1236,
+    "Lapis Hoàng Gia" to 0xFF132240,
+    "Tím Arcade" to 0xFF1F163B,
+    "Bạch Ngọc Trời" to 0xFF1A2838,
+    "Xanh Phản Ứng" to 0xFF142E14,
+    "Huyền Bí Tarot" to 0xFF201536,
+    "San Hô Ngọc" to 0xFF113038,
+    "Nham Thạch Đen" to 0xFF331510,
+    "Hồng Soda Dâu" to 0xFF3D1628,
+    "Chàm Nhẫn Giả" to 0xFF15172B,
+    "Thạch Anh Tím" to 0xFF2B1640,
+    "Titan Xanh Thép" to 0xFF122136,
+    "Hắc Kim Nhật Thực" to 0xFF1C1712,
 )
 
 fun cardPaletteLabel(viName: String, lang: AppLanguage): String {
@@ -107,6 +133,31 @@ fun cardPaletteLabel(viName: String, lang: AppLanguage): String {
         "Hổ phách" -> "Warm Amber"
         "Hồng trầm" -> "Velvet Rose"
         "Đen tuyền" -> "Obsidian Black"
+        "Băng Sơn Lam" -> "Glacier Slate"
+        "Tím Neon Mèo" -> "Neko Neon Plum"
+        "Đỏ Sơn Mài" -> "Ronin Lacquer"
+        "Hoàng Hôn Sen" -> "Lotus Dusk"
+        "Xanh Cánh Bướm" -> "Morpho Teal"
+        "Đen Phòng Thu" -> "Studio Charcoal"
+        "Huyết Hồng Cổ" -> "Vampire Velvet"
+        "Đồng Cổ Điển" -> "Steampunk Bronze"
+        "Lam Hồ Cẩm Lý" -> "Koi Pond Jade"
+        "Vũ Trụ Thẳm" -> "Deep Space Indigo"
+        "Rừng Ngọc Bích" -> "Sylvan Moss"
+        "Vàng Chiến Thần" -> "Valhalla Gold"
+        "Hoàng Hôn Synth" -> "Synthwave Violet"
+        "Lapis Hoàng Gia" -> "Royal Lapis"
+        "Tím Arcade" -> "Arcade Indigo"
+        "Bạch Ngọc Trời" -> "Celestial Slate"
+        "Xanh Phản Ứng" -> "Reactor Acid"
+        "Huyền Bí Tarot" -> "Arcane Velvet"
+        "San Hô Ngọc" -> "Siren Coral Teal"
+        "Nham Thạch Đen" -> "Basalt Magma"
+        "Hồng Soda Dâu" -> "Berry Fizz Pink"
+        "Chàm Nhẫn Giả" -> "Shinobi Indigo"
+        "Thạch Anh Tím" -> "Amethyst Geode"
+        "Titan Xanh Thép" -> "Mecha Titanium"
+        "Hắc Kim Nhật Thực" -> "Eclipse Obsidian Gold"
         else -> viName
     }
 }
@@ -438,6 +489,208 @@ enum class AvatarFrame(
         desc = "Đôi cánh thiên thần vỗ nhịp lồi ngoài khung, vòng hào quang xoay trên vương miện, sấm sét & hiệu ứng Flex tối thượng khi mở hồ sơ",
         descEn = "Oversized flapping seraph wings, spinning angel halo above the crown, crackling lightning & Supreme Profile Flex entrance",
         isSecret = true,
+    ),
+
+    // --- 25 KHUNG AVT AAA VFX MỞ RỘNG (BẢN NÂNG CẤP 3D PBR + VOLUMETRIC VFX) ---
+    FROST_WYRM(
+        label = "Băng Long Bắc Cực", labelEn = "Arctic Frost Wyrm",
+        unlockHint = "Mua bằng 1.850 Gem", unlockHintEn = "Buy for 1,850 Gems",
+        minListenMin = 0, colors = listOf(0xFF7DD3FC, 0xFFE0F2FE, 0xFF0284C7),
+        animated = true, gemPrice = 1850, rarity = CosmeticRarity.EPIC,
+        desc = "Cặp sừng băng long sắc bén, vảy pha lê lam & lõi ngọc băng phát sáng",
+        descEn = "Twin glacier wyrm horns, frost-crystal scales & glowing sapphire core",
+    ),
+    NEON_NEKO(
+        label = "Mèo Cyber Tai Đèn", labelEn = "Cyber Neon Neko",
+        unlockHint = "Mua bằng 1.350 Gem", unlockHintEn = "Buy for 1,350 Gems",
+        minListenMin = 0, colors = listOf(0xFFFF4DCA, 0xFF00F5D4, 0xFFC084FC),
+        animated = true, gemPrice = 1350, rarity = CosmeticRarity.RARE,
+        desc = "Cặp tai mèo LED phát sáng, râu neon 2 bên & chuông cổ vàng kim cực đáng yêu",
+        descEn = "Glowing LED cyber cat ears, neon whiskers & golden collar bell",
+    ),
+    RONIN_BLADE(
+        label = "Kiếm Sĩ Lãng Khách", labelEn = "Crimson Ronin",
+        unlockHint = "Mua bằng 1.950 Gem", unlockHintEn = "Buy for 1,950 Gems",
+        minListenMin = 0, colors = listOf(0xFFFF2E4C, 0xFFE2E8F0, 0xFFFFB300),
+        animated = true, gemPrice = 1950, rarity = CosmeticRarity.EPIC,
+        desc = "Song kiếm katana bắt chéo đỉnh khung, giáp sơn mài đỏ-đen & tua lụa đỏ",
+        descEn = "Crossed katana blades, obsidian-crimson lacquer armor & silk tassels",
+    ),
+    LOTUS_LANTERN(
+        label = "Đèn Hoa Đăng Sen", labelEn = "Midnight Lotus Lantern",
+        unlockHint = "Mua bằng 1.750 Gem", unlockHintEn = "Buy for 1,750 Gems",
+        minListenMin = 0, colors = listOf(0xFFFFB74D, 0xFFFF85B3, 0xFFFFE082),
+        animated = true, gemPrice = 1750, rarity = CosmeticRarity.EPIC,
+        desc = "Cánh hoa sen hồng phát sáng ôm viền cùng cặp đèn lồng vàng thả ước hai bên",
+        descEn = "Luminous lotus petals embracing the rim with twin golden hanging lanterns",
+    ),
+    BUTTERFLY_FAIRY(
+        label = "Tiên Bướm Pha Lê", labelEn = "Crystal Monarch",
+        unlockHint = "Mua bằng 2.350 Gem", unlockHintEn = "Buy for 2,350 Gems",
+        minListenMin = 0, colors = listOf(0xFF38F9FF, 0xFFC084FC, 0xFFFF85B3),
+        animated = true, gemPrice = 2350, rarity = CosmeticRarity.LEGENDARY,
+        desc = "Đôi cánh bướm pha lê ngũ sắc trong suốt vươn rộng 2 bên kèm giọt sương ngọc",
+        descEn = "Iridescent crystal butterfly wings blooming outwards with dewdrop gems",
+    ),
+    VINYL_DJ(
+        label = "Đĩa Than Hoàng Kim", labelEn = "Golden Vinyl DJ",
+        unlockHint = "Mua bằng 1.300 Gem", unlockHintEn = "Buy for 1,300 Gems",
+        minListenMin = 0, colors = listOf(0xFFFFD54F, 0xFF1ED760, 0xFF38BDF8),
+        animated = true, gemPrice = 1300, rarity = CosmeticRarity.RARE,
+        desc = "Vành đĩa than có rãnh sáng bóng, tai nghe phòng thu đỉnh khung & kim đĩa vàng",
+        descEn = "Grooved glossy vinyl record rim, studio headphones arch & gold stylus",
+    ),
+    VAMPIRE_ROSE(
+        label = "Hồng Gai Ma Cà Rồng", labelEn = "Crimson Vampire Rose",
+        unlockHint = "Mua bằng 2.050 Gem", unlockHintEn = "Buy for 2,050 Gems",
+        minListenMin = 0, colors = listOf(0xFFFF1744, 0xFF881337, 0xFFFDA4AF),
+        animated = true, gemPrice = 2050, rarity = CosmeticRarity.EPIC,
+        desc = "Đôi cánh dơi gothic đen bóng, dây gai thép cuốn quanh & 3 bông hồng đỏ rực",
+        descEn = "Gothic obsidian bat wings, thorny iron vines & glowing blood-ruby roses",
+    ),
+    STEAMPUNK_GEAR(
+        label = "Bánh Răng Hơi Nước", labelEn = "Brass Steampunk",
+        unlockHint = "Mua bằng 1.500 Gem", unlockHintEn = "Buy for 1,500 Gems",
+        minListenMin = 0, colors = listOf(0xFFD97706, 0xFFFDE68A, 0xFF78350F),
+        animated = true, gemPrice = 1500, rarity = CosmeticRarity.RARE,
+        desc = "Cụm bánh răng đồng thau cổ điển, đinh tán cơ khí & ống thủy tinh hổ phách",
+        descEn = "Interlocking antique brass cogs, copper rivets & glowing amber gauge",
+    ),
+    OCEAN_KOI(
+        label = "Song Ngư Cẩm Lý", labelEn = "Twin Celestial Koi",
+        unlockHint = "Mua bằng 2.400 Gem", unlockHintEn = "Buy for 2,400 Gems",
+        minListenMin = 0, colors = listOf(0xFFFF6D00, 0xFFF8FAFC, 0xFF22D3EE),
+        animated = true, gemPrice = 2400, rarity = CosmeticRarity.LEGENDARY,
+        desc = "Cặp cá chép Koi cam-trắng uốn lượn âm dương quanh vòng nước ngọc bích",
+        descEn = "Yin-yang twin orange & pearl koi arching around a jade-water rim",
+    ),
+    GALAXY_ASTRO(
+        label = "Phi Hành Gia Ngân Hà", labelEn = "Orbital Astronaut",
+        unlockHint = "Mua bằng 1.900 Gem", unlockHintEn = "Buy for 1,900 Gems",
+        minListenMin = 0, colors = listOf(0xFF60A5FA, 0xFFC084FC, 0xFFFDE047),
+        animated = true, gemPrice = 1900, rarity = CosmeticRarity.EPIC,
+        desc = "Vành kính mũ phi hành gia trắng titan, sao Thổ có vành đai & dải ngân hà",
+        descEn = "Titanium spacesuit visor bezel, ringed Saturn planet & starlight orbit",
+    ),
+    EMERALD_ELF(
+        label = "Rừng Ngọc Tiên Tộc", labelEn = "Sylvan Emerald Elf",
+        unlockHint = "Mua bằng 1.450 Gem", unlockHintEn = "Buy for 1,450 Gems",
+        minListenMin = 0, colors = listOf(0xFF10B981, 0xFF6EE7B7, 0xFFFDE68A),
+        animated = true, gemPrice = 1450, rarity = CosmeticRarity.RARE,
+        desc = "Cành cây bạc cổ đại đan vòng, lá ngọc lục bảo phát sáng & vương miện tiên tộc",
+        descEn = "Woven ancient silver branches, glowing emerald leaves & elven tiara",
+    ),
+    VALKYRIE_WING(
+        label = "Chiến Thần Valkyrie", labelEn = "Golden Valkyrie",
+        unlockHint = "Mua bằng 2.550 Gem", unlockHintEn = "Buy for 2,550 Gems",
+        minListenMin = 0, colors = listOf(0xFFFFD54F, 0xFFF8FAFC, 0xFF38BDF8),
+        animated = true, gemPrice = 2550, rarity = CosmeticRarity.LEGENDARY,
+        desc = "Đôi cánh chiến giáp bạch kim-vàng vút cao hai bên & khiên rune Bắc Âu ở đáy",
+        descEn = "Swept platinum-gold winged helm plumes & Nordic rune shield crest",
+    ),
+    SYNTHWAVE_80S(
+        label = "Hoàng Hôn Retro 80s", labelEn = "Synthwave Horizon",
+        unlockHint = "Mua bằng 1.700 Gem", unlockHintEn = "Buy for 1,700 Gems",
+        minListenMin = 0, colors = listOf(0xFFFF2E93, 0xFF00F5D4, 0xFFFFB703),
+        animated = true, gemPrice = 1700, rarity = CosmeticRarity.EPIC,
+        desc = "Mặt trời kẻ sọc thập niên 80 ở đỉnh, viền lưới neon hồng-lam & tam giác laser",
+        descEn = "Striped 80s sunset sun crest, neon magenta-cyan bezel & laser triangles",
+    ),
+    PHARAOH_SUN(
+        label = "Mặt Trời Pharaoh", labelEn = "Solar Pharaoh",
+        unlockHint = "Mua bằng 2.450 Gem", unlockHintEn = "Buy for 2,450 Gems",
+        minListenMin = 0, colors = listOf(0xFFFFD54F, 0xFF1D4ED8, 0xFF00E5FF),
+        animated = true, gemPrice = 2450, rarity = CosmeticRarity.LEGENDARY,
+        desc = "Vương miện rắn hổ mang vàng ròng, viền lam lapis Ai Cập & bọ hung ngọc ở đáy",
+        descEn = "Pure gold uraeus cobra crown, Egyptian lapis-gold bezel & scarab gem",
+    ),
+    PIXEL_ARCADE(
+        label = "Máy Game Thùng 8-Bit", labelEn = "8-Bit Pixel Arcade",
+        unlockHint = "Mua bằng 1.250 Gem", unlockHintEn = "Buy for 1,250 Gems",
+        minListenMin = 0, colors = listOf(0xFF1ED760, 0xFFFFD54F, 0xFFFF4D6D),
+        animated = true, gemPrice = 1250, rarity = CosmeticRarity.RARE,
+        desc = "Viền khối vuông 8-bit cổ điển, trái tim pixel đỏ & đồng xu sao vàng",
+        descEn = "Chunky retro 8-bit pixel bezel, red pixel hearts & golden star coins",
+    ),
+    ANGEL_SERAPH(
+        label = "Thiên Sứ Bạch Ngọc", labelEn = "Ivory Seraphim",
+        unlockHint = "Mua bằng 2.600 Gem", unlockHintEn = "Buy for 2,600 Gems",
+        minListenMin = 0, colors = listOf(0xFFFFFFFF, 0xFFBAE6FD, 0xFFFFF59D),
+        animated = true, gemPrice = 2600, rarity = CosmeticRarity.LEGENDARY,
+        desc = "Vòng lông vũ trắng muốt thuần khiết, ngọc thiên thanh đỉnh khung & hào quang nhẹ",
+        descEn = "Pure ivory-pearl feathered rim, sky-sapphire crest & soft white halo",
+    ),
+    TOXIC_BIO(
+        label = "Lò Phản Ứng Độc", labelEn = "Biohazard Reactor",
+        unlockHint = "Mua bằng 1.800 Gem", unlockHintEn = "Buy for 1,800 Gems",
+        minListenMin = 0, colors = listOf(0xFF84CC16, 0xFF22C55E, 0xFFFACC15),
+        animated = true, gemPrice = 1800, rarity = CosmeticRarity.EPIC,
+        desc = "Viền thép cảnh báo sọc đen-vàng, ống dung dịch axit xanh neon & bu-lông công nghiệp",
+        descEn = "Industrial caution stripes, glowing acid-green vials & titanium bolts",
+    ),
+    TAROT_MYSTIC(
+        label = "Lá Bài Tarot Huyền Bí", labelEn = "Arcane Tarot",
+        unlockHint = "Mua bằng 1.950 Gem", unlockHintEn = "Buy for 1,950 Gems",
+        minListenMin = 0, colors = listOf(0xFFEAB308, 0xFFA855F7, 0xFFFEF08A),
+        animated = true, gemPrice = 1950, rarity = CosmeticRarity.EPIC,
+        desc = "Hoa văn chỉ vàng tarot cổ điển, trăng lưỡi liềm đỉnh & con mắt tiên tri ở đáy",
+        descEn = "Ornate gold tarot filigree, crescent moon apex & all-seeing eye bottom",
+    ),
+    CORAL_MERMAID(
+        label = "Vỏ Sò Tiên Cá", labelEn = "Pearl Siren Reef",
+        unlockHint = "Mua bằng 1.600 Gem", unlockHintEn = "Buy for 1,600 Gems",
+        minListenMin = 0, colors = listOf(0xFF2DD4BF, 0xFFF9A8D4, 0xFFE0F2FE),
+        animated = true, gemPrice = 1600, rarity = CosmeticRarity.RARE,
+        desc = "Vương miện vỏ sò ngọc trai óng ánh, nhánh san hô hồng-ngọc & viên trân châu",
+        descEn = "Iridescent pearl shell crown, pastel coral branches & glowing ocean pearls",
+    ),
+    MAGMA_TITAN(
+        label = "Khổng Lồ Dung Nham", labelEn = "Molten Magma Titan",
+        unlockHint = "Mua bằng 2.300 Gem", unlockHintEn = "Buy for 2,300 Gems",
+        minListenMin = 0, colors = listOf(0xFFFF5722, 0xFFFFC107, 0xFF451A03),
+        animated = true, gemPrice = 2300, rarity = CosmeticRarity.LEGENDARY,
+        desc = "Vành đá bazan nứt nẻ rực dòng dung nham nóng chảy & gai núi lửa sắc nhọn",
+        descEn = "Cracked obsidian basalt armor with glowing molten lava veins & spikes",
+    ),
+    CHERRY_SODA(
+        label = "Soda Dâu Mùa Hè", labelEn = "Sparkling Berry Fizz",
+        unlockHint = "Mua bằng 1.200 Gem", unlockHintEn = "Buy for 1,200 Gems",
+        minListenMin = 0, colors = listOf(0xFFFF4D8D, 0xFFFFE066, 0xFFFFFFFF),
+        animated = true, gemPrice = 1200, rarity = CosmeticRarity.RARE,
+        desc = "Vành thủy tinh hồng dâu mọng nước, lát chanh tươi & viên đá lạnh lấp lánh",
+        descEn = "Glossy berry-pink glass rim, fresh citrus slice & sparkling ice cubes",
+    ),
+    SHADOW_NINJA(
+        label = "Nhẫn Giả Bóng Tối", labelEn = "Shadow Shinobi",
+        unlockHint = "Mua bằng 1.950 Gem", unlockHintEn = "Buy for 1,950 Gems",
+        minListenMin = 0, colors = listOf(0xFF818CF8, 0xFF312E81, 0xFFE0E7FF),
+        animated = true, gemPrice = 1950, rarity = CosmeticRarity.EPIC,
+        desc = "Cặp phi tiêu Shuriken thép đen, dải khói tím chàm & kunai buộc bùa phát sáng",
+        descEn = "Twin obsidian shurikens, indigo smoke wrap & glowing violet kunai",
+    ),
+    AMETHYST_GEODE(
+        label = "Tinh Thể Thạch Anh", labelEn = "Amethyst Geode",
+        unlockHint = "Mua bằng 1.850 Gem", unlockHintEn = "Buy for 1,850 Gems",
+        minListenMin = 0, colors = listOf(0xFFC084FC, 0xFFE9D5FF, 0xFF7E22CE),
+        animated = true, gemPrice = 1850, rarity = CosmeticRarity.EPIC,
+        desc = "Cụm tinh thể thạch anh tím sắc góc mọc tua tủa từ vành bạc nguyên khối",
+        descEn = "Jagged translucent violet amethyst crystal clusters on sculpted silver",
+    ),
+    MECHA_WING_ZERO(
+        label = "Siêu Cơ Giáp Vàng", labelEn = "Hyper Mecha Wing",
+        unlockHint = "Mua bằng 2.650 Gem", unlockHintEn = "Buy for 2,650 Gems",
+        minListenMin = 0, colors = listOf(0xFFF8FAFC, 0xFFFFD54F, 0xFF38F9FF),
+        animated = true, gemPrice = 2650, rarity = CosmeticRarity.LEGENDARY,
+        desc = "Sừng V-Fin cơ giáp vàng trên đỉnh, đôi cánh phản lực trắng-xanh & lõi năng lượng",
+        descEn = "Golden mecha V-fin crest, twin thruster wings & glowing cyan reactor",
+    ),
+    CELESTIAL_ECLIPSE(
+        label = "Nhật Thực Hắc Kim", labelEn = "Obsidian Solar Eclipse",
+        unlockHint = "Mua bằng 3.200 Gem", unlockHintEn = "Buy for 3,200 Gems",
+        minListenMin = 0, colors = listOf(0xFFFFD54F, 0xFFFF6D00, 0xFF09090B),
+        animated = true, gemPrice = 3200, rarity = CosmeticRarity.MYTHIC,
+        desc = "Mặt trời nhật thực đen tuyền bùng cháy nhật hoa vàng rực & song nguyệt xoay quanh",
+        descEn = "Pitch-black solar eclipse blazing with golden corona & orbiting twin moons",
     );
 
     val isStoreItem: Boolean get() = gemPrice > 0
@@ -521,7 +774,34 @@ enum class ProfileCardEffect(
         "Tàn lửa dung nham bốc cháy rực rỡ từ đáy thẻ cùng hào quang hắc long",
         "Rising molten magma embers & fiery crimson aura across the card",
         comboId = "abyssal_inferno",
-    );
+    ),
+
+    // --- 25 HIỆU ỨNG THẺ DISCORD MỚI (60FPS LIỀN MẠCH) ---
+    CARD_ICE_SHARDS("Mảnh Băng Trôi", "Drifting Ice Shards", "Mua bằng 1.450 Gem", "Buy for 1,450 Gems", listOf(0xFF7DD3FC, 0xFFE0F2FE, 0xFF0EA5E9), 1450, CosmeticRarity.RARE, "Các mảnh tinh thể băng sắc cạnh lướt nghiêng kèm sương lam quanh thẻ", "Crystalline ice shards drifting diagonally with glacial mist"),
+    CARD_NEON_PAWS("Dấu Chân Mèo Neon", "Neon Paw Trails", "Mua bằng 1.400 Gem", "Buy for 1,400 Gems", listOf(0xFFFF4DCA, 0xFF00F5D4, 0xFFF472B6), 1400, CosmeticRarity.RARE, "Dấu chân mèo phát sáng hồng-cyan lần lượt hiện rồi tan mượt khắp thẻ", "Glowing magenta-cyan cyber paw prints appearing & fading across your card"),
+    CARD_KATANA_SLASH("Nhát Chém Ánh Trăng", "Moonlit Blade Slashes", "Mua bằng 1.850 Gem", "Buy for 1,850 Gems", listOf(0xFFFF2E4C, 0xFFFFFFFF, 0xFFFCA5A5), 1850, CosmeticRarity.EPIC, "Những vệt kiếm khí đỏ-trắng sắc lẹm chém xéo loé sáng qua nền thẻ", "Razor crimson-white sword slash arcs flashing across the card"),
+    CARD_FLOATING_LANTERNS("Đèn Trời Thả Ước", "Sky Lantern Drift", "Mua bằng 1.750 Gem", "Buy for 1,750 Gems", listOf(0xFFFFB74D, 0xFFFFE082, 0xFFFF8A65), 1750, CosmeticRarity.EPIC, "Hàng chục đèn trời vàng cam lung linh trôi chậm từ đáy lên đỉnh thẻ", "Warm glowing amber sky lanterns rising gently across your profile card"),
+    CARD_FAIRY_POLLEN("Phấn Tiên Lấp Lánh", "Iridescent Fairy Dust", "Mua bằng 1.700 Gem", "Buy for 1,700 Gems", listOf(0xFF38F9FF, 0xFFE879F9, 0xFFFFE082), 1700, CosmeticRarity.EPIC, "Dải phấn tiên và bướm nhỏ phát sáng lượn sóng mềm mại khắp mặt thẻ", "Shimmering fairy pollen & tiny luminous butterflies gliding smoothly"),
+    CARD_SOUND_WAVES("Sóng Âm Equalizer", "Live Audio Spectrum", "Mua bằng 1.500 Gem", "Buy for 1,500 Gems", listOf(0xFF1ED760, 0xFFFFD54F, 0xFF38BDF8), 1500, CosmeticRarity.RARE, "Các cột sóng nhạc Equalizer neon nhấp nhô mượt mà dọc cạnh đáy thẻ", "Smooth animated neon equalizer spectrum bars pulsing along the card base"),
+    CARD_ROSE_PETALS("Mưa Cánh Hồng Máu", "Blood Rose Petals", "Mua bằng 1.800 Gem", "Buy for 1,800 Gems", listOf(0xFFFF1744, 0xFFBE123C, 0xFFFDA4AF), 1800, CosmeticRarity.EPIC, "Cánh hoa hồng đỏ thẫm xoay tròn trôi chéo kết hợp sương đêm huyền bí", "Crimson rose petals spiraling diagonally through dark gothic mist"),
+    CARD_STEAM_SPARKS("Tia Lửa Hơi Nước", "Brass Spark & Steam", "Mua bằng 1.500 Gem", "Buy for 1,500 Gems", listOf(0xFFF59E0B, 0xFFFDE68A, 0xFF94A3B8), 1500, CosmeticRarity.RARE, "Làn khói hơi nước ấm áp cuộn lên cùng tia lửa đồng lách tách kiểu Steampunk", "Rising warm steam plumes & crackling golden brass sparks"),
+    CARD_WATER_RIPPLES("Gợn Sóng Mặt Hồ", "Zen Water Ripples", "Mua bằng 1.650 Gem", "Buy for 1,650 Gems", listOf(0xFF22D3EE, 0xFF67E8F9, 0xFFFFB74D), 1650, CosmeticRarity.EPIC, "Những vòng tròn gợn nước tĩnh lặng lan tỏa êm ái kèm cánh hoa trôi", "Tranquil concentric water ripples expanding softly across the card"),
+    CARD_WARP_STARS("Bước Nhảy Không Gian", "Hyperdrive Star Warp", "Mua bằng 2.150 Gem", "Buy for 2,150 Gems", listOf(0xFFFFFFFF, 0xFF60A5FA, 0xFFC084FC), 2150, CosmeticRarity.LEGENDARY, "Các vệt sao tốc độ ánh sáng phóng từ tâm thẻ ra ngoài cực cuốn", "Lightspeed starfield streaks warping outward from the card center"),
+    CARD_FIREFLY_GLADE("Đom Đóm Rừng Đêm", "Enchanted Fireflies", "Mua bằng 1.450 Gem", "Buy for 1,450 Gems", listOf(0xFF6EE7B7, 0xFFFDE047, 0xFF10B981), 1450, CosmeticRarity.RARE, "Đàn đom đóm vàng-lục chớp tắt tự nhiên lượn lờ giữa rừng đêm tĩnh mịch", "Warm golden-emerald fireflies bobbing & glowing softly across the card"),
+    CARD_GOLDEN_FEATHERS("Mưa Lông Vũ Vàng", "Golden Feather Fall", "Mua bằng 2.100 Gem", "Buy for 2,100 Gems", listOf(0xFFFFD54F, 0xFFFFF8DC, 0xFFF59E0B), 2100, CosmeticRarity.LEGENDARY, "Lông vũ vàng óng ánh xoay nghiêng rơi chậm khắp nền thẻ hào nhoáng", "Radiant golden feathers drifting & swaying across your profile card"),
+    CARD_RETRO_GRID("Lưới Laser Thập Niên 80", "Synthwave Laser Grid", "Mua bằng 1.800 Gem", "Buy for 1,800 Gems", listOf(0xFFFF2E93, 0xFF00F5D4, 0xFF7B2CBF), 1800, CosmeticRarity.EPIC, "Lưới phối cảnh neon chạy vô tận ở nửa dưới kèm mặt trời retro phát sáng", "Scrolling 80s perspective neon laser grid with glowing synth horizon"),
+    CARD_DESERT_GOLD("Bão Cát Vàng Kim", "Golden Sandstorm", "Mua bằng 1.750 Gem", "Buy for 1,750 Gems", listOf(0xFFFFD54F, 0xFFD97706, 0xFFFFF8DC), 1750, CosmeticRarity.EPIC, "Dòng bụi cát vàng lấp lánh cuốn ngang thẻ kèm chữ tượng hình mờ ảo", "Swirling golden desert stardust sweeping smoothly across the card"),
+    CARD_PIXEL_RAIN("Mưa Khối Pixel 8-Bit", "8-Bit Pixel Cascade", "Mua bằng 1.350 Gem", "Buy for 1,350 Gems", listOf(0xFF1ED760, 0xFFFFD54F, 0xFF38BDF8), 1350, CosmeticRarity.RARE, "Các ô vuông pixel đa sắc & đồng xu 8-bit rơi rả rích kiểu game thùng", "Colorful retro 8-bit pixel blocks & coin glints cascading down"),
+    CARD_HEAVEN_RAYS("Tia Sáng Thiên Đường", "Celestial God Rays", "Mua bằng 2.200 Gem", "Buy for 2,200 Gems", listOf(0xFFFFFFFF, 0xFFBAE6FD, 0xFFFFF59D), 2200, CosmeticRarity.LEGENDARY, "Các chùm tia nắng thiên đường rọi chéo từ góc trên cùng bụi ánh sáng trắng", "Warm volumetric celestial god rays streaming softly down your card"),
+    CARD_ACID_BUBBLES("Bong Bóng Axit Neon", "Neon Bio Bubbles", "Mua bằng 1.500 Gem", "Buy for 1,500 Gems", listOf(0xFF84CC16, 0xFF4ADE80, 0xFFFACC15), 1500, CosmeticRarity.RARE, "Bong bóng dung dịch axit xanh phát quang nổi từ đáy thẻ lên vỡ tan", "Glowing radioactive acid-green bubbles rising & popping across the card"),
+    CARD_TAROT_RUNES("Cổ Ngữ Tarot Xoay", "Floating Tarot Sigils", "Mua bằng 1.850 Gem", "Buy for 1,850 Gems", listOf(0xFFEAB308, 0xFFC084FC, 0xFFFEF08A), 1850, CosmeticRarity.EPIC, "Các ký hiệu trăng-sao-mặt trời vàng kim xoay nhẹ & lấp lánh huyền bí", "Golden celestial moon, sun & star sigils orbiting mystically"),
+    CARD_OCEAN_BUBBLES("Bọt Biển Ngọc Trai", "Iridescent Sea Bubbles", "Mua bằng 1.450 Gem", "Buy for 1,450 Gems", listOf(0xFF2DD4BF, 0xFFBAE6FD, 0xFFF9A8D4), 1450, CosmeticRarity.RARE, "Bọt biển phản chiếu cầu vồng ngọc trai nổi nhẹ cùng ánh sáng mặt nước", "Iridescent pearl-tinted ocean bubbles rising gently across the card"),
+    CARD_LAVA_FLOW("Dòng Dung Nham Chảy", "Molten Magma Sparks", "Mua bằng 2.050 Gem", "Buy for 2,050 Gems", listOf(0xFFFF5722, 0xFFFFAB00, 0xFFD50000), 2050, CosmeticRarity.LEGENDARY, "Ánh lửa núi lửa rực dưới đáy thẻ cùng mưa tia dung nham bốc cao", "Volcanic underglow with surging molten sparks rising across your card"),
+    CARD_FIZZY_SPARKLE("Bọt Ga Lấp Lánh", "Fizzy Soda Bubbles", "Mua bằng 1.350 Gem", "Buy for 1,350 Gems", listOf(0xFFFF4D8D, 0xFFFFE066, 0xFFFFFFFF), 1350, CosmeticRarity.RARE, "Bọt ga hồng-vàng sủi tăm tươi mát bay nhanh khắp mặt thẻ mùa hè", "Refreshing pink-gold soda bubbles fizzing swiftly up your card"),
+    CARD_SHADOW_SMOKE("Sương Đen Nhẫn Giả", "Phantom Smoke & Kunai", "Mua bằng 1.850 Gem", "Buy for 1,850 Gems", listOf(0xFF818CF8, 0xFF4F46E5, 0xFFE0E7FF), 1850, CosmeticRarity.EPIC, "Làn khói tím chàm cuộn ẩn hiện cùng vệt phi tiêu lướt nhanh như chớp", "Stealthy indigo shadow wisps & swift phantom shuriken glints"),
+    CARD_CRYSTAL_SHIMMER("Mưa Pha Lê Tím", "Amethyst Prism Glints", "Mua bằng 1.750 Gem", "Buy for 1,750 Gems", listOf(0xFFC084FC, 0xFFF5D0FE, 0xFF9333EA), 1750, CosmeticRarity.EPIC, "Những mảnh pha lê hình thoi tím trong suốt phản chiếu ánh sáng lung linh", "Faceted violet amethyst prisms glittering softly across your card"),
+    CARD_HUD_RADAR("Radar Cơ Giáp HUD", "Tactical Mecha HUD", "Mua bằng 2.250 Gem", "Buy for 2,250 Gems", listOf(0xFF38F9FF, 0xFFFFD54F, 0xFF0EA5E9), 2250, CosmeticRarity.LEGENDARY, "Vòng radar công nghệ quét 360° kèm khung ngắm mục tiêu góc thẻ kiểu Gundam", "360° tactical holographic radar sweep with futuristic HUD brackets"),
+    CARD_ECLIPSE_CORONA("Hào Quang Nhật Thực", "Solar Eclipse Corona", "Mua bằng 2.800 Gem", "Buy for 2,800 Gems", listOf(0xFFFFD54F, 0xFFFF6D00, 0xFFFFF8DC), 2800, CosmeticRarity.MYTHIC, "Nhật hoa vàng rực bùng cháy từ rìa nhật thực đen kèm mưa tia sáng thái dương", "Blazing golden solar corona flares erupting across an obsidian card");
 
     val isStoreItem: Boolean get() = gemPrice > 0
     fun label(lang: AppLanguage): String = if (lang == AppLanguage.EN) labelEn else label
@@ -782,7 +1062,59 @@ enum class ProfileTitle(
     GENRE_EDM("genre_edm", "Sứ Giả EDM & Remix", "EDM & Remix Herald", "⚡", 0xFF22D3EE, "Nghe từ 20 lượt nhạc EDM / Remix / Phonk / Vinahouse", "Play 20+ EDM / Remix / Phonk tracks", 80, TitleCategory.GENRE),
     GENRE_KPOP("genre_kpop", "Tín Đồ K-Pop", "K-Pop Stan", "🌟", 0xFFF472B6, "Nghe từ 20 lượt nhạc K-Pop", "Play 20+ K-Pop tracks", 80, TitleCategory.GENRE),
     GENRE_USUK("genre_usuk", "Công Dân US-UK", "US-UK Citizen", "🌍", 0xFFFBBF24, "Nghe từ 20 lượt nhạc US-UK Pop / Rock", "Play 20+ US-UK Pop / Rock tracks", 80, TitleCategory.GENRE),
-    GENRE_JPOP("genre_jpop", "Lữ Khách J-Pop / OST", "J-Pop & OST Traveler", "🌸", 0xFFFDA4AF, "Nghe từ 20 lượt nhạc J-Pop / Anime / OST", "Play 20+ J-Pop / Anime / OST tracks", 80, TitleCategory.GENRE);
+    GENRE_JPOP("genre_jpop", "Lữ Khách J-Pop / OST", "J-Pop & OST Traveler", "🌸", 0xFFFDA4AF, "Nghe từ 20 lượt nhạc J-Pop / Anime / OST", "Play 20+ J-Pop / Anime / OST tracks", 80, TitleCategory.GENRE),
+
+    // --- 50 DANH HIỆU MỞ RỘNG (25 WAVE SONG NGỮ VI / EN) ---
+    FROST_LISTENER("frost_listener", "Thính Giả Băng Giá", "Frostbound Listener", "❄️", 0xFF7DD3FC, "Nghe nhạc tích lũy 10 giờ vào ban đêm hoặc sáng sớm", "Listen for 10 total hours during late night or early morning", 90),
+    WINTER_MELODY("winter_melody", "Giai Điệu Mùa Đông", "Winter Melody", "🧊", 0xFF38BDF8, "Nghe 25 lượt các bản Ballad / Acoustic sâu lắng", "Play 25 soothing Ballad or Acoustic tracks", 80, category = TitleCategory.GENRE),
+    CAT_CAFE_VIBER("cat_cafe_viber", "Tín Đồ Chill Mèo", "Neko Chill Viber", "🐱", 0xFFFF4DCA, "Tạo ít nhất 3 danh sách phát (Playlist) riêng", "Create at least 3 custom playlists", 80),
+    LATE_PURR("late_purr", "Mèo Đêm Thức Khuya", "Midnight Neko", "🐾", 0xFFF472B6, "Nghe nhạc khung đêm tích lũy 12 giờ", "Listen for 12 total hours during late night", 100),
+    BLADE_OF_RHYTHM("blade_of_rhythm", "Kiếm Khách Nhịp Điệu", "Blade of Rhythm", "⚔️", 0xFFFF2E4C, "Nghe trọn vẹn 100 lượt phát bài hát", "Reach 100 song plays total", 110),
+    SILENT_DUELIST("silent_duelist", "Độc Cô Thính Giả", "Lone Ronin", "🥷", 0xFFEF4444, "Đạt tổng thời gian nghe 60 giờ", "Reach 60 total listening hours", 120),
+    LANTERN_KEEPER("lantern_keeper", "Người Giữ Hoa Đăng", "Lantern Keeper", "🏮", 0xFFFFB74D, "Nghe nhạc khung giờ Tối (18h–21h) tích lũy 15 giờ", "Listen for 15 total hours during the evening (18:00–21:00)", 90),
+    PEACEFUL_SOUL("peaceful_soul", "Tâm Hồn An Yên", "Peaceful Soul", "🪷", 0xFFF472B6, "Nghe 30 lượt nhạc Lo-Fi / Acoustic / Nhạc không lời", "Play 30 Lo-Fi, Acoustic, or Instrumental tracks", 90, category = TitleCategory.GENRE),
+    DREAM_WEAVER("dream_weaver", "Người Dệt Giấc Mơ", "Dream Weaver", "🦋", 0xFF38F9FF, "Lưu 50 bài hát vào danh sách Yêu thích", "Save 50 songs to Favorites", 100),
+    VELVET_VOICE("velvet_voice", "Thính Giả Mộng Mơ", "Velvet Dreamer", "✨", 0xFFE879F9, "Nghe 25 lượt nhạc Indie / R&B chill", "Play 25 Indie or chill R&B tracks", 90, category = TitleCategory.GENRE),
+    VINYL_COLLECTOR("vinyl_collector", "Nhà Sưu Tầm Đĩa Than", "Vinyl Collector", "💿", 0xFFFFD54F, "Khám phá 200 bài hát khác nhau", "Discover 200 unique tracks", 110),
+    BASS_DROPPER("bass_dropper", "Bậc Thầy Bass Drop", "Bass Dropper", "🎧", 0xFF1ED760, "Nghe 30 lượt EDM / Vinahouse / Phonk", "Play 30 EDM, Vinahouse, or Phonk tracks", 95, category = TitleCategory.GENRE),
+    NIGHT_NOBLE("night_noble", "Quý Tộc Bóng Đêm", "Nocturnal Noble", "🦇", 0xFFFF1744, "Nghe tích lũy 35 giờ trong khung đêm (22h–04h)", "Accumulate 35 hours of late-night listening (22:00–04:00)", 120),
+    CRIMSON_WALTZ("crimson_waltz", "Vũ Điệu Đỏ Thẫm", "Crimson Waltz", "🥀", 0xFFFB7185, "Thả tim hồ sơ của 15 thành viên khác", "Like 15 other member profiles", 85),
+    CLOCKWORK_MIND("clockwork_mind", "Bộ Óc Đồng Hồ", "Clockwork Mind", "⚙️", 0xFFF59E0B, "Duy trì chuỗi nghe nhạc liên tiếp 10 ngày", "Maintain a 10-day listening streak", 100),
+    RETRO_ENGINEER("retro_engineer", "Kỹ Sư Âm Thanh Cổ", "Audio Craftsman", "🔧", 0xFFD97706, "Nghe tích lũy 20 giờ & khám phá 50 bài hát", "Listen 20+ hours & discover 50+ tracks", 80),
+    KOI_FORTUNE("koi_fortune", "Song Ngư May Mắn", "Fortune Koi", "🎏", 0xFFFF8F00, "Hoàn thành 20 nhiệm vụ Gem bất kỳ", "Claim 20 Gem quests total", 110),
+    FLOW_STATE("flow_state", "Trạng Thái Dòng Chảy", "Flow State", "🌊", 0xFF22D3EE, "Nghe tích lũy 15 giờ & ít nhất 5 ngày hoạt động", "Listen 15+ hours across 5+ active days", 95),
+    STAR_VOYAGER("star_voyager", "Du Hành Ngân Hà", "Star Voyager", "🚀", 0xFF60A5FA, "Khám phá 80 nghệ sĩ khác nhau", "Discover 80 unique artists", 130),
+    ZERO_GRAVITY("zero_gravity", "Không Trọng Lực", "Zero Gravity", "🪐", 0xFFA78BFA, "Nghe 30 lượt nhạc Rap / Cloud Rap / Chill", "Play 30 Rap, Cloud Rap, or Chill tracks", 100, category = TitleCategory.GENRE),
+    FOREST_WHISPER("forest_whisper", "Lời Thì Thầm Rừng Xanh", "Forest Whisper", "🌿", 0xFF34D399, "Nghe 25 giờ nhạc vào buổi sáng hoặc chiều", "Listen for 25 hours during morning or afternoon", 85),
+    NATURE_HARMONY("nature_harmony", "Hòa Âm Thiên Nhiên", "Nature Harmony", "🍃", 0xFF6EE7B7, "Nghe 25 lượt nhạc Indie Việt hoặc Acoustic", "Play 25 Indie or Acoustic songs", 80, category = TitleCategory.GENRE),
+    VALKYRIE_CHOSEN("valkyrie_chosen", "Chiến Binh Ánh Sáng", "Valkyrie Chosen", "🪽", 0xFFFFD54F, "Đạt tổng thời gian nghe 250 giờ", "Reach 250 total listening hours", 150),
+    EPIC_ANTHEM("epic_anthem", "Khúc Khải Hoàn", "Epic Anthem", "🛡️", 0xFFFBBF24, "Nghe tích lũy 100 giờ tổng cộng", "Reach 100 total listening hours", 120),
+    RETRO_DRIVER("retro_driver", "Tay Lái Đêm 80s", "Outrun Driver", "🌆", 0xFFFF2E93, "Nghe 25 lượt J-Pop / City Pop / US-UK Retro", "Play 25 J-Pop, City Pop, or US-UK tracks", 95, category = TitleCategory.GENRE),
+    NEON_CASSETTE("neon_cassette", "Băng Cassette Neon", "Neon Cassette", "📼", 0xFF00F5D4, "Nghe lặp lại 1 bài hát ít nhất 50 lượt", "Replay any single song 50+ times", 85),
+    SUN_PHARAOH("sun_pharaoh", "Vị Vua Mặt Trời", "Sun Pharaoh", "☀️", 0xFFFFD54F, "Sở hữu ít nhất 5 Khung AVT khác nhau", "Own at least 5 different Avatar Frames", 140),
+    GOLDEN_PYRAMID("golden_pyramid", "Huyền Thoại Sa Mạc", "Desert Legend", "🔺", 0xFFF59E0B, "Hoàn thành 50 nhiệm vụ Gem hoặc sở hữu 2.000+ Gem", "Claim 50 Gem quests or hold 2,000+ Gems", 130),
+    HIGH_SCORE_KING("high_score_king", "Vua Phá Đảo", "High Score King", "🕹️", 0xFF1ED760, "Hoàn thành ít nhất 10 nhiệm vụ Gem", "Claim at least 10 Gem quests", 100),
+    CHIPTUNE_HERO("chiptune_hero", "Chiến Binh 8-Bit", "8-Bit Hero", "👾", 0xFFC084FC, "Nghe 25 lượt nhạc EDM / Phonk / Anime OST", "Play 25 EDM, Phonk, or Anime OST tracks", 90, category = TitleCategory.GENRE),
+    PURE_MELODY("pure_melody", "Giai Điệu Thuần Khiết", "Pure Melody", "🕊️", 0xFFE0F2FE, "Gửi tặng 10 bài hát cho bạn bè qua Chat nhạc", "Share 10 songs with friends in Music Chat", 110),
+    SKY_GUARDIAN("sky_guardian", "Thiên Sứ Hộ Mệnh", "Sky Guardian", "😇", 0xFFBAE6FD, "Thả tim hồ sơ 10 thành viên & chia sẻ 15 bài nhạc", "Like 10 profiles & share 15 songs", 140),
+    TOXIC_BEAT("toxic_beat", "Nhịp Đập Cực Căng", "Biohazard Beat", "☣️", 0xFF84CC16, "Nghe 35 lượt Rap / EDM / Phonk năng lượng cao", "Play 35 high-energy Rap, EDM, or Phonk tracks", 100, category = TitleCategory.GENRE),
+    OVERDRIVE_CORE("overdrive_core", "Quá Tải Năng Lượng", "Overdrive Core", "⚡", 0xFF4ADE80, "Đạt tổng 500 lượt phát nhạc", "Reach 500 total song plays", 115),
+    FATE_READER("fate_reader", "Kẻ Đọc Vận Mệnh", "Fate Reader", "🔮", 0xFFC084FC, "Khám phá 40 nghệ sĩ khác nhau", "Discover 40 unique artists", 100),
+    MYSTIC_ORACLE("mystic_oracle", "Nhà Tiên Tri Âm Nhạc", "Music Oracle", "🃏", 0xFFEAB308, "Nhận ít nhất 15 Danh hiệu bất kỳ", "Claim at least 15 Profile Titles", 130),
+    SIREN_CALL("siren_call", "Tiếng Hát Tiên Cá", "Siren Call", "🧜", 0xFF2DD4BF, "Nghe 30 lượt nhạc V-Pop / Ballad", "Play 30 V-Pop or Ballad tracks", 95, category = TitleCategory.GENRE),
+    DEEP_TIDE("deep_tide", "Thủy Triều Sâu Lắng", "Deep Tide", "🐚", 0xFF5EEAD4, "Nghe nhạc tích lũy 40 giờ", "Reach 40 total listening hours", 90),
+    VOLCANIC_ENERGY("volcanic_energy", "Năng Lượng Núi Lửa", "Volcanic Energy", "🌋", 0xFFFF5722, "Đạt tổng 1.000 lượt phát nhạc", "Reach 1,000 total song plays", 120),
+    TITAN_BASS("titan_bass", "Chấn Động Địa Chấn", "Seismic Bass", "💥", 0xFFFF9100, "Nghe 40 lượt nhạc EDM / Remix / Phonk", "Play 40 EDM, Remix, or Phonk tracks", 100, category = TitleCategory.GENRE),
+    SUMMER_CRUSH("summer_crush", "Rung Động Mùa Hè", "Summer Crush", "🍓", 0xFFFF4D8D, "Nghe 25 lượt nhạc V-Pop / K-Pop sôi động", "Play 25 upbeat V-Pop or K-Pop tracks", 80, category = TitleCategory.GENRE),
+    SWEET_RHYTHM("sweet_rhythm", "Giai Điệu Ngọt Ngào", "Sweet Rhythm", "🍹", 0xFFFF85B3, "Lưu 30 bài hát vào Yêu thích", "Save 30 songs to Favorites", 85),
+    PHANTOM_STEP("phantom_step", "Bước Chân Vô Ảnh", "Phantom Step", "🌀", 0xFF818CF8, "Nghe tích lũy 75 giờ tổng cộng", "Accumulate 75 total listening hours", 110),
+    SILENT_NIGHT("silent_night", "Nhẫn Giả Đêm Thâu", "Shadow Shinobi", "🌑", 0xFF6366F1, "Nghe khung đêm (22h–04h) tích lũy 50 giờ", "Accumulate 50 hours of late-night listening", 120),
+    CRYSTAL_EAR("crystal_ear", "Đôi Tai Pha Lê", "Crystal Ears", "💎", 0xFFC084FC, "Sở hữu tổng cộng 3 Hiệu ứng Thẻ hoặc Hiệu ứng Tên", "Own 3 total Card Effects or Name Effects", 115),
+    ROYAL_AMETHYST("royal_amethyst", "Quý Tộc Thạch Anh", "Royal Amethyst", "👑", 0xFFA855F7, "Sở hữu ít nhất 2 Phông chữ Tên cao cấp", "Own at least 2 premium Name Fonts", 135),
+    MECHA_PILOT("mecha_pilot", "Phi Công Cơ Giáp", "Mecha Pilot", "🤖", 0xFF38F9FF, "Sở hữu ít nhất 1 Khung + 1 Hiệu ứng Thẻ + 1 Hiệu ứng Tên", "Own at least 1 Frame, 1 Card Effect & 1 Name Effect", 130),
+    HYPER_SYNC("hyper_sync", "Đồng Bộ 100%", "100% Neural Sync", "📡", 0xFF0EA5E9, "Nghe tích lũy 10 giờ & lưu 20 bài Yêu thích", "Listen 10+ hours & favorite 20+ songs", 100),
+    ECLIPSE_MONARCH("eclipse_monarch", "Quân Vương Nhật Thực", "Eclipse Monarch", "🌘", 0xFFFFB300, "Đạt mốc 2.500 giờ nghe nhạc tích lũy", "Reach 2,500 total listening hours", 350, category = TitleCategory.MYTHIC),
+    ETERNAL_LISTENER("eternal_listener", "Huyền Thoại Vượt Thời Gian", "Timeless Legend", "♾️", 0xFFFFE082, "Duy trì chuỗi nghe nhạc liên tiếp 100 ngày", "Maintain an unbroken 100-day listening streak", 500, category = TitleCategory.MYTHIC);
 
     fun badge(lang: AppLanguage): String = if (lang == AppLanguage.EN) badgeEn else badge
     fun displayBadge(lang: AppLanguage, revealed: Boolean): String =
@@ -911,19 +1243,24 @@ object ProfileCosmetics {
         totalListenSec: Int,
         morningSeconds: Int = 0,
         afternoonSeconds: Int = 0,
+        eveningSeconds: Int = 0,
         nightSeconds: Int,
         weekendSeconds: Int = 0,
+        totalPlays: Int = 0,
         maxSingleTrackPlays: Int,
         uniqueTracks: Int,
+        uniqueArtists: Int = 0,
         maxArtistPlays: Int,
         likedCount: Int,
         collectionCount: Int,
+        activeDays: Int = 0,
         longestStreakDays: Int = 0,
         profileLikesGiven: Int = 0,
         musicChatsSent: Int = 0,
         communityUploads: Int = 0,
         controlledWeekSlot: Boolean = false,
         genreCounts: Map<ProfileTitle, Int> = emptyMap(),
+        economy: ProfileEconomy = ProfileEconomy(),
     ): Set<ProfileTitle> = buildSet {
         add(ProfileTitle.NEWBIE)
         if (totalListenSec >= 5 * 3600) add(ProfileTitle.MUSIC_LOVER)
@@ -949,7 +1286,7 @@ object ProfileCosmetics {
         if (weekendSeconds >= 15 * 3600) add(ProfileTitle.WEEKEND_VIBER)
         if (musicChatsSent >= 50) add(ProfileTitle.MUSIC_AMBASSADOR)
         if (likedCount >= 150) add(ProfileTitle.HEART_CURATOR)
-        // 10 danh hiệu thể loại
+        // 10 danh hiệu thể loại cũ
         genreCounts.forEach { (title, plays) ->
             if (plays >= 20) add(title)
         }
@@ -958,6 +1295,69 @@ object ProfileCosmetics {
         if (totalListenSec >= 1000 * 3600) add(ProfileTitle.MUSIC_IS_LIFE)
         if (communityUploads >= 100) add(ProfileTitle.MUSIC_WIZARD)
         if (totalListenSec >= 10_000 * 3600) add(ProfileTitle.ETERNAL_SOVEREIGN)
+
+        // --- 50 DANH HIỆU MỞ RỘNG (25 WAVE) ---
+        val gVpop = genreCounts[ProfileTitle.GENRE_VPOP] ?: 0
+        val gRap = genreCounts[ProfileTitle.GENRE_RAP] ?: 0
+        val gRnb = genreCounts[ProfileTitle.GENRE_RNB] ?: 0
+        val gBallad = genreCounts[ProfileTitle.GENRE_BALLAD] ?: 0
+        val gIndie = genreCounts[ProfileTitle.GENRE_INDIE] ?: 0
+        val gLofi = genreCounts[ProfileTitle.GENRE_LOFI] ?: 0
+        val gEdm = genreCounts[ProfileTitle.GENRE_EDM] ?: 0
+        val gKpop = genreCounts[ProfileTitle.GENRE_KPOP] ?: 0
+        val gUsuk = genreCounts[ProfileTitle.GENRE_USUK] ?: 0
+        val gJpop = genreCounts[ProfileTitle.GENRE_JPOP] ?: 0
+
+        if ((nightSeconds + morningSeconds) >= 10 * 3600) add(ProfileTitle.FROST_LISTENER)
+        if ((gBallad + gIndie) >= 25) add(ProfileTitle.WINTER_MELODY)
+        if (collectionCount >= 3) add(ProfileTitle.CAT_CAFE_VIBER)
+        if (nightSeconds >= 12 * 3600) add(ProfileTitle.LATE_PURR)
+        if (totalPlays >= 100) add(ProfileTitle.BLADE_OF_RHYTHM)
+        if (totalListenSec >= 60 * 3600) add(ProfileTitle.SILENT_DUELIST)
+        if (eveningSeconds >= 15 * 3600) add(ProfileTitle.LANTERN_KEEPER)
+        if ((gLofi + gIndie) >= 30) add(ProfileTitle.PEACEFUL_SOUL)
+        if (likedCount >= 50) add(ProfileTitle.DREAM_WEAVER)
+        if ((gIndie + gRnb) >= 25) add(ProfileTitle.VELVET_VOICE)
+        if (uniqueTracks >= 200) add(ProfileTitle.VINYL_COLLECTOR)
+        if (gEdm >= 30) add(ProfileTitle.BASS_DROPPER)
+        if (nightSeconds >= 35 * 3600) add(ProfileTitle.NIGHT_NOBLE)
+        if (profileLikesGiven >= 15) add(ProfileTitle.CRIMSON_WALTZ)
+        if (longestStreakDays >= 10) add(ProfileTitle.CLOCKWORK_MIND)
+        if (totalListenSec >= 20 * 3600 && uniqueTracks >= 50) add(ProfileTitle.RETRO_ENGINEER)
+        if (economy.claimedQuestKeys.size >= 20) add(ProfileTitle.KOI_FORTUNE)
+        if (totalListenSec >= 15 * 3600 && activeDays >= 5) add(ProfileTitle.FLOW_STATE)
+        if (uniqueArtists >= 80) add(ProfileTitle.STAR_VOYAGER)
+        if ((gRap + gLofi) >= 30) add(ProfileTitle.ZERO_GRAVITY)
+        if ((morningSeconds + afternoonSeconds) >= 25 * 3600) add(ProfileTitle.FOREST_WHISPER)
+        if (gIndie >= 25) add(ProfileTitle.NATURE_HARMONY)
+        if (totalListenSec >= 250 * 3600) add(ProfileTitle.VALKYRIE_CHOSEN)
+        if (totalListenSec >= 100 * 3600) add(ProfileTitle.EPIC_ANTHEM)
+        if ((gJpop + gUsuk) >= 25) add(ProfileTitle.RETRO_DRIVER)
+        if (maxSingleTrackPlays >= 50) add(ProfileTitle.NEON_CASSETTE)
+        if (economy.ownedFrames.size >= 5) add(ProfileTitle.SUN_PHARAOH)
+        if (economy.claimedQuestKeys.size >= 50 || economy.gems >= 2000) add(ProfileTitle.GOLDEN_PYRAMID)
+        if (economy.claimedQuestKeys.size >= 10) add(ProfileTitle.HIGH_SCORE_KING)
+        if ((gEdm + gJpop) >= 25) add(ProfileTitle.CHIPTUNE_HERO)
+        if (musicChatsSent >= 10) add(ProfileTitle.PURE_MELODY)
+        if (profileLikesGiven >= 10 && musicChatsSent >= 15) add(ProfileTitle.SKY_GUARDIAN)
+        if ((gRap + gEdm) >= 35) add(ProfileTitle.TOXIC_BEAT)
+        if (totalPlays >= 500) add(ProfileTitle.OVERDRIVE_CORE)
+        if (uniqueArtists >= 40) add(ProfileTitle.FATE_READER)
+        if (economy.claimedTitleIds.size >= 15) add(ProfileTitle.MYSTIC_ORACLE)
+        if ((gVpop + gBallad) >= 30) add(ProfileTitle.SIREN_CALL)
+        if (totalListenSec >= 40 * 3600) add(ProfileTitle.DEEP_TIDE)
+        if (totalPlays >= 1000) add(ProfileTitle.VOLCANIC_ENERGY)
+        if (gEdm >= 40) add(ProfileTitle.TITAN_BASS)
+        if ((gVpop + gKpop) >= 25) add(ProfileTitle.SUMMER_CRUSH)
+        if (likedCount >= 30) add(ProfileTitle.SWEET_RHYTHM)
+        if (totalListenSec >= 75 * 3600) add(ProfileTitle.PHANTOM_STEP)
+        if (nightSeconds >= 50 * 3600) add(ProfileTitle.SILENT_NIGHT)
+        if ((economy.ownedCardEffects.size + economy.ownedNameEffects.size) >= 3) add(ProfileTitle.CRYSTAL_EAR)
+        if (economy.ownedNameFonts.size >= 2) add(ProfileTitle.ROYAL_AMETHYST)
+        if (economy.ownedFrames.isNotEmpty() && economy.ownedCardEffects.isNotEmpty() && economy.ownedNameEffects.isNotEmpty()) add(ProfileTitle.MECHA_PILOT)
+        if (totalListenSec >= 10 * 3600 && likedCount >= 20) add(ProfileTitle.HYPER_SYNC)
+        if (totalListenSec >= 2_500 * 3600) add(ProfileTitle.ECLIPSE_MONARCH)
+        if (longestStreakDays >= 100) add(ProfileTitle.ETERNAL_LISTENER)
     }
 
     fun unlockedTitlesFor(
@@ -970,19 +1370,24 @@ object ProfileCosmetics {
         totalListenSec = recap.totalSeconds,
         morningSeconds = recap.timeOfDaySeconds.getOrElse(0) { 0 },
         afternoonSeconds = recap.timeOfDaySeconds.getOrElse(1) { 0 },
+        eveningSeconds = recap.timeOfDaySeconds.getOrElse(2) { 0 },
         nightSeconds = recap.timeOfDaySeconds.getOrElse(3) { 0 },
         weekendSeconds = weekendListenSeconds(events),
+        totalPlays = recap.totalPlays,
         maxSingleTrackPlays = recap.topTracks.maxOfOrNull { it.playCount } ?: 0,
         uniqueTracks = recap.uniqueTracks,
+        uniqueArtists = recap.uniqueArtists,
         maxArtistPlays = recap.topArtists.maxOfOrNull { it.playCount } ?: 0,
         likedCount = likedCount,
         collectionCount = collectionCount,
+        activeDays = recap.activeDays,
         longestStreakDays = recap.longestStreakDays,
         profileLikesGiven = economy.likedProfileIds.size,
         musicChatsSent = economy.totalMusicChatsSent,
         communityUploads = economy.communityUploadCount,
         controlledWeekSlot = hasControlledTimeSlotForWeek(events),
         genreCounts = genrePlayCounts(events),
+        economy = economy,
     )
 }
 

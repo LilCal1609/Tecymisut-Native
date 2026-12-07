@@ -258,17 +258,17 @@ data class WhatsNewHighlight(
 
 object AppChangelog {
     val LATEST_HIGHLIGHTS: List<WhatsNewHighlight> = listOf(
-        WhatsNewHighlight("🛍️", "Lột xác Cửa hàng Gem chuẩn phong cách Discord Shop", "Banner Hero rực rỡ, hàng thẻ xem trước trực tiếp, banner Bộ Sưu Tập Combo toàn khung cực ngầu (bỏ chữ rườm rà) & hộp thoại Thử Đồ 1 chạm."),
-        WhatsNewHighlight("🔤", "8 Phông chữ Tên hiển thị hỗ trợ 100% Tiếng Việt", "Hoàng Gia Serif, Chiến Giáp Cyber, Thư Pháp Bay Bổng, Pixel Retro 8-Bit, Đường Phố Nổi Bật, Quân Sự Stencil & Cổ Điển Quyến Rũ — hiển thị đồng bộ trên Hồ sơ, BXH & Chat!"),
-        WhatsNewHighlight("⚜️", "Khung Tối Thượng Bí Ẩn (10.000 giờ nghe nhạc)", "Ẩn hoàn toàn dưới lớp phong ấn ??? trước mốc 10.000 giờ! Khi giải ấn: đôi cánh thiên thần vỗ nhịp 3D lồi ngoài khung, vòng thiên thần xoay, sấm sét & hiệu ứng FLEX cực xịn."),
-        WhatsNewHighlight("🔒", "Giữ vĩnh viễn tên & phông chữ qua mọi bản cập nhật", "Đồng bộ Cloud & Social tự động giữ nguyên tên, phông chữ và kho vật phẩm khi cập nhật app hoặc đổi điện thoại."),
+        WhatsNewHighlight("⚡", "Hệ thống Animation FLEX 6 phong cách khi mở Hồ sơ", "Tự bung hoạt ảnh Flex mở màn cực xịn (Song Kiếm Chém Chéo · Sét Giáng 3 Tia · Sóng Dung Nham · Cổng Sao Warp · Hoa Sao Rực Rỡ · Tối Thượng 10.000h) mỗi khi bạn hoặc bạn bè mở Hồ sơ & Phòng Thử Đồ!"),
+        WhatsNewHighlight("🖼️", "Bổ sung 25 Khung AVT AAA VFX mới (tổng 52 khung)", "Băng Long Bắc Cực, Mèo Cyber Tai Đèn, Kiếm Sĩ Lãng Khách, Song Ngư Cẩm Lý, Chiến Thần Valkyrie, Siêu Cơ Giáp Vàng, Nhật Thực Hắc Kim... chuẩn 3D ánh kim + VFX 60fps."),
+        WhatsNewHighlight("🎇", "25 Hiệu ứng Thẻ Discord + 25 Màu Thẻ OLED mới", "Sóng Âm Equalizer, Lưới Laser 80s, Radar Cơ Giáp HUD, Hào Quang Nhật Thực, Nhát Chém Ánh Trăng, Đèn Trời Thả Ước, Bước Nhảy Không Gian & 25 màu thẻ OLED."),
+        WhatsNewHighlight("🏆", "50 Danh hiệu song ngữ mới (+80 đến +500 Gem)", "Tổng cộng 87 danh hiệu với 2 Siêu Danh Hiệu Mythic mới (Quân Vương Nhật Thực 2.500h & Huyền Thoại Vượt Thời Gian 100 ngày chuỗi) cùng 48 mốc thành tích & thể loại mới!"),
     )
 
     val LATEST_HIGHLIGHTS_EN: List<WhatsNewHighlight> = listOf(
-        WhatsNewHighlight("🛍️", "Redesigned Gem Shop in Sleek Discord Shop Style", "Full-bleed Hero Banner, visual showcase shelves, wide full-art Collection Banners without text clutter & 1-tap Live Preview sheet."),
-        WhatsNewHighlight("🔤", "8 Stylized Display Name Fonts (Full Vietnamese & Latin)", "Royal Serif, Cyber Tech, Calligraphy, Retro Pixel, Street Block, Tactical Stencil & Vintage Script — synced across Profile, Leaderboard & Chat!"),
-        WhatsNewHighlight("⚜️", "Secret Supreme Frame (10,000 Listening Hours)", "Shrouded in a ??? mystery seal until 10,000 hours! Unveils oversized flapping 3D seraph wings, spinning angel halo, crackling lightning & Profile Flex entrance."),
-        WhatsNewHighlight("🔒", "Permanent Name & Fonts Across Updates", "Automatic cloud & social sync keeps your display name, name font, and cosmetics intact across updates and devices."),
+        WhatsNewHighlight("⚡", "6-Style Profile Flex Entrance Animations", "Dynamic 1.6s Flex entrances (Blade Slash · Thunder Strike · Inferno Burst · Cosmic Warp · Celestial Bloom · 10,000h Supreme) trigger automatically on Profile, Public Profile & Store Preview!"),
+        WhatsNewHighlight("🖼️", "25 New AAA VFX Avatar Frames (52 Total)", "Arctic Frost Wyrm, Cyber Neon Neko, Crimson Ronin, Twin Celestial Koi, Golden Valkyrie, Hyper Mecha Wing, Obsidian Solar Eclipse & more with 3D metallic PBR + 60fps VFX."),
+        WhatsNewHighlight("🎇", "25 New Discord Card Effects + 25 OLED Card Colors", "Live Audio Spectrum, Synthwave Laser Grid, Tactical Mecha HUD, Solar Eclipse Corona, Moonlit Blade Slashes, Hyperdrive Star Warp & 25 curated OLED card themes."),
+        WhatsNewHighlight("🏆", "50 New Bilingual Titles (+80 to +500 Gems)", "87 total titles including 2 new Mythic milestones (Eclipse Monarch 2,500h & Timeless Legend 100-day streak) plus 48 fresh achievement & genre titles!"),
     )
 
     fun highlights(lang: AppLanguage): List<WhatsNewHighlight> =

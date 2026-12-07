@@ -179,4 +179,47 @@ class ProfileCosmeticsTest {
         assertEquals(NameFont.PIXEL_RETRO, roundTrip.profile.nameFont)
         assertEquals(merged.profile.economy.ownedNameFonts, roundTrip.profile.economy.ownedNameFonts)
     }
+
+    @Test
+    fun expansionPackAdds25Frames25CardEffects50Titles25CardColors() {
+        assertEquals(52, AvatarFrame.entries.size)
+        assertEquals(32, ProfileCardEffect.entries.size)
+        assertEquals(87, ProfileTitle.entries.size)
+        assertEquals(33, com.tecymisut.player.model.PROFILE_CARD_PALETTE.size)
+
+        val unlocked = ProfileCosmetics.unlockedTitles(
+            totalListenSec = 2_500 * 3600,
+            morningSeconds = 20 * 3600,
+            afternoonSeconds = 10 * 3600,
+            eveningSeconds = 20 * 3600,
+            nightSeconds = 55 * 3600,
+            totalPlays = 1_200,
+            maxSingleTrackPlays = 60,
+            uniqueTracks = 220,
+            uniqueArtists = 85,
+            maxArtistPlays = 60,
+            likedCount = 60,
+            collectionCount = 4,
+            activeDays = 10,
+            longestStreakDays = 100,
+            profileLikesGiven = 18,
+            musicChatsSent = 20,
+            economy = ProfileEconomy(
+                gems = 2500,
+                ownedFrames = setOf("FROST_WYRM", "NEON_NEKO", "RONIN_BLADE", "OCEAN_KOI", "CELESTIAL_ECLIPSE"),
+                ownedCardEffects = setOf("CARD_ICE_SHARDS", "CARD_HUD_RADAR"),
+                ownedNameEffects = setOf("HELLFIRE_NAME"),
+                ownedNameFonts = setOf("CALLIGRAPHY", "PIXEL_RETRO"),
+                claimedTitleIds = (1..16).map { "t$it" }.toSet(),
+                claimedQuestKeys = (1..25).map { "q$it" }.toSet(),
+            ),
+        )
+        assertTrue(ProfileTitle.FROST_LISTENER in unlocked)
+        assertTrue(ProfileTitle.BLADE_OF_RHYTHM in unlocked)
+        assertTrue(ProfileTitle.SUN_PHARAOH in unlocked)
+        assertTrue(ProfileTitle.ROYAL_AMETHYST in unlocked)
+        assertTrue(ProfileTitle.MECHA_PILOT in unlocked)
+        assertTrue(ProfileTitle.ECLIPSE_MONARCH in unlocked)
+        assertTrue(ProfileTitle.ETERNAL_LISTENER in unlocked)
+    }
 }

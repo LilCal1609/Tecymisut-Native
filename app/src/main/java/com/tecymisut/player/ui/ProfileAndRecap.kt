@@ -238,6 +238,32 @@ private fun AvatarFrame.artworkResId(): Int? = when (this) {
     AvatarFrame.BLOOD_MOON -> R.drawable.frame_blood_moon
     AvatarFrame.CYBER_MECHA -> R.drawable.frame_cyber_mecha
     AvatarFrame.ETERNAL_SOVEREIGN -> R.drawable.frame_supreme_core
+    // 25 Khung AVT AAA VFX mới
+    AvatarFrame.FROST_WYRM -> R.drawable.frame_v2_01_frost_wyrm
+    AvatarFrame.NEON_NEKO -> R.drawable.frame_v2_02_neon_neko
+    AvatarFrame.RONIN_BLADE -> R.drawable.frame_v2_03_ronin_blade
+    AvatarFrame.LOTUS_LANTERN -> R.drawable.frame_v2_04_lotus_lantern
+    AvatarFrame.BUTTERFLY_FAIRY -> R.drawable.frame_v2_05_butterfly_fairy
+    AvatarFrame.VINYL_DJ -> R.drawable.frame_v2_06_vinyl_dj
+    AvatarFrame.VAMPIRE_ROSE -> R.drawable.frame_v2_07_vampire_rose
+    AvatarFrame.STEAMPUNK_GEAR -> R.drawable.frame_v2_08_steampunk_gear
+    AvatarFrame.OCEAN_KOI -> R.drawable.frame_v2_09_ocean_koi
+    AvatarFrame.GALAXY_ASTRO -> R.drawable.frame_v2_10_galaxy_astro
+    AvatarFrame.EMERALD_ELF -> R.drawable.frame_v2_11_emerald_elf
+    AvatarFrame.VALKYRIE_WING -> R.drawable.frame_v2_12_valkyrie_wing
+    AvatarFrame.SYNTHWAVE_80S -> R.drawable.frame_v2_13_synthwave_80s
+    AvatarFrame.PHARAOH_SUN -> R.drawable.frame_v2_14_pharaoh_sun
+    AvatarFrame.PIXEL_ARCADE -> R.drawable.frame_v2_15_pixel_arcade
+    AvatarFrame.ANGEL_SERAPH -> R.drawable.frame_v2_16_angel_seraph
+    AvatarFrame.TOXIC_BIO -> R.drawable.frame_v2_17_toxic_bio
+    AvatarFrame.TAROT_MYSTIC -> R.drawable.frame_v2_18_tarot_mystic
+    AvatarFrame.CORAL_MERMAID -> R.drawable.frame_v2_19_coral_mermaid
+    AvatarFrame.MAGMA_TITAN -> R.drawable.frame_v2_20_magma_titan
+    AvatarFrame.CHERRY_SODA -> R.drawable.frame_v2_21_cherry_soda
+    AvatarFrame.SHADOW_NINJA -> R.drawable.frame_v2_22_shadow_ninja
+    AvatarFrame.AMETHYST_GEODE -> R.drawable.frame_v2_23_amethyst_geode
+    AvatarFrame.MECHA_WING_ZERO -> R.drawable.frame_v2_24_mecha_wing_zero
+    AvatarFrame.CELESTIAL_ECLIPSE -> R.drawable.frame_v2_25_celestial_eclipse
     else -> null
 }
 
@@ -252,6 +278,15 @@ private fun AvatarFrame.innerAvatarScale(): Float = when (this) {
     AvatarFrame.SAKURA_SHRINE, AvatarFrame.ABYSSAL_DEMON, AvatarFrame.PHANTOM_REAPER,
     AvatarFrame.SOLAR_PHOENIX, AvatarFrame.CRYSTAL_PRISM, AvatarFrame.COSMIC_NEBULA,
     AvatarFrame.BLOOD_MOON, AvatarFrame.CYBER_MECHA -> 0.64f
+    AvatarFrame.FROST_WYRM, AvatarFrame.NEON_NEKO, AvatarFrame.RONIN_BLADE,
+    AvatarFrame.LOTUS_LANTERN, AvatarFrame.BUTTERFLY_FAIRY, AvatarFrame.VINYL_DJ,
+    AvatarFrame.VAMPIRE_ROSE, AvatarFrame.STEAMPUNK_GEAR, AvatarFrame.OCEAN_KOI,
+    AvatarFrame.GALAXY_ASTRO, AvatarFrame.EMERALD_ELF, AvatarFrame.VALKYRIE_WING,
+    AvatarFrame.SYNTHWAVE_80S, AvatarFrame.PHARAOH_SUN, AvatarFrame.PIXEL_ARCADE,
+    AvatarFrame.ANGEL_SERAPH, AvatarFrame.TOXIC_BIO, AvatarFrame.TAROT_MYSTIC,
+    AvatarFrame.CORAL_MERMAID, AvatarFrame.MAGMA_TITAN, AvatarFrame.CHERRY_SODA,
+    AvatarFrame.SHADOW_NINJA, AvatarFrame.AMETHYST_GEODE, AvatarFrame.MECHA_WING_ZERO,
+    AvatarFrame.CELESTIAL_ECLIPSE -> 0.65f
     else -> 0.80f
 }
 
@@ -1189,6 +1224,97 @@ fun AvatarCircle(
                         }
                     }
 
+                    // --- 25 KHUNG AAA VFX MỚI: NỀN WEBP ĐỨNG VỮNG, CHỈ PHẦN NỔI BẬT CHUYỂN ĐỘNG 60FPS LIỀN MẠCH ---
+                    AvatarFrame.FROST_WYRM, AvatarFrame.VALKYRIE_WING, AvatarFrame.TOXIC_BIO,
+                    AvatarFrame.MAGMA_TITAN, AvatarFrame.SHADOW_NINJA, AvatarFrame.MECHA_WING_ZERO -> {
+                        val c0 = Color(frame.colors.first())
+                        val c1 = Color(frame.colors.getOrElse(1) { frame.colors.first() })
+                        val topPt = Offset(cx, cy - r * 0.90f)
+                        drawCircle(
+                            brush = Brush.radialGradient(listOf(c0.copy(alpha = 0.35f + 0.50f * fastPulse), Color.Transparent), center = topPt, radius = sw * 1.9f),
+                            radius = sw * 1.9f,
+                            center = topPt,
+                        )
+                        for (i in 0 until 5) {
+                            val t = ((phase + i / 5f) % 1f)
+                            val flash = (sin(t * PI.toFloat()) * sin(t * PI.toFloat())).coerceIn(0f, 1f)
+                            val deg = angle + i * 72f
+                            val r0 = deg * PI / 180.0
+                            val r1 = (deg + 14.0) * PI / 180.0
+                            val r2 = (deg + 28.0) * PI / 180.0
+                            val p0 = Offset(cx + (r * 0.88f * cos(r0)).toFloat(), cy + (r * 0.88f * sin(r0)).toFloat())
+                            val p1 = Offset(cx + (r * 1.10f * cos(r1)).toFloat(), cy + (r * 1.10f * sin(r1)).toFloat())
+                            val p2 = Offset(cx + (r * 0.96f * cos(r2)).toFloat(), cy + (r * 0.96f * sin(r2)).toFloat())
+                            val col = if (i % 2 == 0) c0 else c1
+                            drawLine(col.copy(alpha = flash * 0.92f), p0, p1, strokeWidth = sw * 0.38f, cap = StrokeCap.Round)
+                            drawLine(col.copy(alpha = flash * 0.88f), p1, p2, strokeWidth = sw * 0.32f, cap = StrokeCap.Round)
+                            drawLine(Color.White.copy(alpha = flash), p0, p1, strokeWidth = sw * 0.14f, cap = StrokeCap.Round)
+                        }
+                    }
+
+                    AvatarFrame.RONIN_BLADE, AvatarFrame.VAMPIRE_ROSE, AvatarFrame.SYNTHWAVE_80S,
+                    AvatarFrame.NEON_NEKO, AvatarFrame.VINYL_DJ, AvatarFrame.PIXEL_ARCADE -> {
+                        val c0 = Color(frame.colors.first())
+                        val c1 = Color(frame.colors.getOrElse(1) { frame.colors.first() })
+                        drawRotate(degrees = angle) {
+                            drawArc(
+                                color = c0.copy(alpha = 0.85f),
+                                startAngle = 0f,
+                                sweepAngle = 56f,
+                                useCenter = false,
+                                topLeft = Offset(cx - r * 0.98f, cy - r * 0.98f),
+                                size = Size(r * 1.96f, r * 1.96f),
+                                style = Stroke(width = sw * 0.36f, cap = StrokeCap.Round),
+                            )
+                            drawArc(
+                                color = c1.copy(alpha = 0.82f),
+                                startAngle = 180f,
+                                sweepAngle = 56f,
+                                useCenter = false,
+                                topLeft = Offset(cx - r * 0.98f, cy - r * 0.98f),
+                                size = Size(r * 1.96f, r * 1.96f),
+                                style = Stroke(width = sw * 0.34f, cap = StrokeCap.Round),
+                            )
+                        }
+                        for (i in 0 until 6) {
+                            val t = ((phase + i / 6f) % 1f)
+                            val a = sin(t * PI.toFloat()).coerceIn(0f, 1f)
+                            val rad = (i * 60f - angle) * PI / 180.0
+                            val px = cx + (r * (0.94f + 0.12f * t) * cos(rad)).toFloat()
+                            val py = cy + (r * (0.94f + 0.12f * t) * sin(rad)).toFloat()
+                            drawFourPointStar(px, py, sw * (0.58f + 0.42f * a), (if (i % 2 == 0) c0 else Color.White).copy(alpha = a))
+                        }
+                    }
+
+                    AvatarFrame.LOTUS_LANTERN, AvatarFrame.BUTTERFLY_FAIRY, AvatarFrame.STEAMPUNK_GEAR,
+                    AvatarFrame.OCEAN_KOI, AvatarFrame.GALAXY_ASTRO, AvatarFrame.EMERALD_ELF,
+                    AvatarFrame.PHARAOH_SUN, AvatarFrame.ANGEL_SERAPH, AvatarFrame.TAROT_MYSTIC,
+                    AvatarFrame.CORAL_MERMAID, AvatarFrame.CHERRY_SODA, AvatarFrame.AMETHYST_GEODE,
+                    AvatarFrame.CELESTIAL_ECLIPSE -> {
+                        val c0 = Color(frame.colors.first())
+                        val c1 = Color(frame.colors.getOrElse(1) { frame.colors.first() })
+                        val topPt = Offset(cx, cy - r * 0.92f)
+                        drawFourPointStar(topPt.x, topPt.y, sw * (0.95f + 0.55f * fastPulse), Color.White)
+                        drawCircle(
+                            brush = Brush.radialGradient(listOf(c0.copy(alpha = 0.30f + 0.42f * pulse), Color.Transparent), center = topPt, radius = sw * 2.1f),
+                            radius = sw * 2.1f,
+                            center = topPt,
+                        )
+                        for (i in 0 until 8) {
+                            val t = ((phase + i * 0.125f) % 1f)
+                            val a = sin(t * PI.toFloat()).coerceIn(0f, 1f)
+                            val rad = (angle + i * 45f) * PI / 180.0
+                            val spread = r * (0.92f + 0.16f * t)
+                            val px = cx + (spread * cos(rad)).toFloat()
+                            val py = cy + (spread * sin(rad)).toFloat()
+                            if (i % 2 == 0) {
+                                drawFourPointStar(px, py, sw * (0.50f + 0.44f * a), c0.copy(alpha = a))
+                            } else {
+                                drawCircle(color = c1.copy(alpha = a * 0.90f), radius = sw * (0.24f + 0.20f * a), center = Offset(px, py))
+                            }
+                        }
+                    }
+
                     AvatarFrame.NONE -> Unit
                 }
             }
@@ -1619,6 +1745,200 @@ fun ProfileCardEffectOverlay(
                 }
             }
 
+            // --- 25 HIỆU ỨNG THẺ DISCORD MỚI (60FPS LIỀN MẠCH KHÔNG GIẬT RESET) ---
+            ProfileCardEffect.CARD_SOUND_WAVES -> {
+                val bars = if (lowSpec) 10 else 20
+                val bw = w / bars
+                for (i in 0 until bars) {
+                    val bh = h * (0.14f + 0.34f * (0.5f + 0.5f * sin(phase * twoPi * 2f + i * 0.55f)))
+                    val col = when (i % 3) {
+                        0 -> Color(0xFF1ED760)
+                        1 -> Color(0xFFFFD54F)
+                        else -> Color(0xFF38BDF8)
+                    }
+                    drawRoundRect(
+                        color = col.copy(alpha = 0.52f),
+                        topLeft = Offset(i * bw + 3f, h - bh),
+                        size = Size((bw - 6f).coerceAtLeast(3f), bh),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(6f, 6f),
+                    )
+                }
+            }
+
+            ProfileCardEffect.CARD_WATER_RIPPLES -> {
+                val count = if (lowSpec) 2 else 4
+                for (i in 0 until count) {
+                    val t = ((phase + i.toFloat() / count) % 1f)
+                    val a = (1f - t).coerceIn(0f, 1f)
+                    val rx = w * (0.08f + 0.42f * t)
+                    val ry = h * (0.06f + 0.34f * t)
+                    val cxR = w * (0.26f + (i % 2) * 0.48f)
+                    val cyR = h * (0.32f + (i / 2) * 0.36f)
+                    drawOval(
+                        color = (if (i % 2 == 0) Color(0xFF22D3EE) else Color(0xFF67E8F9)).copy(alpha = a * 0.58f),
+                        topLeft = Offset(cxR - rx, cyR - ry),
+                        size = Size(rx * 2f, ry * 2f),
+                        style = Stroke(width = 2.2f),
+                    )
+                }
+            }
+
+            ProfileCardEffect.CARD_WARP_STARS -> {
+                val count = if (lowSpec) 10 else 24
+                for (i in 0 until count) {
+                    val t = ((phase + i.toFloat() / count) % 1f)
+                    val a = sin(t * PI.toFloat()).coerceIn(0f, 1f)
+                    val ang = i * (twoPi / count)
+                    val r0 = (w.coerceAtLeast(h) * 0.08f) + t * w * 0.55f
+                    val r1 = r0 + 14f + t * 24f
+                    val col = if (i % 3 == 0) Color.White else if (i % 3 == 1) Color(0xFF60A5FA) else Color(0xFFC084FC)
+                    drawLine(
+                        color = col.copy(alpha = a * 0.85f),
+                        start = Offset(w * 0.5f + (r0 * cos(ang.toDouble())).toFloat(), h * 0.5f + (r0 * sin(ang.toDouble())).toFloat()),
+                        end = Offset(w * 0.5f + (r1 * cos(ang.toDouble())).toFloat(), h * 0.5f + (r1 * sin(ang.toDouble())).toFloat()),
+                        strokeWidth = 2.2f,
+                        cap = StrokeCap.Round,
+                    )
+                }
+            }
+
+            ProfileCardEffect.CARD_HUD_RADAR -> {
+                val cxR = w * 0.78f
+                val cyR = h * 0.50f
+                val maxR = h * 0.44f
+                listOf(0.38f, 0.68f, 1f).forEach { f ->
+                    drawCircle(color = Color(0xFF38F9FF).copy(alpha = 0.28f), radius = maxR * f, center = Offset(cxR, cyR), style = Stroke(1.5f))
+                }
+                val rad = phase * twoPi
+                drawLine(
+                    color = Color(0xFF38F9FF).copy(alpha = 0.88f),
+                    start = Offset(cxR, cyR),
+                    end = Offset(cxR + (maxR * cos(rad.toDouble())).toFloat(), cyR + (maxR * sin(rad.toDouble())).toFloat()),
+                    strokeWidth = 3f,
+                    cap = StrokeCap.Round,
+                )
+            }
+
+            ProfileCardEffect.CARD_RETRO_GRID -> {
+                val hy = h * 0.52f
+                drawCircle(
+                    color = Color(0xFFFF2E93).copy(alpha = 0.22f + 0.10f * pulse),
+                    radius = h * 0.28f,
+                    center = Offset(w * 0.5f, hy),
+                )
+                for (k in 1..6) {
+                    val t = ((k / 6f + phase) % 1f)
+                    val yk = hy + (t * t) * (h - hy)
+                    drawLine(color = Color(0xFF00F5D4).copy(alpha = 0.48f * t), start = Offset(0f, yk), end = Offset(w, yk), strokeWidth = 1.6f)
+                }
+                for (v in -4..4) {
+                    drawLine(color = Color(0xFFFF2E93).copy(alpha = 0.38f), start = Offset(w * 0.5f + v * w * 0.06f, hy), end = Offset(w * 0.5f + v * w * 0.24f, h), strokeWidth = 1.5f)
+                }
+            }
+
+            ProfileCardEffect.CARD_KATANA_SLASH -> {
+                val slashes = if (lowSpec) 2 else 4
+                for (i in 0 until slashes) {
+                    val t = ((phase + i.toFloat() / slashes) % 1f)
+                    val a = (sin(t * PI.toFloat()) * sin(t * PI.toFloat())).coerceIn(0f, 1f)
+                    val y0 = h * (0.18f + i * 0.20f)
+                    drawLine(Color(0xFFFF2E4C).copy(alpha = a * 0.82f), Offset(w * 0.04f, y0 + 28f), Offset(w * 0.96f, y0 - 24f), strokeWidth = 5.5f, cap = StrokeCap.Round)
+                    drawLine(Color.White.copy(alpha = a * 0.95f), Offset(w * 0.08f, y0 + 25f), Offset(w * 0.92f, y0 - 21f), strokeWidth = 2f, cap = StrokeCap.Round)
+                }
+            }
+
+            ProfileCardEffect.CARD_HEAVEN_RAYS -> {
+                for (i in 0 until 5) {
+                    val x0 = -w * 0.05f + i * w * 0.22f + sin(phase * twoPi + i) * 10f
+                    val rayPath = Path().apply {
+                        moveTo(x0, 0f)
+                        lineTo(x0 + w * 0.11f, 0f)
+                        lineTo(x0 + w * 0.28f, h)
+                        lineTo(x0 + w * 0.14f, h)
+                        close()
+                    }
+                    drawPath(rayPath, color = (if (i % 2 == 0) Color(0xFFFFF59D) else Color(0xFFBAE6FD)).copy(alpha = 0.12f + 0.06f * pulse))
+                }
+                val stars = if (lowSpec) 5 else 12
+                for (i in 0 until stars) {
+                    val t = ((phase + i.toFloat() / stars) % 1f)
+                    val a = sin(t * PI.toFloat()).coerceIn(0f, 1f)
+                    drawFourPointStar(((i * 67) % 100) / 100f * w, h - t * h, 5.5f * a, Color.White.copy(alpha = a * 0.9f))
+                }
+            }
+
+            ProfileCardEffect.CARD_ECLIPSE_CORONA -> {
+                val cxE = w * 0.82f
+                val cyE = h * 0.42f
+                drawCircle(
+                    brush = Brush.radialGradient(listOf(Color(0xFFFFD54F).copy(alpha = 0.34f + 0.14f * pulse), Color(0xFFFF6D00).copy(alpha = 0.16f), Color.Transparent), center = Offset(cxE, cyE), radius = h * 0.56f),
+                    radius = h * 0.56f,
+                    center = Offset(cxE, cyE),
+                )
+                for (ray in 0 until 12) {
+                    val rad = (ray * 30.0 + phase * 360.0) * PI / 180.0
+                    drawLine(
+                        color = (if (ray % 2 == 0) Color(0xFFFFD54F) else Color(0xFFFF6D00)).copy(alpha = 0.65f),
+                        start = Offset(cxE + (h * 0.16f * cos(rad)).toFloat(), cyE + (h * 0.16f * sin(rad)).toFloat()),
+                        end = Offset(cxE + (h * 0.36f * cos(rad)).toFloat(), cyE + (h * 0.36f * sin(rad)).toFloat()),
+                        strokeWidth = 2.6f,
+                        cap = StrokeCap.Round,
+                    )
+                }
+                drawCircle(color = Color(0xFF09090B), radius = h * 0.15f, center = Offset(cxE, cyE))
+                drawCircle(color = Color(0xFFFFD54F).copy(alpha = 0.92f), radius = h * 0.155f, center = Offset(cxE, cyE), style = Stroke(2.4f))
+            }
+
+            ProfileCardEffect.CARD_ICE_SHARDS, ProfileCardEffect.CARD_NEON_PAWS,
+            ProfileCardEffect.CARD_FLOATING_LANTERNS, ProfileCardEffect.CARD_FAIRY_POLLEN,
+            ProfileCardEffect.CARD_ROSE_PETALS, ProfileCardEffect.CARD_STEAM_SPARKS,
+            ProfileCardEffect.CARD_FIREFLY_GLADE, ProfileCardEffect.CARD_GOLDEN_FEATHERS,
+            ProfileCardEffect.CARD_DESERT_GOLD, ProfileCardEffect.CARD_PIXEL_RAIN,
+            ProfileCardEffect.CARD_ACID_BUBBLES, ProfileCardEffect.CARD_TAROT_RUNES,
+            ProfileCardEffect.CARD_OCEAN_BUBBLES, ProfileCardEffect.CARD_LAVA_FLOW,
+            ProfileCardEffect.CARD_FIZZY_SPARKLE, ProfileCardEffect.CARD_SHADOW_SMOKE,
+            ProfileCardEffect.CARD_CRYSTAL_SHIMMER -> {
+                val c0 = Color(effect.colors.first())
+                val c1 = Color(effect.colors.getOrElse(1) { effect.colors.first() })
+                val c2 = Color(effect.colors.getOrElse(2) { effect.colors.first() })
+                val falling = effect in setOf(
+                    ProfileCardEffect.CARD_ICE_SHARDS, ProfileCardEffect.CARD_ROSE_PETALS,
+                    ProfileCardEffect.CARD_GOLDEN_FEATHERS, ProfileCardEffect.CARD_PIXEL_RAIN,
+                )
+                val horizontal = effect == ProfileCardEffect.CARD_DESERT_GOLD
+                val bubbles = effect in setOf(
+                    ProfileCardEffect.CARD_ACID_BUBBLES, ProfileCardEffect.CARD_OCEAN_BUBBLES, ProfileCardEffect.CARD_FIZZY_SPARKLE,
+                )
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(c0.copy(alpha = 0.16f + 0.08f * pulse), Color.Transparent),
+                        center = Offset(w * 0.80f, if (falling) h * 0.22f else h * 0.78f),
+                        radius = w * 0.72f,
+                    )
+                )
+                val count = if (lowSpec) 8 else 18
+                for (i in 0 until count) {
+                    val t = ((phase + i.toFloat() / count) % 1f)
+                    val a = sin(t * PI.toFloat()).coerceIn(0f, 1f)
+                    val col = when (i % 3) { 0 -> c0; 1 -> c1; else -> c2 }
+                    val px = when {
+                        horizontal -> -12f + t * (w + 24f)
+                        else -> ((i * 61 + 17) % 100) / 100f * w + sin(t * twoPi + i) * 14f
+                    }
+                    val py = when {
+                        horizontal -> ((i * 43 + 11) % 100) / 100f * h + sin(t * twoPi + i) * 10f
+                        falling -> -12f + t * (h + 24f)
+                        else -> h + 12f - t * (h + 24f)
+                    }
+                    when {
+                        effect == ProfileCardEffect.CARD_PIXEL_RAIN -> drawRect(color = col.copy(alpha = a * 0.88f), topLeft = Offset(px, py), size = Size(7f, 7f))
+                        bubbles -> drawCircle(color = col.copy(alpha = a * 0.78f), radius = 3.5f + (i % 4) * 2.2f, center = Offset(px, py), style = Stroke(1.8f))
+                        i % 3 == 0 -> drawFourPointStar(px, py, (4.8f + (i % 3) * 2.2f) * a, col.copy(alpha = a * 0.92f))
+                        else -> drawCircle(color = col.copy(alpha = a * 0.76f), radius = 3.2f + (i % 4) * 1.4f, center = Offset(px, py))
+                    }
+                }
+            }
+
             ProfileCardEffect.NONE -> Unit
         }
     }
@@ -1739,6 +2059,205 @@ fun SupremeProfileFlexOverlay(
                     )
                 }
             }
+        }
+    }
+}
+
+enum class ProfileFlexTheme {
+    NONE,
+    SUPREME,
+    BLADE_SLASH,
+    THUNDER_STRIKE,
+    INFERNO_BURST,
+    COSMIC_WARP,
+    CELESTIAL_BLOOM,
+}
+
+fun resolveProfileFlexTheme(frame: AvatarFrame, cardEffect: ProfileCardEffect): ProfileFlexTheme {
+    if (frame == AvatarFrame.ETERNAL_SOVEREIGN) return ProfileFlexTheme.SUPREME
+    if (frame in setOf(
+            AvatarFrame.RONIN_BLADE, AvatarFrame.VAMPIRE_ROSE, AvatarFrame.SHARK_FANG,
+            AvatarFrame.SHADOW_NINJA, AvatarFrame.PHANTOM_REAPER, AvatarFrame.BLOOD_MOON,
+        ) || cardEffect in setOf(
+            ProfileCardEffect.CARD_KATANA_SLASH, ProfileCardEffect.CARD_ROSE_PETALS, ProfileCardEffect.CARD_SHADOW_SMOKE,
+        )
+    ) return ProfileFlexTheme.BLADE_SLASH
+    if (frame in setOf(
+            AvatarFrame.THUNDER_GOD, AvatarFrame.FROST_WYRM, AvatarFrame.MECHA_WING_ZERO,
+            AvatarFrame.TOXIC_BIO, AvatarFrame.CYBER_MECHA,
+        ) || cardEffect in setOf(
+            ProfileCardEffect.CARD_THUNDER_STORM, ProfileCardEffect.CARD_HUD_RADAR,
+            ProfileCardEffect.CARD_ACID_BUBBLES, ProfileCardEffect.CARD_ICE_SHARDS,
+        )
+    ) return ProfileFlexTheme.THUNDER_STRIKE
+    if (frame in setOf(
+            AvatarFrame.MAGMA_TITAN, AvatarFrame.HADES_FLAME, AvatarFrame.ABYSSAL_DEMON,
+            AvatarFrame.HELLFIRE_VORTEX, AvatarFrame.SOLAR_PHOENIX, AvatarFrame.CELESTIAL_ECLIPSE,
+            AvatarFrame.ETERNAL_FLAME,
+        ) || cardEffect in setOf(
+            ProfileCardEffect.CARD_INFERNO_EMBERS, ProfileCardEffect.CARD_LAVA_FLOW,
+            ProfileCardEffect.CARD_ECLIPSE_CORONA, ProfileCardEffect.CARD_STEAM_SPARKS,
+        )
+    ) return ProfileFlexTheme.INFERNO_BURST
+    if (frame in setOf(
+            AvatarFrame.GALAXY_ASTRO, AvatarFrame.PHARAOH_SUN, AvatarFrame.TAROT_MYSTIC,
+            AvatarFrame.SYNTHWAVE_80S, AvatarFrame.ARCANE_MAESTRO, AvatarFrame.CHRONO_MASTER,
+            AvatarFrame.COSMIC_NEBULA,
+        ) || cardEffect in setOf(
+            ProfileCardEffect.CARD_WARP_STARS, ProfileCardEffect.CARD_RETRO_GRID,
+            ProfileCardEffect.CARD_TAROT_RUNES, ProfileCardEffect.CARD_DESERT_GOLD, ProfileCardEffect.CARD_STARFALL_AURORA,
+        )
+    ) return ProfileFlexTheme.COSMIC_WARP
+    if (frame.rarity != CosmeticRarity.BASIC || cardEffect != ProfileCardEffect.NONE) {
+        return ProfileFlexTheme.CELESTIAL_BLOOM
+    }
+    return ProfileFlexTheme.NONE
+}
+
+/**
+ * Hệ thống Animation FLEX mở màn 6 phong cách (1.6s) tự kích hoạt khi mở Hồ sơ, Hồ sơ công khai hoặc Phòng Thử Đồ:
+ * SUPREME (10.000h) · BLADE_SLASH (Kiếm khí chém chéo) · THUNDER_STRIKE (Sét giáng 3 tia) ·
+ * INFERNO_BURST (Sóng dung nham bùng nổ) · COSMIC_WARP (Cổng sao đa sắc) · CELESTIAL_BLOOM (Quét sáng & sao hoa).
+ */
+@Composable
+fun ProfileFlexOverlay(
+    frame: AvatarFrame,
+    cardEffect: ProfileCardEffect,
+    modifier: Modifier = Modifier,
+) {
+    val theme = remember(frame, cardEffect) { resolveProfileFlexTheme(frame, cardEffect) }
+    if (theme == ProfileFlexTheme.NONE) return
+    if (theme == ProfileFlexTheme.SUPREME) {
+        SupremeProfileFlexOverlay(active = true, modifier = modifier)
+        return
+    }
+    val lowSpec = LocalLowSpecMode.current
+    if (lowSpec) return
+
+    val accent = remember(frame, cardEffect) {
+        val hex = if (frame != AvatarFrame.NONE) frame.colors.first() else cardEffect.colors.first()
+        Color(hex)
+    }
+    val accent2 = remember(frame, cardEffect) {
+        val list = if (frame != AvatarFrame.NONE) frame.colors else cardEffect.colors
+        Color(list.getOrElse(1) { list.first() })
+    }
+    val burst = remember { Animatable(0f) }
+    LaunchedEffect(frame, cardEffect, theme) {
+        burst.snapTo(0f)
+        burst.animateTo(1f, animationSpec = tween(durationMillis = 1550, easing = FastOutSlowInEasing))
+    }
+    val b = burst.value
+    if (b >= 0.995f) return
+
+    ComposeCanvas(modifier = modifier) {
+        val w = this.size.width
+        val h = this.size.height
+        if (w <= 4f || h <= 4f) return@ComposeCanvas
+        val fade = (1f - b).coerceIn(0f, 1f)
+        val bell = sin(b * PI.toFloat()).coerceIn(0f, 1f)
+
+        // Sóng xung kích mở màn chung theo màu chủ đạo
+        val shockR = maxOf(w, h) * (0.10f + 1.05f * b)
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color.Transparent, accent.copy(alpha = fade * 0.50f), accent2.copy(alpha = fade * 0.32f), Color.Transparent),
+                center = Offset(w * 0.5f, h * 0.45f),
+                radius = shockR,
+            ),
+            radius = shockR,
+            center = Offset(w * 0.5f, h * 0.45f),
+        )
+
+        when (theme) {
+            ProfileFlexTheme.BLADE_SLASH -> {
+                // Song kiếm chém chữ X sắc lẹm quét chéo toàn thẻ!
+                val p = (b * 1.45f).coerceIn(0f, 1f)
+                val sA = sin(p * PI.toFloat()).coerceIn(0f, 1f)
+                val x1 = w * p
+                drawLine(accent.copy(alpha = sA * 0.92f), Offset(0f, h * 0.85f), Offset(x1, h * (0.85f - 0.72f * p)), strokeWidth = 9f, cap = StrokeCap.Round)
+                drawLine(Color.White.copy(alpha = sA), Offset(0f, h * 0.85f), Offset(x1, h * (0.85f - 0.72f * p)), strokeWidth = 2.8f, cap = StrokeCap.Round)
+                val p2 = ((b - 0.14f) * 1.45f).coerceIn(0f, 1f)
+                val sA2 = sin(p2 * PI.toFloat()).coerceIn(0f, 1f)
+                if (p2 > 0f) {
+                    drawLine(accent2.copy(alpha = sA2 * 0.88f), Offset(w, h * 0.82f), Offset(w * (1f - p2), h * (0.82f - 0.68f * p2)), strokeWidth = 8f, cap = StrokeCap.Round)
+                    drawLine(Color.White.copy(alpha = sA2), Offset(w, h * 0.82f), Offset(w * (1f - p2), h * (0.82f - 0.68f * p2)), strokeWidth = 2.4f, cap = StrokeCap.Round)
+                }
+            }
+
+            ProfileFlexTheme.THUNDER_STRIKE -> {
+                // 3 tia sét gãy khúc đánh mạnh xuống thẻ kèm chớp điện!
+                listOf(w * 0.14f, w * 0.52f, w * 0.88f).forEachIndexed { idx, bx ->
+                    val sign = if (idx % 2 == 0) 1f else -1f
+                    val bolt = Path().apply {
+                        moveTo(bx, 0f)
+                        lineTo(bx + sign * 20f, h * 0.28f)
+                        lineTo(bx - sign * 14f, h * 0.56f)
+                        lineTo(bx + sign * 18f, h)
+                    }
+                    drawPath(bolt, color = (if (idx == 1) accent else accent2).copy(alpha = bell * 0.88f), style = Stroke(width = 6f, cap = StrokeCap.Round))
+                    drawPath(bolt, color = Color.White.copy(alpha = bell), style = Stroke(width = 2.2f, cap = StrokeCap.Round))
+                }
+            }
+
+            ProfileFlexTheme.INFERNO_BURST -> {
+                // Sóng lửa dung nham bùng lên từ đáy thẻ + 14 tàn lửa phóng mạnh!
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(Color.Transparent, accent.copy(alpha = fade * 0.55f), accent2.copy(alpha = fade * 0.42f)),
+                        startY = h * (1f - b * 1.1f).coerceIn(0f, 1f),
+                        endY = h,
+                    )
+                )
+                for (i in 0 until 14) {
+                    val ang = (-150.0 + i * (120.0 / 13.0)) * PI / 180.0
+                    val dist = maxOf(w, h) * (0.12f + 0.78f * b) * (0.7f + (i % 3) * 0.18f)
+                    val px = w * 0.5f + (dist * cos(ang)).toFloat()
+                    val py = h * 0.88f + (dist * sin(ang)).toFloat()
+                    drawCircle(color = (if (i % 2 == 0) accent else accent2).copy(alpha = fade * 0.95f), radius = (3.5f + (i % 3) * 1.8f) * fade, center = Offset(px, py))
+                }
+            }
+
+            ProfileFlexTheme.COSMIC_WARP -> {
+                // Vòng cổng không gian mở rộng + 12 tia ánh sáng tốc độ warp tỏa từ tâm!
+                drawCircle(color = accent.copy(alpha = fade * 0.75f), radius = shockR * 0.72f, center = Offset(w * 0.5f, h * 0.45f), style = Stroke(width = 3.2f))
+                for (i in 0 until 12) {
+                    val rad = (i * 30.0 + b * 45.0) * PI / 180.0
+                    val r0 = maxOf(w, h) * (0.08f + 0.25f * b)
+                    val r1 = maxOf(w, h) * (0.28f + 0.75f * b)
+                    drawLine(
+                        color = (if (i % 2 == 0) accent else accent2).copy(alpha = bell * 0.85f),
+                        start = Offset(w * 0.5f + (r0 * cos(rad)).toFloat(), h * 0.45f + (r0 * sin(rad)).toFloat()),
+                        end = Offset(w * 0.5f + (r1 * cos(rad)).toFloat(), h * 0.45f + (r1 * sin(rad)).toFloat()),
+                        strokeWidth = 2.8f,
+                        cap = StrokeCap.Round,
+                    )
+                }
+            }
+
+            ProfileFlexTheme.CELESTIAL_BLOOM -> {
+                // Dải ánh sáng lụa quét chéo toàn thẻ + 12 ngôi sao nở bung chúc mừng!
+                val sweepX = -w * 0.30f + b * w * 1.65f
+                drawLine(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(Color.Transparent, Color.White.copy(alpha = fade * 0.45f), accent.copy(alpha = fade * 0.35f), Color.Transparent),
+                        startX = sweepX - w * 0.20f,
+                        endX = sweepX + w * 0.20f,
+                    ),
+                    start = Offset(sweepX - 36f, 0f),
+                    end = Offset(sweepX + 36f, h),
+                    strokeWidth = w * 0.24f,
+                )
+                for (i in 0 until 12) {
+                    val rad = (i * 30.0) * PI / 180.0
+                    val dist = maxOf(w, h) * (0.12f + 0.58f * b) * (0.75f + (i % 3) * 0.14f)
+                    val sx = w * 0.5f + (dist * cos(rad)).toFloat()
+                    val sy = h * 0.45f + (dist * sin(rad)).toFloat()
+                    drawFourPointStar(sx, sy, (7f + (i % 3) * 2.5f) * bell, (if (i % 2 == 0) accent else Color.White).copy(alpha = bell))
+                }
+            }
+
+            else -> Unit
         }
     }
 }
@@ -1868,8 +2387,9 @@ fun PublicProfileDialog(
                     effect = showcase.profileCardEffect,
                     modifier = Modifier.matchParentSize(),
                 )
-                SupremeProfileFlexOverlay(
-                    active = showcase.avatarFrame == AvatarFrame.ETERNAL_SOVEREIGN,
+                ProfileFlexOverlay(
+                    frame = showcase.avatarFrame,
+                    cardEffect = showcase.profileCardEffect,
                     modifier = Modifier.matchParentSize(),
                 )
                 Box(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
@@ -2701,8 +3221,9 @@ fun ProfileScreen(
                     effect = profile.profileCardEffect,
                     modifier = Modifier.matchParentSize(),
                 )
-                SupremeProfileFlexOverlay(
-                    active = profile.avatarFrame == AvatarFrame.ETERNAL_SOVEREIGN,
+                ProfileFlexOverlay(
+                    frame = profile.avatarFrame,
+                    cardEffect = profile.profileCardEffect,
                     modifier = Modifier.matchParentSize(),
                 )
                 Box(modifier = Modifier.fillMaxWidth().padding(18.dp)) {
