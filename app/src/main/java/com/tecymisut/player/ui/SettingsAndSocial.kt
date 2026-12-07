@@ -140,6 +140,7 @@ import com.tecymisut.player.model.musicChatVibes
 import com.tecymisut.player.model.MusicChatMessage
 import com.tecymisut.player.model.MusicPlatform
 import com.tecymisut.player.model.NameEffect
+import com.tecymisut.player.model.NameFont
 import com.tecymisut.player.model.NotifArtStyle
 import com.tecymisut.player.model.ProfileCosmetics
 import com.tecymisut.player.model.ProfileTitle
@@ -2105,7 +2106,7 @@ fun FriendsAndShareScreen(
                                 AvatarCircle(avatarPath = u.avatarUrl, name = u.displayName, size = 42.dp, frame = sc?.avatarFrame ?: AvatarFrame.NONE)
                                 Spacer(Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    StyledProfileName(text = u.displayName, effect = sc?.nameEffect ?: NameEffect.DEFAULT, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                    StyledProfileName(text = u.displayName, effect = sc?.nameEffect ?: NameEffect.DEFAULT, fontSize = 14.sp, font = sc?.nameFont ?: NameFont.DEFAULT, fontWeight = FontWeight.Bold)
                                     if (title != null) ProfileTitleBadge(title = title, compact = true)
                                     Text(u.friendCode, color = OledColors.TextSecondary, fontSize = 11.sp)
                                 }
@@ -2156,7 +2157,7 @@ fun FriendsAndShareScreen(
                                 AvatarCircle(avatarPath = u.avatarUrl, name = u.displayName, size = 40.dp, frame = sc?.avatarFrame ?: AvatarFrame.NONE)
                                 Spacer(Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    StyledProfileName(text = u.displayName, effect = sc?.nameEffect ?: NameEffect.DEFAULT, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                    StyledProfileName(text = u.displayName, effect = sc?.nameEffect ?: NameEffect.DEFAULT, fontSize = 14.sp, font = sc?.nameFont ?: NameFont.DEFAULT, fontWeight = FontWeight.Bold)
                                     if (title != null) ProfileTitleBadge(title = title, compact = true)
                                     Text(u.friendCode, color = OledColors.TextSecondary, fontSize = 11.sp)
                                 }
@@ -2201,7 +2202,7 @@ fun FriendsAndShareScreen(
                                 AvatarCircle(avatarPath = f.avatarUrl, name = f.displayName, size = 44.dp, frame = sc?.avatarFrame ?: AvatarFrame.NONE)
                                 Spacer(Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    StyledProfileName(text = f.displayName, effect = sc?.nameEffect ?: NameEffect.DEFAULT, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                    StyledProfileName(text = f.displayName, effect = sc?.nameEffect ?: NameEffect.DEFAULT, fontSize = 14.sp, font = sc?.nameFont ?: NameFont.DEFAULT, fontWeight = FontWeight.Bold)
                                     if (title != null) ProfileTitleBadge(title = title, compact = true)
                                     Text(
                                         when {
@@ -2397,6 +2398,7 @@ private fun MusicOnlyChatScreen(
                             text = friend.displayName,
                             effect = friendShowcase?.nameEffect ?: NameEffect.DEFAULT,
                             fontSize = 15.5.sp,
+                            font = friendShowcase?.nameFont ?: NameFont.DEFAULT,
                         )
                         if (friendTitle != null) {
                             ProfileTitleBadge(title = friendTitle, compact = true)
@@ -3129,6 +3131,7 @@ fun ListeningLeaderboardScreen(
             topArtist = topArtist,
             avatarFrame = library.profile.avatarFrame,
             nameEffect = library.profile.nameEffect,
+            nameFont = library.profile.nameFont,
             profileCardEffect = library.profile.profileCardEffect,
             titleId = myTitleId,
             cardColorHex = library.profile.profileCardColorHex,
@@ -3144,6 +3147,7 @@ fun ListeningLeaderboardScreen(
             cardColorHex = selfEntry.cardColorHex,
             avatarFrame = selfEntry.avatarFrame,
             nameEffect = selfEntry.nameEffect,
+            nameFont = selfEntry.nameFont,
             profileCardEffect = selfEntry.profileCardEffect,
             titleId = selfEntry.titleId,
             totalSeconds = selfEntry.totalSeconds,
@@ -3182,6 +3186,7 @@ fun ListeningLeaderboardScreen(
             cardColorHex = entry.cardColorHex,
             avatarFrame = entry.avatarFrame,
             nameEffect = entry.nameEffect,
+            nameFont = entry.nameFont,
             titleId = entry.titleId,
             totalSeconds = entry.totalSeconds,
             monthSeconds = entry.monthSeconds,
@@ -3233,6 +3238,7 @@ fun ListeningLeaderboardScreen(
             row.copy(
                 avatarFrame = sc.avatarFrame,
                 nameEffect = sc.nameEffect,
+                nameFont = sc.nameFont,
                 profileCardEffect = sc.profileCardEffect,
                 titleId = sc.titleId,
                 cardColorHex = sc.cardColorHex,
@@ -3418,6 +3424,7 @@ fun ListeningLeaderboardScreen(
                                     text = "${selfEntry.displayName} (${tr("Bạn", "You")})",
                                     effect = selfEntry.nameEffect,
                                     fontSize = 15.sp,
+                                    font = selfEntry.nameFont,
                                 )
                                 if (myTitle != null) {
                                     ProfileTitleBadge(title = myTitle, compact = true)
@@ -3554,6 +3561,7 @@ fun ListeningLeaderboardScreen(
                                     text = if (isMe) "${entry.displayName} (${tr("Bạn", "You")})" else entry.displayName,
                                     effect = entry.nameEffect,
                                     fontSize = 14.sp,
+                                    font = entry.nameFont,
                                     fontWeight = FontWeight.Bold,
                                 )
                                 if (entryTitle != null) {
@@ -3659,6 +3667,7 @@ private fun LeaderboardPodiumSlot(
                 text = entry.displayName,
                 effect = entry.nameEffect,
                 fontSize = if (elevated) 13.sp else 12.sp,
+                font = entry.nameFont,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
             )

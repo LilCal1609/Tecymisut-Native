@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -31,8 +32,10 @@ import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -52,8 +55,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -67,6 +72,7 @@ import com.tecymisut.player.model.AppLanguage
 import com.tecymisut.player.model.AvatarFrame
 import com.tecymisut.player.model.CosmeticCombo
 import com.tecymisut.player.model.NameEffect
+import com.tecymisut.player.model.NameFont
 import com.tecymisut.player.model.PROFILE_CARD_PALETTE
 import com.tecymisut.player.model.ProfileCardEffect
 import com.tecymisut.player.model.ProfileCosmetics
@@ -93,6 +99,7 @@ fun ProfileCustomizeScreen(
     onChangeFrame: (AvatarFrame) -> Unit,
     onChangeCardEffect: (ProfileCardEffect) -> Unit,
     onChangeNameEffect: (NameEffect) -> Unit,
+    onChangeNameFont: (NameFont) -> Unit,
     onChangeTitle: (String?) -> Unit,
     onClaimTitle: (ProfileTitle) -> Boolean,
     onOpenStore: () -> Unit,
@@ -206,7 +213,7 @@ fun ProfileCustomizeScreen(
                     Spacer(Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(tr("XEM TRƯỚC THẺ CỦA BẠN", "YOUR PROFILE CARD PREVIEW"), color = Color.White.copy(alpha = 0.65f), fontSize = 9.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                        StyledProfileName(text = profile.name, effect = profile.nameEffect, fontSize = 21.sp)
+                        StyledProfileName(text = profile.name, effect = profile.nameEffect, fontSize = 21.sp, font = profile.nameFont)
                         if (activeTitle != null) {
                             ProfileTitleBadge(title = activeTitle)
                         } else {
@@ -220,7 +227,7 @@ fun ProfileCustomizeScreen(
             val tabs = listOf(
                 tr("Khung AVT", "Avatar Frames"),
                 tr("Hiệu ứng thẻ", "Card Effects"),
-                tr("Hiệu ứng tên", "Name VFX"),
+                tr("Tên & Phông", "Name & Font"),
                 if (unclaimedTitles.isNotEmpty()) tr("Danh hiệu (+${unclaimedTitles.size})", "Titles (+${unclaimedTitles.size})") else tr("Danh hiệu", "Titles"),
                 tr("Màu thẻ", "Card Color"),
                 tr("Ảnh & Tên", "Photo & Name"),
@@ -442,24 +449,90 @@ fun ProfileCustomizeScreen(
 
                     // Tab 2: Hiệu ứng Tên VFX
                     2 -> {
-                        item(key = "ne_store_banner") {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(Brush.linearGradient(listOf(Color(0xFF241838), Color(0xFF101521))))
-                                    .border(1.dp, Color(0xFFC084FC).copy(alpha = 0.35f), RoundedCornerShape(16.dp))
-                                    .clickable(onClick = onOpenStore)
-                                    .padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text("✨", fontSize = 22.sp)
-                                Spacer(Modifier.width(10.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(tr("Hiệu ứng tên có hạt VFX động trong Cửa hàng", "Animated Name Effects with Live VFX"), color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold)
-                                    Text(tr("Anh Đào · Lôi Điện · Lửa Rồng · Thần Quang Đa Sắc →", "Sakura Petals · Storm Voltage · Dragonfire · Prismatic →"), color = Color(0xFFD8B4FE), fontSize = 11.sp)
+                        item(key = "name_font_picker") {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(tr("Phông chữ Tên", "Display Name Font"), color = Color.White, fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold)
+                                    Text(
+                                        text = tr("Mở Cửa hàng →", "Open Store →"),
+                                        color = OledColors.Accent,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.clickable(onClick = onOpenStore),
+                                    )
+                                }
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                    items(NameFont.entries, key = { "nf:${it.name}" }) { nf ->
+                                        val unlocked = nf.isUnlocked(eco.ownedNameFonts)
+                                        val selected = profile.nameFont == nf
+                                        val accent = Color(nf.accentHex)
+                                        Column(
+                                            modifier = Modifier
+                                                .width(138.dp)
+                                                .clip(RoundedCornerShape(16.dp))
+                                                .background(if (selected) accent.copy(alpha = 0.16f) else Color(0xFF151823))
+                                                .border(
+                                                    width = if (selected) 1.5.dp else 1.dp,
+                                                    color = if (selected) accent else Color.White.copy(alpha = 0.10f),
+                                                    shape = RoundedCornerShape(16.dp),
+                                                )
+                                                .clickable {
+                                                    if (unlocked) onChangeNameFont(nf) else onOpenStore()
+                                                }
+                                                .padding(horizontal = 10.dp, vertical = 10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(36.dp),
+                                                contentAlignment = Alignment.CenterStart,
+                                            ) {
+                                                StyledProfileName(
+                                                    text = profile.name.ifBlank { "Tecymisut" },
+                                                    effect = profile.nameEffect,
+                                                    fontSize = 18.sp,
+                                                    font = nf,
+                                                )
+                                            }
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                            ) {
+                                                Text(
+                                                    nf.label(lang),
+                                                    color = Color.White.copy(alpha = 0.88f),
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                                Spacer(Modifier.width(4.dp))
+                                                when {
+                                                    selected -> Icon(Icons.Rounded.Check, contentDescription = null, tint = accent, modifier = Modifier.size(14.dp))
+                                                    unlocked -> Text(tr("Có", "Free"), color = OledColors.Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                                    else -> Text("${nf.gemPrice}💎", color = Color(0xFF7DD3FC), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
+                        }
+                        item(key = "ne_section_header") {
+                            Text(
+                                tr("Màu & Hiệu ứng Hạt Tên", "Name Color & Particle VFX"),
+                                color = Color.White,
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
                         }
                         items(NameEffect.entries, key = { "ne:${it.name}" }) { eff ->
                             val unlocked = eff.isUnlocked(totalListenSec, eco.ownedNameEffects)
@@ -486,7 +559,7 @@ fun ProfileCustomizeScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    StyledProfileName(text = "${profile.name} · ${eff.label(lang)}", effect = eff, fontSize = 15.5.sp)
+                                    StyledProfileName(text = "${profile.name} · ${eff.label(lang)}", effect = eff, fontSize = 15.5.sp, font = profile.nameFont)
                                     Text(
                                         text = if (unlocked) (if (selected) tr("Đang sử dụng", "Equipped") else tr("Đã mở khoá · Chạm để áp dụng", "Unlocked · Tap to equip")) else eff.unlockHint(lang),
                                         color = if (unlocked) OledColors.Accent else rarityCol,
@@ -1018,9 +1091,18 @@ private fun QuestRowCard(
     }
 }
 
+private sealed interface StoreInspectItem {
+    data class Combo(val combo: CosmeticCombo) : StoreInspectItem
+    data class Frame(val frame: AvatarFrame) : StoreInspectItem
+    data class CardVfx(val effect: ProfileCardEffect) : StoreInspectItem
+    data class NameVfx(val effect: NameEffect) : StoreInspectItem
+    data class Font(val font: NameFont) : StoreInspectItem
+    data class TitleReward(val frame: AvatarFrame) : StoreInspectItem
+}
+
 /**
- * Cửa hàng Gem: 5 tab — 🎁 Combo (3) · Khung AVT · Hiệu ứng thẻ · Hiệu ứng tên · Độc quyền (10 khung Danh hiệu)
- * kèm Phòng Thử Đồ Trực Tiếp hiển thị đầy đủ Khung + Hiệu ứng Thẻ Discord + Hiệu ứng Tên VFX!
+ * Cửa hàng Gem thiết kế theo phong cách Discord Shop hiện đại:
+ * Banner Hero nổi bật · Hàng thẻ xem trước trực tiếp · Hàng Phông chữ Tên · Banner Bộ Sưu Tập Combo toàn khung · Lưới 2 cột trực quan.
  */
 @Composable
 fun StoreScreen(
@@ -1030,9 +1112,11 @@ fun StoreScreen(
     onBuyFrame: (AvatarFrame) -> Result<Unit>,
     onBuyCardEffect: (ProfileCardEffect) -> Result<Unit>,
     onBuyNameEffect: (NameEffect) -> Result<Unit>,
+    onBuyNameFont: (NameFont) -> Result<Unit>,
     onEquipFrame: (AvatarFrame) -> Unit,
     onEquipCardEffect: (ProfileCardEffect) -> Unit,
     onEquipNameEffect: (NameEffect) -> Unit,
+    onEquipNameFont: (NameFont) -> Unit,
     onOpenQuests: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -1040,67 +1124,1177 @@ fun StoreScreen(
     val lang = LocalAppLanguage.current
     val profile = library.profile
     val eco = profile.economy
-    var storeTab by remember { mutableIntStateOf(0) } // 0=Combo, 1=Khung, 2=Thẻ VFX, 3=Tên VFX, 4=Độc quyền
-    var previewFrame by remember(profile.avatarFrame) { mutableStateOf(profile.avatarFrame) }
-    var previewCardEffect by remember(profile.profileCardEffect) { mutableStateOf(profile.profileCardEffect) }
-    var previewEffect by remember(profile.nameEffect) { mutableStateOf(profile.nameEffect) }
+    var storeTab by remember { mutableIntStateOf(0) } // 0=Khám phá, 1=Khung, 2=Phông chữ, 3=Thẻ VFX, 4=Tên VFX, 5=Độc quyền
+    var inspectItem by remember { mutableStateOf<StoreInspectItem?>(null) }
 
     val storeFrames = remember { AvatarFrame.entries.filter { it.isStoreItem } }
     val storeCardEffects = remember { ProfileCardEffect.entries.filter { it.isStoreItem } }
     val storeEffects = remember { NameEffect.entries.filter { it.isStoreItem } }
+    val allFonts = remember { NameFont.entries }
     val titleRewardFrames = remember { AvatarFrame.entries.filter { it.isTitleReward } }
+
+    // Danh sách nổi bật xen kẽ Khung + Hiệu ứng Thẻ giống hàng thẻ trên cùng của Discord Shop
+    val featuredShelf = remember(storeFrames, storeCardEffects) {
+        buildList<StoreInspectItem> {
+            val maxN = maxOf(storeFrames.size, storeCardEffects.size)
+            for (i in 0 until maxN) {
+                if (i < storeFrames.size) add(StoreInspectItem.Frame(storeFrames[i]))
+                if (i < storeCardEffects.size) add(StoreInspectItem.CardVfx(storeCardEffects[i]))
+            }
+        }.take(10)
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(OledColors.Bg)
+            .background(Color(0xFF0C0D12))
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
+            // Top bar kiểu Discord Shop: Quay lại · Avatar nhỏ · Icon + Cửa hàng · Viên Gem
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = OledColors.TextPrimary)
+                IconButton(onClick = onBack, modifier = Modifier.size(38.dp)) {
+                    Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White)
                 }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(tr("Cửa hàng Gem", "Gem Store"), color = OledColors.TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
-                    Text(tr("Chạm vật phẩm hoặc Combo để thử trực tiếp lên thẻ của bạn", "Tap any item or Bundle to live-preview on your card"), color = OledColors.TextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+                Spacer(Modifier.width(2.dp))
+                AvatarCircle(
+                    avatarPath = profile.avatarPath,
+                    name = profile.name,
+                    size = 32.dp,
+                    frame = profile.avatarFrame,
+                )
+                Spacer(Modifier.width(10.dp))
+                Icon(
+                    Icons.Rounded.Storefront,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = tr("Cửa hàng", "Shop"),
+                    color = Color.White,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(99.dp))
-                        .background(Color(0xFF1A2234))
-                        .border(1.dp, Color(0xFF38BDF8).copy(alpha = 0.55f), RoundedCornerShape(99.dp))
+                        .background(Color(0xFF1A1D27))
+                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(99.dp))
                         .clickable(onClick = onOpenQuests)
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                        .padding(horizontal = 11.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                    Text("💎", fontSize = 12.5.sp)
-                    Text("${eco.gems}", color = Color(0xFF7DD3FC), fontSize = 13.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+                    Text("💎", fontSize = 12.sp)
+                    Text("${eco.gems}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+                }
+                Spacer(Modifier.width(6.dp))
+            }
+
+            // Hàng lọc danh mục gọn gàng
+            val storeTabs = listOf(
+                tr("Khám phá", "Featured"),
+                tr("Khung AVT", "Frames"),
+                tr("Phông chữ", "Fonts"),
+                tr("Thẻ VFX", "Card VFX"),
+                tr("Tên VFX", "Name VFX"),
+                tr("Độc quyền", "Exclusive"),
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                storeTabs.forEachIndexed { idx, lbl ->
+                    val sel = storeTab == idx
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(99.dp))
+                            .background(if (sel) Color.White else Color(0xFF191C26))
+                            .border(1.dp, if (sel) Color.White else Color.White.copy(alpha = 0.08f), RoundedCornerShape(99.dp))
+                            .clickable { storeTab = idx }
+                            .padding(horizontal = 13.dp, vertical = 6.5.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(lbl, color = if (sel) Color.Black else Color.White.copy(alpha = 0.86f), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    }
                 }
             }
 
-            // Khu xem thử trực tiếp (gồm cả Khung AVT + Hiệu ứng Thẻ Discord + Hiệu ứng Tên VFX!)
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(top = 6.dp, bottom = 36.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                when (storeTab) {
+                    // Tab 0: Khám phá kiểu Discord Shop (Hero Banner · Hàng thẻ ngang · Phông chữ Tên · Banner Bộ Sưu Tập Combo · Độc quyền)
+                    0 -> {
+                        // 1. Hero Collection Banner (kiểu 12 Days of Discord)
+                        item(key = "hero_banner") {
+                            val heroCombo = CosmeticCombo.THUNDER_OVERLORD
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp)
+                                    .height(168.dp)
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(
+                                        Brush.linearGradient(
+                                            listOf(Color(0xFF0A1B33), Color(0xFF142E54), Color(0xFF1C163B))
+                                        )
+                                    )
+                                    .border(1.dp, Color(0xFF38F9FF).copy(alpha = 0.35f), RoundedCornerShape(20.dp))
+                                    .clickable { inspectItem = StoreInspectItem.Combo(heroCombo) },
+                            ) {
+                                ProfileCardEffectOverlay(
+                                    effect = ProfileCardEffect.CARD_STARFALL_AURORA,
+                                    modifier = Modifier.matchParentSize(),
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Text(
+                                            text = tr("TECYMISUT\nCOLLECTION", "TECYMISUT\nCOLLECTION"),
+                                            color = Color.White,
+                                            fontFamily = NameFont.ROYAL_SERIF.toFontFamily(),
+                                            fontSize = 23.sp,
+                                            lineHeight = 25.sp,
+                                            fontWeight = FontWeight.Black,
+                                        )
+                                        Text(
+                                            text = heroCombo.label(lang),
+                                            color = Color(0xFF7DD3FC),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Box(contentAlignment = Alignment.CenterEnd) {
+                                        AvatarCircle(
+                                            avatarPath = profile.avatarPath,
+                                            name = profile.name,
+                                            size = 96.dp,
+                                            frame = heroCombo.frame,
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.CenterEnd)
+                                                .size(30.dp)
+                                                .clip(CircleShape)
+                                                .background(Color.Black.copy(alpha = 0.58f))
+                                                .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // 2. Hàng thẻ ngang nổi bật (Khung AVT & Hiệu ứng Thẻ giống Snow Flurries / Yule Cat)
+                        item(key = "featured_shelf") {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                items(featuredShelf, key = { item ->
+                                    when (item) {
+                                        is StoreInspectItem.Frame -> "fs_f:${item.frame.name}"
+                                        is StoreInspectItem.CardVfx -> "fs_c:${item.effect.name}"
+                                        else -> item.hashCode().toString()
+                                    }
+                                }) { item ->
+                                    when (item) {
+                                        is StoreInspectItem.Frame -> DiscordFrameShopCard(
+                                            frame = item.frame,
+                                            avatarPath = profile.avatarPath,
+                                            userName = profile.name,
+                                            owned = item.frame.name in eco.ownedFrames,
+                                            equipped = profile.avatarFrame == item.frame,
+                                            lang = lang,
+                                            onClick = { inspectItem = item },
+                                            modifier = Modifier.width(152.dp),
+                                        )
+                                        is StoreInspectItem.CardVfx -> DiscordCardVfxShopCard(
+                                            effect = item.effect,
+                                            userName = profile.name,
+                                            owned = item.effect.name in eco.ownedCardEffects,
+                                            equipped = profile.profileCardEffect == item.effect,
+                                            lang = lang,
+                                            onClick = { inspectItem = item },
+                                            modifier = Modifier.width(152.dp),
+                                        )
+                                        else -> Unit
+                                    }
+                                }
+                            }
+                        }
+
+                        // 3. Hàng Phông chữ Tên (mới!)
+                        item(key = "fonts_shelf_section") {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        tr("Phông chữ Tên", "Display Name Fonts"),
+                                        color = Color.White,
+                                        fontSize = 15.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(Color(0xFF1D202C))
+                                            .clickable { storeTab = 2 }
+                                            .padding(horizontal = 11.dp, vertical = 5.dp),
+                                    ) {
+                                        Text(tr("Xem tất cả", "See all"), color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                LazyRow(
+                                    contentPadding = PaddingValues(horizontal = 14.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    items(allFonts, key = { "sh_nf:${it.name}" }) { nf ->
+                                        DiscordFontShopCard(
+                                            font = nf,
+                                            userName = profile.name,
+                                            activeNameEffect = profile.nameEffect,
+                                            owned = nf.isUnlocked(eco.ownedNameFonts),
+                                            equipped = profile.nameFont == nf,
+                                            lang = lang,
+                                            onClick = { inspectItem = StoreInspectItem.Font(nf) },
+                                            modifier = Modifier.width(156.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // 4. Các Banner Bộ Sưu Tập Combo toàn khung (kiểu Dark Mode Friday / Zenless Zone Zero — KHÔNG còn dòng chữ giải thích dài dòng!)
+                        items(CosmeticCombo.entries, key = { "cb_ban:${it.id}" }) { combo ->
+                            DiscordCollectionBanner(
+                                combo = combo,
+                                avatarPath = profile.avatarPath,
+                                userName = profile.name,
+                                userFont = profile.nameFont,
+                                eco = eco,
+                                equippedAll = profile.avatarFrame == combo.frame &&
+                                    profile.profileCardEffect == combo.cardEffect &&
+                                    profile.nameEffect == combo.nameEffect,
+                                lang = lang,
+                                onClick = { inspectItem = StoreInspectItem.Combo(combo) },
+                                modifier = Modifier.padding(horizontal = 14.dp),
+                            )
+                        }
+
+                        // 5. Chân trang Khung Độc Quyền (kiểu Tiệc Đồ Ngủ + Xem tất cả ở cuối Discord Shop)
+                        item(key = "exclusive_footer_section") {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        tr("Khung Độc Quyền", "Exclusive Rewards"),
+                                        color = Color.White,
+                                        fontSize = 15.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(Color(0xFF1D202C))
+                                            .clickable { storeTab = 5 }
+                                            .padding(horizontal = 11.dp, vertical = 5.dp),
+                                    ) {
+                                        Text(tr("Xem tất cả", "View all"), color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                LazyRow(
+                                    contentPadding = PaddingValues(horizontal = 14.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    items(titleRewardFrames, key = { "ex_row:${it.name}" }) { frame ->
+                                        val owned = frame.name in eco.ownedFrames
+                                        val hidden = frame.isSecret && !owned
+                                        DiscordExclusiveShopCard(
+                                            frame = frame,
+                                            avatarPath = profile.avatarPath,
+                                            userName = profile.name,
+                                            owned = owned,
+                                            hiddenMystery = hidden,
+                                            lang = lang,
+                                            onClick = {
+                                                if (hidden) {
+                                                    Toast.makeText(
+                                                        ctx,
+                                                        trLang(lang, "🔒 Thánh tích Tối Thượng bị phong ấn — đạt 10.000 giờ nghe nhạc để giải ấn!", "🔒 Sealed Supreme Relic — reach 10,000 listening hours to unveil!"),
+                                                        Toast.LENGTH_LONG,
+                                                    ).show()
+                                                } else {
+                                                    inspectItem = StoreInspectItem.TitleReward(frame)
+                                                }
+                                            },
+                                            modifier = Modifier.width(152.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Tab 1: Lưới 2 cột Khung AVT
+                    1 -> {
+                        val rows = storeFrames.chunked(2)
+                        items(rows.size, key = { "grid_f:$it" }) { idx ->
+                            val pair = rows[idx]
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                pair.forEach { frame ->
+                                    DiscordFrameShopCard(
+                                        frame = frame,
+                                        avatarPath = profile.avatarPath,
+                                        userName = profile.name,
+                                        owned = frame.name in eco.ownedFrames,
+                                        equipped = profile.avatarFrame == frame,
+                                        lang = lang,
+                                        onClick = { inspectItem = StoreInspectItem.Frame(frame) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+
+                    // Tab 2: Lưới 2 cột Phông chữ Tên
+                    2 -> {
+                        val rows = allFonts.chunked(2)
+                        items(rows.size, key = { "grid_nf:$it" }) { idx ->
+                            val pair = rows[idx]
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                pair.forEach { nf ->
+                                    DiscordFontShopCard(
+                                        font = nf,
+                                        userName = profile.name,
+                                        activeNameEffect = profile.nameEffect,
+                                        owned = nf.isUnlocked(eco.ownedNameFonts),
+                                        equipped = profile.nameFont == nf,
+                                        lang = lang,
+                                        onClick = { inspectItem = StoreInspectItem.Font(nf) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+
+                    // Tab 3: Lưới 2 cột Hiệu ứng Thẻ Discord
+                    3 -> {
+                        val rows = storeCardEffects.chunked(2)
+                        items(rows.size, key = { "grid_ce:$it" }) { idx ->
+                            val pair = rows[idx]
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                pair.forEach { ce ->
+                                    DiscordCardVfxShopCard(
+                                        effect = ce,
+                                        userName = profile.name,
+                                        owned = ce.name in eco.ownedCardEffects,
+                                        equipped = profile.profileCardEffect == ce,
+                                        lang = lang,
+                                        onClick = { inspectItem = StoreInspectItem.CardVfx(ce) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+
+                    // Tab 4: Lưới 2 cột Hiệu ứng Tên VFX
+                    4 -> {
+                        val rows = storeEffects.chunked(2)
+                        items(rows.size, key = { "grid_ne:$it" }) { idx ->
+                            val pair = rows[idx]
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                pair.forEach { eff ->
+                                    DiscordNameVfxShopCard(
+                                        effect = eff,
+                                        userName = profile.name,
+                                        userFont = profile.nameFont,
+                                        owned = eff.name in eco.ownedNameEffects,
+                                        equipped = profile.nameEffect == eff,
+                                        lang = lang,
+                                        onClick = { inspectItem = StoreInspectItem.NameVfx(eff) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+
+                    // Tab 5: Lưới 2 cột Khung Độc Quyền Danh Hiệu (giữ phong ấn ??? cho Khung 10.000 giờ)
+                    else -> {
+                        val rows = titleRewardFrames.chunked(2)
+                        items(rows.size, key = { "grid_ex:$it" }) { idx ->
+                            val pair = rows[idx]
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                pair.forEach { frame ->
+                                    val owned = frame.name in eco.ownedFrames
+                                    val hidden = frame.isSecret && !owned
+                                    DiscordExclusiveShopCard(
+                                        frame = frame,
+                                        avatarPath = profile.avatarPath,
+                                        userName = profile.name,
+                                        owned = owned,
+                                        hiddenMystery = hidden,
+                                        lang = lang,
+                                        onClick = {
+                                            if (hidden) {
+                                                Toast.makeText(
+                                                    ctx,
+                                                    trLang(lang, "🔒 Thánh tích Tối Thượng bị phong ấn — đạt 10.000 giờ nghe nhạc để giải ấn!", "🔒 Sealed Supreme Relic — reach 10,000 listening hours to unveil!"),
+                                                    Toast.LENGTH_LONG,
+                                                ).show()
+                                            } else {
+                                                inspectItem = StoreInspectItem.TitleReward(frame)
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Hộp thoại Xem Thử Trực Tiếp & Mua / Trang bị 1 chạm (Live Fitting Room Modal)
+    inspectItem?.let { target ->
+        StoreInspectDialog(
+            item = target,
+            profile = profile,
+            lang = lang,
+            onDismiss = { inspectItem = null },
+            onBuyCombo = { cb ->
+                val res = onBuyCombo(cb)
+                if (res.isSuccess) {
+                    Toast.makeText(ctx, trLang(lang, "Đã sở hữu & trang bị trọn ${cb.label(lang)}!", "Unlocked & equipped ${cb.label(lang)}!"), Toast.LENGTH_LONG).show()
+                    inspectItem = null
+                } else {
+                    Toast.makeText(ctx, res.exceptionOrNull()?.message ?: trLang(lang, "Không đủ Gem", "Not enough Gems"), Toast.LENGTH_SHORT).show()
+                }
+            },
+            onEquipCombo = { cb ->
+                onEquipCombo(cb)
+                Toast.makeText(ctx, trLang(lang, "Đã trang bị trọn ${cb.label(lang)}!", "Equipped ${cb.label(lang)}!"), Toast.LENGTH_SHORT).show()
+                inspectItem = null
+            },
+            onBuyFrame = { f ->
+                val res = onBuyFrame(f)
+                if (res.isSuccess) {
+                    Toast.makeText(ctx, trLang(lang, "Đã mua & trang bị ${f.label(lang)}!", "Bought & equipped ${f.label(lang)}!"), Toast.LENGTH_SHORT).show()
+                    inspectItem = null
+                } else {
+                    Toast.makeText(ctx, res.exceptionOrNull()?.message ?: trLang(lang, "Không đủ Gem", "Not enough Gems"), Toast.LENGTH_SHORT).show()
+                }
+            },
+            onEquipFrame = { f ->
+                onEquipFrame(f)
+                inspectItem = null
+            },
+            onBuyCardEffect = { ce ->
+                val res = onBuyCardEffect(ce)
+                if (res.isSuccess) {
+                    Toast.makeText(ctx, trLang(lang, "Đã mua & bật ${ce.label(lang)}!", "Bought & applied ${ce.label(lang)}!"), Toast.LENGTH_SHORT).show()
+                    inspectItem = null
+                } else {
+                    Toast.makeText(ctx, res.exceptionOrNull()?.message ?: trLang(lang, "Không đủ Gem", "Not enough Gems"), Toast.LENGTH_SHORT).show()
+                }
+            },
+            onEquipCardEffect = { ce ->
+                onEquipCardEffect(ce)
+                inspectItem = null
+            },
+            onBuyNameEffect = { ne ->
+                val res = onBuyNameEffect(ne)
+                if (res.isSuccess) {
+                    Toast.makeText(ctx, trLang(lang, "Đã mua & áp dụng ${ne.label(lang)}!", "Bought & applied ${ne.label(lang)}!"), Toast.LENGTH_SHORT).show()
+                    inspectItem = null
+                } else {
+                    Toast.makeText(ctx, res.exceptionOrNull()?.message ?: trLang(lang, "Không đủ Gem", "Not enough Gems"), Toast.LENGTH_SHORT).show()
+                }
+            },
+            onEquipNameEffect = { ne ->
+                onEquipNameEffect(ne)
+                inspectItem = null
+            },
+            onBuyNameFont = { nf ->
+                val res = onBuyNameFont(nf)
+                if (res.isSuccess) {
+                    Toast.makeText(ctx, trLang(lang, "Đã mua & đổi sang phông ${nf.label(lang)}!", "Unlocked & applied ${nf.label(lang)} font!"), Toast.LENGTH_SHORT).show()
+                    inspectItem = null
+                } else {
+                    Toast.makeText(ctx, res.exceptionOrNull()?.message ?: trLang(lang, "Không đủ Gem", "Not enough Gems"), Toast.LENGTH_SHORT).show()
+                }
+            },
+            onEquipNameFont = { nf ->
+                onEquipNameFont(nf)
+                inspectItem = null
+            },
+            onOpenQuests = {
+                inspectItem = null
+                onOpenQuests()
+            },
+        )
+    }
+}
+
+@Composable
+private fun DiscordFrameShopCard(
+    frame: AvatarFrame,
+    avatarPath: String?,
+    userName: String,
+    owned: Boolean,
+    equipped: Boolean,
+    lang: AppLanguage,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val accent = Color(frame.colors.first())
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0xFF171923))
+            .border(1.dp, if (equipped) OledColors.Accent.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(120.dp)
+                .background(Brush.radialGradient(listOf(accent.copy(alpha = 0.22f), Color(0xFF171923)), radius = 220f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            AvatarCircle(avatarPath = avatarPath, name = userName, size = 82.dp, frame = frame)
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp)
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .border(1.dp, if (owned) OledColors.Accent.copy(alpha = 0.7f) else Color(frame.rarity.colorHex).copy(alpha = 0.6f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (owned) {
+                    Icon(Icons.Rounded.Check, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(14.dp))
+                } else {
+                    Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(Color(frame.rarity.colorHex)))
+                }
+            }
+        }
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Text(frame.label(lang), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                text = when {
+                    equipped -> tr("✓ Đang đeo", "✓ Equipped")
+                    owned -> tr("Đã sở hữu", "Owned")
+                    else -> "${frame.gemPrice} 💎"
+                },
+                color = if (equipped || owned) OledColors.Accent else Color(0xFFB5BAC1),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DiscordCardVfxShopCard(
+    effect: ProfileCardEffect,
+    userName: String,
+    owned: Boolean,
+    equipped: Boolean,
+    lang: AppLanguage,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val accent = Color(effect.colors.first())
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0xFF171923))
+            .border(1.dp, if (equipped) OledColors.Accent.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(120.dp)
+                .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.24f), Color(0xFF10131C)))),
+            contentAlignment = Alignment.Center,
+        ) {
+            ProfileCardEffectOverlay(effect = effect, modifier = Modifier.matchParentSize())
+            // Thanh mô phỏng thẻ thành viên kiểu Discord Nameplate
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFF0E1118).copy(alpha = 0.72f))
+                    .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(accent.copy(alpha = 0.30f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(userName.trim().take(1).uppercase().ifEmpty { "T" }, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
+                    Box(modifier = Modifier.fillMaxWidth(0.75f).height(6.dp).clip(RoundedCornerShape(99.dp)).background(Color.White.copy(alpha = 0.65f)))
+                    Box(modifier = Modifier.fillMaxWidth(0.48f).height(4.dp).clip(RoundedCornerShape(99.dp)).background(Color.White.copy(alpha = 0.28f)))
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp)
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .border(1.dp, if (owned) OledColors.Accent.copy(alpha = 0.7f) else Color(effect.rarity.colorHex).copy(alpha = 0.6f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (owned) {
+                    Icon(Icons.Rounded.Check, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(14.dp))
+                } else {
+                    Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(Color(effect.rarity.colorHex)))
+                }
+            }
+        }
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Text(effect.label(lang), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                text = when {
+                    equipped -> tr("✓ Đang dùng", "✓ Equipped")
+                    owned -> tr("Đã sở hữu", "Owned")
+                    else -> "${effect.gemPrice} 💎"
+                },
+                color = if (equipped || owned) OledColors.Accent else Color(0xFFB5BAC1),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DiscordFontShopCard(
+    font: NameFont,
+    userName: String,
+    activeNameEffect: NameEffect,
+    owned: Boolean,
+    equipped: Boolean,
+    lang: AppLanguage,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val accent = Color(font.accentHex)
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0xFF171923))
+            .border(1.dp, if (equipped) accent else Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(74.dp)
+                .background(Brush.radialGradient(listOf(accent.copy(alpha = 0.22f), Color(0xFF13151F)), radius = 200f))
+                .padding(horizontal = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            StyledProfileName(
+                text = userName.ifBlank { "Tecymisut" },
+                effect = activeNameEffect,
+                fontSize = 22.sp,
+                font = font,
+                textAlign = TextAlign.Center,
+            )
+            if (equipped || owned) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 6.dp)
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.50f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.Check, contentDescription = null, tint = if (equipped) accent else OledColors.Accent, modifier = Modifier.size(12.dp))
+                }
+            }
+        }
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(font.label(lang), color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                text = when {
+                    equipped -> tr("✓ Đang dùng", "✓ Equipped")
+                    font.gemPrice <= 0 -> tr("Miễn phí", "Free")
+                    owned -> tr("Đã sở hữu", "Owned")
+                    else -> "${font.gemPrice} 💎"
+                },
+                color = if (equipped || owned) OledColors.Accent else Color(0xFFB5BAC1),
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DiscordNameVfxShopCard(
+    effect: NameEffect,
+    userName: String,
+    userFont: NameFont,
+    owned: Boolean,
+    equipped: Boolean,
+    lang: AppLanguage,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val accent = Color(effect.colors.first())
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0xFF171923))
+            .border(1.dp, if (equipped) OledColors.Accent.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(82.dp)
+                .background(Brush.radialGradient(listOf(accent.copy(alpha = 0.24f), Color(0xFF13151F)), radius = 210f))
+                .padding(horizontal = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            StyledProfileName(
+                text = userName.ifBlank { "Tecymisut" },
+                effect = effect,
+                fontSize = 20.sp,
+                font = userFont,
+                textAlign = TextAlign.Center,
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 6.dp)
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.45f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (owned) {
+                    Icon(Icons.Rounded.Check, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(13.dp))
+                } else {
+                    Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(Color(effect.rarity.colorHex)))
+                }
+            }
+        }
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(effect.label(lang), color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                text = when {
+                    equipped -> tr("✓ Đang dùng", "✓ Equipped")
+                    owned -> tr("Đã sở hữu", "Owned")
+                    else -> "${effect.gemPrice} 💎"
+                },
+                color = if (equipped || owned) OledColors.Accent else Color(0xFFB5BAC1),
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DiscordExclusiveShopCard(
+    frame: AvatarFrame,
+    avatarPath: String?,
+    userName: String,
+    owned: Boolean,
+    hiddenMystery: Boolean,
+    lang: AppLanguage,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val accent = if (hiddenMystery) Color(0xFFC084FC) else Color(frame.rarity.colorHex)
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0xFF171923))
+            .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(118.dp)
+                .background(Brush.radialGradient(listOf(accent.copy(alpha = 0.24f), Color(0xFF12141E)), radius = 220f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            AvatarCircle(
+                avatarPath = avatarPath,
+                name = userName,
+                size = 78.dp,
+                frame = frame,
+                secretLocked = hiddenMystery,
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp)
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.55f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = if (owned) Icons.Rounded.Check else Icons.Rounded.Lock,
+                    contentDescription = null,
+                    tint = if (owned) OledColors.Accent else accent,
+                    modifier = Modifier.size(13.dp),
+                )
+            }
+        }
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(frame.displayLabel(lang, owned), color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                text = when {
+                    owned -> tr("✓ Đã sở hữu", "✓ Owned")
+                    hiddenMystery -> tr("10.000 giờ · Bí ẩn", "10,000h · Secret")
+                    else -> tr("Quà Danh hiệu", "Title Reward")
+                },
+                color = if (owned) OledColors.Accent else accent,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/**
+ * Banner Bộ Sưu Tập Combo toàn khung kiểu Dark Mode Friday / Zenless Zone Zero trong Discord Shop.
+ */
+@Composable
+private fun DiscordCollectionBanner(
+    combo: CosmeticCombo,
+    avatarPath: String?,
+    userName: String,
+    userFont: NameFont,
+    eco: com.tecymisut.player.model.ProfileEconomy,
+    equippedAll: Boolean,
+    lang: AppLanguage,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val ownedAll = combo.isFullyOwned(eco)
+    val cost = combo.effectivePrice(eco)
+    val accent = Color(combo.accentHex)
+    val bannerFont = when (combo) {
+        CosmeticCombo.SAKURA_EMPRESS -> NameFont.CALLIGRAPHY
+        CosmeticCombo.THUNDER_OVERLORD -> NameFont.CYBER_TECH
+        CosmeticCombo.ABYSSAL_INFERNO -> NameFont.STREET_BOLD
+    }
+    val bgColors = when (combo) {
+        CosmeticCombo.SAKURA_EMPRESS -> listOf(Color(0xFF281022), Color(0xFF15121F), Color(0xFF33142C))
+        CosmeticCombo.THUNDER_OVERLORD -> listOf(Color(0xFF0C1C33), Color(0xFF121728), Color(0xFF142D45))
+        CosmeticCombo.ABYSSAL_INFERNO -> listOf(Color(0xFF2E1010), Color(0xFF161016), Color(0xFF38160C))
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(142.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(Brush.linearGradient(bgColors))
+            .border(1.dp, accent.copy(alpha = 0.40f), RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick),
+    ) {
+        ProfileCardEffectOverlay(effect = combo.cardEffect, modifier = Modifier.matchParentSize())
+
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = combo.label(lang).uppercase(),
+                    color = Color.White,
+                    fontFamily = bannerFont.toFontFamily(),
+                    fontSize = if (bannerFont == NameFont.STREET_BOLD) 16.5.sp else 19.sp,
+                    lineHeight = 22.sp,
+                    fontWeight = FontWeight.Black,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(99.dp))
+                            .background(if (equippedAll || ownedAll) OledColors.Accent.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.55f))
+                            .border(1.dp, if (equippedAll || ownedAll) OledColors.Accent else accent.copy(alpha = 0.7f), RoundedCornerShape(99.dp))
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            text = when {
+                                equippedAll -> tr("✓ Đang đeo", "✓ Equipped")
+                                ownedAll -> tr("Đã sở hữu", "Owned")
+                                else -> "$cost 💎"
+                            },
+                            color = if (equippedAll || ownedAll) OledColors.Accent else Color.White,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                    }
+                    if (!ownedAll) {
+                        Text(
+                            text = "${combo.originalTotalPrice} 💎",
+                            color = Color.White.copy(alpha = 0.52f),
+                            fontSize = 11.sp,
+                            textDecoration = TextDecoration.LineThrough,
+                        )
+                    }
+                }
+            }
+
+            // Bên phải kiểu Discord: Khung AVT nổi + Thẻ tên nghiêng nghệ thuật
+            Box(
+                modifier = Modifier.width(126.dp).height(114.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .width(96.dp)
+                        .height(104.dp)
+                        .graphicsLayer { rotationZ = 7f }
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xFF0E1019).copy(alpha = 0.90f))
+                        .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                        .padding(8.dp),
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    StyledProfileName(
+                        text = userName.ifBlank { "Cal" },
+                        effect = combo.nameEffect,
+                        fontSize = 12.sp,
+                        font = userFont,
+                    )
+                }
+                Box(modifier = Modifier.align(Alignment.CenterStart)) {
+                    AvatarCircle(
+                        avatarPath = avatarPath,
+                        name = userName,
+                        size = 78.dp,
+                        frame = combo.frame,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StoreInspectDialog(
+    item: StoreInspectItem,
+    profile: com.tecymisut.player.model.UserProfile,
+    lang: AppLanguage,
+    onDismiss: () -> Unit,
+    onBuyCombo: (CosmeticCombo) -> Unit,
+    onEquipCombo: (CosmeticCombo) -> Unit,
+    onBuyFrame: (AvatarFrame) -> Unit,
+    onEquipFrame: (AvatarFrame) -> Unit,
+    onBuyCardEffect: (ProfileCardEffect) -> Unit,
+    onEquipCardEffect: (ProfileCardEffect) -> Unit,
+    onBuyNameEffect: (NameEffect) -> Unit,
+    onEquipNameEffect: (NameEffect) -> Unit,
+    onBuyNameFont: (NameFont) -> Unit,
+    onEquipNameFont: (NameFont) -> Unit,
+    onOpenQuests: () -> Unit,
+) {
+    val eco = profile.economy
+    val previewFrame = when (item) {
+        is StoreInspectItem.Combo -> item.combo.frame
+        is StoreInspectItem.Frame -> item.frame
+        is StoreInspectItem.TitleReward -> item.frame
+        else -> profile.avatarFrame
+    }
+    val previewCard = when (item) {
+        is StoreInspectItem.Combo -> item.combo.cardEffect
+        is StoreInspectItem.CardVfx -> item.effect
+        else -> profile.profileCardEffect
+    }
+    val previewNameEffect = when (item) {
+        is StoreInspectItem.Combo -> item.combo.nameEffect
+        is StoreInspectItem.NameVfx -> item.effect
+        else -> profile.nameEffect
+    }
+    val previewFont = when (item) {
+        is StoreInspectItem.Font -> item.font
+        else -> profile.nameFont
+    }
+    val titleText = when (item) {
+        is StoreInspectItem.Combo -> item.combo.label(lang)
+        is StoreInspectItem.Frame -> item.frame.label(lang)
+        is StoreInspectItem.CardVfx -> item.effect.label(lang)
+        is StoreInspectItem.NameVfx -> item.effect.label(lang)
+        is StoreInspectItem.Font -> item.font.label(lang)
+        is StoreInspectItem.TitleReward -> item.frame.label(lang)
+    }
+    val accentHex = when (item) {
+        is StoreInspectItem.Combo -> item.combo.accentHex
+        is StoreInspectItem.Frame -> item.frame.rarity.colorHex
+        is StoreInspectItem.CardVfx -> item.effect.rarity.colorHex
+        is StoreInspectItem.NameVfx -> item.effect.rarity.colorHex
+        is StoreInspectItem.Font -> item.font.accentHex
+        is StoreInspectItem.TitleReward -> item.frame.rarity.colorHex
+    }
+    val accent = Color(accentHex)
+    val subtitleText = when (item) {
+        is StoreInspectItem.Combo -> "${item.combo.frame.label(lang)} · ${item.combo.cardEffect.label(lang)} · ${item.combo.nameEffect.label(lang)}"
+        is StoreInspectItem.Frame -> item.frame.desc(lang)
+        is StoreInspectItem.CardVfx -> item.effect.desc(lang)
+        is StoreInspectItem.NameVfx -> tr("Màu chuyển động & hạt VFX quanh tên hiển thị", "Animated gradient & live particles around your name")
+        is StoreInspectItem.Font -> tr("Phông chữ hỗ trợ đầy đủ dấu Tiếng Việt trên mọi màn hình", "Full Vietnamese & Latin font style across Profile, Chat & Leaderboard")
+        is StoreInspectItem.TitleReward -> ProfileTitle.byId(item.frame.rewardTitleId)?.requirement(lang) ?: item.frame.desc(lang)
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .clip(RoundedCornerShape(24.dp))
+                .background(Color(0xFF12141E))
+                .border(1.2.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(24.dp))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(titleText, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White.copy(alpha = 0.72f))
+                }
+            }
+
+            // Thẻ xem thử trực tiếp full VFX
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(Brush.radialGradient(listOf(Color(previewFrame.colors.first()).copy(alpha = 0.28f), Color(0xFF0E121B)), radius = 480f))
-                    .border(1.1.dp, Color(previewFrame.colors.first()).copy(alpha = 0.5f), RoundedCornerShape(22.dp)),
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Brush.radialGradient(listOf(accent.copy(alpha = 0.28f), Color(0xFF0A0C14)), radius = 480f))
+                    .border(1.1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(20.dp)),
             ) {
-                ProfileCardEffectOverlay(
-                    effect = previewCardEffect,
-                    modifier = Modifier.matchParentSize(),
-                )
+                ProfileCardEffectOverlay(effect = previewCard, modifier = Modifier.matchParentSize())
+                if (previewFrame == AvatarFrame.ETERNAL_SOVEREIGN) {
+                    SupremeProfileFlexOverlay(active = true, modifier = Modifier.matchParentSize())
+                }
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     AvatarCircle(
@@ -1109,447 +2303,117 @@ fun StoreScreen(
                         size = 82.dp,
                         frame = previewFrame,
                     )
-                    Spacer(Modifier.width(14.dp))
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(tr("PHÒNG THỬ ĐỒ TRỰC TIẾP", "LIVE FITTING ROOM"), color = Color.White.copy(alpha = 0.65f), fontSize = 9.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                        StyledProfileName(text = profile.name, effect = previewEffect, fontSize = 21.sp)
-                        Text(
-                            "${tr("Khung", "Frame")}: ${previewFrame.label(lang)}",
-                            color = OledColors.TextSecondary,
-                            fontSize = 10.5.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                    Spacer(Modifier.width(16.dp))
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(tr("XEM TRƯỚC TRỰC TIẾP", "LIVE PREVIEW"), color = Color.White.copy(alpha = 0.6f), fontSize = 9.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                        StyledProfileName(
+                            text = profile.name,
+                            effect = previewNameEffect,
+                            fontSize = 23.sp,
+                            font = previewFont,
                         )
                         Text(
-                            "${tr("Thẻ", "Card")}: ${previewCardEffect.label(lang)} · ${tr("Tên", "Name")}: ${previewEffect.label(lang)}",
-                            color = OledColors.TextSecondary,
-                            fontSize = 10.5.sp,
-                            maxLines = 1,
+                            subtitleText,
+                            color = Color.White.copy(alpha = 0.78f),
+                            fontSize = 11.5.sp,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
             }
 
-            // 5 tab Cửa hàng cuộn ngang gọn gàng
-            val storeTabs = listOf(
-                tr("🎁 Combo (${CosmeticCombo.entries.size})", "🎁 Bundles (${CosmeticCombo.entries.size})"),
-                tr("Khung (${storeFrames.size})", "Frames (${storeFrames.size})"),
-                tr("Thẻ VFX (${storeCardEffects.size})", "Card VFX (${storeCardEffects.size})"),
-                tr("Tên VFX (${storeEffects.size})", "Name VFX (${storeEffects.size})"),
-                tr("Độc quyền (${titleRewardFrames.size})", "Title Rewards (${titleRewardFrames.size})"),
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-            ) {
-                storeTabs.forEachIndexed { idx, lbl ->
-                    val sel = storeTab == idx
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(99.dp))
-                            .background(if (sel) OledColors.Accent else Color.White.copy(alpha = 0.08f))
-                            .clickable { storeTab = idx }
-                            .padding(horizontal = 13.dp, vertical = 7.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(lbl, color = if (sel) Color.Black else Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+            // Nút Mua / Trang bị 1 chạm
+            val (btnLabel, btnEnabled, isAffordable, onPrimaryClick) = when (item) {
+                is StoreInspectItem.Combo -> {
+                    val ownedAll = item.combo.isFullyOwned(eco)
+                    val equippedAll = profile.avatarFrame == item.combo.frame &&
+                        profile.profileCardEffect == item.combo.cardEffect &&
+                        profile.nameEffect == item.combo.nameEffect
+                    val cost = item.combo.effectivePrice(eco)
+                    when {
+                        equippedAll -> Quad(tr("✓ Đang đeo trọn bộ", "✓ Full Set Equipped"), false, true, {})
+                        ownedAll -> Quad(tr("Trang bị trọn bộ", "Equip Full Set"), true, true, { onEquipCombo(item.combo) })
+                        else -> Quad(tr("Mua trọn bộ · $cost 💎", "Buy Bundle · $cost 💎"), true, eco.gems >= cost, { onBuyCombo(item.combo) })
+                    }
+                }
+                is StoreInspectItem.Frame -> {
+                    val owned = item.frame.name in eco.ownedFrames
+                    val equipped = profile.avatarFrame == item.frame
+                    when {
+                        equipped -> Quad(tr("✓ Đang đeo khung này", "✓ Equipped"), false, true, {})
+                        owned -> Quad(tr("Trang bị ngay", "Equip Now"), true, true, { onEquipFrame(item.frame) })
+                        else -> Quad(tr("Mua ngay · ${item.frame.gemPrice} 💎", "Buy Now · ${item.frame.gemPrice} 💎"), true, eco.gems >= item.frame.gemPrice, { onBuyFrame(item.frame) })
+                    }
+                }
+                is StoreInspectItem.CardVfx -> {
+                    val owned = item.effect.name in eco.ownedCardEffects
+                    val equipped = profile.profileCardEffect == item.effect
+                    when {
+                        equipped -> Quad(tr("✓ Đang bật hiệu ứng thẻ", "✓ Equipped"), false, true, {})
+                        owned -> Quad(tr("Bật ngay", "Equip Now"), true, true, { onEquipCardEffect(item.effect) })
+                        else -> Quad(tr("Mua ngay · ${item.effect.gemPrice} 💎", "Buy Now · ${item.effect.gemPrice} 💎"), true, eco.gems >= item.effect.gemPrice, { onBuyCardEffect(item.effect) })
+                    }
+                }
+                is StoreInspectItem.NameVfx -> {
+                    val owned = item.effect.name in eco.ownedNameEffects
+                    val equipped = profile.nameEffect == item.effect
+                    when {
+                        equipped -> Quad(tr("✓ Đang dùng hiệu ứng tên", "✓ Equipped"), false, true, {})
+                        owned -> Quad(tr("Áp dụng ngay", "Equip Now"), true, true, { onEquipNameEffect(item.effect) })
+                        else -> Quad(tr("Mua ngay · ${item.effect.gemPrice} 💎", "Buy Now · ${item.effect.gemPrice} 💎"), true, eco.gems >= item.effect.gemPrice, { onBuyNameEffect(item.effect) })
+                    }
+                }
+                is StoreInspectItem.Font -> {
+                    val owned = item.font.isUnlocked(eco.ownedNameFonts)
+                    val equipped = profile.nameFont == item.font
+                    when {
+                        equipped -> Quad(tr("✓ Đang dùng phông chữ này", "✓ Active Font"), false, true, {})
+                        owned -> Quad(tr("Dùng phông chữ này", "Use This Font"), true, true, { onEquipNameFont(item.font) })
+                        else -> Quad(tr("Mở khóa phông · ${item.font.gemPrice} 💎", "Unlock Font · ${item.font.gemPrice} 💎"), true, eco.gems >= item.font.gemPrice, { onBuyNameFont(item.font) })
+                    }
+                }
+                is StoreInspectItem.TitleReward -> {
+                    val owned = item.frame.name in eco.ownedFrames
+                    val equipped = profile.avatarFrame == item.frame
+                    when {
+                        equipped -> Quad(tr("✓ Đang đeo khung độc quyền", "✓ Equipped"), false, true, {})
+                        owned -> Quad(tr("Trang bị ngay", "Equip Now"), true, true, { onEquipFrame(item.frame) })
+                        else -> Quad(tr("Nhận miễn phí qua Danh hiệu", "Unlock via Title Milestone"), false, true, {})
                     }
                 }
             }
 
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 36.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+            Button(
+                onClick = onPrimaryClick,
+                enabled = btnEnabled,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (isAffordable) OledColors.Accent else Color(0xFF2B2F3D),
+                    contentColor = if (isAffordable) Color.Black else Color.White,
+                    disabledContainerColor = Color(0xFF1F2330),
+                    disabledContentColor = Color.White.copy(alpha = 0.7f),
+                ),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().height(46.dp),
             ) {
-                when (storeTab) {
-                    // Tab 0: 3 Bộ Combo trọn gói (Khung AVT + Hiệu ứng Thẻ Discord + Hiệu ứng Tên VFX)
-                    0 -> {
-                        item(key = "combo_intro") {
-                            Text(
-                                tr(
-                                    "Mỗi Combo gồm trọn bộ 3 món đồng điệu: Khung AVT + Hiệu ứng Thẻ kiểu Discord + Hiệu ứng Tên có hạt VFX (giảm ~22%, tự trừ giá món đã có!).",
-                                    "Each Bundle includes 3 matching items: AAA Avatar Frame + Discord-Style Card VFX + Animated Name VFX (~22% off, auto-deducts owned items!).",
-                                ),
-                                color = Color(0xFFFFD54F),
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                        items(CosmeticCombo.entries, key = { "st_cb:${it.id}" }) { combo ->
-                            val ownedAll = combo.isFullyOwned(eco)
-                            val equippedAll = profile.avatarFrame == combo.frame &&
-                                profile.profileCardEffect == combo.cardEffect &&
-                                profile.nameEffect == combo.nameEffect
-                            val cost = combo.effectivePrice(eco)
-                            val canAfford = eco.gems >= cost
-                            val accent = Color(combo.accentHex)
-                            val selectedPreview = previewFrame == combo.frame && previewCardEffect == combo.cardEffect && previewEffect == combo.nameEffect
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.22f), Color(0xFF0E131E))))
-                                    .border(
-                                        width = if (selectedPreview) 1.6.dp else 1.2.dp,
-                                        color = if (selectedPreview) accent else accent.copy(alpha = 0.45f),
-                                        shape = RoundedCornerShape(20.dp),
-                                    )
-                                    .clickable {
-                                        previewFrame = combo.frame
-                                        previewCardEffect = combo.cardEffect
-                                        previewEffect = combo.nameEffect
-                                    },
-                            ) {
-                                ProfileCardEffectOverlay(effect = combo.cardEffect, modifier = Modifier.matchParentSize())
-                                Column(
-                                    modifier = Modifier.fillMaxWidth().padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        AvatarCircle(avatarPath = profile.avatarPath, name = profile.name, size = 68.dp, frame = combo.frame)
-                                        Spacer(Modifier.width(12.dp))
-                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                Text(combo.label(lang), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                                                Box(
-                                                    modifier = Modifier
-                                                        .clip(RoundedCornerShape(99.dp))
-                                                        .background(accent.copy(alpha = 0.25f))
-                                                        .padding(horizontal = 6.dp, vertical = 1.5.dp),
-                                                ) {
-                                                    Text("COMBO 3IN1", color = accent, fontSize = 9.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
-                                                }
-                                            }
-                                            StyledProfileName(text = "${profile.name} · ${combo.nameEffect.label(lang)}", effect = combo.nameEffect, fontSize = 13.5.sp)
-                                            Text(combo.desc(lang), color = Color.White.copy(alpha = 0.80f), fontSize = 11.sp, maxLines = 2)
-                                        }
-                                    }
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                    ) {
-                                        Column {
-                                            Text(
-                                                "🖼 ${combo.frame.label(lang)} · 🎇 ${combo.cardEffect.label(lang)}",
-                                                color = Color.White.copy(alpha = 0.82f),
-                                                fontSize = 10.5.sp,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                            if (!ownedAll) {
-                                                Text(
-                                                    text = "${combo.originalTotalPrice} 💎",
-                                                    color = Color.White.copy(alpha = 0.48f),
-                                                    fontSize = 10.5.sp,
-                                                    textDecoration = TextDecoration.LineThrough,
-                                                )
-                                            }
-                                        }
-                                        when {
-                                            equippedAll -> Text(tr("✓ Đang đeo cả bộ", "✓ Set Equipped"), color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
-                                            ownedAll -> Box(
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(99.dp))
-                                                    .background(OledColors.Accent.copy(alpha = 0.22f))
-                                                    .clickable { onEquipCombo(combo) }
-                                                    .padding(horizontal = 13.dp, vertical = 7.dp),
-                                            ) {
-                                                Text(tr("Đeo cả bộ", "Equip Set"), color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.Black)
-                                            }
-                                            else -> Box(
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(99.dp))
-                                                    .background(if (canAfford) OledColors.Accent else Color.White.copy(alpha = 0.14f))
-                                                    .clickable {
-                                                        previewFrame = combo.frame
-                                                        previewCardEffect = combo.cardEffect
-                                                        previewEffect = combo.nameEffect
-                                                        val res = onBuyCombo(combo)
-                                                        if (res.isSuccess) {
-                                                            Toast.makeText(ctx, trLang(lang, "Đã sở hữu & trang bị trọn ${combo.label(lang)}!", "Unlocked & equipped ${combo.label(lang)}!"), Toast.LENGTH_LONG).show()
-                                                        } else {
-                                                            Toast.makeText(ctx, res.exceptionOrNull()?.message ?: trLang(lang, "Không đủ Gem", "Not enough Gems"), Toast.LENGTH_SHORT).show()
-                                                        }
-                                                    }
-                                                    .padding(horizontal = 13.dp, vertical = 7.dp),
-                                            ) {
-                                                Text("$cost 💎", color = if (canAfford) Color.Black else Color.White.copy(alpha = 0.72f), fontSize = 12.sp, fontWeight = FontWeight.Black)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                Text(btnLabel, fontWeight = FontWeight.Black, fontSize = 14.sp)
+            }
 
-                    // Tab 1: Khung AVT Cửa hàng
-                    1 -> {
-                        items(storeFrames, key = { "st_f:${it.name}" }) { frame ->
-                            val owned = frame.name in eco.ownedFrames
-                            val equipped = profile.avatarFrame == frame
-                            val rarityCol = Color(frame.rarity.colorHex)
-                            val canAfford = eco.gems >= frame.gemPrice
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(if (previewFrame == frame) rarityCol.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.05f))
-                                    .border(1.2.dp, if (previewFrame == frame) rarityCol else rarityCol.copy(alpha = 0.28f), RoundedCornerShape(18.dp))
-                                    .clickable { previewFrame = frame }
-                                    .padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                AvatarCircle(avatarPath = profile.avatarPath, name = profile.name, size = 60.dp, frame = frame)
-                                Spacer(Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Text(frame.label(lang), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(99.dp))
-                                                .background(rarityCol.copy(alpha = 0.2f))
-                                                .padding(horizontal = 6.dp, vertical = 1.5.dp),
-                                        ) {
-                                            Text(frame.rarity.label(lang), color = rarityCol, fontSize = 9.5.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
-                                        }
-                                    }
-                                    Text(frame.desc(lang), color = OledColors.TextSecondary, fontSize = 11.sp, maxLines = 2)
-                                }
-                                Spacer(Modifier.width(8.dp))
-                                when {
-                                    equipped -> Text(tr("Đang đeo", "Equipped"), color = OledColors.Accent, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
-                                    owned -> Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(99.dp))
-                                            .background(OledColors.Accent.copy(alpha = 0.2f))
-                                            .clickable { onEquipFrame(frame) }
-                                            .padding(horizontal = 11.dp, vertical = 6.dp),
-                                    ) {
-                                        Text(tr("Đeo", "Equip"), color = OledColors.Accent, fontSize = 11.5.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
-                                    }
-                                    else -> Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(99.dp))
-                                            .background(if (canAfford) OledColors.Accent else Color.White.copy(alpha = 0.12f))
-                                            .clickable {
-                                                previewFrame = frame
-                                                val res = onBuyFrame(frame)
-                                                if (res.isSuccess) {
-                                                    Toast.makeText(ctx, trLang(lang, "Đã mua & trang bị khung ${frame.label(lang)}!", "Bought & equipped ${frame.label(lang)}!"), Toast.LENGTH_SHORT).show()
-                                                } else {
-                                                    Toast.makeText(ctx, res.exceptionOrNull()?.message ?: trLang(lang, "Không đủ Gem", "Not enough Gems"), Toast.LENGTH_SHORT).show()
-                                                }
-                                            }
-                                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                                    ) {
-                                        Text("${frame.gemPrice} 💎", color = if (canAfford) Color.Black else Color.White.copy(alpha = 0.65f), fontSize = 11.5.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Tab 2: Hiệu ứng Thẻ Hồ Sơ kiểu Discord
-                    2 -> {
-                        items(storeCardEffects, key = { "st_ce:${it.name}" }) { ce ->
-                            val owned = ce.name in eco.ownedCardEffects
-                            val equipped = profile.profileCardEffect == ce
-                            val rarityCol = Color(ce.rarity.colorHex)
-                            val canAfford = eco.gems >= ce.gemPrice
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(if (previewCardEffect == ce) rarityCol.copy(alpha = 0.16f) else Color(0xFF101522))
-                                    .border(1.2.dp, if (previewCardEffect == ce) rarityCol else rarityCol.copy(alpha = 0.30f), RoundedCornerShape(18.dp))
-                                    .clickable { previewCardEffect = ce },
-                            ) {
-                                ProfileCardEffectOverlay(effect = ce, modifier = Modifier.matchParentSize())
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Text(ce.label(lang), color = Color.White, fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                                            Box(
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(99.dp))
-                                                    .background(rarityCol.copy(alpha = 0.22f))
-                                                    .padding(horizontal = 6.dp, vertical = 1.5.dp),
-                                            ) {
-                                                Text(ce.rarity.label(lang), color = rarityCol, fontSize = 9.5.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
-                                            }
-                                        }
-                                        Text(ce.desc(lang), color = Color.White.copy(alpha = 0.80f), fontSize = 11.sp, maxLines = 2)
-                                    }
-                                    Spacer(Modifier.width(8.dp))
-                                    when {
-                                        equipped -> Text(tr("Đang dùng", "Equipped"), color = OledColors.Accent, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
-                                        owned -> Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(99.dp))
-                                                .background(OledColors.Accent.copy(alpha = 0.22f))
-                                                .clickable { onEquipCardEffect(ce) }
-                                                .padding(horizontal = 11.dp, vertical = 6.dp),
-                                        ) {
-                                            Text(tr("Dùng", "Equip"), color = OledColors.Accent, fontSize = 11.5.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
-                                        }
-                                        else -> Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(99.dp))
-                                                .background(if (canAfford) OledColors.Accent else Color.White.copy(alpha = 0.14f))
-                                                .clickable {
-                                                    previewCardEffect = ce
-                                                    val res = onBuyCardEffect(ce)
-                                                    if (res.isSuccess) {
-                                                        Toast.makeText(ctx, trLang(lang, "Đã mua & bật ${ce.label(lang)}!", "Bought & applied ${ce.label(lang)}!"), Toast.LENGTH_SHORT).show()
-                                                    } else {
-                                                        Toast.makeText(ctx, res.exceptionOrNull()?.message ?: trLang(lang, "Không đủ Gem", "Not enough Gems"), Toast.LENGTH_SHORT).show()
-                                                    }
-                                                }
-                                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                                        ) {
-                                            Text("${ce.gemPrice} 💎", color = if (canAfford) Color.Black else Color.White.copy(alpha = 0.7f), fontSize = 11.5.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Tab 3: Hiệu ứng tên có VFX
-                    3 -> {
-                        items(storeEffects, key = { "st_ne:${it.name}" }) { eff ->
-                            val owned = eff.name in eco.ownedNameEffects
-                            val equipped = profile.nameEffect == eff
-                            val rarityCol = Color(eff.rarity.colorHex)
-                            val canAfford = eco.gems >= eff.gemPrice
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(if (previewEffect == eff) rarityCol.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.05f))
-                                    .border(1.2.dp, if (previewEffect == eff) rarityCol else rarityCol.copy(alpha = 0.28f), RoundedCornerShape(18.dp))
-                                    .clickable { previewEffect = eff }
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    StyledProfileName(text = "${profile.name} · ${eff.label(lang)}", effect = eff, fontSize = 15.5.sp)
-                                    Text("${eff.rarity.label(lang)} · ${tr("Phát sáng & hạt VFX động", "Glowing & live particle VFX")}", color = rarityCol, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
-                                }
-                                Spacer(Modifier.width(8.dp))
-                                when {
-                                    equipped -> Text(tr("Đang dùng", "Equipped"), color = OledColors.Accent, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
-                                    owned -> Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(99.dp))
-                                            .background(OledColors.Accent.copy(alpha = 0.2f))
-                                            .clickable { onEquipNameEffect(eff) }
-                                            .padding(horizontal = 11.dp, vertical = 6.dp),
-                                    ) {
-                                        Text(tr("Dùng", "Equip"), color = OledColors.Accent, fontSize = 11.5.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
-                                    }
-                                    else -> Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(99.dp))
-                                            .background(if (canAfford) OledColors.Accent else Color.White.copy(alpha = 0.12f))
-                                            .clickable {
-                                                previewEffect = eff
-                                                val res = onBuyNameEffect(eff)
-                                                if (res.isSuccess) {
-                                                    Toast.makeText(ctx, trLang(lang, "Đã mua & áp dụng ${eff.label(lang)}!", "Bought & applied ${eff.label(lang)}!"), Toast.LENGTH_SHORT).show()
-                                                } else {
-                                                    Toast.makeText(ctx, res.exceptionOrNull()?.message ?: trLang(lang, "Không đủ Gem", "Not enough Gems"), Toast.LENGTH_SHORT).show()
-                                                }
-                                            }
-                                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                                    ) {
-                                        Text("${eff.gemPrice} 💎", color = if (canAfford) Color.Black else Color.White.copy(alpha = 0.65f), fontSize = 11.5.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Tab 4: 11 Khung Độc Quyền tặng từ Danh hiệu (1 Tối Thượng bí ẩn 10.000g + 3 Siêu Danh Hiệu + 7 Danh Hiệu Mới)
-                    else -> {
-                        item(key = "mythic_intro") {
-                            Text(
-                                tr(
-                                    "11 Khung Độc Quyền không bán bằng Gem — bao gồm 1 Khung Tối Thượng Bí Ẩn (10.000 giờ), 3 Siêu Danh Hiệu & 7 Danh Hiệu Thành Tích mới!",
-                                    "11 Exclusive Frames cannot be bought with Gems — including 1 Secret Supreme Frame (10,000h), 3 Mythic & 7 Achievement Titles!",
-                                ),
-                                color = Color(0xFFFFD54F),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                        items(titleRewardFrames, key = { "st_my:${it.name}" }) { frame ->
-                            val owned = frame.name in eco.ownedFrames
-                            val hiddenMystery = frame.isSecret && !owned
-                            val title = ProfileTitle.byId(frame.rewardTitleId)
-                            val accent = if (hiddenMystery) Color(0xFFC084FC) else Color(frame.rarity.colorHex)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.18f), Color(0xFF101522))))
-                                    .border(1.2.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
-                                    .clickable {
-                                        if (hiddenMystery) {
-                                            Toast.makeText(
-                                                ctx,
-                                                trLang(lang, "🔒 Thánh tích Tối Thượng bị phong ấn — đạt 10.000 giờ nghe nhạc để giải ấn!", "🔒 Sealed Supreme Relic — reach 10,000 listening hours to unveil!"),
-                                                Toast.LENGTH_LONG,
-                                            ).show()
-                                        } else {
-                                            previewFrame = frame
-                                        }
-                                    }
-                                    .padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                AvatarCircle(
-                                    avatarPath = profile.avatarPath,
-                                    name = profile.name,
-                                    size = 62.dp,
-                                    frame = frame,
-                                    secretLocked = hiddenMystery,
-                                )
-                                Spacer(Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text(frame.displayLabel(lang, owned), color = Color(0xFFFFF8E1), fontSize = 14.5.sp, fontWeight = FontWeight.Black)
-                                    if (title != null) {
-                                        ProfileTitleBadge(title = title, compact = true, revealed = !hiddenMystery)
-                                        Text(title.displayRequirement(lang, !hiddenMystery), color = OledColors.TextSecondary, fontSize = 11.sp)
-                                    }
-                                    Text(
-                                        when {
-                                            owned -> tr("✓ Đã sở hữu — chạm Đeo trong Tùy chỉnh", "✓ Owned — equip in Customize")
-                                            hiddenMystery -> tr("🔒 Đang bị phong ấn — không thể xem trước", "🔒 Sealed mystery — preview locked")
-                                            else -> tr("Chạm để xem thử trên ảnh của bạn", "Tap to preview on your avatar")
-                                        },
-                                        color = if (owned) OledColors.Accent else accent,
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+            if (!isAffordable) {
+                Text(
+                    text = tr("Chưa đủ Gem? Làm Nhiệm vụ nhận Gem miễn phí →", "Need more Gems? Complete Quests for free Gems →"),
+                    color = Color(0xFF7DD3FC),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenQuests),
+                )
             }
         }
     }
 }
+
+private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 
 /**
  * Hộp thoại "Có gì mới" hiện tự động 1 lần ngay sau khi người dùng cập nhật lên phiên bản mới.

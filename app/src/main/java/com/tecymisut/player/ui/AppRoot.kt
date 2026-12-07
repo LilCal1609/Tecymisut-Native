@@ -294,6 +294,7 @@ fun AppRoot(
                 cardColorHex = library.profile.profileCardColorHex,
                 avatarFrame = library.profile.avatarFrame,
                 nameEffect = library.profile.nameEffect,
+                nameFont = library.profile.nameFont,
                 profileCardEffect = library.profile.profileCardEffect,
                 titleId = validTitleId,
                 totalSeconds = allRecap.totalSeconds.toLong(),
@@ -1342,6 +1343,7 @@ fun AppRoot(
                     onChangeFrame = { libraryStore.updateAvatarFrame(it) },
                     onChangeCardEffect = { libraryStore.updateProfileCardEffect(it) },
                     onChangeNameEffect = { libraryStore.updateNameEffect(it) },
+                    onChangeNameFont = { libraryStore.updateNameFont(it) },
                     onChangeTitle = { libraryStore.updateSelectedTitle(it) },
                     onClaimTitle = { title -> libraryStore.claimTitle(title) },
                     onOpenStore = { storeOpen = true },
@@ -1377,9 +1379,11 @@ fun AppRoot(
                     onBuyFrame = { frame -> libraryStore.purchaseFrame(frame) },
                     onBuyCardEffect = { ce -> libraryStore.purchaseCardEffect(ce) },
                     onBuyNameEffect = { eff -> libraryStore.purchaseNameEffect(eff) },
+                    onBuyNameFont = { font -> libraryStore.purchaseNameFont(font) },
                     onEquipFrame = { frame -> libraryStore.updateAvatarFrame(frame) },
                     onEquipCardEffect = { ce -> libraryStore.updateProfileCardEffect(ce) },
                     onEquipNameEffect = { eff -> libraryStore.updateNameEffect(eff) },
+                    onEquipNameFont = { font -> libraryStore.updateNameFont(font) },
                     onOpenQuests = {
                         storeOpen = false
                         questsOpen = true

@@ -131,6 +131,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -158,6 +160,7 @@ import com.tecymisut.player.model.AvatarFrame
 import com.tecymisut.player.model.CosmeticRarity
 import com.tecymisut.player.model.GENRE_LIST
 import com.tecymisut.player.model.NameEffect
+import com.tecymisut.player.model.NameFont
 import com.tecymisut.player.model.NameVfxStyle
 import com.tecymisut.player.model.PROFILE_CARD_PALETTE
 import com.tecymisut.player.model.ProfileCardEffect
@@ -1212,24 +1215,44 @@ fun AvatarCircle(
     }
 }
 
+private val nameFontFamilies: Map<NameFont, FontFamily> by lazy {
+    mapOf(
+        NameFont.DEFAULT to FontFamily.Default,
+        NameFont.ROYAL_SERIF to FontFamily(Font(R.font.font_royal_serif)),
+        NameFont.CYBER_TECH to FontFamily(Font(R.font.font_cyber_tech)),
+        NameFont.CALLIGRAPHY to FontFamily(Font(R.font.font_calligraphy)),
+        NameFont.PIXEL_RETRO to FontFamily(Font(R.font.font_pixel_retro)),
+        NameFont.STREET_BOLD to FontFamily(Font(R.font.font_street_bold)),
+        NameFont.STENCIL_TACTICAL to FontFamily(Font(R.font.font_stencil_tactical)),
+        NameFont.RETRO_SCRIPT to FontFamily(Font(R.font.font_retro_script)),
+    )
+}
+
+fun NameFont.toFontFamily(): FontFamily = nameFontFamilies[this] ?: FontFamily.Default
+
 @Composable
 fun StyledProfileName(
     text: String,
     effect: NameEffect,
     fontSize: TextUnit,
     modifier: Modifier = Modifier,
+    font: NameFont = NameFont.DEFAULT,
     fontWeight: FontWeight = FontWeight.ExtraBold,
     maxLines: Int = 1,
     textAlign: TextAlign? = null,
     defaultColor: Color = Color.White,
 ) {
     val lowSpec = LocalLowSpecMode.current
+    val resolvedFamily = remember(font) { font.toFontFamily() }
+    val resolvedSize = remember(fontSize, font) { (fontSize.value * font.scaleFactor).sp }
+    val resolvedWeight = if (font == NameFont.DEFAULT) fontWeight else FontWeight.Normal
     if (effect == NameEffect.DEFAULT || effect.colors.size <= 1) {
         Text(
             text = text,
             color = if (effect == NameEffect.DEFAULT) defaultColor else Color(effect.colors.first()),
-            fontSize = fontSize,
-            fontWeight = fontWeight,
+            fontSize = resolvedSize,
+            fontFamily = resolvedFamily,
+            fontWeight = resolvedWeight,
             maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
             textAlign = textAlign,
@@ -1283,8 +1306,9 @@ fun StyledProfileName(
             text = text,
             style = TextStyle(
                 brush = brush,
-                fontSize = fontSize,
-                fontWeight = fontWeight,
+                fontSize = resolvedSize,
+                fontFamily = resolvedFamily,
+                fontWeight = resolvedWeight,
                 textAlign = textAlign ?: TextAlign.Start,
                 shadow = glowShadow,
             ),
@@ -1886,6 +1910,7 @@ fun PublicProfileDialog(
                             text = if (isMe) "${showcase.displayName} (${tr("Bạn", "You")})" else showcase.displayName,
                             effect = showcase.nameEffect,
                             fontSize = 21.sp,
+                            font = showcase.nameFont,
                             textAlign = TextAlign.Center,
                         )
                         if (activeTitle != null) {
@@ -2765,6 +2790,7 @@ fun ProfileScreen(
                                     text = profile.name,
                                     effect = profile.nameEffect,
                                     fontSize = 23.sp,
+                                    font = profile.nameFont,
                                 )
                                 if (activeTitle != null) {
                                     ProfileTitleBadge(title = activeTitle)

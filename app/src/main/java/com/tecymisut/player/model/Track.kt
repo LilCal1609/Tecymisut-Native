@@ -225,6 +225,7 @@ data class LeaderboardEntry(
     val topArtist: String? = null,
     val avatarFrame: AvatarFrame = AvatarFrame.NONE,
     val nameEffect: NameEffect = NameEffect.DEFAULT,
+    val nameFont: NameFont = NameFont.DEFAULT,
     val profileCardEffect: ProfileCardEffect = ProfileCardEffect.NONE,
     val titleId: String? = null,
     val cardColorHex: Long = 0xFF142E27,
@@ -587,6 +588,32 @@ enum class NameEffect(
     }
 }
 
+enum class NameFont(
+    val label: String,
+    val labelEn: String,
+    val unlockHint: String,
+    val unlockHintEn: String,
+    val gemPrice: Int = 0,
+    val rarity: CosmeticRarity = CosmeticRarity.BASIC,
+    val scaleFactor: Float = 1.0f,
+    val accentHex: Long = 0xFF94A3B8,
+) {
+    DEFAULT("Mặc định", "Modern Sans", "Miễn phí", "Free", 0, CosmeticRarity.BASIC, 1.0f, 0xFF94A3B8),
+    ROYAL_SERIF("Hoàng Gia Serif", "Royal Serif", "Miễn phí", "Free", 0, CosmeticRarity.BASIC, 1.04f, 0xFFFFD54F),
+    CYBER_TECH("Chiến Giáp Cyber", "Cyber Tech", "Miễn phí", "Free", 0, CosmeticRarity.BASIC, 1.0f, 0xFF38F9FF),
+    CALLIGRAPHY("Thư Pháp Bay Bổng", "Calligraphy", "Mua bằng 450 Gem", "Buy for 450 Gems", 450, CosmeticRarity.RARE, 1.05f, 0xFFFF85B3),
+    PIXEL_RETRO("Pixel Retro 8-Bit", "Retro Pixel", "Mua bằng 500 Gem", "Buy for 500 Gems", 500, CosmeticRarity.RARE, 1.22f, 0xFF1ED760),
+    STREET_BOLD("Đường Phố Nổi Bật", "Street Block", "Mua bằng 550 Gem", "Buy for 550 Gems", 550, CosmeticRarity.RARE, 0.92f, 0xFFFF9100),
+    STENCIL_TACTICAL("Quân Sự Stencil", "Tactical Stencil", "Mua bằng 650 Gem", "Buy for 650 Gems", 650, CosmeticRarity.EPIC, 0.98f, 0xFFC084FC),
+    RETRO_SCRIPT("Cổ Điển Quyến Rũ", "Vintage Script", "Mua bằng 750 Gem", "Buy for 750 Gems", 750, CosmeticRarity.EPIC, 1.06f, 0xFFFF4D6D);
+
+    val isStoreItem: Boolean get() = gemPrice > 0
+    fun label(lang: AppLanguage): String = if (lang == AppLanguage.EN) labelEn else label
+    fun unlockHint(lang: AppLanguage): String = if (lang == AppLanguage.EN) unlockHintEn else unlockHint
+    fun isUnlocked(ownedNameFonts: Set<String> = emptySet()): Boolean =
+        gemPrice <= 0 || name in ownedNameFonts
+}
+
 enum class CosmeticCombo(
     val id: String,
     val label: String,
@@ -774,6 +801,7 @@ data class ProfileEconomy(
     val gems: Int = 0,
     val ownedFrames: Set<String> = emptySet(),
     val ownedNameEffects: Set<String> = emptySet(),
+    val ownedNameFonts: Set<String> = emptySet(),
     val ownedCardEffects: Set<String> = emptySet(),
     val claimedTitleIds: Set<String> = emptySet(),
     val notifiedTitleIds: Set<String> = emptySet(),
@@ -967,6 +995,7 @@ data class PublicProfileShowcase(
     val cardColorHex: Long = 0xFF142E27,
     val avatarFrame: AvatarFrame = AvatarFrame.NONE,
     val nameEffect: NameEffect = NameEffect.DEFAULT,
+    val nameFont: NameFont = NameFont.DEFAULT,
     val profileCardEffect: ProfileCardEffect = ProfileCardEffect.NONE,
     val titleId: String? = null,
     val totalSeconds: Long = 0L,
@@ -1058,6 +1087,7 @@ data class UserProfile(
     val profileCardColorHex: Long = 0xFF142E27,
     val avatarFrame: AvatarFrame = AvatarFrame.NONE,
     val nameEffect: NameEffect = NameEffect.DEFAULT,
+    val nameFont: NameFont = NameFont.DEFAULT,
     val profileCardEffect: ProfileCardEffect = ProfileCardEffect.NONE,
     val selectedTitleId: String? = ProfileTitle.NEWBIE.id,
     val profileUpdatedAtMs: Long = 0L,

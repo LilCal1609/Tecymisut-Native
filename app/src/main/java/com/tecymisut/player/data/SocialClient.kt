@@ -12,6 +12,7 @@ import com.tecymisut.player.model.LeaderboardEntry
 import com.tecymisut.player.model.LeaderboardTab
 import com.tecymisut.player.model.MusicChatMessage
 import com.tecymisut.player.model.NameEffect
+import com.tecymisut.player.model.NameFont
 import com.tecymisut.player.model.ProfileCardEffect
 import com.tecymisut.player.model.PublicProfileShowcase
 import com.tecymisut.player.model.SharedMusicItem
@@ -890,6 +891,7 @@ object SocialClient {
             .put("cardColorHex", showcase.cardColorHex)
             .put("avatarFrame", showcase.avatarFrame.name)
             .put("nameEffect", showcase.nameEffect.name)
+            .put("nameFont", showcase.nameFont.name)
             .put("profileCardEffect", showcase.profileCardEffect.name)
             .put("titleId", showcase.titleId ?: JSONObject.NULL)
             .put("totalSeconds", showcase.totalSeconds.coerceAtLeast(0L))
@@ -929,6 +931,7 @@ object SocialClient {
         }
         val frame = runCatching { AvatarFrame.valueOf(payload.optString("avatarFrame")) }.getOrDefault(AvatarFrame.NONE)
         val effect = runCatching { NameEffect.valueOf(payload.optString("nameEffect")) }.getOrDefault(NameEffect.DEFAULT)
+        val font = runCatching { NameFont.valueOf(payload.optString("nameFont")) }.getOrDefault(NameFont.DEFAULT)
         val cardEffect = runCatching { ProfileCardEffect.valueOf(payload.optString("profileCardEffect")) }.getOrDefault(ProfileCardEffect.NONE)
         val titleId = payload.optString("titleId").takeIf { it.isNotBlank() && it != "null" }
         val topTracks = buildList {
@@ -979,6 +982,7 @@ object SocialClient {
             cardColorHex = payload.optLong("cardColorHex", 0xFF142E27),
             avatarFrame = frame,
             nameEffect = effect,
+            nameFont = font,
             profileCardEffect = cardEffect,
             titleId = titleId,
             totalSeconds = maxOf(payload.optLong("totalSeconds", 0L), fallbackTotalSec),
@@ -1000,6 +1004,7 @@ object SocialClient {
             append(showcase.cardColorHex).append('|')
             append(showcase.avatarFrame.name).append('|')
             append(showcase.nameEffect.name).append('|')
+            append(showcase.nameFont.name).append('|')
             append(showcase.profileCardEffect.name).append('|')
             append(showcase.titleId.orEmpty()).append('|')
             append(showcase.totalSeconds / 60L).append('|')
@@ -1012,6 +1017,7 @@ object SocialClient {
                 append("|g=").append(e.gems)
                 append("|f=").append(e.ownedFrames.sorted().joinToString(","))
                 append("|ne=").append(e.ownedNameEffects.sorted().joinToString(","))
+                append("|nf=").append(e.ownedNameFonts.sorted().joinToString(","))
                 append("|ce=").append(e.ownedCardEffects.sorted().joinToString(","))
                 append("|t=").append(e.claimedTitleIds.sorted().joinToString(","))
                 append("|q=").append(e.claimedQuestKeys.size)

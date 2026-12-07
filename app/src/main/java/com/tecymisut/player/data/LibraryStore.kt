@@ -12,6 +12,7 @@ import com.tecymisut.player.model.LandscapePlayerStyle
 import com.tecymisut.player.model.LinkedCollection
 import com.tecymisut.player.model.ListenEvent
 import com.tecymisut.player.model.NameEffect
+import com.tecymisut.player.model.NameFont
 import com.tecymisut.player.model.NotifArtStyle
 import com.tecymisut.player.model.ProfileCardEffect
 import com.tecymisut.player.model.ProfileEconomy
@@ -245,6 +246,12 @@ class LibraryStore(private val context: Context) {
         commit(cur.copy(profile = cur.profile.copy(nameEffect = effect, profileUpdatedAtMs = System.currentTimeMillis())), urgent = true)
     }
 
+    fun updateNameFont(font: NameFont) {
+        val cur = _state.value
+        if (cur.profile.nameFont == font) return
+        commit(cur.copy(profile = cur.profile.copy(nameFont = font, profileUpdatedAtMs = System.currentTimeMillis())), urgent = true)
+    }
+
     fun updateProfileCardEffect(effect: ProfileCardEffect) {
         val cur = _state.value
         if (cur.profile.profileCardEffect == effect) return
@@ -382,6 +389,33 @@ class LibraryStore(private val context: Context) {
                     economy = eco.copy(
                         gems = eco.gems - effect.gemPrice,
                         ownedNameEffects = eco.ownedNameEffects + effect.name,
+                        updatedAtMs = now,
+                    ),
+                )
+            ),
+            urgent = true,
+        )
+        return Result.success(Unit)
+    }
+
+    fun purchaseNameFont(font: NameFont): Result<Unit> {
+        val cur = _state.value
+        val eco = cur.profile.economy
+        val en = cur.profile.language == AppLanguage.EN
+        if (font.gemPrice <= 0 || font.name in eco.ownedNameFonts) {
+            updateNameFont(font)
+            return Result.success(Unit)
+        }
+        if (eco.gems < font.gemPrice) return Result.failure(IllegalStateException(if (en) "Need ${font.gemPrice - eco.gems} more Gems" else "Cần thêm ${font.gemPrice - eco.gems} Gem để mua phông chữ này"))
+        val now = System.currentTimeMillis()
+        commit(
+            cur.copy(
+                profile = cur.profile.copy(
+                    nameFont = font,
+                    profileUpdatedAtMs = now,
+                    economy = eco.copy(
+                        gems = eco.gems - font.gemPrice,
+                        ownedNameFonts = eco.ownedNameFonts + font.name,
                         updatedAtMs = now,
                     ),
                 )
@@ -739,6 +773,7 @@ class LibraryStore(private val context: Context) {
         val eco = showcase.economy ?: ProfileEconomy(
             ownedFrames = if (showcase.avatarFrame != AvatarFrame.NONE) setOf(showcase.avatarFrame.name) else emptySet(),
             ownedNameEffects = if (showcase.nameEffect != NameEffect.DEFAULT) setOf(showcase.nameEffect.name) else emptySet(),
+            ownedNameFonts = if (showcase.nameFont != NameFont.DEFAULT) setOf(showcase.nameFont.name) else emptySet(),
             ownedCardEffects = if (showcase.profileCardEffect != ProfileCardEffect.NONE) setOf(showcase.profileCardEffect.name) else emptySet(),
             claimedTitleIds = setOfNotNull(showcase.titleId),
             notifiedTitleIds = setOfNotNull(showcase.titleId),
@@ -750,6 +785,7 @@ class LibraryStore(private val context: Context) {
                 profileCardColorHex = showcase.cardColorHex,
                 avatarFrame = showcase.avatarFrame,
                 nameEffect = showcase.nameEffect,
+                nameFont = showcase.nameFont,
                 profileCardEffect = showcase.profileCardEffect,
                 selectedTitleId = showcase.titleId,
                 profileUpdatedAtMs = showcase.profileUpdatedAtMs,
@@ -823,6 +859,7 @@ class LibraryStore(private val context: Context) {
             val cloudHasAnyIdentity = cp.profileUpdatedAtMs > 0L ||
                 cp.avatarFrame != AvatarFrame.NONE ||
                 cp.nameEffect != NameEffect.DEFAULT ||
+                cp.nameFont != NameFont.DEFAULT ||
                 cp.profileCardEffect != ProfileCardEffect.NONE ||
                 cp.profileCardColorHex != 0xFF142E27 ||
                 (!cp.selectedTitleId.isNullOrBlank() && cp.selectedTitleId != ProfileTitle.NEWBIE.id)
@@ -877,6 +914,11 @@ class LibraryStore(private val context: Context) {
                 lp.nameEffect == NameEffect.DEFAULT && cp.nameEffect != NameEffect.DEFAULT -> cp.nameEffect
                 else -> lp.nameEffect
             }
+            val mergedNameFont = when {
+                cloudProfileNewer -> cp.nameFont
+                lp.nameFont == NameFont.DEFAULT && cp.nameFont != NameFont.DEFAULT -> cp.nameFont
+                else -> lp.nameFont
+            }
             val mergedCardEffect = when {
                 cloudProfileNewer -> cp.profileCardEffect
                 lp.profileCardEffect == ProfileCardEffect.NONE && cp.profileCardEffect != ProfileCardEffect.NONE -> cp.profileCardEffect
@@ -894,6 +936,7 @@ class LibraryStore(private val context: Context) {
             val ce = cp.economy
             val mergedOwnedFrames = le.ownedFrames + ce.ownedFrames
             val mergedOwnedEffects = le.ownedNameEffects + ce.ownedNameEffects
+            val mergedOwnedFonts = le.ownedNameFonts + ce.ownedNameFonts
             val mergedOwnedCardEffects = le.ownedCardEffects + ce.ownedCardEffects
             val mergedClaimedTitles = le.claimedTitleIds + ce.claimedTitleIds
             val mergedNotifiedTitles = le.notifiedTitleIds + ce.notifiedTitleIds + mergedClaimedTitles
@@ -965,6 +1008,7 @@ class LibraryStore(private val context: Context) {
                     profileCardColorHex = mergedCardColor,
                     avatarFrame = mergedFrame,
                     nameEffect = mergedNameEffect,
+                    nameFont = mergedNameFont,
                     profileCardEffect = mergedCardEffect,
                     selectedTitleId = mergedSelectedTitle,
                     profileUpdatedAtMs = maxOf(lp.profileUpdatedAtMs, cp.profileUpdatedAtMs),
@@ -973,6 +1017,7 @@ class LibraryStore(private val context: Context) {
                         gems = mergedGems,
                         ownedFrames = mergedOwnedFrames,
                         ownedNameEffects = mergedOwnedEffects,
+                        ownedNameFonts = mergedOwnedFonts,
                         ownedCardEffects = mergedOwnedCardEffects,
                         claimedTitleIds = mergedClaimedTitles,
                         notifiedTitleIds = mergedNotifiedTitles,
@@ -1000,6 +1045,7 @@ class LibraryStore(private val context: Context) {
             .put("gems", eco.gems)
             .put("ownedFrames", JSONArray(eco.ownedFrames.toList()))
             .put("ownedNameEffects", JSONArray(eco.ownedNameEffects.toList()))
+            .put("ownedNameFonts", JSONArray(eco.ownedNameFonts.toList()))
             .put("ownedCardEffects", JSONArray(eco.ownedCardEffects.toList()))
             .put("claimedTitleIds", JSONArray(eco.claimedTitleIds.toList()))
             .put("notifiedTitleIds", JSONArray(eco.notifiedTitleIds.toList()))
@@ -1023,6 +1069,7 @@ class LibraryStore(private val context: Context) {
                 gems = ecoObj.optInt("gems", 0).coerceAtLeast(0),
                 ownedFrames = decodeStringsStatic(ecoObj.optJSONArray("ownedFrames")).toSet(),
                 ownedNameEffects = decodeStringsStatic(ecoObj.optJSONArray("ownedNameEffects")).toSet(),
+                ownedNameFonts = decodeStringsStatic(ecoObj.optJSONArray("ownedNameFonts")).toSet(),
                 ownedCardEffects = decodeStringsStatic(ecoObj.optJSONArray("ownedCardEffects")).toSet(),
                 claimedTitleIds = decodeStringsStatic(ecoObj.optJSONArray("claimedTitleIds")).toSet(),
                 notifiedTitleIds = decodeStringsStatic(ecoObj.optJSONArray("notifiedTitleIds")).toSet(),
@@ -1116,6 +1163,7 @@ class LibraryStore(private val context: Context) {
                 .put("profileCardColorHex", snapshot.profile.profileCardColorHex)
                 .put("avatarFrame", snapshot.profile.avatarFrame.name)
                 .put("nameEffect", snapshot.profile.nameEffect.name)
+                .put("nameFont", snapshot.profile.nameFont.name)
                 .put("profileCardEffect", snapshot.profile.profileCardEffect.name)
                 .put("selectedTitleId", snapshot.profile.selectedTitleId ?: JSONObject.NULL)
                 .put("profileUpdatedAtMs", snapshot.profile.profileUpdatedAtMs)
@@ -1167,6 +1215,7 @@ class LibraryStore(private val context: Context) {
                 val landStyle = runCatching { LandscapePlayerStyle.valueOf(profObj.optString("landscapeStyle")) }.getOrDefault(LandscapePlayerStyle.STANDARD)
                 val avatarFrame = runCatching { AvatarFrame.valueOf(profObj.optString("avatarFrame")) }.getOrDefault(AvatarFrame.NONE)
                 val nameEffect = runCatching { NameEffect.valueOf(profObj.optString("nameEffect")) }.getOrDefault(NameEffect.DEFAULT)
+                val nameFont = runCatching { NameFont.valueOf(profObj.optString("nameFont")) }.getOrDefault(NameFont.DEFAULT)
                 val cardEffect = runCatching { ProfileCardEffect.valueOf(profObj.optString("profileCardEffect")) }.getOrDefault(ProfileCardEffect.NONE)
                 val selectedTitleId = profObj.optString("selectedTitleId").takeIf { it.isNotBlank() && it != "null" }
                     ?: if (profObj.has("selectedTitleId")) null else ProfileTitle.NEWBIE.id
@@ -1207,6 +1256,7 @@ class LibraryStore(private val context: Context) {
                     profileCardColorHex = profObj.optLong("profileCardColorHex", 0xFF142E27),
                     avatarFrame = avatarFrame,
                     nameEffect = nameEffect,
+                    nameFont = nameFont,
                     profileCardEffect = cardEffect,
                     selectedTitleId = selectedTitleId,
                     profileUpdatedAtMs = profObj.optLong("profileUpdatedAtMs", 0L).coerceAtLeast(0L),

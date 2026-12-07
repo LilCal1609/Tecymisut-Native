@@ -6,6 +6,7 @@ import com.tecymisut.player.model.AppLanguage
 import com.tecymisut.player.model.AvatarFrame
 import com.tecymisut.player.model.CosmeticCombo
 import com.tecymisut.player.model.NameEffect
+import com.tecymisut.player.model.NameFont
 import com.tecymisut.player.model.ProfileCardEffect
 import com.tecymisut.player.model.ProfileCosmetics
 import com.tecymisut.player.model.ProfileEconomy
@@ -77,6 +78,7 @@ class ProfileCosmeticsTest {
         AvatarFrame.entries.forEach { assertTrue(it.label(AppLanguage.EN).isNotBlank()) }
         ProfileCardEffect.entries.forEach { assertTrue(it.label(AppLanguage.EN).isNotBlank()) }
         NameEffect.entries.forEach { assertTrue(it.label(AppLanguage.EN).isNotBlank()) }
+        NameFont.entries.forEach { assertTrue(it.label(AppLanguage.EN).isNotBlank()) }
         ProfileTitle.entries.forEach {
             assertTrue(it.badge(AppLanguage.EN).isNotBlank())
             assertTrue(it.requirement(AppLanguage.EN).isNotBlank())
@@ -142,5 +144,39 @@ class ProfileCosmeticsTest {
         assertTrue(ProfileTitle.ETERNAL_SOVEREIGN in after)
         assertEquals(AvatarFrame.ETERNAL_SOVEREIGN, ProfileTitle.ETERNAL_SOVEREIGN.rewardFrame)
         assertEquals("Eternal Sovereign", AvatarFrame.ETERNAL_SOVEREIGN.displayLabel(AppLanguage.EN, unlocked = true))
+    }
+
+    @Test
+    fun nameFontsUnlockAndSyncAcrossCloudSnapshots() {
+        assertTrue(NameFont.DEFAULT.isUnlocked(emptySet()))
+        assertTrue(NameFont.ROYAL_SERIF.isUnlocked(emptySet()))
+        assertTrue(NameFont.CYBER_TECH.isUnlocked(emptySet()))
+        assertTrue(!NameFont.CALLIGRAPHY.isUnlocked(emptySet()))
+        assertTrue(NameFont.CALLIGRAPHY.isUnlocked(setOf(NameFont.CALLIGRAPHY.name)))
+
+        val local = LibrarySnapshot(
+            profile = UserProfile(
+                name = "Cal",
+                nameFont = NameFont.CALLIGRAPHY,
+                profileUpdatedAtMs = 10_000L,
+                economy = ProfileEconomy(ownedNameFonts = setOf(NameFont.CALLIGRAPHY.name)),
+            )
+        )
+        val cloud = LibrarySnapshot(
+            profile = UserProfile(
+                name = "Cal",
+                nameFont = NameFont.PIXEL_RETRO,
+                profileUpdatedAtMs = 20_000L,
+                economy = ProfileEconomy(ownedNameFonts = setOf(NameFont.PIXEL_RETRO.name)),
+            )
+        )
+        val merged = LibraryStore.mergeSnapshots(local, cloud)
+        assertEquals(NameFont.PIXEL_RETRO, merged.profile.nameFont)
+        assertTrue(NameFont.CALLIGRAPHY.name in merged.profile.economy.ownedNameFonts)
+        assertTrue(NameFont.PIXEL_RETRO.name in merged.profile.economy.ownedNameFonts)
+
+        val roundTrip = LibraryStore.decodeSnapshot(LibraryStore.encodeSnapshot(merged))
+        assertEquals(NameFont.PIXEL_RETRO, roundTrip.profile.nameFont)
+        assertEquals(merged.profile.economy.ownedNameFonts, roundTrip.profile.economy.ownedNameFonts)
     }
 }

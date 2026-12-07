@@ -258,17 +258,17 @@ data class WhatsNewHighlight(
 
 object AppChangelog {
     val LATEST_HIGHLIGHTS: List<WhatsNewHighlight> = listOf(
-        WhatsNewHighlight("⚜️", "Khung Tối Thượng Bí Ẩn (10.000 giờ nghe nhạc)", "Ẩn hoàn toàn dưới lớp phong ấn ??? trước mốc 10.000 giờ! Khi giải ấn: đôi cánh thiên thần lồi ngoài khung tự vỗ nhịp 3D, vòng tròn thiên thần xoay trên vương miện, sấm sét chuyển động & hiệu ứng FLEX cực xịn khi mở hồ sơ!"),
-        WhatsNewHighlight("🔒", "Giữ vĩnh viễn tên hiển thị qua mọi bản cập nhật", "Tách riêng dấu thời gian đổi tên (nameUpdatedAtMs), không còn bị Cloud/Google cũ đặt lại tên sau mỗi lần update app."),
-        WhatsNewHighlight("🎯", "Khung AVT cố định sắc nét — chỉ phần nổi bật chuyển động", "Khung nền đứng yên chuẩn Discord Nitro; chỉ lửa, mắt đầu lâu, tia sét, cánh hoa & sóng nhạc chuyển động 60fps liền mạch."),
-        WhatsNewHighlight("✨", "Hiệu ứng Thẻ Discord, 3 Combo 3-in-1 & Full Tiếng Anh", "6 Hiệu ứng Thẻ 60fps, VFX Hiệu ứng Tên, 10 Khung/Danh hiệu mới & dịch toàn diện sang Tiếng Anh."),
+        WhatsNewHighlight("🛍️", "Lột xác Cửa hàng Gem chuẩn phong cách Discord Shop", "Banner Hero rực rỡ, hàng thẻ xem trước trực tiếp, banner Bộ Sưu Tập Combo toàn khung cực ngầu (bỏ chữ rườm rà) & hộp thoại Thử Đồ 1 chạm."),
+        WhatsNewHighlight("🔤", "8 Phông chữ Tên hiển thị hỗ trợ 100% Tiếng Việt", "Hoàng Gia Serif, Chiến Giáp Cyber, Thư Pháp Bay Bổng, Pixel Retro 8-Bit, Đường Phố Nổi Bật, Quân Sự Stencil & Cổ Điển Quyến Rũ — hiển thị đồng bộ trên Hồ sơ, BXH & Chat!"),
+        WhatsNewHighlight("⚜️", "Khung Tối Thượng Bí Ẩn (10.000 giờ nghe nhạc)", "Ẩn hoàn toàn dưới lớp phong ấn ??? trước mốc 10.000 giờ! Khi giải ấn: đôi cánh thiên thần vỗ nhịp 3D lồi ngoài khung, vòng thiên thần xoay, sấm sét & hiệu ứng FLEX cực xịn."),
+        WhatsNewHighlight("🔒", "Giữ vĩnh viễn tên & phông chữ qua mọi bản cập nhật", "Đồng bộ Cloud & Social tự động giữ nguyên tên, phông chữ và kho vật phẩm khi cập nhật app hoặc đổi điện thoại."),
     )
 
     val LATEST_HIGHLIGHTS_EN: List<WhatsNewHighlight> = listOf(
-        WhatsNewHighlight("⚜️", "Secret Supreme Frame (10,000 Listening Hours)", "Shrouded in a ??? mystery seal until 10,000 hours! Unveils oversized flapping 3D seraph wings, a spinning angel halo above the crown, crackling lightning & an epic Profile Flex entrance!"),
-        WhatsNewHighlight("🔒", "Permanent Display Name Across Updates", "Dedicated nameUpdatedAtMs timestamp ensures your chosen display name is never reset by old cloud/Google data after updating."),
-        WhatsNewHighlight("🎯", "Rock-Solid Frames — Only Highlight VFX Animate", "Solid frame art stays anchored like Discord Nitro while flames, glowing eyes, lightning bolts, sakura petals & equalizers animate seamlessly at 60fps."),
-        WhatsNewHighlight("✨", "Discord Card VFX, 3 Theme Bundles & Full English", "6 Card Effects, Name VFX, 10 new Titles/Frames & complete English localization."),
+        WhatsNewHighlight("🛍️", "Redesigned Gem Shop in Sleek Discord Shop Style", "Full-bleed Hero Banner, visual showcase shelves, wide full-art Collection Banners without text clutter & 1-tap Live Preview sheet."),
+        WhatsNewHighlight("🔤", "8 Stylized Display Name Fonts (Full Vietnamese & Latin)", "Royal Serif, Cyber Tech, Calligraphy, Retro Pixel, Street Block, Tactical Stencil & Vintage Script — synced across Profile, Leaderboard & Chat!"),
+        WhatsNewHighlight("⚜️", "Secret Supreme Frame (10,000 Listening Hours)", "Shrouded in a ??? mystery seal until 10,000 hours! Unveils oversized flapping 3D seraph wings, spinning angel halo, crackling lightning & Profile Flex entrance."),
+        WhatsNewHighlight("🔒", "Permanent Name & Fonts Across Updates", "Automatic cloud & social sync keeps your display name, name font, and cosmetics intact across updates and devices."),
     )
 
     fun highlights(lang: AppLanguage): List<WhatsNewHighlight> =
