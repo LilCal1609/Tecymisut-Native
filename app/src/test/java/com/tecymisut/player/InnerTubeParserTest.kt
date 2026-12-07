@@ -432,6 +432,28 @@ class InnerTubeParserTest {
         val picked = LyricsClient.pickBestCandidate(candidates, "nếu lúc đó", "tlinh", 241)
         assertEquals("Bản khớp nhịp", picked?.lines?.firstOrNull()?.text)
 
+        // Chặn tuyệt đối lỗi lộn lời sang bài khác (trùng chữ ngắn, khác ca sĩ, lệch thời lượng)
+        val wrongEm = org.json.JSONArray()
+            .put(org.json.JSONObject().put("trackName", "Em Beihold - Numb Little Bug").put("artistName", "Em Beihold").put("duration", 169.0).put("syncedLyrics", "[00:05.00]Wrong English lyrics"))
+        assertEquals(null, LyricsClient.pickBestCandidate(wrongEm, "Em", "Kiddi", 170))
+
+        val wrongArtist = org.json.JSONArray()
+            .put(org.json.JSONObject().put("trackName", "Hoang Tưởng Đêm Khuya (Theme Song From Quỷ Nhập Tràng)").put("artistName", "Nguyễn Đình").put("duration", 170.0).put("syncedLyrics", "[00:05.00]Lời phim khác"))
+            .put(org.json.JSONObject().put("trackName", "Đêm Khuya").put("artistName", "Ca Sĩ Khác").put("duration", 175.0).put("syncedLyrics", "[00:05.00]Lời người khác"))
+        assertEquals(null, LyricsClient.pickBestCandidate(wrongArtist, "Đêm Khuya", "Lil Liem", 175))
+
+        val wrongDuration = org.json.JSONArray()
+            .put(org.json.JSONObject().put("trackName", "Không Thể Say").put("artistName", "HIEUTHUHAI").put("duration", 39.0).put("syncedLyrics", "[00:05.00]Interlude ngắn"))
+        assertEquals(null, LyricsClient.pickBestCandidate(wrongDuration, "Không Thể Say", "HIEUTHUHAI", 228))
+
+        val rightPunct = org.json.JSONArray()
+            .put(org.json.JSONObject().put("trackName", "HIEUTHUHAI - Không Thể Say (prod. by Kewtiie) [Official Lyric Video]").put("artistName", "HIEUTHUHAI").put("duration", 228.0).put("syncedLyrics", "[00:10.00]Đúng bài rồi"))
+        assertEquals("Đúng bài rồi", LyricsClient.pickBestCandidate(rightPunct, "Không Thể Say", "HIEUTHUHAI", 228)?.lines?.firstOrNull()?.text)
+
+        val rightCompactArtist = org.json.JSONArray()
+            .put(org.json.JSONObject().put("trackName", "Nơi Này Có Anh").put("artistName", "Son Tung MTP").put("duration", 260.0).put("syncedLyrics", "[00:12.00]Em là ai"))
+        assertEquals("Em là ai", LyricsClient.pickBestCandidate(rightCompactArtist, "Nơi Này Có Anh", "Sơn Tùng M-TP", 260)?.lines?.firstOrNull()?.text)
+
         assertTrue("R&B Việt" in com.tecymisut.player.model.GENRE_QUERIES)
         assertTrue("Bolero & Trữ Tình" in com.tecymisut.player.model.GENRE_QUERIES)
 

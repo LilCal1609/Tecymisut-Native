@@ -1286,7 +1286,7 @@ fun FullPlayerSheet(
                         },
                 ) {
                     SyncedLyricsPanel(
-                        lyricsState = lyricsState,
+                        lyricsState = if (lyricsState.trackId == track.id) lyricsState else LyricsUiState(trackId = track.id, loading = true, data = null),
                         positionMs = progress.positionMs,
                         lyricsOffsetMs = lyricsOffsetMs,
                         isPlaying = playback.isPlaying,
@@ -1382,7 +1382,7 @@ fun FullPlayerSheet(
                             .fillMaxWidth(),
                     ) {
                         SyncedLyricsPanel(
-                            lyricsState = lyricsState,
+                            lyricsState = if (lyricsState.trackId == track.id) lyricsState else LyricsUiState(trackId = track.id, loading = true, data = null),
                             positionMs = progress.positionMs,
                             lyricsOffsetMs = lyricsOffsetMs,
                             isPlaying = playback.isPlaying,
@@ -2071,6 +2071,9 @@ private fun SyncedLyricsPanel(
         if (data.synced) LyricsClient.activeLineIndex(data.lines, adjustedPosMs) else -1
     }
     val listState = rememberLazyListState()
+    LaunchedEffect(lyricsState.trackId) {
+        listState.scrollToItem(0)
+    }
     val supportsHardwareBlur = !lowSpec && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val appleEase = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
 

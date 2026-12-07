@@ -253,10 +253,10 @@ data class WhatsNewHighlight(
 
 object AppChangelog {
     val LATEST_HIGHLIGHTS: List<WhatsNewHighlight> = listOf(
-        WhatsNewHighlight("☁️", "Đồng bộ tài khoản liền mạch giữa mọi điện thoại", "Đổi máy đăng nhập cùng tài khoản sẽ tự khôi phục ngay Khung AVT đang đeo, Hiệu ứng tên, Danh hiệu đã nhận, ví Gem & Nhiệm vụ (không phải nhận lại danh hiệu hay trang bị lại khung)."),
+        WhatsNewHighlight("🎵", "Sửa triệt để lỗi lộn lời bài hát sang bài khác", "Siết chặt khớp tên bài, bắt buộc đúng nghệ sĩ & thời lượng (±35s), đồng thời khoá đồng bộ ID bài hát khi chuyển bài nhanh."),
+        WhatsNewHighlight("☁️", "Đồng bộ tài khoản liền mạch giữa mọi điện thoại", "Đổi máy đăng nhập cùng tài khoản tự khôi phục ngay Khung AVT đang đeo, Hiệu ứng tên, Danh hiệu đã nhận, ví Gem & Nhiệm vụ."),
         WhatsNewHighlight("✨", "6 Khung AVT động cao cấp & Cửa hàng Gem", "Mây Trăng Bạc, Hỏa Ngục Tím, Hàm Cá Mập, Hồ Ly Băng Kiếm, Nhật Thực Thủy Mặc, Lửa Minh Giới cùng 6 hiệu ứng tên phát sáng cực chất."),
         WhatsNewHighlight("🎯", "Hệ thống Nhiệm vụ Ngày & Tuần kiếm Gem", "Nghe nhạc mỗi 10 phút nhận +30 Gem (tối đa 60p/ngày), yêu thích bài hát, thích hồ sơ bạn bè, gửi nhạc qua Chat... (30–200 Gem/nhiệm vụ)."),
-        WhatsNewHighlight("🏆", "26 Danh hiệu & 3 Siêu Danh Hiệu Thần Thoại", "Thêm 10 danh hiệu thể loại nhạc & 3 siêu danh hiệu tặng khung độc quyền: Kẻ Kiểm Soát Thời Gian (7 ngày cố định khung giờ), Nhạc Là Mạng Sống (1.000g), Phù Thủy Âm Nhạc (100 bài đăng)."),
-        WhatsNewHighlight("🎨", "Tùy chỉnh giao diện hợp nhất & Bục BXH 3D", "Gộp toàn bộ Khung AVT, Hiệu ứng tên, Danh hiệu, Màu thẻ, Ảnh & Tên vào 1 nơi kèm xem trước thẻ trực tiếp."),
+        WhatsNewHighlight("🏆", "26 Danh hiệu & 3 Siêu Danh Hiệu Thần Thoại", "Thêm 10 danh hiệu thể loại nhạc & 3 siêu danh hiệu tặng khung độc quyền: Kẻ Kiểm Soát Thời Gian, Nhạc Là Mạng Sống (1.000g), Phù Thủy Âm Nhạc (100 bài đăng)."),
     )
 }
