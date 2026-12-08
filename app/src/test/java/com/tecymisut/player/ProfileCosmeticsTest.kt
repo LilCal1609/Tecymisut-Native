@@ -18,6 +18,8 @@ import com.tecymisut.player.model.PublicProfileShowcase
 import com.tecymisut.player.model.QuestEngine
 import com.tecymisut.player.model.UserProfile
 import com.tecymisut.player.ui.TecyGlyph
+import com.tecymisut.player.ui.hasAaaBadge
+import com.tecymisut.player.ui.hasAaaCardVfx
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -325,5 +327,11 @@ class ProfileCosmeticsTest {
         val wideTree = com.tecymisut.player.ui.AaaVfxMath.sakuraTreeRect(920f, 200f)
         assertEquals(920f, wideTree[0] + wideTree[2], 0.01f) // anchored right edge
         assertTrue(wideTree[2] < 920f && wideTree[2] >= 920f * 0.62f - 1f) // never stretched to full wide banner
+        // 8) ALL 45 art frames & ALL 31 non-NONE card effects are upgraded to AAA!
+        assertEquals(35, com.tecymisut.player.ui.EXPANDED_FRAME_SPECS.size)
+        val totalAaaFrames = AvatarFrame.entries.count { it.hasAaaBadge() }
+        assertEquals(45, totalAaaFrames)
+        val totalAaaCards = ProfileCardEffect.entries.count { it.hasAaaCardVfx() }
+        assertEquals(ProfileCardEffect.entries.size - 1, totalAaaCards)
     }
 }

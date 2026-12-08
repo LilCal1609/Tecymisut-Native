@@ -187,20 +187,12 @@ internal fun AvatarFrame.hasAaaRig(): Boolean = when (this) {
     AvatarFrame.NEON_NEKO,
     AvatarFrame.RONIN_BLADE,
     AvatarFrame.SAKURA_SHRINE -> true
-    else -> false
+    else -> this in EXPANDED_FRAME_SPECS
 }
 
 internal fun AvatarFrame.hasAaaBadge(): Boolean = hasAaaRig() || this == AvatarFrame.ETERNAL_SOVEREIGN
 
-internal fun ProfileCardEffect.hasAaaCardVfx(): Boolean = when (this) {
-    ProfileCardEffect.CARD_SAKURA_STORM,
-    ProfileCardEffect.CARD_INFERNO_EMBERS,
-    ProfileCardEffect.CARD_THUNDER_STORM,
-    ProfileCardEffect.CARD_KATANA_SLASH,
-    ProfileCardEffect.CARD_FROST_BLIZZARD,
-    ProfileCardEffect.CARD_CYBER_MATRIX -> true
-    else -> false
-}
+internal fun ProfileCardEffect.hasAaaCardVfx(): Boolean = this != ProfileCardEffect.NONE
 
 internal data class SplitFireBitmaps(
     val full: Bitmap,
@@ -302,7 +294,7 @@ internal fun DrawScope.drawBranchingLightning(
     }
 }
 
-private fun DrawScope.drawSakuraPetal(cx: Float, cy: Float, radius: Float, angleDeg: Float, flipY: Float, color: Color) {
+internal fun DrawScope.drawSakuraPetal(cx: Float, cy: Float, radius: Float, angleDeg: Float, flipY: Float, color: Color) {
     withTransform({
         translate(cx, cy)
         rotate(angleDeg, Offset.Zero)
@@ -672,7 +664,10 @@ internal fun AaaRiggedFrameLayer(
                 }
             }
 
-            else -> Unit
+            else -> {
+                val bmp = bitmap ?: return@ComposeCanvas
+                drawExpandedRiggedFrame(frame, bmp, phase, tRad, pulse, padX, padY, dim, cx, cy, verts10, paint)
+            }
         }
     }
 }
@@ -1016,7 +1011,7 @@ internal fun AaaCardVfxOverlay(
                 )
             }
 
-            else -> Unit
+            else -> drawExpandedAaaCard(effect, phase, tRad, pulse, lowSpec, s)
         }
     }
 }

@@ -30,7 +30,8 @@ export function renderFramedAvatar({ avatarUrl, name = 'T', frameId = 'NONE', si
   const hasFrame = f && f.id !== 'NONE';
   const c0 = f?.colors?.[0] || '#2ee6a6';
   const c1 = f?.colors?.[1] || c0;
-  const innerRatio = f.id === 'THUNDER_GOD' || f.id === 'ROYAL_DRAGON' ? 0.58
+  const innerRatio = f.id === 'ARCANE_MAESTRO' ? 0.54
+    : (f.id === 'THUNDER_GOD' || f.id === 'ROYAL_DRAGON' || f.id === 'INK_ECLIPSE' || f.id === 'CHRONO_MASTER') ? 0.58
     : f.id === 'SHARK_FANG' ? 0.62
     : f.art ? 0.65
     : 0.84;
@@ -338,7 +339,7 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
           <div class="card">
             <div class="row between" style="margin-bottom:8px">
               <div style="font-weight:800">${t('Cập nhật Windows & Bảo mật', 'Windows Update & Backup')}</div>
-              <span class="badge">${ui.myBuildNum && ui.myBuildNum !== 999 ? `build-${ui.myBuildNum}` : 'v1.2.36'}</span>
+              <span class="badge">${ui.myBuildNum && ui.myBuildNum !== 999 ? `build-${ui.myBuildNum}` : 'v1.2.37'}</span>
             </div>
             <div class="track-sub" style="margin-bottom:10px">${esc(ui.updateMsg || (ui.desktopUpdate ? `Có bản mới ${ui.desktopUpdate.tag} (${ui.desktopUpdate.sizeMb} MB)` : t('Chung dữ liệu Google & Supabase với Android.', 'Synced with Android via Google & Supabase.')))}</div>
             <div class="row wrap">

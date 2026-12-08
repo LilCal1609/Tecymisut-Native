@@ -1,4 +1,10 @@
-// Tecymisut Windows & Web — AAA 60fps Rigged Avatar Frame, Multi-Layer Card VFX & Cinematic Flex Engine (v1.2.34)
+// Tecymisut Windows & Web — AAA 60fps Rigged Avatar Frame (ALL 45 Art Frames), Multi-Layer Card VFX (ALL 31 Cards) & Cinematic Flex Engine (v1.2.37)
+import {
+  EXPANDED_FRAME_RIGS,
+  EXPANDED_CARD_EFFECTS,
+  drawExpandedRiggedFrame,
+  drawExpandedAaaCard,
+} from './vfx_aaa_expanded.js';
 
 export const AAA_RIGGED_FRAMES = new Set([
   'ABYSSAL_DEMON',
@@ -10,6 +16,7 @@ export const AAA_RIGGED_FRAMES = new Set([
   'NEON_NEKO',
   'RONIN_BLADE',
   'SAKURA_SHRINE',
+  ...Object.keys(EXPANDED_FRAME_RIGS),
 ]);
 
 export const AAA_BADGE_FRAMES = new Set([...AAA_RIGGED_FRAMES, 'ETERNAL_SOVEREIGN']);
@@ -21,6 +28,7 @@ export const AAA_CARD_EFFECTS = new Set([
   'CARD_KATANA_SLASH',
   'CARD_FROST_BLIZZARD',
   'CARD_CYBER_MATRIX',
+  ...EXPANDED_CARD_EFFECTS,
 ]);
 
 const FRAME_SRC = {
@@ -34,6 +42,7 @@ const FRAME_SRC = {
   RONIN_BLADE: './assets/frames/frame_v2_03_ronin_blade.webp',
   SAKURA_SHRINE: './assets/frames/frame_sakura_shrine.webp',
   SAKURA_TREE: './assets/card_vfx_sakura_tree.webp',
+  ...Object.fromEntries(Object.entries(EXPANDED_FRAME_RIGS).map(([k, v]) => [k, v.src])),
 };
 
 const IMG_CACHE = new Map();
@@ -521,6 +530,8 @@ function drawRiggedFrame(ctx, W, H, frameId, tSec) {
       ctx.fill();
       ctx.restore();
     }
+  } else if (EXPANDED_FRAME_RIGS[frameId]) {
+    drawExpandedRiggedFrame(ctx, W, H, frameId, img, tSec, { smoothstep, drawElasticMesh, drawFourStar, drawLightningBolt });
   }
 }
 
@@ -803,6 +814,10 @@ function drawAaaCard(ctx, W, H, effectId, tSec) {
     ctx.moveTo(rx, ry);
     ctx.lineTo(rx + Math.cos(ang) * rr, ry + Math.sin(ang) * rr);
     ctx.stroke();
+  } else if (EXPANDED_CARD_EFFECTS.has(effectId)) {
+    ctx.restore();
+    drawExpandedAaaCard(ctx, W, H, effectId, tSec, { drawFourStar });
+    return;
   }
   ctx.restore();
 }
@@ -923,6 +938,10 @@ let activeFlexes = [];
 function syncCanvasResolution(canvas, minBackPx = 0) {
   const rect = canvas.getBoundingClientRect();
   if (rect.width < 2 || rect.height < 2) return null;
+  // Viewport culling: skip drawing off-screen grid canvases so 44 frames / 31 cards stay buttery 60fps!
+  const vh = window.innerHeight || 1200;
+  const vw = window.innerWidth || 1600;
+  if (rect.bottom < -60 || rect.top > vh + 60 || rect.right < -60 || rect.left > vw + 60) return null;
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   let tw = Math.round(rect.width * dpr);
   let th = Math.round(rect.height * dpr);

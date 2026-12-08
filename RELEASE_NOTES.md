@@ -1,3 +1,15 @@
+### Có gì mới ở bản v1.2.37
+
+- **Hoàn thiện 100% Remake AAA cho TOÀN BỘ 45/45 Khung AVT Nghệ Thuật & 31/31 Hiệu Ứng Thẻ Profile (Android & Windows/Web)**:
+  - **Nâng cấp trọn bộ 35 Khung AVT còn lại thành chuyển động điểm nhấn thật (60fps)**:
+    - *Cánh vỗ & uy lực*: `Long Vương Hoàng Kim`, `Chiến Thần Valkyrie`, `Mặt Trời Pharaoh`, `Thiên Sứ Bạch Ngọc`, `Phượng Hoàng Thái Dương`, `Siêu Cơ Giáp Vàng`.
+    - *Vòng lửa / Thủy mặc / Sóng nước*: `Hỏa Ngục Tím`, `Nhật Thực Thủy Mặc`, `Thiên Hà Thanh Âm`, `Hoàng Hôn Retro 80s`, `Song Ngư Cẩm Lý`, `Khổng Lồ Dung Nham`, `Nhẫn Giả Bóng Tối`.
+    - *Mây / Hoa / Biển / Rừng*: `Mây Trăng Bạc`, `Vỏ Sò Tiên Cá`, `Đèn Hoa Đăng Sen`, `Rừng Ngọc Tiên Tộc`.
+    - *Pha lê / Tinh thể / Sủi bọt*: `Lăng Kính Vĩnh Cửu`, `Tiên Bướm Pha Lê`, `Soda Dâu Mùa Hè`, `Tinh Thể Thạch Anh`.
+    - *Vũ trụ / Cơ khí / Đồng hồ / Huyền bí*: `Tinh Vân Vô Cực`, `Phi Hành Gia Ngân Hà`, `Nhật Thực Hắc Kim`, `Giáp Cơ Khí Neon`, `Máy Game Thùng 8-Bit`, `Lò Phản Ứng Độc`, `Vòng Thời Gian`, `Bánh Răng Hơi Nước`, `Đĩa Than Hoàng Kim`, `Ấn Phù Thủy Âm Nhạc`, `Lá Bài Tarot Huyền Bí`, `Băng Long Bắc Cực`, `Huyết Nguyệt Ma Giới`, `Hồng Gai Ma Cà Rồng`.
+  - **Nâng cấp trọn bộ 25 Hiệu Ứng Thẻ Profile còn lại thành Canvas đa lớp AAA** (từ `Mưa Sao Băng Cực Quang`, `Dấu Chân Mèo Neon`, `Đèn Trời Thả Ước`, `Sóng Âm Equalizer`, `Bước Nhảy Không Gian`, `Lưới Laser 80s` có mặt trời hoàng hôn, `Cổ Ngữ Tarot`, `Radar Cơ Giáp HUD`, cho tới `Hào Quang Nhật Thực`...).
+  - **Tối ưu hiệu năng PC 60fps**: Bổ sung viewport culling tự động bỏ qua các canvas nằm ngoài khung nhìn khi cuộn lưới 52 khung / 32 thẻ.
+
 ### Có gì mới ở bản v1.2.36
 
 - **Khử sạch 100% viền đen xung quanh tán hoa anh đào (`card_vfx_sakura_tree.webp`)**: Tách lại nền từ ảnh gốc độ phân giải cao với thuật toán khử quầng tối + làm sạch viền alpha, giữ nguyên thân cây gỗ và cánh hoa sắc nét không còn mảng đen xung quanh trên mọi màu nền thẻ (Android & Windows/Web).
