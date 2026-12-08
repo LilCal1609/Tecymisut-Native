@@ -8,6 +8,7 @@ import {
 } from './cosmetics.js';
 import { friendCodeOf, isNowPlayingLive } from './social.js';
 import { tecyIcon } from './icons.js';
+import { AAA_RIGGED_FRAMES, AAA_BADGE_FRAMES, AAA_CARD_EFFECTS } from './vfx_aaa.js';
 
 const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -46,6 +47,9 @@ export function renderFramedAvatar({ avatarUrl, name = 'T', frameId = 'NONE', si
         <img class="af-art" style="width:${sup}px;height:${sup}px" src="./assets/frames/frame_supreme_core.webp" alt="${esc(f.label)}" />
       `;
     }
+  } else if (f.art && AAA_RIGGED_FRAMES.has(f.id) && !secretLocked) {
+    const artSz = Math.round(size * 1.12);
+    overlay = `<canvas class="af-art aaa-frame-canvas" data-aaa-frame="${f.id}" style="width:${artSz}px;height:${artSz}px" aria-label="${esc(f.label)}"></canvas>`;
   } else if (f.art) {
     const artSz = Math.round(size * 1.08);
     overlay = `<img class="af-art ${f.animated ? 'af-art-glow' : ''}" style="width:${artSz}px;height:${artSz}px;--fc:${c0}" src="${f.art}" alt="${esc(f.label)}" />`;
@@ -98,9 +102,12 @@ export function renderTitleBadge(titleId, lang = 'VI', compact = false, revealed
   return `<span class="${cls} ${compact ? 'compact' : ''}" style="--tc:${secretLocked ? '#C084FC' : t.color}">${tecyIcon(secretLocked ? 'mystery' : t.icon, compact ? 12 : 14)}<span>${esc(label)}</span></span>`;
 }
 
-// ---- 4. Card Effect Overlay (32 Effects) & 6-Style Profile Flex Overlay ----
+// ---- 4. Card Effect Overlay (32 Effects, 6 AAA 60fps Canvas VFX) & Cinematic Profile Flex Overlay ----
 export function renderCardEffectLayer(cardEffectId) {
   if (!cardEffectId || cardEffectId === 'NONE') return '';
+  if (AAA_CARD_EFFECTS.has(cardEffectId)) {
+    return `<canvas class="aaa-card-canvas" data-aaa-card="${cardEffectId}" aria-hidden="true"></canvas>`;
+  }
   const fx = CARD_EFFECT_BY_ID[cardEffectId];
   if (!fx) return '';
   const c0 = fx.colors[0] || '#2ee6a6';
@@ -121,18 +128,7 @@ export function renderCardEffectLayer(cardEffectId) {
 export function renderFlexOverlay(frameId, cardEffectId, flexNonce = 0) {
   const theme = resolveFlexTheme(frameId, cardEffectId);
   if (theme === 'NONE') return '';
-  const f = FRAME_BY_ID[frameId];
-  const ce = CARD_EFFECT_BY_ID[cardEffectId];
-  const c0 = (f && f.id !== 'NONE' ? f.colors[0] : ce?.colors?.[0]) || '#FFE57F';
-  const c1 = (f && f.id !== 'NONE' ? f.colors[1] : ce?.colors?.[1]) || c0;
-  return `
-    <div class="flex-overlay flex-${theme.toLowerCase()}" data-nonce="${flexNonce}" style="--fx0:${c0};--fx1:${c1}" aria-hidden="true">
-      <div class="flex-shock"></div>
-      <div class="flex-sweep"></div>
-      ${theme === 'BLADE_SLASH' ? '<div class="flex-slash s1"></div><div class="flex-slash s2"></div>' : ''}
-      ${theme === 'THUNDER_STRIKE' || theme === 'SUPREME' ? '<div class="flex-bolt b1"></div><div class="flex-bolt b2"></div>' : ''}
-    </div>
-  `;
+  return `<canvas class="aaa-flex-canvas" data-aaa-flex="${theme}" data-nonce="${flexNonce}" aria-hidden="true"></canvas>`;
 }
 
 // ---- 5. Live "Now Playing" Music Presence Card ----
@@ -338,7 +334,7 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
           <div class="card">
             <div class="row between" style="margin-bottom:8px">
               <div style="font-weight:800">${t('Cập nhật Windows & Bảo mật', 'Windows Update & Backup')}</div>
-              <span class="badge">${ui.myBuildNum && ui.myBuildNum !== 999 ? `build-${ui.myBuildNum}` : 'v1.2.33'}</span>
+              <span class="badge">${ui.myBuildNum && ui.myBuildNum !== 999 ? `build-${ui.myBuildNum}` : 'v1.2.34'}</span>
             </div>
             <div class="track-sub" style="margin-bottom:10px">${esc(ui.updateMsg || (ui.desktopUpdate ? `Có bản mới ${ui.desktopUpdate.tag} (${ui.desktopUpdate.sizeMb} MB)` : t('Chung dữ liệu Google & Supabase với Android.', 'Synced with Android via Google & Supabase.')))}</div>
             <div class="row wrap">
@@ -533,119 +529,156 @@ export function renderShopTab({ library, ui }) {
   `;
 }
 
-// ---- 8. Customize Studio (52 Frames · 32 Card VFX · 15 Name VFX · 8 Fonts · 87 Titles · Info & 33 Card Colors) ----
+// ---- 8. Clean 3-Tab Customize Studio (v1.2.34: Khung & Thẻ · Tên & Danh hiệu · Hồ sơ & Màu) ----
 export function renderCustomizeTab({ library, ui, totalSec }) {
   const p = library.profile;
   const lang = p.language || 'VI';
   const t = (vi, en) => trOf(lang, vi, en);
   const eco = p.economy || {};
-  const tab = ui.custTab || 'frames';
+  // Backward-compatible mapping from legacy 6-tab keys to clean 3-tab + sub-pill keys
+  const rawTab = ui.custTab || 'frames';
+  const mainGroup = (rawTab === 'frames' || rawTab === 'cards' || rawTab === 'visual')
+    ? 'visual'
+    : (rawTab === 'names' || rawTab === 'fonts' || rawTab === 'titles' || rawTab === 'identity')
+      ? 'identity'
+      : 'profile';
+  const subKey = mainGroup === 'visual'
+    ? (rawTab === 'cards' ? 'cards' : 'frames')
+    : mainGroup === 'identity'
+      ? (rawTab === 'titles' ? 'titles' : rawTab === 'fonts' ? 'fonts' : 'names')
+      : 'info';
+
   const eligible = evaluateUnlockedTitleIds(library);
   const claimedSet = new Set(eco.claimedTitleIds || []);
+  const unclaimedTitles = [...eligible].filter((id) => !claimedSet.has(id)).length;
   const cardHex = argbToHex(p.profileCardColorHex, '#142E27');
   const frameAccent = (FRAME_BY_ID[p.avatarFrame]?.colors?.[0]) || '#2ee6a6';
+  const curFrameLbl = lang === 'EN' ? FRAME_BY_ID[p.avatarFrame]?.labelEn : FRAME_BY_ID[p.avatarFrame]?.label;
+  const curCardLbl = lang === 'EN' ? CARD_EFFECT_BY_ID[p.profileCardEffect]?.labelEn : CARD_EFFECT_BY_ID[p.profileCardEffect]?.label;
 
+  let subBar = '';
   let body = '';
-  if (tab === 'frames') {
-    body = `<div class="shop-item-grid">${AVATAR_FRAMES.map((f) => {
-      const unlocked = isFrameUnlocked(f, totalSec, eco);
-      const active = p.avatarFrame === f.id;
-      const rMeta = RARITY_META[f.rarity] || RARITY_META.BASIC;
-      const label = f.isSecret && !unlocked ? t('??? · Bí Ẩn Tối Thượng', '??? · Supreme Mystery') : (lang === 'EN' ? f.labelEn : f.label);
-      return `
-        <div class="shop-card ${active ? 'equipped' : ''} ${!unlocked ? 'locked' : ''}" style="--ca:${f.colors[0]}">
-          <div class="row between" style="margin-bottom:6px">
-            <span class="rarity-pill" style="--rc:${rMeta.color}">${lang === 'EN' ? rMeta.labelEn : rMeta.label}</span>
-            ${active ? `<span class="badge" style="color:var(--accent)">✓</span>` : ''}
-          </div>
-          <div class="shop-stage">${renderFramedAvatar({ avatarUrl: p.avatarPath, name: p.name, frameId: f.id, size: 78, secretLocked: f.isSecret && !unlocked })}</div>
-          <div class="trunc" style="font-weight:800;font-size:13.5px;margin-top:8px">${esc(label)}</div>
-          <div class="track-sub" style="font-size:11px;margin:2px 0 8px">${esc(unlocked ? t('Đã mở khoá', 'Unlocked') : (lang === 'EN' ? f.hintEn : f.hint))}</div>
-          ${unlocked
-            ? `<button class="pill-btn sm ${active ? 'primary' : ''}" style="width:100%" data-equip="frame:${f.id}">${active ? t('Đang đeo', 'Equipped') : t('Chọn khung', 'Equip')}</button>`
-            : f.gemPrice > 0
-              ? `<button class="pill-btn sm" style="width:100%" data-buy="frame:${f.id}">${tecyIcon('gem', 14)} ${t('Mua', 'Buy')} ${f.gemPrice.toLocaleString()}</button>`
-              : `<button class="pill-btn sm" style="width:100%" disabled>${tecyIcon('lock', 13)} ${t('Chưa mở', 'Locked')}</button>`}
-        </div>`;
-    }).join('')}</div>`;
-  } else if (tab === 'cards') {
-    body = `<div class="shop-item-grid">${CARD_EFFECTS.map((fx) => {
-      const unlocked = isCardEffectUnlocked(fx, eco);
-      const active = p.profileCardEffect === fx.id;
-      return `
-        <div class="shop-card ${active ? 'equipped' : ''} ${!unlocked ? 'locked' : ''}" style="--ca:${fx.colors[0]}">
-          <div class="shop-card-vfx-preview" style="background:radial-gradient(circle at 30% 30%, ${fx.colors[0]}33, #0c1018)">
-            ${renderCardEffectLayer(fx.id)}
-            <span style="position:relative;z-index:2;font-weight:800;font-size:12px">${esc(lang === 'EN' ? fx.labelEn : fx.label)}</span>
-          </div>
-          <div class="track-sub" style="font-size:11px;margin:6px 0 8px">${esc(unlocked ? t('Đã sở hữu', 'Owned') : (lang === 'EN' ? fx.hintEn : fx.hint))}</div>
-          ${unlocked
-            ? `<button class="pill-btn sm ${active ? 'primary' : ''}" style="width:100%" data-equip="card:${fx.id}">${active ? t('Đang dùng', 'Equipped') : t('Áp dụng', 'Equip')}</button>`
-            : `<button class="pill-btn sm" style="width:100%" data-buy="card:${fx.id}">${tecyIcon('gem', 14)} ${fx.gemPrice.toLocaleString()}</button>`}
-        </div>`;
-    }).join('')}</div>`;
-  } else if (tab === 'names') {
-    body = `<div class="shop-item-grid">${NAME_EFFECTS.map((fx) => {
-      const unlocked = isNameEffectUnlocked(fx, totalSec, eco);
-      const active = p.nameEffect === fx.id;
-      return `
-        <div class="shop-card ${active ? 'equipped' : ''} ${!unlocked ? 'locked' : ''}" style="--ca:${fx.colors[0]}">
-          <div class="shop-stage" style="min-height:60px">${renderStyledName({ text: p.name, effectId: fx.id, fontId: p.nameFont, sizePx: 19 })}</div>
-          <div class="trunc" style="font-weight:700;font-size:13px">${esc(lang === 'EN' ? fx.labelEn : fx.label)}</div>
-          <div class="track-sub" style="font-size:11px;margin:2px 0 8px">${esc(unlocked ? t('Đã mở khoá', 'Unlocked') : (lang === 'EN' ? fx.hintEn : fx.hint))}</div>
-          ${unlocked
-            ? `<button class="pill-btn sm ${active ? 'primary' : ''}" style="width:100%" data-equip="name:${fx.id}">${active ? t('Đang dùng', 'Equipped') : t('Áp dụng', 'Equip')}</button>`
-            : fx.gemPrice > 0
-              ? `<button class="pill-btn sm" style="width:100%" data-buy="name:${fx.id}">${tecyIcon('gem', 14)} ${fx.gemPrice.toLocaleString()}</button>`
-              : `<button class="pill-btn sm" style="width:100%" disabled>${tecyIcon('lock', 13)} ${t('Chưa mở', 'Locked')}</button>`}
-        </div>`;
-    }).join('')}</div>`;
-  } else if (tab === 'fonts') {
-    body = `<div class="shop-item-grid">${NAME_FONTS.map((fn) => {
-      const unlocked = isNameFontUnlocked(fn, eco);
-      const active = p.nameFont === fn.id;
-      return `
-        <div class="shop-card ${active ? 'equipped' : ''} ${!unlocked ? 'locked' : ''}" style="--ca:${fn.accent}">
-          <div class="shop-stage" style="min-height:62px">${renderStyledName({ text: p.name, effectId: p.nameEffect, fontId: fn.id, sizePx: 22 })}</div>
-          <div class="trunc" style="font-weight:700;font-size:13px">${esc(lang === 'EN' ? fn.labelEn : fn.label)}</div>
-          <div class="track-sub" style="font-size:11px;margin:2px 0 8px">${esc(unlocked ? t('Đã mở khoá', 'Unlocked') : (lang === 'EN' ? fn.hintEn : fn.hint))}</div>
-          ${unlocked
-            ? `<button class="pill-btn sm ${active ? 'primary' : ''}" style="width:100%" data-equip="font:${fn.id}">${active ? t('Đang dùng', 'Equipped') : t('Chọn phông', 'Equip')}</button>`
-            : `<button class="pill-btn sm" style="width:100%" data-buy="font:${fn.id}">${tecyIcon('gem', 14)} ${fn.gemPrice.toLocaleString()}</button>`}
-        </div>`;
-    }).join('')}</div>`;
-  } else if (tab === 'titles') {
-    const filter = ui.titleCat || 'ALL';
-    const list = PROFILE_TITLES.filter((x) => filter === 'ALL' || x.category === filter);
-    body = `
-      <div class="row wrap" style="margin-bottom:12px">
-        ${[['ALL', t('Tất cả', 'All')], ['MYTHIC', t('Siêu Danh Hiệu', 'Mythic')], ['GENERAL', t('Thành Tích', 'Achievements')], ['GENRE', t('Thể Loại', 'Genres')]].map(([k, l]) => `<button class="pill-btn sm ${filter === k ? 'primary' : ''}" data-tcat="${k}">${l}</button>`).join('')}
-        ${p.selectedTitleId ? `<button class="pill-btn sm" data-equip="title:">${t('Gỡ danh hiệu', 'Unequip')}</button>` : ''}
-      </div>
-      <div class="track-grid">
-        ${list.map((tl) => {
-          const isElig = eligible.has(tl.id);
-          const isClaimed = claimedSet.has(tl.id);
-          const isEquipped = p.selectedTitleId === tl.id;
-          const canClaim = isElig && !isClaimed;
-          const req = tl.isSecret && !isElig
-            ? t('Thử thách Tối Thượng ẩn · Chạm mốc 10.000 giờ để giải ấn', 'Hidden Supreme Trial · Reach 10,000h to unveil')
-            : (lang === 'EN' ? tl.reqEn : tl.req);
-          return `
-            <div class="card" style="padding:14px;border-color:${canClaim ? '#1ed76088' : isEquipped ? 'var(--accent)' : 'var(--border)'}">
-              <div class="row between" style="gap:8px;margin-bottom:6px">
-                ${renderTitleBadge(tl.id, lang, false, isElig || isClaimed)}
-                <span class="badge" style="color:#ffd54f">+${tl.gemReward} ${tecyIcon('gem', 12)}</span>
-              </div>
-              <div class="track-sub" style="font-size:12px;margin-bottom:10px">${esc(req)}</div>
-              ${canClaim
-                ? `<button class="pill-btn primary sm" style="width:100%" data-claim-title="${tl.id}">${tecyIcon('gift', 14)} ${t('Nhận Danh Hiệu & Gem', 'Claim Title & Gems')}${tl.rewardFrame ? ` + ${tecyIcon('frame', 14)}` : ''}</button>`
-                : isClaimed || (tl.id === 'newbie' && isElig)
-                  ? `<button class="pill-btn sm ${isEquipped ? 'primary' : ''}" style="width:100%" data-equip="title:${tl.id}">${isEquipped ? t('Đang gắn', 'Equipped') : t('Gắn danh hiệu', 'Equip')}</button>`
-                  : `<div class="track-sub" style="font-size:11.5px;display:inline-flex;align-items:center;gap:4px">${tecyIcon('lock', 12)} ${t('Chưa đạt điều kiện', 'Not unlocked yet')}</div>`}
-            </div>`;
-        }).join('')}
+  if (mainGroup === 'visual') {
+    subBar = `
+      <div class="sub-pills">
+        <button class="sub-pill ${subKey === 'frames' ? 'active' : ''}" data-custtab="frames">${tecyIcon('frame', 13)} ${t('Khung AVT', 'Frames')} (${AVATAR_FRAMES.length})</button>
+        <button class="sub-pill ${subKey === 'cards' ? 'active' : ''}" data-custtab="cards">${tecyIcon('card_vfx', 13)} ${t('Hiệu ứng Thẻ', 'Card VFX')} (${CARD_EFFECTS.length})</button>
       </div>`;
+    if (subKey === 'frames') {
+      body = `<div class="shop-item-grid">${AVATAR_FRAMES.map((f) => {
+        const unlocked = isFrameUnlocked(f, totalSec, eco);
+        const active = p.avatarFrame === f.id;
+        const rMeta = RARITY_META[f.rarity] || RARITY_META.BASIC;
+        const label = f.isSecret && !unlocked ? t('??? · Bí Ẩn Tối Thượng', '??? · Supreme Mystery') : (lang === 'EN' ? f.labelEn : f.label);
+        const isAaa = AAA_BADGE_FRAMES.has(f.id);
+        return `
+          <div class="shop-card ${active ? 'equipped' : ''} ${!unlocked ? 'locked' : ''}" style="--ca:${f.colors[0]}">
+            <div class="row between" style="margin-bottom:6px">
+              <span class="rarity-pill" style="--rc:${rMeta.color}">${lang === 'EN' ? rMeta.labelEn : rMeta.label}</span>
+              <div class="row" style="gap:4px">
+                ${isAaa ? '<span class="aaa-pill">AAA</span>' : ''}
+                ${active ? '<span class="badge" style="color:var(--accent)">✓</span>' : ''}
+              </div>
+            </div>
+            <div class="shop-stage">${renderFramedAvatar({ avatarUrl: p.avatarPath, name: p.name, frameId: f.id, size: 78, secretLocked: f.isSecret && !unlocked })}</div>
+            <div class="trunc" style="font-weight:800;font-size:13.5px;margin-top:8px">${esc(label)}</div>
+            <div class="track-sub" style="font-size:11px;margin:2px 0 8px">${esc(unlocked ? t('Đã mở khoá', 'Unlocked') : (lang === 'EN' ? f.hintEn : f.hint))}</div>
+            ${unlocked
+              ? `<button class="pill-btn sm ${active ? 'primary' : ''}" style="width:100%" data-equip="frame:${f.id}">${active ? t('Đang đeo', 'Equipped') : t('Chọn khung', 'Equip')}</button>`
+              : f.gemPrice > 0
+                ? `<button class="pill-btn sm" style="width:100%" data-buy="frame:${f.id}">${tecyIcon('gem', 14)} ${t('Mua', 'Buy')} ${f.gemPrice.toLocaleString()}</button>`
+                : `<button class="pill-btn sm" style="width:100%" disabled>${tecyIcon('lock', 13)} ${t('Chưa mở', 'Locked')}</button>`}
+          </div>`;
+      }).join('')}</div>`;
+    } else {
+      body = `<div class="shop-item-grid">${CARD_EFFECTS.map((fx) => {
+        const unlocked = isCardEffectUnlocked(fx, eco);
+        const active = p.profileCardEffect === fx.id;
+        const isAaa = AAA_CARD_EFFECTS.has(fx.id);
+        return `
+          <div class="shop-card ${active ? 'equipped' : ''} ${!unlocked ? 'locked' : ''}" style="--ca:${fx.colors[0]}">
+            <div class="shop-card-vfx-preview" style="background:radial-gradient(circle at 30% 30%, ${fx.colors[0]}33, #0c1018)">
+              ${renderCardEffectLayer(fx.id)}
+              ${isAaa ? '<span class="aaa-pill" style="position:absolute;top:6px;right:6px;z-index:3">AAA</span>' : ''}
+              <span style="position:relative;z-index:2;font-weight:800;font-size:12px">${esc(lang === 'EN' ? fx.labelEn : fx.label)}</span>
+            </div>
+            <div class="track-sub" style="font-size:11px;margin:6px 0 8px">${esc(unlocked ? t('Đã sở hữu', 'Owned') : (lang === 'EN' ? fx.hintEn : fx.hint))}</div>
+            ${unlocked
+              ? `<button class="pill-btn sm ${active ? 'primary' : ''}" style="width:100%" data-equip="card:${fx.id}">${active ? t('Đang dùng', 'Equipped') : t('Áp dụng', 'Equip')}</button>`
+              : `<button class="pill-btn sm" style="width:100%" data-buy="card:${fx.id}">${tecyIcon('gem', 14)} ${fx.gemPrice.toLocaleString()}</button>`}
+          </div>`;
+      }).join('')}</div>`;
+    }
+  } else if (mainGroup === 'identity') {
+    subBar = `
+      <div class="sub-pills">
+        <button class="sub-pill ${subKey === 'names' ? 'active' : ''}" data-custtab="names">${tecyIcon('flame', 13)} ${t('Hiệu ứng Tên', 'Name VFX')} (${NAME_EFFECTS.length})</button>
+        <button class="sub-pill ${subKey === 'fonts' ? 'active' : ''}" data-custtab="fonts">${tecyIcon('font', 13)} ${t('Phông chữ', 'Fonts')} (${NAME_FONTS.length})</button>
+        <button class="sub-pill ${subKey === 'titles' ? 'active' : ''}" data-custtab="titles">${tecyIcon('trophy', 13)} ${t('Danh hiệu', 'Titles')} ${unclaimedTitles > 0 ? `(+${unclaimedTitles})` : `(${PROFILE_TITLES.length})`}</button>
+      </div>`;
+    if (subKey === 'names') {
+      body = `<div class="shop-item-grid">${NAME_EFFECTS.map((fx) => {
+        const unlocked = isNameEffectUnlocked(fx, totalSec, eco);
+        const active = p.nameEffect === fx.id;
+        return `
+          <div class="shop-card ${active ? 'equipped' : ''} ${!unlocked ? 'locked' : ''}" style="--ca:${fx.colors[0]}">
+            <div class="shop-stage" style="min-height:60px">${renderStyledName({ text: p.name, effectId: fx.id, fontId: p.nameFont, sizePx: 19 })}</div>
+            <div class="trunc" style="font-weight:700;font-size:13px">${esc(lang === 'EN' ? fx.labelEn : fx.label)}</div>
+            <div class="track-sub" style="font-size:11px;margin:2px 0 8px">${esc(unlocked ? t('Đã mở khoá', 'Unlocked') : (lang === 'EN' ? fx.hintEn : fx.hint))}</div>
+            ${unlocked
+              ? `<button class="pill-btn sm ${active ? 'primary' : ''}" style="width:100%" data-equip="name:${fx.id}">${active ? t('Đang dùng', 'Equipped') : t('Áp dụng', 'Equip')}</button>`
+              : fx.gemPrice > 0
+                ? `<button class="pill-btn sm" style="width:100%" data-buy="name:${fx.id}">${tecyIcon('gem', 14)} ${fx.gemPrice.toLocaleString()}</button>`
+                : `<button class="pill-btn sm" style="width:100%" disabled>${tecyIcon('lock', 13)} ${t('Chưa mở', 'Locked')}</button>`}
+          </div>`;
+      }).join('')}</div>`;
+    } else if (subKey === 'fonts') {
+      body = `<div class="shop-item-grid">${NAME_FONTS.map((fn) => {
+        const unlocked = isNameFontUnlocked(fn, eco);
+        const active = p.nameFont === fn.id;
+        return `
+          <div class="shop-card ${active ? 'equipped' : ''} ${!unlocked ? 'locked' : ''}" style="--ca:${fn.accent}">
+            <div class="shop-stage" style="min-height:62px">${renderStyledName({ text: p.name, effectId: p.nameEffect, fontId: fn.id, sizePx: 22 })}</div>
+            <div class="trunc" style="font-weight:700;font-size:13px">${esc(lang === 'EN' ? fn.labelEn : fn.label)}</div>
+            <div class="track-sub" style="font-size:11px;margin:2px 0 8px">${esc(unlocked ? t('Đã mở khoá', 'Unlocked') : (lang === 'EN' ? fn.hintEn : fn.hint))}</div>
+            ${unlocked
+              ? `<button class="pill-btn sm ${active ? 'primary' : ''}" style="width:100%" data-equip="font:${fn.id}">${active ? t('Đang dùng', 'Equipped') : t('Chọn phông', 'Equip')}</button>`
+              : `<button class="pill-btn sm" style="width:100%" data-buy="font:${fn.id}">${tecyIcon('gem', 14)} ${fn.gemPrice.toLocaleString()}</button>`}
+          </div>`;
+      }).join('')}</div>`;
+    } else {
+      const filter = ui.titleCat || 'ALL';
+      const list = PROFILE_TITLES.filter((x) => filter === 'ALL' || x.category === filter);
+      body = `
+        <div class="row wrap" style="margin-bottom:12px">
+          ${[['ALL', t('Tất cả', 'All')], ['MYTHIC', t('Siêu Danh Hiệu', 'Mythic')], ['GENERAL', t('Thành Tích', 'Achievements')], ['GENRE', t('Thể Loại', 'Genres')]].map(([k, l]) => `<button class="pill-btn sm ${filter === k ? 'primary' : ''}" data-tcat="${k}">${l}</button>`).join('')}
+          ${p.selectedTitleId ? `<button class="pill-btn sm" data-equip="title:">${t('Gỡ danh hiệu', 'Unequip')}</button>` : ''}
+        </div>
+        <div class="track-grid">
+          ${list.map((tl) => {
+            const isElig = eligible.has(tl.id);
+            const isClaimed = claimedSet.has(tl.id);
+            const isEquipped = p.selectedTitleId === tl.id;
+            const canClaim = isElig && !isClaimed;
+            const req = tl.isSecret && !isElig
+              ? t('Thử thách Tối Thượng ẩn · Chạm mốc 10.000 giờ để giải ấn', 'Hidden Supreme Trial · Reach 10,000h to unveil')
+              : (lang === 'EN' ? tl.reqEn : tl.req);
+            return `
+              <div class="card" style="padding:14px;border-color:${canClaim ? '#1ed76088' : isEquipped ? 'var(--accent)' : 'var(--border)'}">
+                <div class="row between" style="gap:8px;margin-bottom:6px">
+                  ${renderTitleBadge(tl.id, lang, false, isElig || isClaimed)}
+                  <span class="badge" style="color:#ffd54f">+${tl.gemReward} ${tecyIcon('gem', 12)}</span>
+                </div>
+                <div class="track-sub" style="font-size:12px;margin-bottom:10px">${esc(req)}</div>
+                ${canClaim
+                  ? `<button class="pill-btn primary sm" style="width:100%" data-claim-title="${tl.id}">${tecyIcon('gift', 14)} ${t('Nhận Danh Hiệu & Gem', 'Claim Title & Gems')}${tl.rewardFrame ? ` + ${tecyIcon('frame', 14)}` : ''}</button>`
+                  : isClaimed || (tl.id === 'newbie' && isElig)
+                    ? `<button class="pill-btn sm ${isEquipped ? 'primary' : ''}" style="width:100%" data-equip="title:${tl.id}">${isEquipped ? t('Đang gắn', 'Equipped') : t('Gắn danh hiệu', 'Equip')}</button>`
+                    : `<div class="track-sub" style="font-size:11.5px;display:inline-flex;align-items:center;gap:4px">${tecyIcon('lock', 12)} ${t('Chưa đạt điều kiện', 'Not unlocked yet')}</div>`}
+              </div>`;
+          }).join('')}
+        </div>`;
+    }
   } else {
     body = `
       <div class="settings-grid">
@@ -673,41 +706,42 @@ export function renderCustomizeTab({ library, ui, totalSec }) {
   }
 
   return `
-    <div class="row between wrap" style="margin-bottom:14px">
+    <div class="row between wrap" style="margin-bottom:12px">
       <div class="row">
         <button class="pill-btn sm" id="cust-back">← ${t('Hồ sơ', 'Profile')}</button>
-        <h2 class="page-title">${tecyIcon('sparkles', 22)} ${t('Tùy chỉnh Hồ sơ', 'Customize Studio')}</h2>
+        <div>
+          <h2 class="page-title" style="margin:0">${tecyIcon('sparkles', 21)} ${t('Tùy chỉnh Hồ sơ', 'Customize Studio')}</h2>
+          <div class="track-sub" style="font-size:11.5px">${t('Gọn 3 tab · Lưới trực quan · Thử Flex 1 chạm', 'Clean 3 tabs · Visual grid · 1-tap Flex preview')}</div>
+        </div>
       </div>
       <div class="row">
-        <button class="pill-btn sm" id="cust-replay-flex">${tecyIcon('lightning', 15)} ${t('Phát lại Flex', 'Replay Flex')}</button>
         <button class="pill-btn primary sm" id="cust-open-store">${tecyIcon('shop', 15)} ${t('Cửa hàng', 'Shop')}</button>
       </div>
     </div>
 
-    <div class="vip-hero-card compact-preview" style="--card-tint:${cardHex};--frame-accent:${frameAccent};margin-bottom:16px">
+    <div class="vip-hero-card compact-preview" style="--card-tint:${cardHex};--frame-accent:${frameAccent};margin-bottom:14px">
       ${renderCardEffectLayer(p.profileCardEffect)}
       ${renderFlexOverlay(p.avatarFrame, p.profileCardEffect, ui.flexNonce)}
+      <button class="mini-flex-btn" id="cust-replay-flex">▶ ${t('Thử Flex', 'Test Flex')}</button>
       <div class="vip-hero-inner">
-        <div class="row" style="gap:18px">
-          ${renderFramedAvatar({ avatarUrl: p.avatarPath, name: p.name, frameId: p.avatarFrame, size: 78 })}
-          <div style="display:flex;flex-direction:column;gap:5px">
+        <div class="row" style="gap:18px;align-items:center">
+          ${renderFramedAvatar({ avatarUrl: p.avatarPath, name: p.name, frameId: p.avatarFrame, size: 84 })}
+          <div style="display:flex;flex-direction:column;gap:5px;min-width:0">
+            <div style="font-size:10px;font-weight:900;letter-spacing:1.1px;color:rgba(255,255,255,0.62)">${t('XEM TRƯỚC TRỰC TIẾP', 'LIVE PREVIEW')}</div>
             ${renderStyledName({ text: p.name, effectId: p.nameEffect, fontId: p.nameFont, sizePx: 23 })}
             ${p.selectedTitleId ? renderTitleBadge(p.selectedTitleId, lang) : ''}
+            <div class="track-sub" style="font-size:11.5px">${esc(curFrameLbl)} · ${esc(curCardLbl)}</div>
           </div>
         </div>
       </div>
     </div>
 
-    <div class="row wrap" style="margin-bottom:14px">
-      ${[
-        ['frames', `${tecyIcon('frame', 14)} ${t('Khung AVT', 'Frames')} (${AVATAR_FRAMES.length})`],
-        ['cards', `${tecyIcon('card_vfx', 14)} ${t('Hiệu ứng Thẻ', 'Card VFX')} (${CARD_EFFECTS.length})`],
-        ['names', `${tecyIcon('flame', 14)} ${t('Hiệu ứng Tên', 'Name VFX')} (${NAME_EFFECTS.length})`],
-        ['fonts', `${tecyIcon('font', 14)} ${t('Phông chữ', 'Fonts')} (${NAME_FONTS.length})`],
-        ['titles', `${tecyIcon('trophy', 14)} ${t('Danh hiệu', 'Titles')} (${PROFILE_TITLES.length})`],
-        ['info', `${tecyIcon('palette', 14)} ${t('Tên · Ảnh · Màu thẻ', 'Info & Colors')}`],
-      ].map(([k, l]) => `<button class="pill-btn sm ${tab === k ? 'primary' : ''}" data-custtab="${k}">${l}</button>`).join('')}
+    <div class="studio-tabs">
+      <button class="studio-tab ${mainGroup === 'visual' ? 'active' : ''}" data-custtab="frames">${t('Khung & Thẻ', 'Frames & VFX')}</button>
+      <button class="studio-tab ${mainGroup === 'identity' ? 'active' : ''}" data-custtab="${unclaimedTitles > 0 ? 'titles' : 'names'}">${t('Tên & Danh hiệu', 'Name & Titles')}${unclaimedTitles > 0 ? ` (+${unclaimedTitles})` : ''}</button>
+      <button class="studio-tab ${mainGroup === 'profile' ? 'active' : ''}" data-custtab="info">${t('Hồ sơ & Màu', 'Profile & Colors')}</button>
     </div>
+    ${subBar}
     ${body}
   `;
 }

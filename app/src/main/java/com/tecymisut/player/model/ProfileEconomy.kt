@@ -258,15 +258,15 @@ data class WhatsNewHighlight(
 
 object AppChangelog {
     val LATEST_HIGHLIGHTS: List<WhatsNewHighlight> = listOf(
-        WhatsNewHighlight("palette", "Toàn bộ icon tự vẽ vector sắc nét (Không còn Emoji hệ thống)", "Thay mới 100% biểu tượng Gem, Nhiệm vụ, 87 Danh hiệu, Cửa hàng & Hồ sơ bằng bộ icon vector đa sắc vẽ tay đồng bộ Android ↔ Windows."),
-        WhatsNewHighlight("mic", "Sửa triệt để lỗi Lyrics chạy lệch lời / không khớp nhịp", "Tự nhận thời lượng thật của luồng phát, lọc bản lời lệch intro, hỗ trợ [offset] chuẩn LRC, lưu lệch nhịp từng bài & nút 'Bản 1/N' đổi nhanh."),
-        WhatsNewHighlight("headphones", "Hiện nhạc đang nghe trực tiếp ngay trong Hồ sơ", "Thẻ 'Đang nghe nhạc' kèm sóng âm xanh lá hiện trực tiếp trên Hồ sơ, Bạn bè & BXH — chạm 1 phát để 'Nghe cùng'!"),
+        WhatsNewHighlight("flame", "Remake AAA 10 Khung AVT Chủ Lực — Chuyển Động Bộ Phận Thật", "Tách riêng khung kim loại đứng yên & lớp lửa cháy sóng, đầu lâu há-đóng hàm phun lửa, hàm cá mập đớp cơ khí, cánh Lôi Thần rung phóng sét & tai Mèo Cyber giật vẩy 60fps."),
+        WhatsNewHighlight("card_vfx", "6 Hiệu Ứng Thẻ Profile VFX AAA & Flex Điện Ảnh Rung Thẻ", "Cây hoa anh đào vẽ tay đung đưa rụng cánh 3D, lửa Hỏa Ngục đa lớp, bão sấm rẽ nhánh, nhát chém Katana & Flex mở màn có chớp sáng + rung impact."),
+        WhatsNewHighlight("sparkles", "Giao diện Tùy chỉnh 3 Tab Lưới 2 Cột Gọn Sạch Mới", "Gom gọn từ 6 tab thành 3 tab chính (Khung & Thẻ · Tên & Danh hiệu · Hồ sơ & Màu) kèm thẻ xem trước ghim sẵn & nút ▶ Thử Flex 1 chạm."),
     )
 
     val LATEST_HIGHLIGHTS_EN: List<WhatsNewHighlight> = listOf(
-        WhatsNewHighlight("palette", "All-New Hand-Drawn Custom Vector Icon Pack (Zero Emojis)", "Replaced 100% of system emojis across Gems, Quests, 87 Titles, Shop & Profile with crisp multi-tone custom vector icons on both Android & Windows."),
-        WhatsNewHighlight("mic", "Fixed Lyrics Sync & Timing Drift", "Automatically re-matches lyrics using actual audio duration, applies standard [offset] LRC tags, saves per-track offsets & adds a 1-tap version switcher."),
-        WhatsNewHighlight("headphones", "Live 'Listening Now' Presence on Profiles", "Live green equalizer card appears directly on Profiles, Friends & Leaderboard — tap once to listen along!"),
+        WhatsNewHighlight("flame", "AAA Remake: 10 Hero Avatar Frames with Real Part Animation", "Separated rigid metal rings & waving outer flames, hinged roaring skull jaws, hydraulic snapping shark jaws, flexing Thunder wings & twitching Cyber Neko ears at 60fps."),
+        WhatsNewHighlight("card_vfx", "6 Multi-Layer AAA Profile Card VFX & Cinematic Impact Flex", "Hand-painted swaying Sakura tree shedding 3D petals, layered Inferno flames, branching lightning storms, Katana slashes & Flex impact card shake."),
+        WhatsNewHighlight("sparkles", "Clean 3-Tab 2-Column Grid Customize Studio", "Streamlined from 6 tabs into 3 clean sections (Frames & VFX · Name & Titles · Profile & Color) with pinned live preview & 1-tap ▶ Test Flex."),
     )
 
     fun highlights(lang: AppLanguage): List<WhatsNewHighlight> =

@@ -23,6 +23,7 @@ import {
 } from './cosmetics_ui.js';
 import { fetchSmartLyrics, activeLineIndex } from './lyrics.js';
 import { tecyIcon } from './icons.js';
+import { mountAaaVfxCanvases } from './vfx_aaa.js';
 
 const SUPABASE_URL = 'https://ykekybcmliysyvqfyytx.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_WsvPSq1B93IpX_wMdnXKyA_ZiQ2vkqT';
@@ -2345,7 +2346,7 @@ function render() {
           <div class="brand-logo"><img src="./icon.png" alt="Tecymisut" /></div>
           <div>
             <div style="font-weight:800;font-size:15.5px;letter-spacing:0.04em">TECYMISUT</div>
-            <div style="font-size:11px;color:var(--accent);font-weight:700">v1.2.31 Desktop</div>
+            <div style="font-size:11px;color:var(--accent);font-weight:700">v1.2.34 Desktop</div>
           </div>
         </div>
         ${navItems.map(([k, ic, lb]) => `
@@ -2443,6 +2444,7 @@ function render() {
   if (lyrEl && prevLyrScroll > 0) lyrEl.scrollTop = prevLyrScroll;
 
   bindEvents(disSet);
+  mountAaaVfxCanvases();
   if (ui.playerOpen) resetZenTimer();
   if (ui.exportModalOpen && player.track) renderExportPreviewLoop();
 }

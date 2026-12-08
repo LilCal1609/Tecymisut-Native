@@ -291,4 +291,33 @@ class ProfileCosmeticsTest {
             assertNotNull(TecyGlyph.fromKey(h.icon))
         }
     }
+
+    @Test
+    fun aaaVfxGeometryAndMeshMathStayWithinSafeBounds() {
+        // 1) Inner metallic ring must stay 100% rigid (fire weight = 0)
+        assertEquals(0f, com.tecymisut.player.ui.AaaVfxMath.fireLayerWeight(0.50f, 0.25f, isAbyssalDemon = true), 0.001f)
+        // 2) Both Abyssal Demon horns must stay 100% rigid (fire weight = 0)
+        assertTrue(com.tecymisut.player.ui.AaaVfxMath.isInAbyssalHorn(0.11f, 0.14f))
+        assertTrue(com.tecymisut.player.ui.AaaVfxMath.isInAbyssalHorn(0.89f, 0.14f))
+        assertEquals(0f, com.tecymisut.player.ui.AaaVfxMath.fireLayerWeight(0.11f, 0.14f, isAbyssalDemon = true), 0.001f)
+        // 3) Outer side flames must be active (> 0.8)
+        assertTrue(com.tecymisut.player.ui.AaaVfxMath.fireLayerWeight(0.08f, 0.50f, isAbyssalDemon = true) > 0.8f)
+        // 4) Skull lower jaw cut sits strictly below upper teeth (y >= 0.924)
+        assertFalse(com.tecymisut.player.ui.AaaVfxMath.isInSkullLowerJaw(0.50f, 0.910f))
+        assertTrue(com.tecymisut.player.ui.AaaVfxMath.isInSkullLowerJaw(0.50f, 0.950f))
+        // 5) Elastic mesh vertex count and bounds
+        val verts = com.tecymisut.player.ui.AaaVfxMath.buildElasticMeshVerts(0f, 0f, 100f, 100f, 10, 10) { _, _ -> 0f to 0f }
+        assertEquals(11 * 11 * 2, verts.size)
+        assertEquals(0f, verts[0], 0.001f)
+        assertEquals(100f, verts[verts.lastIndex], 0.001f)
+        // 6) Jaw open & shark snap stay finite across full phase cycle
+        for (i in 0..20) {
+            val p = i / 20f
+            val jaw = com.tecymisut.player.ui.AaaVfxMath.computeSkullJawOpen(p)
+            assertTrue(jaw in 0f..1.1f)
+            val (openF, flash) = com.tecymisut.player.ui.AaaVfxMath.computeSharkSnap(p)
+            assertTrue(openF in -0.2f..1.05f)
+            assertTrue(flash in 0f..1.05f)
+        }
+    }
 }

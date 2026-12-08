@@ -85,9 +85,11 @@ import com.tecymisut.player.model.TitleCategory
 import com.tecymisut.player.model.cardPaletteLabel
 
 /**
- * Màn Tùy chỉnh giao diện hợp nhất 1 nơi:
- * Live preview thẻ VIP (có Hiệu ứng Thẻ Discord VFX) + 6 tab:
- * 0=Khung AVT · 1=Hiệu ứng thẻ · 2=Hiệu ứng tên · 3=Danh hiệu · 4=Màu thẻ · 5=Ảnh & Tên.
+ * Màn Tùy chỉnh giao diện AAA (v1.2.34 — Gọn 3 tab chính + Lưới 2 cột + Live Preview có nút Thử Flex):
+ * 0 = Khung & Thẻ (sub: Khung AVT · Hiệu ứng thẻ)
+ * 1 = Tên & Danh hiệu (sub: Tên & Phông · Danh hiệu)
+ * 2 = Hồ sơ & Màu (Ảnh đại diện · Tên hiển thị · Lưới 33 Màu thẻ OLED)
+ * Giữ tương thích ngược initialTab cũ: 0,1 -> tab 0; 2,3 -> tab 1; 4,5 -> tab 2.
  */
 @Composable
 fun ProfileCustomizeScreen(
@@ -111,7 +113,19 @@ fun ProfileCustomizeScreen(
     val en = lang == AppLanguage.EN
     val profile = library.profile
     val eco = profile.economy
-    var activeTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 5)) }
+
+    var activeTab by remember(initialTab) {
+        mutableIntStateOf(
+            when (initialTab) {
+                0, 1 -> 0
+                2, 3 -> 1
+                else -> 2
+            }
+        )
+    }
+    var visualSub by remember(initialTab) { mutableIntStateOf(if (initialTab == 1) 1 else 0) }
+    var identitySub by remember(initialTab) { mutableIntStateOf(if (initialTab == 3) 1 else 0) }
+    var flexReplayNonce by remember { mutableIntStateOf(0) }
     var draftName by remember(profile.name) { mutableStateOf(profile.name) }
     var titleCategoryFilter by remember { mutableStateOf<TitleCategory?>(null) }
 
@@ -135,6 +149,9 @@ fun ProfileCustomizeScreen(
         if (ok) chosen else null
     }
     val genreCounts = remember(library.listenEvents) { ProfileCosmetics.genrePlayCounts(library.listenEvents) }
+    val frameRows = remember { AvatarFrame.entries.chunked(2) }
+    val cardEffectRows = remember { ProfileCardEffect.entries.chunked(2) }
+    val colorRows = remember { PROFILE_CARD_PALETTE.chunked(6) }
 
     Box(
         modifier = Modifier
@@ -144,20 +161,20 @@ fun ProfileCustomizeScreen(
             .navigationBarsPadding(),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Header
+            // Header gọn
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onBack) {
                     Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = OledColors.TextPrimary)
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(tr("Tùy chỉnh giao diện", "Customize Profile"), color = OledColors.TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(tr("Tùy chỉnh Hồ sơ", "Customize Studio"), color = OledColors.TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.Black)
                     Text(
-                        tr("Khung AVT · Hiệu ứng thẻ · Tên VFX · Danh hiệu · Hồ sơ", "Frames · Card Effects · Name VFX · Titles · Profile"),
+                        tr("Gọn 3 tab · Lưới 2 cột · Thử Flex trực tiếp", "Clean 3 tabs · 2-col grid · Instant Flex preview"),
                         color = OledColors.TextSecondary,
                         fontSize = 11.sp,
                         maxLines = 1,
@@ -179,13 +196,19 @@ fun ProfileCustomizeScreen(
                 }
             }
 
-            // Live Preview thẻ thành viên ngay phía trên (có Hiệu ứng Thẻ Discord VFX!)
+            // Pinned Live Preview thẻ VIP (có AAA Card VFX + Impact Shake + nút ▶ Thử Flex)
             val cardTint = Color(profile.profileCardColorHex)
             val frameAccent = Color(profile.avatarFrame.colors.first())
+            val pvFlexTheme = remember(profile.avatarFrame, profile.profileCardEffect) {
+                resolveProfileFlexTheme(profile.avatarFrame, profile.profileCardEffect)
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .flexImpactShake(
+                        if (pvFlexTheme != ProfileFlexTheme.NONE) "${profile.avatarFrame}:${profile.profileCardEffect}:$flexReplayNonce" else null
+                    )
                     .clip(RoundedCornerShape(22.dp))
                     .background(Brush.radialGradient(colors = listOf(cardTint, Color(0xFF0A0D14)), radius = 620f))
                     .border(
@@ -202,258 +225,347 @@ fun ProfileCustomizeScreen(
                     frame = profile.avatarFrame,
                     cardEffect = profile.profileCardEffect,
                     modifier = Modifier.matchParentSize(),
+                    replayNonce = flexReplayNonce,
                 )
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     AvatarCircle(
                         avatarPath = profile.avatarPath,
                         name = profile.name,
-                        size = 78.dp,
+                        size = 80.dp,
                         onClick = onPickAvatar,
-                        showCameraBadge = activeTab == 5,
+                        showCameraBadge = activeTab == 2,
                         frame = profile.avatarFrame,
                     )
                     Spacer(Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(tr("XEM TRƯỚC THẺ CỦA BẠN", "YOUR PROFILE CARD PREVIEW"), color = Color.White.copy(alpha = 0.65f), fontSize = 9.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                        StyledProfileName(text = profile.name, effect = profile.nameEffect, fontSize = 21.sp, font = profile.nameFont)
+                        Text(tr("XEM TRƯỚC TRỰC TIẾP", "LIVE PREVIEW"), color = Color.White.copy(alpha = 0.65f), fontSize = 9.5.sp, fontWeight = FontWeight.Black, letterSpacing = 1.1.sp)
+                        StyledProfileName(text = profile.name, effect = profile.nameEffect, fontSize = 20.sp, font = profile.nameFont)
                         if (activeTitle != null) {
                             ProfileTitleBadge(title = activeTitle)
                         } else {
-                            Text(tr("Chưa đeo danh hiệu", "No title equipped"), color = Color.White.copy(alpha = 0.48f), fontSize = 11.sp)
+                            Text(
+                                text = "${profile.avatarFrame.displayLabel(lang, true)} · ${profile.profileCardEffect.label(lang)}",
+                                color = Color.White.copy(alpha = 0.62f),
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
                 }
+                // Nút thử lại Flex ngay góc phải trên thẻ preview
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(10.dp)
+                        .clip(RoundedCornerShape(99.dp))
+                        .background(Color(0xB8070A12))
+                        .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(99.dp))
+                        .clickable { flexReplayNonce += 1 }
+                        .padding(horizontal = 10.dp, vertical = 4.5.dp),
+                ) {
+                    Text(
+                        text = tr("▶ Thử Flex", "▶ Test Flex"),
+                        color = Color.White,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
             }
 
-            // 6 tab gộp gọn
-            val tabs = listOf(
-                tr("Khung AVT", "Avatar Frames"),
-                tr("Hiệu ứng thẻ", "Card Effects"),
-                tr("Tên & Phông", "Name & Font"),
-                if (unclaimedTitles.isNotEmpty()) tr("Danh hiệu (+${unclaimedTitles.size})", "Titles (+${unclaimedTitles.size})") else tr("Danh hiệu", "Titles"),
-                tr("Màu thẻ", "Card Color"),
-                tr("Ảnh & Tên", "Photo & Name"),
+            // 3 Tab phân đoạn gọn (Segmented Bar) thay thế 6 tab cuộn ngang dài
+            val mainTabs = listOf(
+                tr("Khung & Thẻ", "Frames & VFX"),
+                if (unclaimedTitles.isNotEmpty()) tr("Tên & DH (+${unclaimedTitles.size})", "Identity (+${unclaimedTitles.size})") else tr("Tên & Danh hiệu", "Name & Titles"),
+                tr("Hồ sơ & Màu", "Profile & Color"),
             )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.White.copy(alpha = 0.05f))
+                    .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(14.dp))
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                tabs.forEachIndexed { idx, label ->
+                mainTabs.forEachIndexed { idx, label ->
                     val sel = activeTab == idx
-                    val highlight = idx == 3 && unclaimedTitles.isNotEmpty() && !sel
+                    val highlight = idx == 1 && unclaimedTitles.isNotEmpty() && !sel
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(99.dp))
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
                             .background(
                                 when {
                                     sel -> OledColors.Accent
-                                    highlight -> Color(0xFFFFD54F).copy(alpha = 0.22f)
-                                    else -> Color.White.copy(alpha = 0.08f)
+                                    highlight -> Color(0xFFFFD54F).copy(alpha = 0.18f)
+                                    else -> Color.Transparent
                                 }
                             )
-                            .border(
-                                1.dp,
-                                if (highlight) Color(0xFFFFD54F) else Color.Transparent,
-                                RoundedCornerShape(99.dp),
-                            )
                             .clickable { activeTab = idx }
-                            .padding(horizontal = 13.dp, vertical = 7.dp),
+                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = label,
                             color = when {
                                 sel -> Color.Black
                                 highlight -> Color(0xFFFFD54F)
-                                else -> Color.White
+                                else -> Color(0xFFCBD5E1)
                             },
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Black,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             softWrap = false,
                         )
                     }
                 }
             }
 
+            // Sub-pills gọn theo từng nhóm tab
+            if (activeTab == 0) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    listOf(
+                        0 to tr("Khung AVT (${AvatarFrame.entries.size})", "Frames (${AvatarFrame.entries.size})"),
+                        1 to tr("Hiệu ứng Thẻ (${ProfileCardEffect.entries.size})", "Card VFX (${ProfileCardEffect.entries.size})"),
+                    ).forEach { (subIdx, lbl) ->
+                        val sel = visualSub == subIdx
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(99.dp))
+                                .background(if (sel) Color(0xFF38BDF8).copy(alpha = 0.22f) else Color.White.copy(alpha = 0.06f))
+                                .border(1.dp, if (sel) Color(0xFF38BDF8) else Color.White.copy(alpha = 0.10f), RoundedCornerShape(99.dp))
+                                .clickable { visualSub = subIdx }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            Text(lbl, color = if (sel) Color.White else Color(0xFFCBD5E1), fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        text = tr("Cửa hàng →", "Store →"),
+                        color = Color(0xFF7DD3FC),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.clickable(onClick = onOpenStore),
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+            } else if (activeTab == 1) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(
+                        0 to tr("Tên & Phông chữ", "Name VFX & Fonts"),
+                        1 to if (unclaimedTitles.isNotEmpty()) tr("Danh hiệu (+${unclaimedTitles.size})", "Titles (+${unclaimedTitles.size})") else tr("Danh hiệu (${ProfileTitle.entries.size})", "Titles (${ProfileTitle.entries.size})"),
+                    ).forEach { (subIdx, lbl) ->
+                        val sel = identitySub == subIdx
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(99.dp))
+                                .background(if (sel) Color(0xFF38BDF8).copy(alpha = 0.22f) else Color.White.copy(alpha = 0.06f))
+                                .border(1.dp, if (sel) Color(0xFF38BDF8) else Color.White.copy(alpha = 0.10f), RoundedCornerShape(99.dp))
+                                .clickable { identitySub = subIdx }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            Text(lbl, color = if (sel) Color.White else Color(0xFFCBD5E1), fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+            }
+
             // Nội dung từng tab
             LazyColumn(
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 36.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                when (activeTab) {
-                    // Tab 0: Khung AVT
-                    0 -> {
-                        item(key = "fr_store_banner") {
+                when {
+                    // Tab 0 · Sub 0: Lưới 2 cột Khung AVT
+                    activeTab == 0 && visualSub == 0 -> {
+                        items(frameRows, key = { row -> "frow:${row.first().name}" }) { row ->
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(Brush.linearGradient(listOf(Color(0xFF19243B), Color(0xFF101521))))
-                                    .border(1.dp, Color(0xFF38BDF8).copy(alpha = 0.35f), RoundedCornerShape(16.dp))
-                                    .clickable(onClick = onOpenStore)
-                                    .padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                TecyIcon(TecyGlyph.SHOP, size = 24.dp)
-                                Spacer(Modifier.width(10.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(tr("Cửa hàng Khung AVT & Bộ Combo", "Avatar Frames & Bundles Store"), color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold)
-                                    Text(tr("Săn Gem mở khoá 9 khung Cửa hàng & 3 bộ Combo trọn gói →", "Earn Gems to unlock 9 Store frames & 3 matching Bundles →"), color = Color(0xFF7DD3FC), fontSize = 11.sp)
-                                }
-                            }
-                        }
-                        items(AvatarFrame.entries, key = { "cf:${it.name}" }) { frame ->
-                            val unlocked = frame.isUnlocked(totalListenSec, eco.ownedFrames)
-                            val selected = profile.avatarFrame == frame
-                            val rarityCol = Color(frame.rarity.colorHex)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(if (selected) OledColors.Accent.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.05f))
-                                    .border(
-                                        width = if (selected) 1.5.dp else 1.dp,
-                                        color = if (selected) OledColors.Accent else rarityCol.copy(alpha = 0.25f),
-                                        shape = RoundedCornerShape(18.dp),
-                                    )
-                                    .clickable {
-                                        when {
-                                            unlocked -> onChangeFrame(frame)
-                                            frame.isStoreItem -> onOpenStore()
-                                            frame.isTitleReward -> {
-                                                activeTab = 3
-                                                Toast.makeText(ctx, frame.unlockHint(lang), Toast.LENGTH_SHORT).show()
+                                row.forEach { frame ->
+                                    val unlocked = frame.isUnlocked(totalListenSec, eco.ownedFrames)
+                                    val selected = profile.avatarFrame == frame
+                                    val rarityCol = Color(frame.rarity.colorHex)
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(18.dp))
+                                            .background(if (selected) OledColors.Accent.copy(alpha = 0.13f) else Color(0xFF141825))
+                                            .border(
+                                                width = if (selected) 1.6.dp else 1.dp,
+                                                color = if (selected) OledColors.Accent else rarityCol.copy(alpha = 0.26f),
+                                                shape = RoundedCornerShape(18.dp),
+                                            )
+                                            .clickable {
+                                                when {
+                                                    unlocked -> {
+                                                        onChangeFrame(frame)
+                                                        flexReplayNonce += 1
+                                                    }
+                                                    frame.isStoreItem -> onOpenStore()
+                                                    frame.isTitleReward -> {
+                                                        activeTab = 1
+                                                        identitySub = 1
+                                                        Toast.makeText(ctx, frame.unlockHint(lang), Toast.LENGTH_SHORT).show()
+                                                    }
+                                                    else -> Toast.makeText(ctx, trLang(lang, "Mở khoá khi: ${frame.unlockHint(lang)}", "Unlock via: ${frame.unlockHint(lang)}"), Toast.LENGTH_SHORT).show()
+                                                }
                                             }
-                                            else -> Toast.makeText(ctx, trLang(lang, "Mở khoá khi: ${frame.unlockHint(lang)}", "Unlock via: ${frame.unlockHint(lang)}"), Toast.LENGTH_SHORT).show()
-                                        }
-                                    }
-                                    .padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                AvatarCircle(
-                                    avatarPath = profile.avatarPath,
-                                    name = profile.name,
-                                    size = 56.dp,
-                                    frame = frame,
-                                    secretLocked = frame.isSecret && !unlocked,
-                                )
-                                Spacer(Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Text(frame.displayLabel(lang, unlocked), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(99.dp))
-                                                .background(rarityCol.copy(alpha = 0.18f))
-                                                .padding(horizontal = 6.dp, vertical = 1.5.dp),
-                                        ) {
-                                            Text(frame.rarity.label(lang), color = rarityCol, fontSize = 9.5.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
-                                        }
-                                    }
-                                    val descText = frame.displayDesc(lang, unlocked)
-                                    if (descText.isNotBlank()) {
-                                        Text(descText, color = OledColors.TextSecondary, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    }
-                                    Text(
-                                        text = if (unlocked) (if (selected) tr("Đang sử dụng", "Equipped") else tr("Đã mở khoá · Chạm để đeo", "Unlocked · Tap to equip")) else frame.unlockHint(lang),
-                                        color = if (unlocked) OledColors.Accent else rarityCol,
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
-                                if (selected) {
-                                    Icon(Icons.Rounded.Check, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(20.dp))
-                                } else if (!unlocked) {
-                                    Icon(Icons.Rounded.Lock, contentDescription = null, tint = Color.White.copy(alpha = 0.45f), modifier = Modifier.size(18.dp))
-                                }
-                            }
-                        }
-                    }
-
-                    // Tab 1: Hiệu ứng Thẻ Hồ Sơ kiểu Discord (Profile Card Effects)
-                    1 -> {
-                        item(key = "ce_store_banner") {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(Brush.linearGradient(listOf(Color(0xFF28173A), Color(0xFF101521))))
-                                    .border(1.dp, Color(0xFFFF85B3).copy(alpha = 0.35f), RoundedCornerShape(16.dp))
-                                    .clickable(onClick = onOpenStore)
-                                    .padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                TecyIcon(TecyGlyph.CARD_VFX, size = 24.dp)
-                                Spacer(Modifier.width(10.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(tr("Hiệu ứng Thẻ kiểu Discord (60fps VFX)", "Discord-Style Card Effects (60fps VFX)"), color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold)
-                                    Text(tr("Mua lẻ hoặc tiết kiệm hơn với 3 Bộ Combo trong Cửa hàng →", "Buy individually or save with 3 Theme Bundles in Store →"), color = Color(0xFFF9A8D4), fontSize = 11.sp)
-                                }
-                            }
-                        }
-                        items(ProfileCardEffect.entries, key = { "ce:${it.name}" }) { ce ->
-                            val unlocked = ce.isUnlocked(eco.ownedCardEffects)
-                            val selected = profile.profileCardEffect == ce
-                            val rarityCol = Color(ce.rarity.colorHex)
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(if (selected) OledColors.Accent.copy(alpha = 0.14f) else Color(0xFF101522))
-                                    .border(
-                                        width = if (selected) 1.5.dp else 1.dp,
-                                        color = if (selected) OledColors.Accent else rarityCol.copy(alpha = 0.32f),
-                                        shape = RoundedCornerShape(18.dp),
-                                    )
-                                    .clickable {
-                                        if (unlocked) onChangeCardEffect(ce) else onOpenStore()
-                                    },
-                            ) {
-                                ProfileCardEffectOverlay(effect = ce, modifier = Modifier.matchParentSize())
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Text(ce.label(lang), color = Color.White, fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                            .padding(10.dp),
+                                    ) {
+                                        if (frame.hasAaaBadge()) {
                                             Box(
                                                 modifier = Modifier
+                                                    .align(Alignment.TopEnd)
                                                     .clip(RoundedCornerShape(99.dp))
-                                                    .background(rarityCol.copy(alpha = 0.22f))
+                                                    .background(Color(0x33FFD54F))
+                                                    .border(0.8.dp, Color(0x88FFD54F), RoundedCornerShape(99.dp))
                                                     .padding(horizontal = 6.dp, vertical = 1.5.dp),
                                             ) {
-                                                Text(ce.rarity.label(lang), color = rarityCol, fontSize = 9.5.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+                                                Text("AAA", color = Color(0xFFFFD54F), fontSize = 8.5.sp, fontWeight = FontWeight.Black)
                                             }
                                         }
-                                        Text(ce.desc(lang), color = Color.White.copy(alpha = 0.78f), fontSize = 11.sp, maxLines = 2)
-                                        Text(
-                                            text = if (unlocked) (if (selected) tr("Đang sử dụng", "Equipped") else tr("Đã mở khoá · Chạm để áp dụng", "Unlocked · Tap to equip")) else ce.unlockHint(lang),
-                                            color = if (unlocked) OledColors.Accent else rarityCol,
-                                            fontSize = 10.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                        )
-                                    }
-                                    Spacer(Modifier.width(8.dp))
-                                    if (selected) {
-                                        Icon(Icons.Rounded.Check, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(20.dp))
-                                    } else if (!unlocked) {
-                                        Icon(Icons.Rounded.Lock, contentDescription = null, tint = Color.White.copy(alpha = 0.55f), modifier = Modifier.size(18.dp))
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(5.dp),
+                                        ) {
+                                            Spacer(Modifier.height(2.dp))
+                                            AvatarCircle(
+                                                avatarPath = profile.avatarPath,
+                                                name = profile.name,
+                                                size = 64.dp,
+                                                frame = frame,
+                                                secretLocked = frame.isSecret && !unlocked,
+                                            )
+                                            Text(
+                                                text = frame.displayLabel(lang, unlocked),
+                                                color = Color.White,
+                                                fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                textAlign = TextAlign.Center,
+                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            ) {
+                                                if (selected) {
+                                                    Icon(Icons.Rounded.Check, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(13.dp))
+                                                } else if (!unlocked) {
+                                                    Icon(Icons.Rounded.Lock, contentDescription = null, tint = rarityCol, modifier = Modifier.size(12.dp))
+                                                }
+                                                Text(
+                                                    text = if (selected) tr("Đang đeo", "Equipped") else if (unlocked) tr("Đã mở · Đeo", "Equip") else frame.unlockHint(lang),
+                                                    color = if (unlocked) OledColors.Accent else rarityCol,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        }
                                     }
                                 }
+                                if (row.size == 1) Spacer(Modifier.weight(1f))
                             }
                         }
                     }
 
-                    // Tab 2: Hiệu ứng Tên VFX
-                    2 -> {
+                    // Tab 0 · Sub 1: Lưới 2 cột Hiệu ứng Thẻ Profile VFX
+                    activeTab == 0 && visualSub == 1 -> {
+                        items(cardEffectRows, key = { row -> "cerow:${row.first().name}" }) { row ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                row.forEach { ce ->
+                                    val unlocked = ce.isUnlocked(eco.ownedCardEffects)
+                                    val selected = profile.profileCardEffect == ce
+                                    val rarityCol = Color(ce.rarity.colorHex)
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(112.dp)
+                                            .clip(RoundedCornerShape(18.dp))
+                                            .background(if (selected) OledColors.Accent.copy(alpha = 0.14f) else Color(0xFF101522))
+                                            .border(
+                                                width = if (selected) 1.6.dp else 1.dp,
+                                                color = if (selected) OledColors.Accent else rarityCol.copy(alpha = 0.30f),
+                                                shape = RoundedCornerShape(18.dp),
+                                            )
+                                            .clickable {
+                                                if (unlocked) {
+                                                    onChangeCardEffect(ce)
+                                                    flexReplayNonce += 1
+                                                } else onOpenStore()
+                                            },
+                                    ) {
+                                        ProfileCardEffectOverlay(effect = ce, modifier = Modifier.matchParentSize())
+                                        if (ce.hasAaaCardVfx()) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .padding(7.dp)
+                                                    .clip(RoundedCornerShape(99.dp))
+                                                    .background(Color(0x44FFD54F))
+                                                    .border(0.8.dp, Color(0x99FFD54F), RoundedCornerShape(99.dp))
+                                                    .padding(horizontal = 5.5.dp, vertical = 1.dp),
+                                            ) {
+                                                Text("AAA", color = Color(0xFFFFD54F), fontSize = 8.5.sp, fontWeight = FontWeight.Black)
+                                            }
+                                        }
+                                        Column(
+                                            modifier = Modifier
+                                                .align(Alignment.BottomStart)
+                                                .fillMaxWidth()
+                                                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC090C14))))
+                                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                        ) {
+                                            Text(ce.label(lang), color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                if (selected) Icon(Icons.Rounded.Check, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(12.dp))
+                                                else if (!unlocked) Icon(Icons.Rounded.Lock, contentDescription = null, tint = rarityCol, modifier = Modifier.size(11.dp))
+                                                Text(
+                                                    text = if (selected) tr("Đang dùng", "Active") else if (unlocked) tr("Áp dụng", "Apply") else ce.unlockHint(lang),
+                                                    color = if (unlocked) OledColors.Accent else rarityCol,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                if (row.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+
+                    // Tab 1 · Sub 0: Tên VFX & Phông chữ
+                    activeTab == 1 && identitySub == 0 -> {
                         item(key = "name_font_picker") {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(
@@ -581,8 +693,8 @@ fun ProfileCustomizeScreen(
                         }
                     }
 
-                    // Tab 3: Danh hiệu (36 danh hiệu: 3 Siêu Danh Hiệu + 23 Thành Tích + 10 Thể Loại)
-                    3 -> {
+                    // Tab 1 · Sub 1: Danh hiệu
+                    activeTab == 1 && identitySub == 1 -> {
                         item(key = "title_filter_row") {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(
@@ -783,9 +895,9 @@ fun ProfileCustomizeScreen(
                         }
                     }
 
-                    // Tab 4: Màu nền thẻ
-                    4 -> {
-                        item(key = "card_colors") {
+                    // Tab 2: Hồ sơ & Màu thẻ OLED (gộp Ảnh đại diện, Tên hiển thị & Lưới màu gọn)
+                    else -> {
+                        item(key = "identity_edit") {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -793,52 +905,7 @@ fun ProfileCustomizeScreen(
                                     .padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                Text(tr("Màu nền thẻ thành viên", "Profile Card Theme Color"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
-                                PROFILE_CARD_PALETTE.forEach { (name, hex) ->
-                                    val selected = profile.profileCardColorHex == hex
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .background(Brush.linearGradient(listOf(Color(hex), Color(0xFF0E121B))))
-                                            .border(
-                                                width = if (selected) 1.8.dp else 1.dp,
-                                                color = if (selected) OledColors.Accent else Color.White.copy(alpha = 0.16f),
-                                                shape = RoundedCornerShape(14.dp),
-                                            )
-                                            .clickable { onChangeCardColor(hex) }
-                                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(24.dp)
-                                                .clip(CircleShape)
-                                                .background(Color(hex))
-                                                .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape),
-                                        )
-                                        Spacer(Modifier.width(12.dp))
-                                        Text(cardPaletteLabel(name, lang), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                                        if (selected) {
-                                            Icon(Icons.Rounded.Check, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(18.dp))
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Tab 5: Ảnh đại diện & Tên hiển thị
-                    else -> {
-                        item(key = "identity_edit") {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .glassSurface(cornerRadius = 18.dp)
-                                    .padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(14.dp),
-                            ) {
-                                Text(tr("Ảnh đại diện & Tên hiển thị", "Avatar & Display Name"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                                Text(tr("Ảnh đại diện & Tên hiển thị", "Avatar & Display Name"), color = Color.White, fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold)
                                 Button(
                                     onClick = onPickAvatar,
                                     colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.14f), contentColor = Color.White),
@@ -849,31 +916,87 @@ fun ProfileCustomizeScreen(
                                     Spacer(Modifier.width(8.dp))
                                     Text(tr("Chọn ảnh đại diện mới từ máy", "Choose new avatar from device"), fontWeight = FontWeight.Bold)
                                 }
-                                OutlinedTextField(
-                                    value = draftName,
-                                    onValueChange = { draftName = it },
-                                    singleLine = true,
-                                    label = { Text(tr("Tên hiển thị", "Display name")) },
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = OledColors.Accent,
-                                        unfocusedBorderColor = OledColors.Divider,
-                                        focusedTextColor = OledColors.TextPrimary,
-                                        unfocusedTextColor = OledColors.TextPrimary,
-                                    ),
-                                    shape = RoundedCornerShape(14.dp),
+                                Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                )
-                                Button(
-                                    onClick = {
-                                        onRename(draftName)
-                                        Toast.makeText(ctx, trLang(lang, "Đã lưu tên hiển thị mới!", "Saved new display name!"), Toast.LENGTH_SHORT).show()
-                                    },
-                                    enabled = draftName.trim().isNotEmpty() && draftName.trim() != profile.name,
-                                    colors = ButtonDefaults.buttonColors(containerColor = OledColors.Accent, contentColor = Color.Black),
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Text(tr("Lưu tên hiển thị", "Save display name"), fontWeight = FontWeight.ExtraBold)
+                                    OutlinedTextField(
+                                        value = draftName,
+                                        onValueChange = { draftName = it },
+                                        singleLine = true,
+                                        label = { Text(tr("Tên hiển thị", "Display name")) },
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedBorderColor = OledColors.Accent,
+                                            unfocusedBorderColor = OledColors.Divider,
+                                            focusedTextColor = OledColors.TextPrimary,
+                                            unfocusedTextColor = OledColors.TextPrimary,
+                                        ),
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Button(
+                                        onClick = {
+                                            onRename(draftName)
+                                            Toast.makeText(ctx, trLang(lang, "Đã lưu tên hiển thị mới!", "Saved new display name!"), Toast.LENGTH_SHORT).show()
+                                        },
+                                        enabled = draftName.trim().isNotEmpty() && draftName.trim() != profile.name,
+                                        colors = ButtonDefaults.buttonColors(containerColor = OledColors.Accent, contentColor = Color.Black),
+                                        shape = RoundedCornerShape(14.dp),
+                                    ) {
+                                        Text(tr("Lưu", "Save"), fontWeight = FontWeight.Black)
+                                    }
+                                }
+                            }
+                        }
+
+                        item(key = "card_colors_grid") {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .glassSurface(cornerRadius = 18.dp)
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(tr("Màu nền thẻ OLED (${PROFILE_CARD_PALETTE.size})", "OLED Card Colors (${PROFILE_CARD_PALETTE.size})"), color = Color.White, fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold)
+                                    val curName = PROFILE_CARD_PALETTE.firstOrNull { it.second == profile.profileCardColorHex }?.first
+                                    if (curName != null) {
+                                        Text(cardPaletteLabel(curName, lang), color = OledColors.Accent, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                colorRows.forEach { row ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        row.forEach { (_, hex) ->
+                                            val selected = profile.profileCardColorHex == hex
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .height(38.dp)
+                                                    .clip(RoundedCornerShape(11.dp))
+                                                    .background(Color(hex))
+                                                    .border(
+                                                        width = if (selected) 2.2.dp else 1.dp,
+                                                        color = if (selected) OledColors.Accent else Color.White.copy(alpha = 0.22f),
+                                                        shape = RoundedCornerShape(11.dp),
+                                                    )
+                                                    .clickable { onChangeCardColor(hex) },
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                if (selected) {
+                                                    Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                                }
+                                            }
+                                        }
+                                        repeat(6 - row.size) { Spacer(Modifier.weight(1f)) }
+                                    }
                                 }
                                 Row(
                                     modifier = Modifier
@@ -881,12 +1004,12 @@ fun ProfileCustomizeScreen(
                                         .clip(RoundedCornerShape(14.dp))
                                         .background(OledColors.Accent.copy(alpha = 0.10f))
                                         .clickable(onClick = onOpenQuests)
-                                        .padding(12.dp),
+                                        .padding(11.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    TecyIcon(TecyGlyph.TARGET, size = 20.dp)
+                                    TecyIcon(TecyGlyph.TARGET, size = 18.dp)
                                     Spacer(Modifier.width(8.dp))
-                                    Text(tr("Mở bảng Nhiệm vụ để kiếm thêm Gem mua khung & hiệu ứng →", "Open Quests to earn Gems for frames & effects →"), color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    Text(tr("Mở Nhiệm vụ kiếm thêm Gem mua khung & hiệu ứng →", "Open Quests to earn Gems for frames & VFX →"), color = OledColors.Accent, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }

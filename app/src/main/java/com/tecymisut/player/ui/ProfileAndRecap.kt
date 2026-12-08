@@ -115,6 +115,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -573,8 +574,16 @@ fun AvatarCircle(
                     )
                 }
             }
+        } else if (artRes != null && !lowSpec && frame.hasAaaRig()) {
+            // 9 khung AVT chủ lực AAA: chuyển động bộ phận thật bằng native drawBitmapMesh (hàm há, lửa tách lớp, cánh giáp rung, tai mèo vẩy)
+            AaaRiggedFrameLayer(
+                frame = frame,
+                artRes = artRes,
+                phase = phase,
+                modifier = Modifier.fillMaxSize(),
+            )
         } else if (artRes != null) {
-            // 19 khung nghệ thuật WebP GIỮ NGUYÊN CỐ ĐỊNH sắc nét — CHỈ các chi tiết nổi bật chuyển động 60fps!
+            // Khung nghệ thuật WebP tiêu chuẩn / máy cấu hình thấp
             Image(
                 painter = painterResource(id = artRes),
                 contentDescription = frame.label,
@@ -584,7 +593,7 @@ fun AvatarCircle(
         }
 
         // Lớp VFX hạt động 60fps liền mạch tuyệt đối (mọi hạt fade-in/out bằng sin(t*PI))
-        if (hasFrame) {
+        if (hasFrame && !(artRes != null && !lowSpec && frame.hasAaaRig())) {
             ComposeCanvas(modifier = Modifier.fillMaxSize()) {
                 val dim = this.size.minDimension
                 val cx = this.size.width / 2f
@@ -1530,6 +1539,10 @@ fun ProfileCardEffectOverlay(
     modifier: Modifier = Modifier,
 ) {
     if (effect == ProfileCardEffect.NONE) return
+    if (effect.hasAaaCardVfx()) {
+        AaaCardVfxOverlay(effect = effect, modifier = modifier)
+        return
+    }
     val lowSpec = LocalLowSpecMode.current
     val phase = if (!lowSpec) {
         val inf = rememberInfiniteTransition(label = "profileCardEffectAnim")
@@ -1955,11 +1968,12 @@ fun ProfileCardEffectOverlay(
 fun SupremeProfileFlexOverlay(
     active: Boolean,
     modifier: Modifier = Modifier,
+    replayNonce: Int = 0,
 ) {
     if (!active) return
     val lowSpec = LocalLowSpecMode.current
     val burst = remember { Animatable(0f) }
-    LaunchedEffect(active) {
+    LaunchedEffect(active, replayNonce) {
         if (!lowSpec) {
             burst.snapTo(0f)
             burst.animateTo(1f, animationSpec = tween(durationMillis = 1800, easing = FastOutSlowInEasing))
@@ -2126,11 +2140,12 @@ fun ProfileFlexOverlay(
     frame: AvatarFrame,
     cardEffect: ProfileCardEffect,
     modifier: Modifier = Modifier,
+    replayNonce: Int = 0,
 ) {
     val theme = remember(frame, cardEffect) { resolveProfileFlexTheme(frame, cardEffect) }
     if (theme == ProfileFlexTheme.NONE) return
     if (theme == ProfileFlexTheme.SUPREME) {
-        SupremeProfileFlexOverlay(active = true, modifier = modifier)
+        SupremeProfileFlexOverlay(active = true, modifier = modifier, replayNonce = replayNonce)
         return
     }
     val lowSpec = LocalLowSpecMode.current
@@ -2145,9 +2160,9 @@ fun ProfileFlexOverlay(
         Color(list.getOrElse(1) { list.first() })
     }
     val burst = remember { Animatable(0f) }
-    LaunchedEffect(frame, cardEffect, theme) {
+    LaunchedEffect(frame, cardEffect, theme, replayNonce) {
         burst.snapTo(0f)
-        burst.animateTo(1f, animationSpec = tween(durationMillis = 1550, easing = FastOutSlowInEasing))
+        burst.animateTo(1f, animationSpec = tween(durationMillis = 1750, easing = FastOutSlowInEasing))
     }
     val b = burst.value
     if (b >= 0.995f) return
@@ -2159,103 +2174,128 @@ fun ProfileFlexOverlay(
         val fade = (1f - b).coerceIn(0f, 1f)
         val bell = sin(b * PI.toFloat()).coerceIn(0f, 1f)
 
+        // Chớp va chạm mở màn 0.22 đầu (Impact Flash)
+        if (b < 0.22f) {
+            val fl = 1f - b / 0.22f
+            drawRect(color = Color.White.copy(alpha = fl * 0.36f), blendMode = BlendMode.Plus)
+        }
+
         // Sóng xung kích mở màn chung theo màu chủ đạo
-        val shockR = maxOf(w, h) * (0.10f + 1.05f * b)
+        val shockR = maxOf(w, h) * (0.08f + 1.12f * b)
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(Color.Transparent, accent.copy(alpha = fade * 0.50f), accent2.copy(alpha = fade * 0.32f), Color.Transparent),
-                center = Offset(w * 0.5f, h * 0.45f),
+                colors = listOf(Color.Transparent, accent.copy(alpha = fade * 0.56f), accent2.copy(alpha = fade * 0.36f), Color.Transparent),
+                center = Offset(w * 0.26f, h * 0.45f),
                 radius = shockR,
             ),
             radius = shockR,
-            center = Offset(w * 0.5f, h * 0.45f),
+            center = Offset(w * 0.26f, h * 0.45f),
+            blendMode = BlendMode.Plus,
+        )
+        drawCircle(
+            color = accent.copy(alpha = fade * 0.85f),
+            radius = shockR * 0.92f,
+            center = Offset(w * 0.26f, h * 0.45f),
+            style = Stroke(width = (5.5f * fade).coerceAtLeast(1f)),
+            blendMode = BlendMode.Plus,
         )
 
         when (theme) {
             ProfileFlexTheme.BLADE_SLASH -> {
                 // Song kiếm chém chữ X sắc lẹm quét chéo toàn thẻ!
-                val p = (b * 1.45f).coerceIn(0f, 1f)
+                val p = (b * 1.65f).coerceIn(0f, 1f)
                 val sA = sin(p * PI.toFloat()).coerceIn(0f, 1f)
                 val x1 = w * p
-                drawLine(accent.copy(alpha = sA * 0.92f), Offset(0f, h * 0.85f), Offset(x1, h * (0.85f - 0.72f * p)), strokeWidth = 9f, cap = StrokeCap.Round)
-                drawLine(Color.White.copy(alpha = sA), Offset(0f, h * 0.85f), Offset(x1, h * (0.85f - 0.72f * p)), strokeWidth = 2.8f, cap = StrokeCap.Round)
-                val p2 = ((b - 0.14f) * 1.45f).coerceIn(0f, 1f)
+                drawLine(accent.copy(alpha = sA * 0.95f), Offset(0f, h * 0.88f), Offset(x1, h * (0.88f - 0.78f * p)), strokeWidth = 11f, cap = StrokeCap.Round, blendMode = BlendMode.Plus)
+                drawLine(Color.White.copy(alpha = sA), Offset(0f, h * 0.88f), Offset(x1, h * (0.88f - 0.78f * p)), strokeWidth = 3.6f, cap = StrokeCap.Round, blendMode = BlendMode.Plus)
+                val p2 = ((b - 0.14f) * 1.65f).coerceIn(0f, 1f)
                 val sA2 = sin(p2 * PI.toFloat()).coerceIn(0f, 1f)
                 if (p2 > 0f) {
-                    drawLine(accent2.copy(alpha = sA2 * 0.88f), Offset(w, h * 0.82f), Offset(w * (1f - p2), h * (0.82f - 0.68f * p2)), strokeWidth = 8f, cap = StrokeCap.Round)
-                    drawLine(Color.White.copy(alpha = sA2), Offset(w, h * 0.82f), Offset(w * (1f - p2), h * (0.82f - 0.68f * p2)), strokeWidth = 2.4f, cap = StrokeCap.Round)
+                    drawLine(accent2.copy(alpha = sA2 * 0.92f), Offset(w, h * 0.86f), Offset(w * (1f - p2), h * (0.86f - 0.74f * p2)), strokeWidth = 10f, cap = StrokeCap.Round, blendMode = BlendMode.Plus)
+                    drawLine(Color.White.copy(alpha = sA2), Offset(w, h * 0.86f), Offset(w * (1f - p2), h * (0.86f - 0.74f * p2)), strokeWidth = 3.2f, cap = StrokeCap.Round, blendMode = BlendMode.Plus)
                 }
             }
 
             ProfileFlexTheme.THUNDER_STRIKE -> {
                 // 3 tia sét gãy khúc đánh mạnh xuống thẻ kèm chớp điện!
-                listOf(w * 0.14f, w * 0.52f, w * 0.88f).forEachIndexed { idx, bx ->
+                listOf(w * 0.16f, w * 0.38f, w * 0.74f).forEachIndexed { idx, bx ->
                     val sign = if (idx % 2 == 0) 1f else -1f
                     val bolt = Path().apply {
                         moveTo(bx, 0f)
-                        lineTo(bx + sign * 20f, h * 0.28f)
-                        lineTo(bx - sign * 14f, h * 0.56f)
-                        lineTo(bx + sign * 18f, h)
+                        lineTo(bx + sign * 24f, h * 0.26f)
+                        lineTo(bx - sign * 16f, h * 0.54f)
+                        lineTo(bx + sign * 22f, h)
                     }
-                    drawPath(bolt, color = (if (idx == 1) accent else accent2).copy(alpha = bell * 0.88f), style = Stroke(width = 6f, cap = StrokeCap.Round))
-                    drawPath(bolt, color = Color.White.copy(alpha = bell), style = Stroke(width = 2.2f, cap = StrokeCap.Round))
+                    drawPath(bolt, color = (if (idx == 1) accent else accent2).copy(alpha = bell * 0.92f), style = Stroke(width = 7f, cap = StrokeCap.Round), blendMode = BlendMode.Plus)
+                    drawPath(bolt, color = Color.White.copy(alpha = bell), style = Stroke(width = 2.6f, cap = StrokeCap.Round), blendMode = BlendMode.Plus)
                 }
             }
 
             ProfileFlexTheme.INFERNO_BURST -> {
-                // Sóng lửa dung nham bùng lên từ đáy thẻ + 14 tàn lửa phóng mạnh!
+                // Sóng lửa dung nham bùng lên từ đáy thẻ + 30 tàn lửa nổ tung!
                 drawRect(
                     brush = Brush.verticalGradient(
-                        colors = listOf(Color.Transparent, accent.copy(alpha = fade * 0.55f), accent2.copy(alpha = fade * 0.42f)),
-                        startY = h * (1f - b * 1.1f).coerceIn(0f, 1f),
+                        colors = listOf(Color.Transparent, accent.copy(alpha = fade * 0.68f), accent2.copy(alpha = fade * 0.78f)),
+                        startY = h * (1f - b * 1.35f).coerceIn(0f, 1f),
                         endY = h,
-                    )
+                    ),
+                    blendMode = BlendMode.Plus,
                 )
-                for (i in 0 until 14) {
-                    val ang = (-150.0 + i * (120.0 / 13.0)) * PI / 180.0
-                    val dist = maxOf(w, h) * (0.12f + 0.78f * b) * (0.7f + (i % 3) * 0.18f)
-                    val px = w * 0.5f + (dist * cos(ang)).toFloat()
-                    val py = h * 0.88f + (dist * sin(ang)).toFloat()
-                    drawCircle(color = (if (i % 2 == 0) accent else accent2).copy(alpha = fade * 0.95f), radius = (3.5f + (i % 3) * 1.8f) * fade, center = Offset(px, py))
+                for (i in 0 until 30) {
+                    val ang = (-165.0 + i * (150.0 / 29.0)) * PI / 180.0
+                    val dist = maxOf(w, h) * (0.08f + 0.92f * b) * (0.65f + (i % 3) * 0.2f)
+                    val px = w * 0.35f + (dist * cos(ang)).toFloat()
+                    val py = h * 0.92f + (dist * sin(ang)).toFloat()
+                    drawCircle(color = (if (i % 2 == 0) Color(0xFFFFF3B0) else accent).copy(alpha = fade), radius = (4f + (i % 3) * 2f) * fade, center = Offset(px, py), blendMode = BlendMode.Plus)
                 }
             }
 
             ProfileFlexTheme.COSMIC_WARP -> {
-                // Vòng cổng không gian mở rộng + 12 tia ánh sáng tốc độ warp tỏa từ tâm!
-                drawCircle(color = accent.copy(alpha = fade * 0.75f), radius = shockR * 0.72f, center = Offset(w * 0.5f, h * 0.45f), style = Stroke(width = 3.2f))
-                for (i in 0 until 12) {
-                    val rad = (i * 30.0 + b * 45.0) * PI / 180.0
-                    val r0 = maxOf(w, h) * (0.08f + 0.25f * b)
-                    val r1 = maxOf(w, h) * (0.28f + 0.75f * b)
+                // Vòng cổng không gian mở rộng + 16 tia sao xoáy linh hồn!
+                drawCircle(color = accent.copy(alpha = fade * 0.8f), radius = shockR * 0.72f, center = Offset(w * 0.26f, h * 0.48f), style = Stroke(width = 3.5f), blendMode = BlendMode.Plus)
+                for (i in 0 until 16) {
+                    val rad = (i * 22.5 + b * 140.0) * PI / 180.0
+                    val r0 = maxOf(w, h) * (0.06f + 0.22f * b)
+                    val r1 = maxOf(w, h) * (0.24f + 0.68f * b)
                     drawLine(
-                        color = (if (i % 2 == 0) accent else accent2).copy(alpha = bell * 0.85f),
-                        start = Offset(w * 0.5f + (r0 * cos(rad)).toFloat(), h * 0.45f + (r0 * sin(rad)).toFloat()),
-                        end = Offset(w * 0.5f + (r1 * cos(rad)).toFloat(), h * 0.45f + (r1 * sin(rad)).toFloat()),
-                        strokeWidth = 2.8f,
+                        color = (if (i % 2 == 0) accent else accent2).copy(alpha = bell * 0.88f),
+                        start = Offset(w * 0.26f + (r0 * cos(rad)).toFloat(), h * 0.48f + (r0 * sin(rad)).toFloat()),
+                        end = Offset(w * 0.26f + (r1 * cos(rad)).toFloat(), h * 0.48f + (r1 * sin(rad)).toFloat()),
+                        strokeWidth = 3f,
                         cap = StrokeCap.Round,
+                        blendMode = BlendMode.Plus,
                     )
                 }
             }
 
             ProfileFlexTheme.CELESTIAL_BLOOM -> {
-                // Dải ánh sáng lụa quét chéo toàn thẻ + 12 ngôi sao nở bung chúc mừng!
-                val sweepX = -w * 0.30f + b * w * 1.65f
+                // Cột ánh sáng thiên giới + lụa sáng quét chéo + 18 ngôi sao bung nở!
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(Color.Transparent, accent.copy(alpha = bell * 0.52f), Color.Transparent),
+                        startX = w * 0.08f,
+                        endX = w * 0.46f,
+                    ),
+                    blendMode = BlendMode.Plus,
+                )
+                val sweepX = -w * 0.25f + b * w * 1.55f
                 drawLine(
                     brush = Brush.horizontalGradient(
-                        colors = listOf(Color.Transparent, Color.White.copy(alpha = fade * 0.45f), accent.copy(alpha = fade * 0.35f), Color.Transparent),
-                        startX = sweepX - w * 0.20f,
-                        endX = sweepX + w * 0.20f,
+                        colors = listOf(Color.Transparent, Color.White.copy(alpha = fade * 0.62f), accent.copy(alpha = fade * 0.45f), Color.Transparent),
+                        startX = sweepX - w * 0.18f,
+                        endX = sweepX + w * 0.18f,
                     ),
-                    start = Offset(sweepX - 36f, 0f),
-                    end = Offset(sweepX + 36f, h),
-                    strokeWidth = w * 0.24f,
+                    start = Offset(sweepX - 38f, 0f),
+                    end = Offset(sweepX + 38f, h),
+                    strokeWidth = w * 0.22f,
+                    blendMode = BlendMode.Plus,
                 )
-                for (i in 0 until 12) {
-                    val rad = (i * 30.0) * PI / 180.0
-                    val dist = maxOf(w, h) * (0.12f + 0.58f * b) * (0.75f + (i % 3) * 0.14f)
-                    val sx = w * 0.5f + (dist * cos(rad)).toFloat()
-                    val sy = h * 0.45f + (dist * sin(rad)).toFloat()
-                    drawFourPointStar(sx, sy, (7f + (i % 3) * 2.5f) * bell, (if (i % 2 == 0) accent else Color.White).copy(alpha = bell))
+                for (i in 0 until 18) {
+                    val rad = (i * 20.0) * PI / 180.0
+                    val dist = maxOf(w, h) * (0.10f + 0.62f * b) * (0.75f + (i % 3) * 0.14f)
+                    val sx = w * 0.26f + (dist * cos(rad)).toFloat()
+                    val sy = h * 0.48f + (dist * sin(rad)).toFloat()
+                    drawFourPointStar(sx, sy, (8f + (i % 3) * 2.5f) * bell, (if (i % 2 == 0) accent else Color.White).copy(alpha = bell))
                 }
             }
 
@@ -2366,10 +2406,14 @@ fun PublicProfileDialog(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Hero Banner VIP kiểu thẻ thành viên có hào quang + Hiệu ứng Thẻ Discord VFX
+            // Hero Banner VIP kiểu thẻ thành viên có hào quang + Hiệu ứng Thẻ Discord VFX + Flex Impact Shake
+            val pubFlexTheme = remember(showcase.avatarFrame, showcase.profileCardEffect) {
+                resolveProfileFlexTheme(showcase.avatarFrame, showcase.profileCardEffect)
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .flexImpactShake(if (pubFlexTheme != ProfileFlexTheme.NONE) "${showcase.userId}:${showcase.avatarFrame}:${showcase.profileCardEffect}" else null)
                     .clip(RoundedCornerShape(22.dp))
                     .background(
                         Brush.radialGradient(
@@ -3335,9 +3379,13 @@ fun ProfileScreen(
             val isSupremeEquipped = profile.avatarFrame == AvatarFrame.ETERNAL_SOVEREIGN
             val session = cloud.session
 
+            val heroFlexTheme = remember(profile.avatarFrame, profile.profileCardEffect) {
+                resolveProfileFlexTheme(profile.avatarFrame, profile.profileCardEffect)
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .flexImpactShake(if (heroFlexTheme != ProfileFlexTheme.NONE) "${profile.avatarFrame}:${profile.profileCardEffect}" else null)
                     .clip(RoundedCornerShape(24.dp))
                     .background(Brush.radialGradient(colors = listOf(cardTint, Color(0xFF0A0D14)), radius = 640f))
                     .border(
