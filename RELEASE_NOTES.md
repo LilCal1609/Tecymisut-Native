@@ -1,3 +1,7 @@
+### Có gì mới ở bản v1.2.36
+
+- **Khử sạch 100% viền đen xung quanh tán hoa anh đào (`card_vfx_sakura_tree.webp`)**: Tách lại nền từ ảnh gốc độ phân giải cao với thuật toán khử quầng tối + làm sạch viền alpha, giữ nguyên thân cây gỗ và cánh hoa sắc nét không còn mảng đen xung quanh trên mọi màu nền thẻ (Android & Windows/Web).
+
 ### Có gì mới ở bản v1.2.35
 
 - **Sửa triệt để lỗi VFX AAA bị mờ nhạt & nhỏ trên cả Android và Windows PC**:
