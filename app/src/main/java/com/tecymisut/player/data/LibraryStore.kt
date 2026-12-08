@@ -342,6 +342,101 @@ class LibraryStore(private val context: Context) {
         commit(cur.copy(profile = cur.profile.copy(economy = eco.copy(notifiedTitleIds = eco.notifiedTitleIds + titleIds))))
     }
 
+    /** Quyền Admin (xác thực SHA-256 email chủ sở hữu): mở khóa toàn bộ mỹ phẩm, danh hiệu & nạp Gem. */
+    fun adminUnlockAll(sessionEmail: String?): Boolean {
+        if (!com.tecymisut.player.ui.AdminAccess.isAdminEmail(sessionEmail)) return false
+        val cur = _state.value
+        val eco = cur.profile.economy
+        val now = System.currentTimeMillis()
+        val allFrames = AvatarFrame.entries.filter { it != AvatarFrame.NONE }.map { it.name }.toSet()
+        val allCards = ProfileCardEffect.entries.filter { it != ProfileCardEffect.NONE }.map { it.name }.toSet()
+        val allNames = NameEffect.entries.filter { it != NameEffect.DEFAULT }.map { it.name }.toSet()
+        val allFonts = NameFont.entries.filter { it != NameFont.DEFAULT }.map { it.name }.toSet()
+        val allTitles = ProfileTitle.entries.map { it.id }.toSet()
+        commit(
+            cur.copy(
+                profile = cur.profile.copy(
+                    profileUpdatedAtMs = now,
+                    economy = eco.copy(
+                        gems = maxOf(eco.gems, 999_999),
+                        ownedFrames = eco.ownedFrames + allFrames,
+                        ownedCardEffects = eco.ownedCardEffects + allCards,
+                        ownedNameEffects = eco.ownedNameEffects + allNames,
+                        ownedNameFonts = eco.ownedNameFonts + allFonts,
+                        claimedTitleIds = eco.claimedTitleIds + allTitles,
+                        notifiedTitleIds = eco.notifiedTitleIds + allTitles,
+                        updatedAtMs = now,
+                    ),
+                )
+            ),
+            urgent = true,
+        )
+        return true
+    }
+
+    fun adminUnlockCategory(sessionEmail: String?, category: String): Boolean {
+        if (!com.tecymisut.player.ui.AdminAccess.isAdminEmail(sessionEmail)) return false
+        val cur = _state.value
+        val eco = cur.profile.economy
+        val now = System.currentTimeMillis()
+        val nextEco = when (category) {
+            "frames" -> eco.copy(ownedFrames = eco.ownedFrames + AvatarFrame.entries.filter { it != AvatarFrame.NONE }.map { it.name }, updatedAtMs = now)
+            "cards" -> eco.copy(ownedCardEffects = eco.ownedCardEffects + ProfileCardEffect.entries.filter { it != ProfileCardEffect.NONE }.map { it.name }, updatedAtMs = now)
+            "names" -> eco.copy(ownedNameEffects = eco.ownedNameEffects + NameEffect.entries.filter { it != NameEffect.DEFAULT }.map { it.name }, updatedAtMs = now)
+            "fonts" -> eco.copy(ownedNameFonts = eco.ownedNameFonts + NameFont.entries.filter { it != NameFont.DEFAULT }.map { it.name }, updatedAtMs = now)
+            "titles" -> {
+                val ids = ProfileTitle.entries.map { it.id }.toSet()
+                eco.copy(claimedTitleIds = eco.claimedTitleIds + ids, notifiedTitleIds = eco.notifiedTitleIds + ids, updatedAtMs = now)
+            }
+            else -> return false
+        }
+        commit(cur.copy(profile = cur.profile.copy(profileUpdatedAtMs = now, economy = nextEco)), urgent = true)
+        return true
+    }
+
+    fun adminAddGems(sessionEmail: String?, amount: Int): Boolean {
+        if (!com.tecymisut.player.ui.AdminAccess.isAdminEmail(sessionEmail) || amount <= 0) return false
+        val cur = _state.value
+        val eco = cur.profile.economy
+        val now = System.currentTimeMillis()
+        val nextGems = (eco.gems.toLong() + amount.toLong()).coerceAtMost(9_999_999L).toInt()
+        commit(cur.copy(profile = cur.profile.copy(economy = eco.copy(gems = nextGems, updatedAtMs = now))), urgent = true)
+        return true
+    }
+
+    fun adminQuickEquip(
+        sessionEmail: String?,
+        frame: AvatarFrame,
+        card: ProfileCardEffect,
+        nameEffect: NameEffect,
+        titleId: String?,
+    ): Boolean {
+        if (!com.tecymisut.player.ui.AdminAccess.isAdminEmail(sessionEmail)) return false
+        val cur = _state.value
+        val eco = cur.profile.economy
+        val now = System.currentTimeMillis()
+        commit(
+            cur.copy(
+                profile = cur.profile.copy(
+                    avatarFrame = frame,
+                    profileCardEffect = card,
+                    nameEffect = nameEffect,
+                    selectedTitleId = titleId,
+                    profileUpdatedAtMs = now,
+                    economy = eco.copy(
+                        ownedFrames = eco.ownedFrames + frame.name,
+                        ownedCardEffects = eco.ownedCardEffects + card.name,
+                        ownedNameEffects = eco.ownedNameEffects + nameEffect.name,
+                        claimedTitleIds = if (titleId != null) eco.claimedTitleIds + titleId else eco.claimedTitleIds,
+                        updatedAtMs = now,
+                    ),
+                )
+            ),
+            urgent = true,
+        )
+        return true
+    }
+
     fun purchaseFrame(frame: AvatarFrame): Result<Unit> {
         val cur = _state.value
         val eco = cur.profile.economy

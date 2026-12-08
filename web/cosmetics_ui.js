@@ -12,6 +12,69 @@ import { AAA_RIGGED_FRAMES, AAA_BADGE_FRAMES, AAA_CARD_EFFECTS } from './vfx_aaa
 
 const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+// ---- SHA-256 Admin Access Gate (owner email hash only — never stores plaintext email in repo) ----
+const ADMIN_SALT = 'tecy-admin-v1:';
+const ADMIN_EMAIL_HASH = '54a02f0135d0a69af9865e77c3c9eac2949e5da0973e90d43b5cf62b19236f49';
+const SHA256_K = [
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+];
+
+function sha256HexSync(str) {
+  const bytes = new TextEncoder().encode(str);
+  const bitLen = bytes.length * 8;
+  const paddedLen = Math.ceil((bytes.length + 9) / 64) * 64;
+  const buf = new Uint8Array(paddedLen);
+  buf.set(bytes);
+  buf[bytes.length] = 0x80;
+  const view = new DataView(buf.buffer);
+  view.setUint32(paddedLen - 8, Math.floor(bitLen / 0x100000000), false);
+  view.setUint32(paddedLen - 4, bitLen >>> 0, false);
+
+  let h0 = 0x6a09e667, h1 = 0xbb67ae85, h2 = 0x3c6ef372, h3 = 0xa54ff53a;
+  let h4 = 0x510e527f, h5 = 0x9b05688c, h6 = 0x1f83d9ab, h7 = 0x5be0cd19;
+  const w = new Uint32Array(64);
+  const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+
+  for (let off = 0; off < paddedLen; off += 64) {
+    for (let i = 0; i < 16; i++) w[i] = view.getUint32(off + i * 4, false);
+    for (let i = 16; i < 64; i++) {
+      const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+      const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+    let a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7;
+    for (let i = 0; i < 64; i++) {
+      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+      const ch = (e & f) ^ (~e & g);
+      const t1 = (h + S1 + ch + SHA256_K[i] + w[i]) >>> 0;
+      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const t2 = (S0 + maj) >>> 0;
+      h = g; g = f; f = e; e = (d + t1) >>> 0;
+      d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0;
+    h4 = (h4 + e) >>> 0; h5 = (h5 + f) >>> 0; h6 = (h6 + g) >>> 0; h7 = (h7 + h) >>> 0;
+  }
+  return [h0, h1, h2, h3, h4, h5, h6, h7].map((x) => x.toString(16).padStart(8, '0')).join('');
+}
+
+export function isAdminEmail(email) {
+  if (!email || typeof email !== 'string') return false;
+  const actual = sha256HexSync(ADMIN_SALT + email.trim().toLowerCase());
+  if (actual.length !== ADMIN_EMAIL_HASH.length) return false;
+  let diff = 0;
+  for (let i = 0; i < actual.length; i++) diff |= actual.charCodeAt(i) ^ ADMIN_EMAIL_HASH.charCodeAt(i);
+  return diff === 0;
+}
+
 export function trOf(lang, vi, en) {
   return lang === 'EN' ? en : vi;
 }
@@ -191,6 +254,7 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
           <div class="track-sub">${esc(friendCodeOf(authState.session?.userId))}</div>
         </div>
         <div class="row">
+          ${isAdminEmail(authState.session?.email) ? `<button class="pill-btn sm" id="prof-open-admin" style="background:rgba(255,213,79,0.20);border-color:rgba(255,213,79,0.72);color:#ffe57f;font-weight:900">ADMIN</button>` : ''}
           <button class="gem-pill" id="prof-open-store" title="${t('Mở Cửa hàng Gem', 'Open Gem Shop')}">${tecyIcon('gem', 15)} <span>${Number(eco.gems || 0).toLocaleString()}</span></button>
           <button class="pill-btn sm" id="prof-toggle-settings">${ico('sliders', 15)}<span>${ui.settingsOpen ? t('Đóng cài đặt', 'Close Settings') : t('Cài đặt', 'Settings')}</span></button>
         </div>
@@ -339,7 +403,7 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
           <div class="card">
             <div class="row between" style="margin-bottom:8px">
               <div style="font-weight:800">${t('Cập nhật Windows & Bảo mật', 'Windows Update & Backup')}</div>
-              <span class="badge">${ui.myBuildNum && ui.myBuildNum !== 999 ? `build-${ui.myBuildNum}` : 'v1.2.37'}</span>
+              <span class="badge">${ui.myBuildNum && ui.myBuildNum !== 999 ? `build-${ui.myBuildNum}` : 'v1.2.38'}</span>
             </div>
             <div class="track-sub" style="margin-bottom:10px">${esc(ui.updateMsg || (ui.desktopUpdate ? `Có bản mới ${ui.desktopUpdate.tag} (${ui.desktopUpdate.sizeMb} MB)` : t('Chung dữ liệu Google & Supabase với Android.', 'Synced with Android via Google & Supabase.')))}</div>
             <div class="row wrap">
@@ -1114,6 +1178,56 @@ export function renderPublicProfileModal({ ui, authState, lang = 'VI' }) {
             <button class="pill-btn primary" style="flex:1" id="pub-open-chat">${tecyIcon('chat', 15)} ${t('Chat nhạc', 'Music Chat')}</button>
             ${!isFriend ? `<button class="pill-btn" style="flex:1" id="pub-add-friend">+ ${t('Kết bạn', 'Add Friend')}</button>` : ''}
           </div>` : ''}
+      </div>
+    </div>
+  `;
+}
+
+// ---- 14. Owner-Only Admin Panel Modal (SHA-256 Email Gated) ----
+export function renderAdminModal({ library, authState }) {
+  if (!isAdminEmail(authState.session?.email)) return '';
+  const eco = library.profile?.economy || {};
+  return `
+    <div class="modal-backdrop" id="admin-backdrop">
+      <div class="modal-card" style="max-width:520px;border-color:rgba(255,213,79,0.58)">
+        <div class="row between" style="margin-bottom:12px">
+          <div>
+            <div style="font-size:16px;font-weight:900;color:#ffe57f;letter-spacing:0.6px">TECYMISUT ADMIN PANEL</div>
+            <div class="track-sub" style="font-size:11.5px">Quyền Chủ Sở Hữu · Đồng bộ Cloud Android & PC</div>
+          </div>
+          <button class="icon-btn" id="admin-close" aria-label="Close">✕</button>
+        </div>
+        <div class="card" style="padding:10px 12px;margin-bottom:12px;font-size:12px;line-height:1.55;color:#e2e8f0">
+          Khung: <strong>${(eco.ownedFrames || []).length}/${AVATAR_FRAMES.length}</strong> ·
+          Thẻ: <strong>${(eco.ownedCardEffects || []).length}/${CARD_EFFECTS.length - 1}</strong> ·
+          Tên: <strong>${(eco.ownedNameEffects || []).length}/${NAME_EFFECTS.length}</strong> ·
+          Phông: <strong>${(eco.ownedNameFonts || []).length}/${NAME_FONTS.length}</strong> ·
+          Danh hiệu: <strong>${(eco.claimedTitleIds || []).length}/${PROFILE_TITLES.length}</strong> ·
+          Gem: <strong style="color:#ffd54f">${Number(eco.gems || 0).toLocaleString()}</strong>
+        </div>
+        <button class="pill-btn" id="admin-unlock-all" style="width:100%;justify-content:center;padding:12px;margin-bottom:12px;background:#ffd54f;color:#1a1000;border-color:transparent;font-weight:900">
+          MỞ KHÓA TẤT CẢ (52 Khung · 32 Thẻ · 87 DH + 999K Gem)
+        </button>
+        <div style="font-weight:800;font-size:12.5px;margin-bottom:8px">Mở nhanh từng mục & Nạp Gem</div>
+        <div class="row wrap" style="gap:7px;margin-bottom:12px">
+          <button class="pill-btn sm" data-admin-cat="frames">52 Khung AVT</button>
+          <button class="pill-btn sm" data-admin-cat="cards">32 Thẻ VFX</button>
+          <button class="pill-btn sm" data-admin-cat="names">15 Tên VFX</button>
+          <button class="pill-btn sm" data-admin-cat="fonts">8 Phông chữ</button>
+          <button class="pill-btn sm" data-admin-cat="titles">87 Danh hiệu</button>
+          <button class="pill-btn sm" data-admin-gems="100000">+100.000 Gem</button>
+          <button class="pill-btn sm" data-admin-gems="999999">+999.999 Gem</button>
+        </div>
+        <div style="font-weight:800;font-size:12.5px;margin-bottom:8px">Đeo nhanh Bộ VIP Test Ngay</div>
+        <div class="row wrap" style="gap:7px;margin-bottom:14px">
+          <button class="pill-btn sm" data-admin-equip="ETERNAL_SOVEREIGN:CARD_ECLIPSE_CORONA:PRISMATIC_GOD_NAME:eternal_sovereign">10.000h Tối Thượng</button>
+          <button class="pill-btn sm" data-admin-equip="ABYSSAL_DEMON:CARD_INFERNO_EMBERS:INFERNO_FLAME_NAME:immortal">Combo Hắc Long</button>
+          <button class="pill-btn sm" data-admin-equip="SAKURA_SHRINE:CARD_SAKURA_STORM:SAKURA_BLOOM_NAME:legend">Combo Anh Đào</button>
+          <button class="pill-btn sm" data-admin-equip="THUNDER_GOD:CARD_THUNDER_STORM:THUNDER_SPARK_NAME:night_owl">Combo Lôi Thần</button>
+        </div>
+        <button class="pill-btn primary" id="admin-sync-now" style="width:100%;justify-content:center;padding:10px">
+          Đồng bộ lên Cloud (Android nhận ngay)
+        </button>
       </div>
     </div>
   `;

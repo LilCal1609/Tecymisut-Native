@@ -1,3 +1,9 @@
+### Có gì mới ở bản v1.2.38
+
+- **Panel Admin Chủ Sở Hữu (khóa cứng bằng mã băm SHA-256 theo email Google, ẩn hoàn toàn với người dùng thường)**:
+  - Chỉ hiển thị nút **`ADMIN`** ở thanh đầu tab Hồ sơ (Android & Windows/Web) khi đăng nhập đúng tài khoản Google chủ sở hữu.
+  - Hỗ trợ **Mở khóa TẤT CẢ 1 chạm** (52 Khung AVT kể cả 10.000h Tối Thượng · 32 Hiệu ứng Thẻ · 15 Hiệu ứng Tên · 8 Phông chữ · 87 Danh hiệu + 999.999 Gem), mở lẻ theo nhóm, đeo nhanh bộ VIP và tự đồng bộ ngay lên Supabase Cloud giữa Android & PC.
+
 ### Có gì mới ở bản v1.2.37
 
 - **Hoàn thiện 100% Remake AAA cho TOÀN BỘ 45/45 Khung AVT Nghệ Thuật & 31/31 Hiệu Ứng Thẻ Profile (Android & Windows/Web)**:

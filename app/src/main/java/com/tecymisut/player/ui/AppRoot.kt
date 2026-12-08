@@ -383,6 +383,7 @@ fun AppRoot(
     var customizeInitialTab by rememberSaveable { mutableIntStateOf(0) }
     var questsOpen by rememberSaveable { mutableStateOf(false) }
     var storeOpen by rememberSaveable { mutableStateOf(false) }
+    var adminPanelOpen by rememberSaveable { mutableStateOf(false) }
     var pendingChatFriend by remember { mutableStateOf<FriendEntry?>(null) }
     var audioLabOpen by rememberSaveable { mutableStateOf(false) }
     var artistPageName by rememberSaveable { mutableStateOf<String?>(null) }
@@ -786,6 +787,43 @@ fun AppRoot(
         LocalAppLanguage provides library.profile.language,
         LocalQuickPlaylist provides quickPlaylistController,
     ) {
+        if (adminPanelOpen && AdminAccess.isAdminEmail(cloud.session?.email)) {
+            val adminEmail = cloud.session?.email
+            AdminPanelDialog(
+                library = library,
+                onUnlockAll = {
+                    if (libraryStore.adminUnlockAll(adminEmail)) {
+                        supabaseSync.syncNow()
+                        Toast.makeText(appCtx, "Admin: Đã mở khóa TẤT CẢ (52 khung · 32 thẻ · 87 DH + 999K Gem)!", Toast.LENGTH_LONG).show()
+                    }
+                },
+                onUnlockCategory = { cat ->
+                    if (libraryStore.adminUnlockCategory(adminEmail, cat)) {
+                        supabaseSync.syncNow()
+                        Toast.makeText(appCtx, "Admin: Đã mở khóa mục $cat & đồng bộ Cloud!", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onAddGems = { amount ->
+                    if (libraryStore.adminAddGems(adminEmail, amount)) {
+                        supabaseSync.syncNow()
+                        Toast.makeText(appCtx, "Admin: +$amount Gem!", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onQuickEquip = { fr, ce, ne, tid ->
+                    if (libraryStore.adminQuickEquip(adminEmail, fr, ce, ne, tid)) {
+                        supabaseSync.syncNow()
+                        adminPanelOpen = false
+                        Toast.makeText(appCtx, "Admin: Đã trang bị ngay bộ VIP!", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onSyncNow = {
+                    supabaseSync.syncNow()
+                    Toast.makeText(appCtx, "Đang đồng bộ lên Cloud...", Toast.LENGTH_SHORT).show()
+                },
+                onDismiss = { adminPanelOpen = false },
+            )
+        }
+
         // Hộp thoại đăng nhập YouTube Music để ghi Lịch sử & Thời gian nghe vào tài khoản YouTube
         if (showYouTubeLogin) {
             YouTubeLoginDialog(
@@ -1126,6 +1164,7 @@ fun AppRoot(
                         onSignInGoogle = onSignInGoogle,
                         onSyncNow = { supabaseSync.syncNow() },
                         onSignOut = { supabaseSync.signOut(globalAllDevices = false) },
+                        onOpenAdmin = { if (AdminAccess.isAdminEmail(cloud.session?.email)) adminPanelOpen = true },
                         bottomInset = effectiveBottomInset,
                     )
                 }

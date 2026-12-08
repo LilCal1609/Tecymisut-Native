@@ -5,6 +5,7 @@
 // Bạn bè & Chat nhạc, Bảng xếp hạng, Nhạc cộng đồng & Kho Beat.
 
 import {
+  AVATAR_FRAMES, CARD_EFFECTS, NAME_EFFECTS, NAME_FONTS, PROFILE_TITLES,
   FRAME_BY_ID, CARD_EFFECT_BY_ID, NAME_EFFECT_BY_ID, NAME_FONT_BY_ID, COSMETIC_COMBOS, TITLE_BY_ID,
   comboEffectivePrice, comboIsOwned, dayKeyOf, isoWeekKeyOf, evaluateUnlockedTitleIds,
 } from './cosmetics.js';
@@ -19,7 +20,7 @@ import {
 import {
   renderFramedAvatar, renderStyledName, renderProfileTab, renderShopTab,
   renderCustomizeTab, renderQuestsTab, renderFriendsTab, renderLeaderboardTab,
-  renderCommunityTab, renderPublicProfileModal, trOf,
+  renderCommunityTab, renderPublicProfileModal, renderAdminModal, isAdminEmail, trOf,
 } from './cosmetics_ui.js';
 import { fetchSmartLyrics, activeLineIndex } from './lyrics.js';
 import { tecyIcon } from './icons.js';
@@ -189,6 +190,7 @@ const ui = {
   toast: '',
   // v1.2.31 Profile, Cosmetics, Shop, Social & Live Presence UI state
   settingsOpen: false,
+  adminModalOpen: false,
   flexNonce: 1,
   pubFlexNonce: 1,
   shopTab: 'combos',
@@ -2346,7 +2348,7 @@ function render() {
           <div class="brand-logo"><img src="./icon.png" alt="Tecymisut" /></div>
           <div>
             <div style="font-weight:800;font-size:15.5px;letter-spacing:0.04em">TECYMISUT</div>
-            <div style="font-size:11px;color:var(--accent);font-weight:700">v1.2.37 Desktop</div>
+            <div style="font-size:11px;color:var(--accent);font-weight:700">v1.2.38 Desktop</div>
           </div>
         </div>
         ${navItems.map(([k, ic, lb]) => `
@@ -2419,6 +2421,7 @@ function render() {
     ${ui.queueOpen ? renderQueueDrawer() : ''}
     ${ui.exportModalOpen && player.track ? renderExportStudioModal() : ''}
     ${ui.viewingProfile ? renderPublicProfileModal({ ui, authState, lang }) : ''}
+    ${ui.adminModalOpen && isAdminEmail(authState.session?.email) ? renderAdminModal({ library, authState }) : ''}
     ${ui.exportRecording ? `
       <button class="rec-pill" id="rec-stop-btn" title="Bấm để dừng sớm và lưu ngay">
         <span class="rec-dot"></span>
@@ -3262,6 +3265,79 @@ function bindCosmeticsAndSocialEvents() {
   document.getElementById('cust-open-store')?.addEventListener('click', () => switchTab('shop'));
   document.getElementById('cust-replay-flex')?.addEventListener('click', () => { ui.flexNonce += 1; render(); });
   document.getElementById('shop-reset-pv')?.addEventListener('click', () => { ui.shopPreview = null; render(); });
+
+  // Owner-Only Admin Panel (SHA-256 email gated both at render & execution boundary)
+  document.getElementById('prof-open-admin')?.addEventListener('click', () => {
+    if (!isAdminEmail(authState.session?.email)) return;
+    ui.adminModalOpen = true;
+    render();
+  });
+  document.getElementById('admin-close')?.addEventListener('click', () => { ui.adminModalOpen = false; render(); });
+  document.getElementById('admin-backdrop')?.addEventListener('click', (e) => {
+    if (e.target.id === 'admin-backdrop') { ui.adminModalOpen = false; render(); }
+  });
+  document.getElementById('admin-unlock-all')?.addEventListener('click', () => {
+    if (!isAdminEmail(authState.session?.email)) return;
+    eco.gems = Math.max(Number(eco.gems || 0), 999999);
+    eco.ownedFrames = [...new Set([...(eco.ownedFrames || []), ...AVATAR_FRAMES.filter((f) => f.id !== 'NONE').map((f) => f.id)])];
+    eco.ownedCardEffects = [...new Set([...(eco.ownedCardEffects || []), ...CARD_EFFECTS.filter((c) => c.id !== 'NONE').map((c) => c.id)])];
+    eco.ownedNameEffects = [...new Set([...(eco.ownedNameEffects || []), ...NAME_EFFECTS.filter((n) => n.id !== 'DEFAULT').map((n) => n.id)])];
+    eco.ownedNameFonts = [...new Set([...(eco.ownedNameFonts || []), ...NAME_FONTS.filter((f) => f.id !== 'DEFAULT').map((f) => f.id)])];
+    eco.claimedTitleIds = [...new Set([...(eco.claimedTitleIds || []), ...PROFILE_TITLES.map((t) => t.id)])];
+    eco.notifiedTitleIds = [...new Set([...(eco.notifiedTitleIds || []), ...PROFILE_TITLES.map((t) => t.id)])];
+    showToast('Admin: Đã mở khóa TẤT CẢ (52 khung · 32 thẻ · 87 DH + 999K Gem)!');
+    touchEco();
+  });
+  document.querySelectorAll('[data-admin-cat]').forEach((b) => {
+    b.onclick = () => {
+      if (!isAdminEmail(authState.session?.email)) return;
+      const cat = b.dataset.adminCat;
+      if (cat === 'frames') eco.ownedFrames = [...new Set([...(eco.ownedFrames || []), ...AVATAR_FRAMES.filter((f) => f.id !== 'NONE').map((f) => f.id)])];
+      else if (cat === 'cards') eco.ownedCardEffects = [...new Set([...(eco.ownedCardEffects || []), ...CARD_EFFECTS.filter((c) => c.id !== 'NONE').map((c) => c.id)])];
+      else if (cat === 'names') eco.ownedNameEffects = [...new Set([...(eco.ownedNameEffects || []), ...NAME_EFFECTS.filter((n) => n.id !== 'DEFAULT').map((n) => n.id)])];
+      else if (cat === 'fonts') eco.ownedNameFonts = [...new Set([...(eco.ownedNameFonts || []), ...NAME_FONTS.filter((f) => f.id !== 'DEFAULT').map((f) => f.id)])];
+      else if (cat === 'titles') {
+        const ids = PROFILE_TITLES.map((t) => t.id);
+        eco.claimedTitleIds = [...new Set([...(eco.claimedTitleIds || []), ...ids])];
+        eco.notifiedTitleIds = [...new Set([...(eco.notifiedTitleIds || []), ...ids])];
+      }
+      showToast(`Admin: Đã mở khóa mục ${cat}!`);
+      touchEco();
+    };
+  });
+  document.querySelectorAll('[data-admin-gems]').forEach((b) => {
+    b.onclick = () => {
+      if (!isAdminEmail(authState.session?.email)) return;
+      const amt = Number(b.dataset.adminGems || 0);
+      if (amt <= 0) return;
+      eco.gems = Math.min(9999999, Number(eco.gems || 0) + amt);
+      showToast(`Admin: +${amt.toLocaleString()} Gem!`);
+      touchEco();
+    };
+  });
+  document.querySelectorAll('[data-admin-equip]').forEach((b) => {
+    b.onclick = () => {
+      if (!isAdminEmail(authState.session?.email)) return;
+      const [fr, ce, ne, tid] = b.dataset.adminEquip.split(':');
+      eco.ownedFrames = [...new Set([...(eco.ownedFrames || []), fr])];
+      eco.ownedCardEffects = [...new Set([...(eco.ownedCardEffects || []), ce])];
+      eco.ownedNameEffects = [...new Set([...(eco.ownedNameEffects || []), ne])];
+      if (tid) eco.claimedTitleIds = [...new Set([...(eco.claimedTitleIds || []), tid])];
+      library.profile.avatarFrame = fr;
+      library.profile.profileCardEffect = ce;
+      library.profile.nameEffect = ne;
+      library.profile.selectedTitleId = tid || null;
+      ui.adminModalOpen = false;
+      ui.flexNonce += 1;
+      showToast('Admin: Đã trang bị ngay bộ VIP!');
+      touchEco();
+    };
+  });
+  document.getElementById('admin-sync-now')?.addEventListener('click', () => {
+    if (!isAdminEmail(authState.session?.email)) return;
+    pullAndSyncCloud();
+    showToast('Đang đồng bộ lên Cloud...');
+  });
 
   // Tabs inside Shop & Customize
   document.querySelectorAll('[data-shoptab]').forEach((b) => { b.onclick = () => { ui.shopTab = b.dataset.shoptab; render(); }; });

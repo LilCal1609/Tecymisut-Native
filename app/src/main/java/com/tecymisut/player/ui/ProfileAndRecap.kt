@@ -3305,6 +3305,7 @@ fun ProfileScreen(
     onSignInGoogle: () -> Unit,
     onSyncNow: () -> Unit,
     onSignOut: () -> Unit,
+    onOpenAdmin: () -> Unit = {},
     bottomInset: Dp = 16.dp,
 ) {
     val profile = library.profile
@@ -3356,6 +3357,20 @@ fun ProfileScreen(
                     fontWeight = FontWeight.Black,
                     modifier = Modifier.weight(1f),
                 )
+                if (AdminAccess.isAdminEmail(cloud.session?.email)) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(99.dp))
+                            .background(Color(0x33FFD54F))
+                            .border(1.dp, Color(0xAAFFD54F), RoundedCornerShape(99.dp))
+                            .clickable(onClick = onOpenAdmin)
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("ADMIN", color = Color(0xFFFFE57F), fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 0.7.sp, maxLines = 1, softWrap = false)
+                    }
+                    Spacer(Modifier.width(6.dp))
+                }
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(99.dp))

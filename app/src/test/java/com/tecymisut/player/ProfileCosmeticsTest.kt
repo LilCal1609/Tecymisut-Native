@@ -334,4 +334,17 @@ class ProfileCosmeticsTest {
         val totalAaaCards = ProfileCardEffect.entries.count { it.hasAaaCardVfx() }
         assertEquals(ProfileCardEffect.entries.size - 1, totalAaaCards)
     }
+
+    @Test
+    fun adminAccessAllowsOnlySaltedSha256OwnerEmail() {
+        assertFalse(com.tecymisut.player.ui.AdminAccess.isAdminEmail(null))
+        assertFalse(com.tecymisut.player.ui.AdminAccess.isAdminEmail(""))
+        assertFalse(com.tecymisut.player.ui.AdminAccess.isAdminEmail("stranger@gmail.com"))
+        assertFalse(com.tecymisut.player.ui.AdminAccess.isAdminEmail("admin@tecymisut.com"))
+        // Verify SHA-256 deterministic hashing & case-insensitive match without hardcoding raw email in test
+        val h1 = com.tecymisut.player.ui.AdminAccess.hashEmail("Test@Example.COM")
+        val h2 = com.tecymisut.player.ui.AdminAccess.hashEmail("  test@example.com  ")
+        assertEquals(64, h1.length)
+        assertEquals(h1, h2)
+    }
 }
