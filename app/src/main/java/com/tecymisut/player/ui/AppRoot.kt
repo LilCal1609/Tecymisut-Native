@@ -570,7 +570,13 @@ fun AppRoot(
                                 .padding(10.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Text("✨ Có gì mới:", color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                TecyIcon(TecyGlyph.SPARKLES, size = 14.dp)
+                                Text("Có gì mới:", color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                            }
                             Text(
                                 text = startupUpdate.releaseNotes
                                     .replace(Regex("(?m)^#+\\s*"), "")

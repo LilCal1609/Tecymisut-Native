@@ -7,6 +7,7 @@ import {
   evaluateUnlockedTitleIds, evaluateQuests,
 } from './cosmetics.js';
 import { friendCodeOf, isNowPlayingLive } from './social.js';
+import { tecyIcon } from './icons.js';
 
 const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -77,10 +78,10 @@ export function renderStyledName({ text, effectId = 'DEFAULT', fontId = 'DEFAULT
   const isGrad = colors.length > 1;
   const grad = isGrad ? `background-image:linear-gradient(90deg,${[...colors, colors[0]].join(',')});` : `color:${colors[0]};`;
   const glow = fx?.glow ? `filter:drop-shadow(0 0 8px ${fx.glow}99);` : '';
-  const vfxBadge = fx?.vfx && fx.vfx !== 'NONE'
-    ? ({ SPARKLE: '✦', FLAME: '🔥', THUNDER: '⚡', PETALS: '🌸', FROST: '❄️', PRISM: '✨' }[fx.vfx] || '')
+  const vfxGlyph = fx?.vfx && fx.vfx !== 'NONE'
+    ? ({ SPARKLE: 'sparkles', FLAME: 'flame', THUNDER: 'lightning', PETALS: 'sakura', FROST: 'snowflake', PRISM: 'card_vfx' }[fx.vfx] || '')
     : '';
-  return `<span class="styled-name ${isGrad ? 'grad' : ''} ${fx?.animated ? 'anim' : ''} ${extraClass}" style="font-size:${scaled}px;${fam}${grad}${glow}">${esc(text)}${vfxBadge ? ` <span class="name-vfx-glyph">${vfxBadge}</span>` : ''}</span>`;
+  return `<span class="styled-name ${isGrad ? 'grad' : ''} ${fx?.animated ? 'anim' : ''} ${extraClass}" style="font-size:${scaled}px;${fam}${grad}${glow}">${esc(text)}${vfxGlyph ? ` <span class="name-vfx-glyph">${tecyIcon(vfxGlyph, Math.max(12, Math.round(scaled * 0.62)))}</span>` : ''}</span>`;
 }
 
 // ---- 3. Title Badge ----
@@ -94,7 +95,7 @@ export function renderTitleBadge(titleId, lang = 'VI', compact = false, revealed
     ? trOf(lang, '??? · Bí Ẩn Tối Thượng', '??? · Supreme Mystery')
     : (lang === 'EN' ? t.badgeEn : t.badge);
   const cls = isSupreme ? 'title-badge supreme' : isMythic ? 'title-badge mythic' : 'title-badge';
-  return `<span class="${cls} ${compact ? 'compact' : ''}" style="--tc:${secretLocked ? '#C084FC' : t.color}"><span>${secretLocked ? '❓' : t.icon}</span><span>${esc(label)}</span></span>`;
+  return `<span class="${cls} ${compact ? 'compact' : ''}" style="--tc:${secretLocked ? '#C084FC' : t.color}">${tecyIcon(secretLocked ? 'mystery' : t.icon, compact ? 12 : 14)}<span>${esc(label)}</span></span>`;
 }
 
 // ---- 4. Card Effect Overlay (32 Effects) & 6-Style Profile Flex Overlay ----
@@ -138,7 +139,7 @@ export function renderFlexOverlay(frameId, cardEffectId, flexNonce = 0) {
 export function renderNowPlayingCard({ title, artist, thumbUrl, actionLabel, btnId = '', lang = 'VI' }) {
   return `
     <div class="np-live-card ${btnId ? 'clickable' : ''}" ${btnId ? `id="${btnId}"` : ''}>
-      <div class="np-art">${thumbUrl ? `<img src="${esc(thumbUrl)}" alt=""/>` : '🎵'}</div>
+      <div class="np-art">${thumbUrl ? `<img src="${esc(thumbUrl)}" alt=""/>` : tecyIcon('music_note', 20)}</div>
       <div class="grow" style="min-width:0">
         <div class="np-live-tag">
           <span class="np-dot"></span>
@@ -189,7 +190,7 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
           <div class="track-sub">${esc(friendCodeOf(authState.session?.userId))}</div>
         </div>
         <div class="row">
-          <button class="gem-pill" id="prof-open-store" title="${t('Mở Cửa hàng Gem', 'Open Gem Shop')}">💎 <span>${Number(eco.gems || 0).toLocaleString()}</span></button>
+          <button class="gem-pill" id="prof-open-store" title="${t('Mở Cửa hàng Gem', 'Open Gem Shop')}">${tecyIcon('gem', 15)} <span>${Number(eco.gems || 0).toLocaleString()}</span></button>
           <button class="pill-btn sm" id="prof-toggle-settings">${ico('sliders', 15)}<span>${ui.settingsOpen ? t('Đóng cài đặt', 'Close Settings') : t('Cài đặt', 'Settings')}</span></button>
         </div>
       </div>
@@ -228,8 +229,8 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
           }) : ''}
 
           <div class="prof-cta-row">
-            <button class="pill-btn" style="flex:1;justify-content:center;padding:11px" id="prof-open-cust">✨ ${t('Tùy chỉnh Hồ sơ', 'Customize Profile')}</button>
-            <button class="pill-btn primary" style="flex:1;justify-content:center;padding:11px" id="prof-open-store-2">🛍️ ${t('Cửa hàng', 'Shop')}</button>
+            <button class="pill-btn" style="flex:1;justify-content:center;padding:11px" id="prof-open-cust">${tecyIcon('sparkles', 16)} ${t('Tùy chỉnh Hồ sơ', 'Customize Profile')}</button>
+            <button class="pill-btn primary" style="flex:1;justify-content:center;padding:11px" id="prof-open-store-2">${tecyIcon('shop', 16)} ${t('Cửa hàng', 'Shop')}</button>
           </div>
         </div>
       </div>
@@ -247,7 +248,7 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
       ${ui.recapOpen ? `
         <div class="card" style="margin-bottom:14px">
           <div class="row between wrap" style="margin-bottom:10px">
-            <div style="font-weight:800;font-size:15px">📊 Recap · ${fmtTotalLang(recap.totalSec, lang)} (${recap.totalPlays} ${t('lượt', 'plays')})</div>
+            <div style="font-weight:800;font-size:15px;display:inline-flex;align-items:center;gap:6px">${tecyIcon('chart', 16)} Recap · ${fmtTotalLang(recap.totalSec, lang)} (${recap.totalPlays} ${t('lượt', 'plays')})</div>
             <div class="row">
               ${[['month', t('Tháng này', 'Month')], ['year', t('Năm nay', 'Year')], ['all', t('Tất cả', 'All')]].map(([k, l]) => `<button class="pill-btn sm ${ui.recapPeriod === k ? 'primary' : ''}" data-rp="${k}">${l}</button>`).join('')}
             </div>
@@ -263,23 +264,23 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
       <div class="hub-grid">
         <button class="hub-tile ${claimableQuests > 0 ? 'has-badge' : ''}" style="--ha:#1ed760" id="hub-quests">
           ${claimableQuests > 0 ? `<span class="hub-badge">+${claimableQuests}</span>` : ''}
-          <div class="hub-ico">🎯</div>
+          <div class="hub-ico">${tecyIcon('target', 26)}</div>
           <div class="hub-title">${t('Nhiệm vụ', 'Quests')}</div>
           <div class="hub-sub">${claimableQuests > 0 ? t(`${claimableQuests} quà chờ nhận`, `${claimableQuests} ready`) : t('Kiếm Gem mỗi ngày', 'Earn daily Gems')}</div>
         </button>
         <button class="hub-tile ${unclaimedTitles > 0 ? 'has-badge' : ''}" style="--ha:#ffd54f" id="hub-titles">
           ${unclaimedTitles > 0 ? `<span class="hub-badge">+${unclaimedTitles}</span>` : ''}
-          <div class="hub-ico">🏆</div>
+          <div class="hub-ico">${tecyIcon('trophy', 26)}</div>
           <div class="hub-title">${t('Danh hiệu', 'Titles')}</div>
           <div class="hub-sub">${unclaimedTitles > 0 ? t(`${unclaimedTitles} danh hiệu mới!`, `${unclaimedTitles} new!`) : `${claimedSet.size}/${PROFILE_TITLES.length}`}</div>
         </button>
         <button class="hub-tile" style="--ha:#38bdf8" id="hub-friends">
-          <div class="hub-ico">👥</div>
+          <div class="hub-ico">${tecyIcon('users', 26)}</div>
           <div class="hub-title">${t('Bạn bè & Chat', 'Friends & Chat')}</div>
           <div class="hub-sub">${t('Xem bạn đang nghe gì', 'See friends listening')}</div>
         </button>
         <button class="hub-tile" style="--ha:#c084fc" id="hub-lb">
-          <div class="hub-ico">🏅</div>
+          <div class="hub-ico">${tecyIcon('medal', 26)}</div>
           <div class="hub-title">${t('Bảng xếp hạng', 'Leaderboard')}</div>
           <div class="hub-sub">${t('Đua top nghe nhạc', 'Top listeners')}</div>
         </button>
@@ -288,19 +289,19 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
       <!-- 5. Unified Compact Menu Card -->
       <div class="compact-menu">
         <button class="menu-row" id="menu-community">
-          <span class="menu-ico">☁️</span><span class="grow">${t('Nhạc cộng đồng & Kho Beat', 'Community Music & Beat Store')}</span><span class="menu-chev">›</span>
+          <span class="menu-ico">${tecyIcon('cloud', 18)}</span><span class="grow">${t('Nhạc cộng đồng & Kho Beat', 'Community Music & Beat Store')}</span><span class="menu-chev">›</span>
         </button>
         <button class="menu-row" id="menu-audiolab">
-          <span class="menu-ico">🎚️</span><span class="grow">Audio Lab · EQ & Bass</span>
+          <span class="menu-ico">${tecyIcon('equalizer', 18)}</span><span class="grow">Audio Lab · EQ & Bass</span>
           <span class="menu-trail ${p.eqEnabled ? 'on' : ''}">${p.eqEnabled ? esc(p.eqPreset || 'EQ') : t('Tắt', 'Off')}</span><span class="menu-chev">›</span>
         </button>
         <button class="menu-row" id="btn-toggle-genres">
-          <span class="menu-ico">🎵</span><span class="grow">${t('Gu thể loại yêu thích', 'Favorite Genres')}</span>
+          <span class="menu-ico">${tecyIcon('music_note', 18)}</span><span class="grow">${t('Gu thể loại yêu thích', 'Favorite Genres')}</span>
           <span class="menu-trail">${(p.selectedGenres || []).length ? `${p.selectedGenres.length}` : t('Mặc định', 'Default')}</span><span class="menu-chev">›</span>
         </button>
         ${authState.session ? `
           <button class="menu-row danger" id="btn-out">
-            <span class="menu-ico">🚪</span><span class="grow">${t('Đăng xuất tài khoản', 'Sign Out')}</span><span class="menu-chev">›</span>
+            <span class="menu-ico">${tecyIcon('door_out', 18)}</span><span class="grow">${t('Đăng xuất tài khoản', 'Sign Out')}</span><span class="menu-chev">›</span>
           </button>` : ''}
       </div>
 
@@ -320,8 +321,8 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
           <div class="card">
             <div style="font-weight:800;margin-bottom:10px">${t('Giao diện & Ngôn ngữ', 'Appearance & Language')}</div>
             <div class="row wrap" style="margin-bottom:10px">
-              <button class="pill-btn sm ${lang !== 'EN' ? 'primary' : ''}" id="set-lang-vi">🇻🇳 Tiếng Việt</button>
-              <button class="pill-btn sm ${lang === 'EN' ? 'primary' : ''}" id="set-lang-en">🇬🇧 English</button>
+              <button class="pill-btn sm ${lang !== 'EN' ? 'primary' : ''}" id="set-lang-vi">${tecyIcon('lang_vi', 16)} Tiếng Việt</button>
+              <button class="pill-btn sm ${lang === 'EN' ? 'primary' : ''}" id="set-lang-en">${tecyIcon('lang_en', 16)} English</button>
             </div>
             <div class="row wrap" style="margin-bottom:10px">
               <button class="pill-btn sm ${p.uiStyle !== 'LIQUID_GLASS' ? 'primary' : ''}" id="ui-oled">OLED</button>
@@ -337,7 +338,7 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
           <div class="card">
             <div class="row between" style="margin-bottom:8px">
               <div style="font-weight:800">${t('Cập nhật Windows & Bảo mật', 'Windows Update & Backup')}</div>
-              <span class="badge">${ui.myBuildNum && ui.myBuildNum !== 999 ? `build-${ui.myBuildNum}` : 'v1.2.31'}</span>
+              <span class="badge">${ui.myBuildNum && ui.myBuildNum !== 999 ? `build-${ui.myBuildNum}` : 'v1.2.33'}</span>
             </div>
             <div class="track-sub" style="margin-bottom:10px">${esc(ui.updateMsg || (ui.desktopUpdate ? `Có bản mới ${ui.desktopUpdate.tag} (${ui.desktopUpdate.sizeMb} MB)` : t('Chung dữ liệu Google & Supabase với Android.', 'Synced with Android via Google & Supabase.')))}</div>
             <div class="row wrap">
@@ -402,10 +403,10 @@ export function renderShopTab({ library, ui }) {
                 </div>
               </div>
               <div class="row between wrap">
-                <button class="pill-btn sm" data-try-combo="${c.id}">👁️ ${t('Thử lên thẻ', 'Try On')}</button>
+                <button class="pill-btn sm" data-try-combo="${c.id}">${tecyIcon('eye', 14)} ${t('Thử lên thẻ', 'Try On')}</button>
                 ${owned
                   ? `<button class="pill-btn primary sm" data-equip-combo="${c.id}">✓ ${t('Đeo cả bộ', 'Equip Set')}</button>`
-                  : `<button class="pill-btn primary sm" data-buy-combo="${c.id}">💎 ${price.toLocaleString()} <span style="opacity:0.6;text-decoration:line-through;font-size:11px;margin-left:4px">${orig.toLocaleString()}</span></button>`}
+                  : `<button class="pill-btn primary sm" data-buy-combo="${c.id}">${tecyIcon('gem', 14)} ${price.toLocaleString()} <span style="opacity:0.6;text-decoration:line-through;font-size:11px;margin-left:4px">${orig.toLocaleString()}</span></button>`}
               </div>
             </div>`;
         }).join('')}
@@ -419,14 +420,14 @@ export function renderShopTab({ library, ui }) {
         <div class="shop-card" style="--ca:${f.colors[0]}">
           <div class="row between" style="margin-bottom:8px">
             <span class="rarity-pill" style="--rc:${rMeta.color}">${lang === 'EN' ? rMeta.labelEn : rMeta.label}</span>
-            <button class="pill-btn sm" data-try="frame:${f.id}" style="padding:3px 9px;font-size:11px">👁️</button>
+            <button class="pill-btn sm" data-try="frame:${f.id}" style="padding:3px 9px;font-size:11px">${tecyIcon('eye', 14)}</button>
           </div>
           <div class="shop-stage">${renderFramedAvatar({ avatarUrl: p.avatarPath, name: p.name, frameId: f.id, size: 84 })}</div>
           <div class="trunc" style="font-weight:800;font-size:14px;margin-top:8px">${esc(lang === 'EN' ? f.labelEn : f.label)}</div>
           <div class="track-sub" style="font-size:11.5px;min-height:32px;margin:3px 0 10px">${esc(lang === 'EN' ? f.descEn : f.desc)}</div>
           ${owned
             ? `<button class="pill-btn sm ${p.avatarFrame === f.id ? 'primary' : ''}" style="width:100%" data-equip="frame:${f.id}">${p.avatarFrame === f.id ? t('Đang đeo', 'Equipped') : t('Trang bị', 'Equip')}</button>`
-            : `<button class="pill-btn primary sm" style="width:100%" data-buy="frame:${f.id}">💎 ${f.gemPrice.toLocaleString()}</button>`}
+            : `<button class="pill-btn primary sm" style="width:100%" data-buy="frame:${f.id}">${tecyIcon('gem', 14)} ${f.gemPrice.toLocaleString()}</button>`}
         </div>`;
     }).join('')}</div>`;
   } else if (stTab === 'cards') {
@@ -438,7 +439,7 @@ export function renderShopTab({ library, ui }) {
         <div class="shop-card" style="--ca:${fx.colors[0]}">
           <div class="row between" style="margin-bottom:8px">
             <span class="rarity-pill" style="--rc:${rMeta.color}">${lang === 'EN' ? rMeta.labelEn : rMeta.label}</span>
-            <button class="pill-btn sm" data-try="card:${fx.id}" style="padding:3px 9px;font-size:11px">👁️</button>
+            <button class="pill-btn sm" data-try="card:${fx.id}" style="padding:3px 9px;font-size:11px">${tecyIcon('eye', 14)}</button>
           </div>
           <div class="shop-card-vfx-preview" style="background:radial-gradient(circle at 30% 30%, ${fx.colors[0]}33, #0c1018)">
             ${renderCardEffectLayer(fx.id)}
@@ -447,7 +448,7 @@ export function renderShopTab({ library, ui }) {
           <div class="track-sub" style="font-size:11.5px;min-height:32px;margin:8px 0 10px">${esc(lang === 'EN' ? fx.descEn : fx.desc)}</div>
           ${owned
             ? `<button class="pill-btn sm ${p.profileCardEffect === fx.id ? 'primary' : ''}" style="width:100%" data-equip="card:${fx.id}">${p.profileCardEffect === fx.id ? t('Đang dùng', 'Equipped') : t('Trang bị', 'Equip')}</button>`
-            : `<button class="pill-btn primary sm" style="width:100%" data-buy="card:${fx.id}">💎 ${fx.gemPrice.toLocaleString()}</button>`}
+            : `<button class="pill-btn primary sm" style="width:100%" data-buy="card:${fx.id}">${tecyIcon('gem', 14)} ${fx.gemPrice.toLocaleString()}</button>`}
         </div>`;
     }).join('')}</div>`;
   } else if (stTab === 'names') {
@@ -459,13 +460,13 @@ export function renderShopTab({ library, ui }) {
         <div class="shop-card" style="--ca:${fx.colors[0]}">
           <div class="row between" style="margin-bottom:8px">
             <span class="rarity-pill" style="--rc:${rMeta.color}">${lang === 'EN' ? rMeta.labelEn : rMeta.label}</span>
-            <button class="pill-btn sm" data-try="name:${fx.id}" style="padding:3px 9px;font-size:11px">👁️</button>
+            <button class="pill-btn sm" data-try="name:${fx.id}" style="padding:3px 9px;font-size:11px">${tecyIcon('eye', 14)}</button>
           </div>
           <div class="shop-stage" style="min-height:66px">${renderStyledName({ text: p.name, effectId: fx.id, fontId: pvFont, sizePx: 20 })}</div>
           <div class="trunc" style="font-weight:700;font-size:13px;margin:6px 0 10px">${esc(lang === 'EN' ? fx.labelEn : fx.label)}</div>
           ${owned
             ? `<button class="pill-btn sm ${p.nameEffect === fx.id ? 'primary' : ''}" style="width:100%" data-equip="name:${fx.id}">${p.nameEffect === fx.id ? t('Đang dùng', 'Equipped') : t('Trang bị', 'Equip')}</button>`
-            : `<button class="pill-btn primary sm" style="width:100%" data-buy="name:${fx.id}">💎 ${fx.gemPrice.toLocaleString()}</button>`}
+            : `<button class="pill-btn primary sm" style="width:100%" data-buy="name:${fx.id}">${tecyIcon('gem', 14)} ${fx.gemPrice.toLocaleString()}</button>`}
         </div>`;
     }).join('')}</div>`;
   } else {
@@ -476,13 +477,13 @@ export function renderShopTab({ library, ui }) {
         <div class="shop-card" style="--ca:${fn.accent}">
           <div class="row between" style="margin-bottom:8px">
             <span class="rarity-pill" style="--rc:${rMeta.color}">${lang === 'EN' ? rMeta.labelEn : rMeta.label}</span>
-            <button class="pill-btn sm" data-try="font:${fn.id}" style="padding:3px 9px;font-size:11px">👁️</button>
+            <button class="pill-btn sm" data-try="font:${fn.id}" style="padding:3px 9px;font-size:11px">${tecyIcon('eye', 14)}</button>
           </div>
           <div class="shop-stage" style="min-height:66px">${renderStyledName({ text: p.name, effectId: pvName, fontId: fn.id, sizePx: 22 })}</div>
           <div class="trunc" style="font-weight:700;font-size:13px;margin:6px 0 10px">${esc(lang === 'EN' ? fn.labelEn : fn.label)}</div>
           ${owned
             ? `<button class="pill-btn sm ${p.nameFont === fn.id ? 'primary' : ''}" style="width:100%" data-equip="font:${fn.id}">${p.nameFont === fn.id ? t('Đang dùng', 'Equipped') : t('Trang bị', 'Equip')}</button>`
-            : `<button class="pill-btn primary sm" style="width:100%" data-buy="font:${fn.id}">💎 ${fn.gemPrice.toLocaleString()}</button>`}
+            : `<button class="pill-btn primary sm" style="width:100%" data-buy="font:${fn.id}">${tecyIcon('gem', 14)} ${fn.gemPrice.toLocaleString()}</button>`}
         </div>`;
     }).join('')}</div>`;
   }
@@ -491,11 +492,11 @@ export function renderShopTab({ library, ui }) {
     <div class="row between wrap" style="margin-bottom:14px">
       <div class="row">
         <button class="pill-btn sm" id="shop-back">← ${t('Hồ sơ', 'Profile')}</button>
-        <h2 class="page-title">🛍️ ${t('Cửa hàng', 'Shop')}</h2>
+        <h2 class="page-title">${tecyIcon('shop', 22)} ${t('Cửa hàng', 'Shop')}</h2>
       </div>
       <div class="row">
-        <button class="pill-btn sm" id="shop-goto-quests">🎯 ${t('Kiếm thêm Gem', 'Earn Gems')}</button>
-        <div class="gem-pill">💎 <span>${gems.toLocaleString()}</span></div>
+        <button class="pill-btn sm" id="shop-goto-quests">${tecyIcon('target', 15)} ${t('Kiếm thêm Gem', 'Earn Gems')}</button>
+        <div class="gem-pill">${tecyIcon('gem', 15)} <span>${gems.toLocaleString()}</span></div>
       </div>
     </div>
 
@@ -520,11 +521,11 @@ export function renderShopTab({ library, ui }) {
 
     <div class="row wrap" style="margin-bottom:16px">
       ${[
-        ['combos', `✨ ${t('Combo Bộ 3', 'Bundles')} (3)`],
-        ['frames', `🖼️ ${t('Khung AVT', 'Frames')} (${AVATAR_FRAMES.filter((x) => x.gemPrice > 0).length})`],
-        ['cards', `🎇 ${t('Hiệu ứng Thẻ', 'Card VFX')} (${CARD_EFFECTS.filter((x) => x.gemPrice > 0).length})`],
-        ['names', `🔥 ${t('Hiệu ứng Tên', 'Name VFX')} (${NAME_EFFECTS.filter((x) => x.gemPrice > 0).length})`],
-        ['fonts', `🔤 ${t('Phông chữ', 'Fonts')} (${NAME_FONTS.length})`],
+        ['combos', `${tecyIcon('sparkles', 14)} ${t('Combo Bộ 3', 'Bundles')} (3)`],
+        ['frames', `${tecyIcon('frame', 14)} ${t('Khung AVT', 'Frames')} (${AVATAR_FRAMES.filter((x) => x.gemPrice > 0).length})`],
+        ['cards', `${tecyIcon('card_vfx', 14)} ${t('Hiệu ứng Thẻ', 'Card VFX')} (${CARD_EFFECTS.filter((x) => x.gemPrice > 0).length})`],
+        ['names', `${tecyIcon('flame', 14)} ${t('Hiệu ứng Tên', 'Name VFX')} (${NAME_EFFECTS.filter((x) => x.gemPrice > 0).length})`],
+        ['fonts', `${tecyIcon('font', 14)} ${t('Phông chữ', 'Fonts')} (${NAME_FONTS.length})`],
       ].map(([k, l]) => `<button class="pill-btn sm ${stTab === k ? 'primary' : ''}" data-shoptab="${k}">${l}</button>`).join('')}
     </div>
 
@@ -563,8 +564,8 @@ export function renderCustomizeTab({ library, ui, totalSec }) {
           ${unlocked
             ? `<button class="pill-btn sm ${active ? 'primary' : ''}" style="width:100%" data-equip="frame:${f.id}">${active ? t('Đang đeo', 'Equipped') : t('Chọn khung', 'Equip')}</button>`
             : f.gemPrice > 0
-              ? `<button class="pill-btn sm" style="width:100%" data-buy="frame:${f.id}">💎 ${t('Mua', 'Buy')} ${f.gemPrice.toLocaleString()}</button>`
-              : `<button class="pill-btn sm" style="width:100%" disabled>🔒 ${t('Chưa mở', 'Locked')}</button>`}
+              ? `<button class="pill-btn sm" style="width:100%" data-buy="frame:${f.id}">${tecyIcon('gem', 14)} ${t('Mua', 'Buy')} ${f.gemPrice.toLocaleString()}</button>`
+              : `<button class="pill-btn sm" style="width:100%" disabled>${tecyIcon('lock', 13)} ${t('Chưa mở', 'Locked')}</button>`}
         </div>`;
     }).join('')}</div>`;
   } else if (tab === 'cards') {
@@ -580,7 +581,7 @@ export function renderCustomizeTab({ library, ui, totalSec }) {
           <div class="track-sub" style="font-size:11px;margin:6px 0 8px">${esc(unlocked ? t('Đã sở hữu', 'Owned') : (lang === 'EN' ? fx.hintEn : fx.hint))}</div>
           ${unlocked
             ? `<button class="pill-btn sm ${active ? 'primary' : ''}" style="width:100%" data-equip="card:${fx.id}">${active ? t('Đang dùng', 'Equipped') : t('Áp dụng', 'Equip')}</button>`
-            : `<button class="pill-btn sm" style="width:100%" data-buy="card:${fx.id}">💎 ${fx.gemPrice.toLocaleString()}</button>`}
+            : `<button class="pill-btn sm" style="width:100%" data-buy="card:${fx.id}">${tecyIcon('gem', 14)} ${fx.gemPrice.toLocaleString()}</button>`}
         </div>`;
     }).join('')}</div>`;
   } else if (tab === 'names') {
@@ -595,8 +596,8 @@ export function renderCustomizeTab({ library, ui, totalSec }) {
           ${unlocked
             ? `<button class="pill-btn sm ${active ? 'primary' : ''}" style="width:100%" data-equip="name:${fx.id}">${active ? t('Đang dùng', 'Equipped') : t('Áp dụng', 'Equip')}</button>`
             : fx.gemPrice > 0
-              ? `<button class="pill-btn sm" style="width:100%" data-buy="name:${fx.id}">💎 ${fx.gemPrice.toLocaleString()}</button>`
-              : `<button class="pill-btn sm" style="width:100%" disabled>🔒 ${t('Chưa mở', 'Locked')}</button>`}
+              ? `<button class="pill-btn sm" style="width:100%" data-buy="name:${fx.id}">${tecyIcon('gem', 14)} ${fx.gemPrice.toLocaleString()}</button>`
+              : `<button class="pill-btn sm" style="width:100%" disabled>${tecyIcon('lock', 13)} ${t('Chưa mở', 'Locked')}</button>`}
         </div>`;
     }).join('')}</div>`;
   } else if (tab === 'fonts') {
@@ -610,7 +611,7 @@ export function renderCustomizeTab({ library, ui, totalSec }) {
           <div class="track-sub" style="font-size:11px;margin:2px 0 8px">${esc(unlocked ? t('Đã mở khoá', 'Unlocked') : (lang === 'EN' ? fn.hintEn : fn.hint))}</div>
           ${unlocked
             ? `<button class="pill-btn sm ${active ? 'primary' : ''}" style="width:100%" data-equip="font:${fn.id}">${active ? t('Đang dùng', 'Equipped') : t('Chọn phông', 'Equip')}</button>`
-            : `<button class="pill-btn sm" style="width:100%" data-buy="font:${fn.id}">💎 ${fn.gemPrice.toLocaleString()}</button>`}
+            : `<button class="pill-btn sm" style="width:100%" data-buy="font:${fn.id}">${tecyIcon('gem', 14)} ${fn.gemPrice.toLocaleString()}</button>`}
         </div>`;
     }).join('')}</div>`;
   } else if (tab === 'titles') {
@@ -634,14 +635,14 @@ export function renderCustomizeTab({ library, ui, totalSec }) {
             <div class="card" style="padding:14px;border-color:${canClaim ? '#1ed76088' : isEquipped ? 'var(--accent)' : 'var(--border)'}">
               <div class="row between" style="gap:8px;margin-bottom:6px">
                 ${renderTitleBadge(tl.id, lang, false, isElig || isClaimed)}
-                <span class="badge" style="color:#ffd54f">+${tl.gemReward} 💎</span>
+                <span class="badge" style="color:#ffd54f">+${tl.gemReward} ${tecyIcon('gem', 12)}</span>
               </div>
               <div class="track-sub" style="font-size:12px;margin-bottom:10px">${esc(req)}</div>
               ${canClaim
-                ? `<button class="pill-btn primary sm" style="width:100%" data-claim-title="${tl.id}">🎁 ${t('Nhận Danh Hiệu & Gem', 'Claim Title & Gems')}${tl.rewardFrame ? ' + 🖼️' : ''}</button>`
+                ? `<button class="pill-btn primary sm" style="width:100%" data-claim-title="${tl.id}">${tecyIcon('gift', 14)} ${t('Nhận Danh Hiệu & Gem', 'Claim Title & Gems')}${tl.rewardFrame ? ` + ${tecyIcon('frame', 14)}` : ''}</button>`
                 : isClaimed || (tl.id === 'newbie' && isElig)
                   ? `<button class="pill-btn sm ${isEquipped ? 'primary' : ''}" style="width:100%" data-equip="title:${tl.id}">${isEquipped ? t('Đang gắn', 'Equipped') : t('Gắn danh hiệu', 'Equip')}</button>`
-                  : `<div class="track-sub" style="font-size:11.5px">🔒 ${t('Chưa đạt điều kiện', 'Not unlocked yet')}</div>`}
+                  : `<div class="track-sub" style="font-size:11.5px;display:inline-flex;align-items:center;gap:4px">${tecyIcon('lock', 12)} ${t('Chưa đạt điều kiện', 'Not unlocked yet')}</div>`}
             </div>`;
         }).join('')}
       </div>`;
@@ -655,7 +656,7 @@ export function renderCustomizeTab({ library, ui, totalSec }) {
             <button class="pill-btn primary sm" id="cust-save-name">${t('Lưu tên', 'Save')}</button>
           </div>
           <div class="row wrap">
-            <label class="pill-btn sm">📷 ${t('Tải ảnh đại diện mới', 'Upload New Avatar')}<input type="file" id="cust-pick-avatar" accept="image/*" hidden /></label>
+            <label class="pill-btn sm">${tecyIcon('camera', 15)} ${t('Tải ảnh đại diện mới', 'Upload New Avatar')}<input type="file" id="cust-pick-avatar" accept="image/*" hidden /></label>
           </div>
           <div class="track-sub" style="margin-top:8px">${t('Tên & ảnh đại diện được đồng bộ lên đám mây chung với Android và không bao giờ bị đặt lại khi cập nhật.', 'Name & avatar sync across Windows & Android and never reset on updates.')}</div>
         </div>
@@ -675,11 +676,11 @@ export function renderCustomizeTab({ library, ui, totalSec }) {
     <div class="row between wrap" style="margin-bottom:14px">
       <div class="row">
         <button class="pill-btn sm" id="cust-back">← ${t('Hồ sơ', 'Profile')}</button>
-        <h2 class="page-title">✨ ${t('Tùy chỉnh Hồ sơ', 'Customize Studio')}</h2>
+        <h2 class="page-title">${tecyIcon('sparkles', 22)} ${t('Tùy chỉnh Hồ sơ', 'Customize Studio')}</h2>
       </div>
       <div class="row">
-        <button class="pill-btn sm" id="cust-replay-flex">⚡ ${t('Phát lại Flex', 'Replay Flex')}</button>
-        <button class="pill-btn primary sm" id="cust-open-store">🛍️ ${t('Cửa hàng', 'Shop')}</button>
+        <button class="pill-btn sm" id="cust-replay-flex">${tecyIcon('lightning', 15)} ${t('Phát lại Flex', 'Replay Flex')}</button>
+        <button class="pill-btn primary sm" id="cust-open-store">${tecyIcon('shop', 15)} ${t('Cửa hàng', 'Shop')}</button>
       </div>
     </div>
 
@@ -699,12 +700,12 @@ export function renderCustomizeTab({ library, ui, totalSec }) {
 
     <div class="row wrap" style="margin-bottom:14px">
       ${[
-        ['frames', `🖼️ ${t('Khung AVT', 'Frames')} (${AVATAR_FRAMES.length})`],
-        ['cards', `🎇 ${t('Hiệu ứng Thẻ', 'Card VFX')} (${CARD_EFFECTS.length})`],
-        ['names', `🔥 ${t('Hiệu ứng Tên', 'Name VFX')} (${NAME_EFFECTS.length})`],
-        ['fonts', `🔤 ${t('Phông chữ', 'Fonts')} (${NAME_FONTS.length})`],
-        ['titles', `🏆 ${t('Danh hiệu', 'Titles')} (${PROFILE_TITLES.length})`],
-        ['info', `🎨 ${t('Tên · Ảnh · Màu thẻ', 'Info & Colors')}`],
+        ['frames', `${tecyIcon('frame', 14)} ${t('Khung AVT', 'Frames')} (${AVATAR_FRAMES.length})`],
+        ['cards', `${tecyIcon('card_vfx', 14)} ${t('Hiệu ứng Thẻ', 'Card VFX')} (${CARD_EFFECTS.length})`],
+        ['names', `${tecyIcon('flame', 14)} ${t('Hiệu ứng Tên', 'Name VFX')} (${NAME_EFFECTS.length})`],
+        ['fonts', `${tecyIcon('font', 14)} ${t('Phông chữ', 'Fonts')} (${NAME_FONTS.length})`],
+        ['titles', `${tecyIcon('trophy', 14)} ${t('Danh hiệu', 'Titles')} (${PROFILE_TITLES.length})`],
+        ['info', `${tecyIcon('palette', 14)} ${t('Tên · Ảnh · Màu thẻ', 'Info & Colors')}`],
       ].map(([k, l]) => `<button class="pill-btn sm ${tab === k ? 'primary' : ''}" data-custtab="${k}">${l}</button>`).join('')}
     </div>
     ${body}
@@ -723,17 +724,17 @@ export function renderQuestsTab({ library }) {
       <div class="card" style="padding:14px;border-color:${q.canClaim ? '#2ee6a688' : 'var(--border)'}">
         <div class="row between" style="gap:10px">
           <div class="row" style="gap:10px;min-width:0">
-            <span style="font-size:22px">${q.icon}</span>
+            <span style="display:inline-flex;align-items:center">${tecyIcon(q.icon, 24)}</span>
             <div style="min-width:0">
               <div style="font-weight:800;font-size:14px">${esc(q.title)}</div>
               <div class="track-sub" style="font-size:11.5px">${esc(q.subtitle)}</div>
             </div>
           </div>
           ${q.canClaim
-            ? `<button class="pill-btn primary sm" data-claim-quest="${esc(q.claimKey)}:${q.gemReward}">+${q.gemReward} 💎</button>`
+            ? `<button class="pill-btn primary sm" data-claim-quest="${esc(q.claimKey)}:${q.gemReward}">+${q.gemReward} ${tecyIcon('gem', 13)}</button>`
             : q.claimed
               ? `<span class="badge" style="color:var(--accent)">✓ ${t('Đã nhận', 'Claimed')}</span>`
-              : `<span class="badge">${q.current}/${q.target} · +${q.gemReward}💎</span>`}
+              : `<span class="badge">${q.current}/${q.target} · +${q.gemReward} ${tecyIcon('gem', 12)}</span>`}
         </div>
         <div class="quest-bar"><div style="width:${pct}%"></div></div>
       </div>`;
@@ -743,13 +744,13 @@ export function renderQuestsTab({ library }) {
     <div class="row between wrap" style="margin-bottom:14px">
       <div class="row">
         <button class="pill-btn sm" id="quests-back">← ${t('Hồ sơ', 'Profile')}</button>
-        <h2 class="page-title">🎯 ${t('Nhiệm vụ Gem', 'Gem Quests')}</h2>
+        <h2 class="page-title">${tecyIcon('target', 22)} ${t('Nhiệm vụ Gem', 'Gem Quests')}</h2>
       </div>
-      <div class="gem-pill">💎 <span>${Number(eco.gems || 0).toLocaleString()}</span></div>
+      <div class="gem-pill">${tecyIcon('gem', 15)} <span>${Number(eco.gems || 0).toLocaleString()}</span></div>
     </div>
-    <div class="sec-title"><span>☀️ ${t('Nhiệm vụ hằng ngày', 'Daily Quests')}</span></div>
+    <div class="sec-title"><span style="display:inline-flex;align-items:center;gap:6px">${tecyIcon('sun', 16)} ${t('Nhiệm vụ hằng ngày', 'Daily Quests')}</span></div>
     <div class="track-grid">${renderList(daily)}</div>
-    <div class="sec-title"><span>📅 ${t('Nhiệm vụ tuần', 'Weekly Quests')}</span></div>
+    <div class="sec-title"><span style="display:inline-flex;align-items:center;gap:6px">${tecyIcon('calendar', 16)} ${t('Nhiệm vụ tuần', 'Weekly Quests')}</span></div>
     <div class="track-grid">${renderList(weekly)}</div>
   `;
 }
@@ -760,7 +761,7 @@ export function renderFriendsTab({ library, authState, ui, player }) {
   const t = (vi, en) => trOf(lang, vi, en);
   if (!authState.session) {
     return `
-      <div class="row" style="margin-bottom:14px"><button class="pill-btn sm" id="fr-back">← ${t('Hồ sơ', 'Profile')}</button><h2 class="page-title">👥 ${t('Bạn bè & Chat nhạc', 'Friends & Music Chat')}</h2></div>
+      <div class="row" style="margin-bottom:14px"><button class="pill-btn sm" id="fr-back">← ${t('Hồ sơ', 'Profile')}</button><h2 class="page-title">${tecyIcon('users', 22)} ${t('Bạn bè & Chat nhạc', 'Friends & Music Chat')}</h2></div>
       <div class="card" style="text-align:center;padding:34px">
         <div style="font-size:17px;font-weight:800;margin-bottom:8px">${t('Đăng nhập Google để kết bạn & xem bạn đang nghe gì', 'Sign in with Google to add friends & see what they listen to')}</div>
         <button class="pill-btn primary" id="btn-prof-gg">${t('Đăng nhập Google', 'Sign in with Google')}</button>
@@ -785,7 +786,7 @@ export function renderFriendsTab({ library, authState, ui, player }) {
             ${sc?.titleId ? renderTitleBadge(sc.titleId, lang, true) : ''}
           </div>
           ${live
-            ? `<div class="trunc" style="font-size:12px;font-weight:700;color:var(--accent);margin-top:2px">🎧 ${t('Đang nghe', 'Listening')}: ${esc(live.title)}</div>`
+            ? `<div class="trunc" style="font-size:12px;font-weight:700;color:var(--accent);margin-top:2px;display:flex;align-items:center;gap:5px">${tecyIcon('headphones', 13)} <span class="trunc">${t('Đang nghe', 'Listening')}: ${esc(live.title)}</span></div>`
             : `<div class="track-sub trunc">${esc(u.friendCode)} · ${t('Chạm để xem hồ sơ', 'Click to view profile')}</div>`}
         </div>
         <div class="row" onclick="event.stopPropagation()">${actionsHtml}</div>
@@ -796,11 +797,11 @@ export function renderFriendsTab({ library, authState, ui, player }) {
     <div class="row between wrap" style="margin-bottom:14px">
       <div class="row">
         <button class="pill-btn sm" id="fr-back">← ${t('Hồ sơ', 'Profile')}</button>
-        <h2 class="page-title">👥 ${t('Bạn bè & Chat nhạc', 'Friends & Music Chat')}</h2>
+        <h2 class="page-title">${tecyIcon('users', 22)} ${t('Bạn bè & Chat nhạc', 'Friends & Music Chat')}</h2>
       </div>
       <div class="row">
-        <button class="pill-btn sm" id="fr-copy-code">📋 ${esc(myCode)}</button>
-        <button class="pill-btn sm" id="fr-refresh">🔄 ${t('Làm mới', 'Refresh')}</button>
+        <button class="pill-btn sm" id="fr-copy-code">${tecyIcon('copy', 14)} ${esc(myCode)}</button>
+        <button class="pill-btn sm" id="fr-refresh">${tecyIcon('refresh', 14)} ${t('Làm mới', 'Refresh')}</button>
       </div>
     </div>
 
@@ -828,7 +829,7 @@ export function renderFriendsTab({ library, authState, ui, player }) {
         <div class="sec-title"><span>${t('Bạn bè', 'Friends')} (${accepted.length})</span></div>
         <div style="display:flex;flex-direction:column;gap:8px">
           ${accepted.length
-            ? accepted.map((u) => renderPerson(u, `<button class="pill-btn sm ${activeChat?.userId === u.userId ? 'primary' : ''}" data-open-chat="${esc(u.userId)}">💬 Chat</button>`)).join('')
+            ? accepted.map((u) => renderPerson(u, `<button class="pill-btn sm ${activeChat?.userId === u.userId ? 'primary' : ''}" data-open-chat="${esc(u.userId)}">${tecyIcon('chat', 14)} Chat</button>`)).join('')
             : `<div class="track-sub">${t('Chưa có bạn bè. Tìm mã USR# hoặc chọn người bên dưới để kết bạn!', 'No friends yet. Search a USR# code or add suggested members below!')}</div>`}
         </div>
 
@@ -844,10 +845,10 @@ export function renderFriendsTab({ library, authState, ui, player }) {
         ${activeChat ? `
           <div class="row between" style="padding-bottom:10px;border-bottom:1px solid var(--border)">
             <div class="row">
-              <strong>💬 ${esc(activeChat.displayName)}</strong>
+              <strong style="display:inline-flex;align-items:center;gap:6px">${tecyIcon('chat', 16)} ${esc(activeChat.displayName)}</strong>
               <span class="track-sub">${esc(activeChat.friendCode)}</span>
             </div>
-            <button class="pill-btn sm" id="chat-reload">🔄</button>
+            <button class="pill-btn sm" id="chat-reload">${tecyIcon('refresh', 14)}</button>
           </div>
           <div class="chat-messages" id="chat-messages">
             ${(ui.chatMessages || []).length ? ui.chatMessages.map((m, idx) => {
@@ -856,7 +857,7 @@ export function renderFriendsTab({ library, authState, ui, player }) {
               return `
                 <div class="chat-bubble ${mine ? 'mine' : ''}">
                   <div class="row" style="gap:10px">
-                    <div class="track-art" style="width:42px;height:42px;flex:0 0 42px">${tk?.thumbUrl ? `<img src="${esc(tk.thumbUrl)}" alt=""/>` : '🎵'}</div>
+                    <div class="track-art" style="width:42px;height:42px;flex:0 0 42px">${tk?.thumbUrl ? `<img src="${esc(tk.thumbUrl)}" alt=""/>` : tecyIcon('music_note', 18)}</div>
                     <div class="grow" style="min-width:0">
                       <div class="trunc" style="font-weight:700;font-size:13px">${esc(m.title || tk?.title)}</div>
                       <div class="track-sub trunc">${esc(m.subtitle || tk?.artist)}</div>
@@ -869,10 +870,10 @@ export function renderFriendsTab({ library, authState, ui, player }) {
           </div>
           <div class="chat-compose">
             <input class="search-input" id="chat-note-inp" placeholder="${t('Lời nhắn kèm bài hát đang phát...', 'Add a note with current song...')}" style="background:var(--surface2);padding:9px 12px;border-radius:12px;border:1px solid var(--border)" />
-            <button class="pill-btn primary sm" id="chat-send-cur" ${!player.track ? 'disabled' : ''}>📨 ${t('Gửi bài đang phát', 'Send Playing')}</button>
+            <button class="pill-btn primary sm" id="chat-send-cur" ${!player.track ? 'disabled' : ''}>${tecyIcon('send', 14)} ${t('Gửi bài đang phát', 'Send Playing')}</button>
           </div>`
           : `<div style="text-align:center;padding:48px 16px;color:var(--muted)">
-              <div style="font-size:32px;margin-bottom:8px">💬</div>
+              <div style="margin-bottom:8px">${tecyIcon('chat', 36)}</div>
               <div style="font-weight:700;color:var(--text)">${t('Chọn 1 người bạn để mở Chat nhạc', 'Select a friend to open Music Chat')}</div>
               <div class="track-sub" style="margin-top:4px">${t('Gửi thẳng bài đang nghe hoặc bấm vào hồ sơ để xem họ đang phát bài gì.', 'Share playing tracks or click profiles to see what they are listening to.')}</div>
             </div>`}
@@ -893,11 +894,11 @@ export function renderLeaderboardTab({ library, authState, ui }) {
     <div class="row between wrap" style="margin-bottom:14px">
       <div class="row">
         <button class="pill-btn sm" id="lb-back">← ${t('Hồ sơ', 'Profile')}</button>
-        <h2 class="page-title">🏅 ${t('Bảng xếp hạng nghe nhạc', 'Listening Leaderboard')}</h2>
+        <h2 class="page-title">${tecyIcon('medal', 22)} ${t('Bảng xếp hạng nghe nhạc', 'Listening Leaderboard')}</h2>
       </div>
       <div class="row">
         ${[['MONTH', t('Tháng này', 'This Month')], ['ALL', t('Tất cả', 'All Time')], ['FRIENDS', t('Bạn bè', 'Friends')]].map(([k, l]) => `<button class="pill-btn sm ${tab === k ? 'primary' : ''}" data-lbtab="${k}">${l}</button>`).join('')}
-        <button class="pill-btn sm" id="lb-refresh">🔄</button>
+        <button class="pill-btn sm" id="lb-refresh">${tecyIcon('refresh', 14)}</button>
       </div>
     </div>
 
@@ -918,7 +919,7 @@ export function renderLeaderboardTab({ library, authState, ui }) {
                   ${e.titleId ? renderTitleBadge(e.titleId, lang, true) : ''}
                 </div>
                 ${live
-                  ? `<div class="trunc" style="font-size:12px;font-weight:700;color:var(--accent);margin-top:2px">🎧 ${t('Đang nghe', 'Listening')}: ${esc(live.title)}</div>`
+                  ? `<div class="trunc" style="font-size:12px;font-weight:700;color:var(--accent);margin-top:2px;display:flex;align-items:center;gap:5px">${tecyIcon('headphones', 13)} <span class="trunc">${t('Đang nghe', 'Listening')}: ${esc(live.title)}</span></div>`
                   : `<div class="track-sub trunc">${e.totalPlays} ${t('lượt', 'plays')}${e.topArtist ? ` · ${esc(e.topArtist)}` : ''}</div>`}
               </div>
               <div style="text-align:right">
@@ -942,12 +943,12 @@ export function renderCommunityTab({ library, authState, ui, player }) {
     <div class="row between wrap" style="margin-bottom:14px">
       <div class="row">
         <button class="pill-btn sm" id="comm-back">← ${t('Hồ sơ', 'Profile')}</button>
-        <h2 class="page-title">☁️ ${t('Nhạc cộng đồng & Kho Beat', 'Community Music & Beat Store')}</h2>
+        <h2 class="page-title">${tecyIcon('cloud', 22)} ${t('Nhạc cộng đồng & Kho Beat', 'Community Music & Beat Store')}</h2>
       </div>
       <div class="row">
         ${[['all', t('Tất cả', 'All')], ['song', t('Nhạc cộng đồng', 'Songs')], ['beat', t('Kho Beat', 'Beats')]].map(([k, l]) => `<button class="pill-btn sm ${kind === k ? 'primary' : ''}" data-commk="${k}">${l}</button>`).join('')}
         <button class="pill-btn primary sm" id="comm-toggle-up">${ui.commUploadOpen ? t('Đóng form', 'Close') : `+ ${t('Đăng nhạc / Beat', 'Upload')}`}</button>
-        <button class="pill-btn sm" id="comm-refresh">🔄</button>
+        <button class="pill-btn sm" id="comm-refresh">${tecyIcon('refresh', 14)}</button>
       </div>
     </div>
 
@@ -976,7 +977,7 @@ export function renderCommunityTab({ library, authState, ui, player }) {
           const playing = player.track?.id === `comm:${c.id}`;
           return `
             <div class="track-row ${playing ? 'playing-row' : ''}" data-play-comm="${idx}">
-              <div class="track-art">${c.coverUrl ? `<img src="${esc(c.coverUrl)}" alt=""/>` : (c.kind === 'beat' ? '🎹' : '🎵')}<div class="art-play">▶</div></div>
+              <div class="track-art">${c.coverUrl ? `<img src="${esc(c.coverUrl)}" alt=""/>` : (c.kind === 'beat' ? tecyIcon('piano', 20) : tecyIcon('music_note', 20))}<div class="art-play">▶</div></div>
               <div class="grow" style="min-width:0">
                 <div class="track-title trunc ${playing ? 'active' : ''}">${esc(c.title)}${c.kind === 'beat' && c.bpm ? ` (${c.bpm} BPM)` : ''}</div>
                 <div class="track-sub trunc">${esc(c.artist)} · ${c.kind === 'beat' ? 'Beat' : esc(c.uploaderName)} · ${c.playCount} ${t('lượt', 'plays')}</div>
@@ -1018,7 +1019,7 @@ export function renderPublicProfileModal({ ui, authState, lang = 'VI' }) {
               <span class="track-sub">${esc(sc.friendCode)}</span>
               ${(!isMe || ui.viewingLikeCount > 0) ? `
                 <button class="pill-btn sm ${ui.viewingLikedByMe ? 'danger' : ''}" id="pub-like-btn" ${isMe || !authState.session || ui.viewingLikedByMe ? 'disabled' : ''}>
-                  ${ui.viewingLikedByMe ? '❤️' : '🤍'} ${ui.viewingLikedByMe ? t(`Đã thích (${ui.viewingLikeCount})`, `Liked (${ui.viewingLikeCount})`) : t(`Thích (${ui.viewingLikeCount})`, `Like (${ui.viewingLikeCount})`)}
+                  ${tecyIcon(ui.viewingLikedByMe ? 'heart' : 'heart_outline', 14)} ${ui.viewingLikedByMe ? t(`Đã thích (${ui.viewingLikeCount})`, `Liked (${ui.viewingLikeCount})`) : t(`Thích (${ui.viewingLikeCount})`, `Like (${ui.viewingLikeCount})`)}
                 </button>` : ''}
             </div>
           </div>
@@ -1049,7 +1050,7 @@ export function renderPublicProfileModal({ ui, authState, lang = 'VI' }) {
             ${sc.topTracks.slice(0, 3).map((s, idx) => `
               <div class="track-row" data-pub-track="${idx}" style="background:rgba(255,255,255,0.04);padding:7px 10px">
                 <strong style="color:${idx === 0 ? '#ffd54f' : idx === 1 ? '#d0d7e2' : '#e09f67'};width:18px">${idx + 1}</strong>
-                <div class="track-art" style="width:38px;height:38px;flex:0 0 38px">${s.thumbUrl ? `<img src="${esc(s.thumbUrl)}" alt=""/>` : '🎵'}</div>
+                <div class="track-art" style="width:38px;height:38px;flex:0 0 38px">${s.thumbUrl ? `<img src="${esc(s.thumbUrl)}" alt=""/>` : tecyIcon('music_note', 18)}</div>
                 <div class="grow" style="min-width:0">
                   <div class="trunc" style="font-weight:700;font-size:13px">${esc(s.title)}</div>
                   <div class="track-sub trunc">${esc(s.artist)} · ${s.playCount} ${t('lượt', 'plays')}</div>
@@ -1071,7 +1072,7 @@ export function renderPublicProfileModal({ ui, authState, lang = 'VI' }) {
 
         ${!isMe && authState.session ? `
           <div class="row" style="gap:8px;margin-top:6px">
-            <button class="pill-btn primary" style="flex:1" id="pub-open-chat">💬 ${t('Chat nhạc', 'Music Chat')}</button>
+            <button class="pill-btn primary" style="flex:1" id="pub-open-chat">${tecyIcon('chat', 15)} ${t('Chat nhạc', 'Music Chat')}</button>
             ${!isFriend ? `<button class="pill-btn" style="flex:1" id="pub-add-friend">+ ${t('Kết bạn', 'Add Friend')}</button>` : ''}
           </div>` : ''}
       </div>

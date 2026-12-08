@@ -1,5 +1,5 @@
-const CACHE = 'tecymisut-pwa-v4';
-const ASSETS = ['./', './index.html', './styles.css', './app.js', './lyrics.js', './cosmetics.js', './social.js', './cosmetics_ui.js', './manifest.json', './icon.png'];
+const CACHE = 'tecymisut-pwa-v5';
+const ASSETS = ['./', './index.html', './styles.css', './app.js', './lyrics.js', './icons.js', './cosmetics.js', './social.js', './cosmetics_ui.js', './manifest.json', './icon.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));

@@ -174,7 +174,7 @@ fun ProfileCustomizeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text("💎", fontSize = 12.sp)
+                    TecyIcon(TecyGlyph.GEM, size = 14.dp)
                     Text("${eco.gems}", color = Color(0xFF7DD3FC), fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
                 }
             }
@@ -301,7 +301,7 @@ fun ProfileCustomizeScreen(
                                     .padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text("🛍️", fontSize = 22.sp)
+                                TecyIcon(TecyGlyph.SHOP, size = 24.dp)
                                 Spacer(Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(tr("Cửa hàng Khung AVT & Bộ Combo", "Avatar Frames & Bundles Store"), color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold)
@@ -390,7 +390,7 @@ fun ProfileCustomizeScreen(
                                     .padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text("🎇", fontSize = 22.sp)
+                                TecyIcon(TecyGlyph.CARD_VFX, size = 24.dp)
                                 Spacer(Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(tr("Hiệu ứng Thẻ kiểu Discord (60fps VFX)", "Discord-Style Card Effects (60fps VFX)"), color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold)
@@ -522,7 +522,7 @@ fun ProfileCustomizeScreen(
                                                 when {
                                                     selected -> Icon(Icons.Rounded.Check, contentDescription = null, tint = accent, modifier = Modifier.size(14.dp))
                                                     unlocked -> Text(tr("Có", "Free"), color = OledColors.Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                                    else -> Text("${nf.gemPrice}💎", color = Color(0xFF7DD3FC), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                                    else -> GemAmountLabel("${nf.gemPrice}", color = Color(0xFF7DD3FC), fontSize = 10.sp, fontWeight = FontWeight.Bold, iconSize = 11.dp)
                                                 }
                                             }
                                         }
@@ -614,21 +614,26 @@ fun ProfileCustomizeScreen(
                                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
-                                    val filterItems = listOf<Pair<TitleCategory?, String>>(
-                                        null to tr("Tất cả (${ProfileTitle.entries.size})", "All (${ProfileTitle.entries.size})"),
-                                        TitleCategory.MYTHIC to "🔥 ${TitleCategory.MYTHIC.label(lang)} (4)",
-                                        TitleCategory.GENERAL to "🏆 ${TitleCategory.GENERAL.label(lang)} (23)",
-                                        TitleCategory.GENRE to "🎵 ${TitleCategory.GENRE.label(lang)} (10)",
+                                    val filterItems = listOf<Triple<TitleCategory?, TecyGlyph?, String>>(
+                                        Triple(null, null, tr("Tất cả (${ProfileTitle.entries.size})", "All (${ProfileTitle.entries.size})")),
+                                        Triple(TitleCategory.MYTHIC, TecyGlyph.FLAME, "${TitleCategory.MYTHIC.label(lang)} (${ProfileTitle.entries.count { it.category == TitleCategory.MYTHIC }})"),
+                                        Triple(TitleCategory.GENERAL, TecyGlyph.TROPHY, "${TitleCategory.GENERAL.label(lang)} (${ProfileTitle.entries.count { it.category == TitleCategory.GENERAL }})"),
+                                        Triple(TitleCategory.GENRE, TecyGlyph.MUSIC_NOTE, "${TitleCategory.GENRE.label(lang)} (${ProfileTitle.entries.count { it.category == TitleCategory.GENRE }})"),
                                     )
-                                    filterItems.forEach { (cat, lbl) ->
+                                    filterItems.forEach { (cat, glyph, lbl) ->
                                         val sel = titleCategoryFilter == cat
-                                        Box(
+                                        Row(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(99.dp))
                                                 .background(if (sel) OledColors.Accent else Color.White.copy(alpha = 0.08f))
                                                 .clickable { titleCategoryFilter = cat }
                                                 .padding(horizontal = 11.dp, vertical = 5.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                                         ) {
+                                            if (glyph != null) {
+                                                TecyIcon(glyph, size = 12.dp, tint = if (sel) Color.Black else null)
+                                            }
                                             Text(lbl, color = if (sel) Color.Black else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                                         }
                                     }
@@ -701,7 +706,7 @@ fun ProfileCustomizeScreen(
                                             if (ok) {
                                                 onChangeTitle(title.id)
                                                 val frameBonus = title.rewardFrame?.let { trLang(lang, " + Khung ${it.label(lang)}", " + ${it.label(lang)} Frame") }.orEmpty()
-                                                Toast.makeText(ctx, trLang(lang, "Đã nhận ${title.badge(lang)} (+${title.gemReward} 💎$frameBonus)!", "Claimed ${title.badge(lang)} (+${title.gemReward} 💎$frameBonus)!"), Toast.LENGTH_LONG).show()
+                                                Toast.makeText(ctx, trLang(lang, "Đã nhận ${title.badge(lang)} (+${title.gemReward} Gem$frameBonus)!", "Claimed ${title.badge(lang)} (+${title.gemReward} Gems$frameBonus)!"), Toast.LENGTH_LONG).show()
                                             }
                                         } else {
                                             Toast.makeText(ctx, title.displayRequirement(lang, revealed), Toast.LENGTH_SHORT).show()
@@ -713,26 +718,27 @@ fun ProfileCustomizeScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     ProfileTitleBadge(title = title, revealed = revealed)
                                     Spacer(Modifier.weight(1f))
-                                    Text(
-                                        text = "+${title.gemReward} 💎",
+                                    GemAmountLabel(
+                                        text = "+${title.gemReward}",
                                         color = Color(0xFF7DD3FC),
                                         fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        maxLines = 1,
-                                        softWrap = false,
+                                        iconSize = 13.dp,
                                     )
                                 }
                                 Text(title.displayRequirement(lang, revealed), color = OledColors.TextSecondary, fontSize = 11.5.sp)
                                 if (title.rewardFrame != null) {
-                                    Text(
-                                        text = tr(
-                                            "🎁 Tặng kèm khung độc quyền: ${title.rewardFrame.displayLabel(lang, revealed)}",
-                                            "🎁 Exclusive Frame Reward: ${title.rewardFrame.displayLabel(lang, revealed)}",
-                                        ),
-                                        color = Color(0xFFFFD54F),
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        TecyIcon(TecyGlyph.GIFT, size = 14.dp)
+                                        Text(
+                                            text = tr(
+                                                "Tặng kèm khung độc quyền: ${title.rewardFrame.displayLabel(lang, revealed)}",
+                                                "Exclusive Frame Reward: ${title.rewardFrame.displayLabel(lang, revealed)}",
+                                            ),
+                                            color = Color(0xFFFFD54F),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
                                 }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -753,7 +759,13 @@ fun ProfileCustomizeScreen(
                                                     .background(Color(0xFFFFD54F))
                                                     .padding(horizontal = 12.dp, vertical = 5.dp),
                                             ) {
-                                                Text(tr("Nhận +${title.gemReward} 💎", "Claim +${title.gemReward} 💎"), color = Color.Black, fontSize = 11.5.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+                                                GemAmountLabel(
+                                                    text = tr("Nhận +${title.gemReward}", "Claim +${title.gemReward}"),
+                                                    color = Color.Black,
+                                                    fontSize = 11.5.sp,
+                                                    fontWeight = FontWeight.Black,
+                                                    iconSize = 13.dp,
+                                                )
                                             }
                                         }
                                         equipped -> {
@@ -872,7 +884,7 @@ fun ProfileCustomizeScreen(
                                         .padding(12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Text("🎯", fontSize = 18.sp)
+                                    TecyIcon(TecyGlyph.TARGET, size = 20.dp)
                                     Spacer(Modifier.width(8.dp))
                                     Text(tr("Mở bảng Nhiệm vụ để kiếm thêm Gem mua khung & hiệu ứng →", "Open Quests to earn Gems for frames & effects →"), color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 }
@@ -935,7 +947,7 @@ fun QuestsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text("💎", fontSize = 12.sp)
+                    TecyIcon(TecyGlyph.GEM, size = 14.dp)
                     Text("${eco.gems}", color = Color(0xFF7DD3FC), fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
                 }
             }
@@ -987,8 +999,11 @@ fun QuestsScreen(
                                 .padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(tr("🎧 Mốc nghe nhạc hôm nay", "🎧 Today's Listening Milestones"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    TecyIcon(TecyGlyph.HEADPHONES, size = 16.dp)
+                                    Text(tr("Mốc nghe nhạc hôm nay", "Today's Listening Milestones"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                                }
                                 Text("$todayMin / 60 ${tr("phút", "min")}", color = OledColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.Black)
                             }
                             LinearProgressIndicator(
@@ -1011,7 +1026,7 @@ fun QuestsScreen(
                         quest = q,
                         onClaim = {
                             if (onClaimQuest(q.claimKey, q.gemReward)) {
-                                Toast.makeText(ctx, trLang(lang, "Nhận thành công +${q.gemReward} 💎!", "Claimed +${q.gemReward} 💎!"), Toast.LENGTH_SHORT).show()
+                                Toast.makeText(ctx, trLang(lang, "Nhận thành công +${q.gemReward} Gem!", "Claimed +${q.gemReward} Gems!"), Toast.LENGTH_SHORT).show()
                             }
                         },
                     )
@@ -1050,7 +1065,7 @@ private fun QuestRowCard(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(quest.icon, fontSize = 20.sp)
+            TecyIcon(quest.icon, size = 22.dp)
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -1076,11 +1091,22 @@ private fun QuestRowCard(
                             .clickable(onClick = onClaim)
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                     ) {
-                        Text(tr("Nhận +${quest.gemReward} 💎", "Claim +${quest.gemReward} 💎"), color = Color.Black, fontSize = 11.5.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+                        GemAmountLabel(
+                            text = tr("Nhận +${quest.gemReward}", "Claim +${quest.gemReward}"),
+                            color = Color.Black,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Black,
+                            iconSize = 13.dp,
+                        )
                     }
                 }
                 else -> {
-                    Text("+${quest.gemReward} 💎", color = Color(0xFF7DD3FC), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+                    GemAmountLabel(
+                        text = "+${quest.gemReward}",
+                        color = Color(0xFF7DD3FC),
+                        fontSize = 12.sp,
+                        iconSize = 13.dp,
+                    )
                 }
             }
         }
@@ -1203,7 +1229,7 @@ fun StoreScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                    Text("💎", fontSize = 12.sp)
+                    TecyIcon(TecyGlyph.GEM, size = 15.dp)
                     Text("${eco.gems}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
                 }
                 Spacer(Modifier.width(6.dp))
@@ -1466,7 +1492,7 @@ fun StoreScreen(
                                                 if (hidden) {
                                                     Toast.makeText(
                                                         ctx,
-                                                        trLang(lang, "🔒 Thánh tích Tối Thượng bị phong ấn — đạt 10.000 giờ nghe nhạc để giải ấn!", "🔒 Sealed Supreme Relic — reach 10,000 listening hours to unveil!"),
+                                                        trLang(lang, "Thánh tích Tối Thượng bị phong ấn — đạt 10.000 giờ nghe nhạc để giải ấn!", "Sealed Supreme Relic — reach 10,000 listening hours to unveil!"),
                                                         Toast.LENGTH_LONG,
                                                     ).show()
                                                 } else {
@@ -1607,7 +1633,7 @@ fun StoreScreen(
                                             if (hidden) {
                                                 Toast.makeText(
                                                     ctx,
-                                                    trLang(lang, "🔒 Thánh tích Tối Thượng bị phong ấn — đạt 10.000 giờ nghe nhạc để giải ấn!", "🔒 Sealed Supreme Relic — reach 10,000 listening hours to unveil!"),
+                                                    trLang(lang, "Thánh tích Tối Thượng bị phong ấn — đạt 10.000 giờ nghe nhạc để giải ấn!", "Sealed Supreme Relic — reach 10,000 listening hours to unveil!"),
                                                     Toast.LENGTH_LONG,
                                                 ).show()
                                             } else {
@@ -1756,17 +1782,23 @@ private fun DiscordFrameShopCard(
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Text(frame.label(lang), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                text = when {
-                    equipped -> tr("✓ Đang đeo", "✓ Equipped")
-                    owned -> tr("Đã sở hữu", "Owned")
-                    else -> "${frame.gemPrice} 💎"
-                },
-                color = if (equipped || owned) OledColors.Accent else Color(0xFFB5BAC1),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-            )
+            if (equipped || owned) {
+                Text(
+                    text = if (equipped) tr("✓ Đang đeo", "✓ Equipped") else tr("Đã sở hữu", "Owned"),
+                    color = OledColors.Accent,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+            } else {
+                GemAmountLabel(
+                    text = "${frame.gemPrice}",
+                    color = Color(0xFFB5BAC1),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    iconSize = 13.dp,
+                )
+            }
         }
     }
 }
@@ -1845,17 +1877,23 @@ private fun DiscordCardVfxShopCard(
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Text(effect.label(lang), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                text = when {
-                    equipped -> tr("✓ Đang dùng", "✓ Equipped")
-                    owned -> tr("Đã sở hữu", "Owned")
-                    else -> "${effect.gemPrice} 💎"
-                },
-                color = if (equipped || owned) OledColors.Accent else Color(0xFFB5BAC1),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-            )
+            if (equipped || owned) {
+                Text(
+                    text = if (equipped) tr("✓ Đang dùng", "✓ Equipped") else tr("Đã sở hữu", "Owned"),
+                    color = OledColors.Accent,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+            } else {
+                GemAmountLabel(
+                    text = "${effect.gemPrice}",
+                    color = Color(0xFFB5BAC1),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    iconSize = 13.dp,
+                )
+            }
         }
     }
 }
@@ -1913,18 +1951,27 @@ private fun DiscordFontShopCard(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(font.label(lang), color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                text = when {
-                    equipped -> tr("✓ Đang dùng", "✓ Equipped")
-                    font.gemPrice <= 0 -> tr("Miễn phí", "Free")
-                    owned -> tr("Đã sở hữu", "Owned")
-                    else -> "${font.gemPrice} 💎"
-                },
-                color = if (equipped || owned) OledColors.Accent else Color(0xFFB5BAC1),
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-            )
+            if (equipped || font.gemPrice <= 0 || owned) {
+                Text(
+                    text = when {
+                        equipped -> tr("✓ Đang dùng", "✓ Equipped")
+                        font.gemPrice <= 0 -> tr("Miễn phí", "Free")
+                        else -> tr("Đã sở hữu", "Owned")
+                    },
+                    color = if (equipped || owned) OledColors.Accent else Color(0xFFB5BAC1),
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+            } else {
+                GemAmountLabel(
+                    text = "${font.gemPrice}",
+                    color = Color(0xFFB5BAC1),
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    iconSize = 12.dp,
+                )
+            }
         }
     }
 }
@@ -1984,17 +2031,23 @@ private fun DiscordNameVfxShopCard(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(effect.label(lang), color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                text = when {
-                    equipped -> tr("✓ Đang dùng", "✓ Equipped")
-                    owned -> tr("Đã sở hữu", "Owned")
-                    else -> "${effect.gemPrice} 💎"
-                },
-                color = if (equipped || owned) OledColors.Accent else Color(0xFFB5BAC1),
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-            )
+            if (equipped || owned) {
+                Text(
+                    text = if (equipped) tr("✓ Đang dùng", "✓ Equipped") else tr("Đã sở hữu", "Owned"),
+                    color = OledColors.Accent,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+            } else {
+                GemAmountLabel(
+                    text = "${effect.gemPrice}",
+                    color = Color(0xFFB5BAC1),
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    iconSize = 12.dp,
+                )
+            }
         }
     }
 }
@@ -2140,22 +2193,30 @@ private fun DiscordCollectionBanner(
                             .border(1.dp, if (equippedAll || ownedAll) OledColors.Accent else accent.copy(alpha = 0.7f), RoundedCornerShape(99.dp))
                             .padding(horizontal = 10.dp, vertical = 4.dp),
                     ) {
-                        Text(
-                            text = when {
-                                equippedAll -> tr("✓ Đang đeo", "✓ Equipped")
-                                ownedAll -> tr("Đã sở hữu", "Owned")
-                                else -> "$cost 💎"
-                            },
-                            color = if (equippedAll || ownedAll) OledColors.Accent else Color.White,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                        )
+                        if (equippedAll || ownedAll) {
+                            Text(
+                                text = if (equippedAll) tr("✓ Đang đeo", "✓ Equipped") else tr("Đã sở hữu", "Owned"),
+                                color = OledColors.Accent,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                            )
+                        } else {
+                            GemAmountLabel(
+                                text = "$cost",
+                                color = Color.White,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                iconSize = 13.dp,
+                            )
+                        }
                     }
                     if (!ownedAll) {
-                        Text(
-                            text = "${combo.originalTotalPrice} 💎",
+                        GemAmountLabel(
+                            text = "${combo.originalTotalPrice}",
                             color = Color.White.copy(alpha = 0.52f),
                             fontSize = 11.sp,
+                            fontWeight = FontWeight.Normal,
+                            iconSize = 11.dp,
                             textDecoration = TextDecoration.LineThrough,
                         )
                     }
@@ -2329,7 +2390,7 @@ private fun StoreInspectDialog(
             }
 
             // Nút Mua / Trang bị 1 chạm
-            val (btnLabel, btnEnabled, isAffordable, onPrimaryClick) = when (item) {
+            val actionSpec = when (item) {
                 is StoreInspectItem.Combo -> {
                     val ownedAll = item.combo.isFullyOwned(eco)
                     val equippedAll = profile.avatarFrame == item.combo.frame &&
@@ -2337,74 +2398,85 @@ private fun StoreInspectDialog(
                         profile.nameEffect == item.combo.nameEffect
                     val cost = item.combo.effectivePrice(eco)
                     when {
-                        equippedAll -> Quad(tr("✓ Đang đeo trọn bộ", "✓ Full Set Equipped"), false, true, {})
-                        ownedAll -> Quad(tr("Trang bị trọn bộ", "Equip Full Set"), true, true, { onEquipCombo(item.combo) })
-                        else -> Quad(tr("Mua trọn bộ · $cost 💎", "Buy Bundle · $cost 💎"), true, eco.gems >= cost, { onBuyCombo(item.combo) })
+                        equippedAll -> StoreActionSpec(tr("✓ Đang đeo trọn bộ", "✓ Full Set Equipped"), null, false, true, {})
+                        ownedAll -> StoreActionSpec(tr("Trang bị trọn bộ", "Equip Full Set"), null, true, true, { onEquipCombo(item.combo) })
+                        else -> StoreActionSpec(tr("Mua trọn bộ", "Buy Bundle"), cost, true, eco.gems >= cost, { onBuyCombo(item.combo) })
                     }
                 }
                 is StoreInspectItem.Frame -> {
                     val owned = item.frame.name in eco.ownedFrames
                     val equipped = profile.avatarFrame == item.frame
                     when {
-                        equipped -> Quad(tr("✓ Đang đeo khung này", "✓ Equipped"), false, true, {})
-                        owned -> Quad(tr("Trang bị ngay", "Equip Now"), true, true, { onEquipFrame(item.frame) })
-                        else -> Quad(tr("Mua ngay · ${item.frame.gemPrice} 💎", "Buy Now · ${item.frame.gemPrice} 💎"), true, eco.gems >= item.frame.gemPrice, { onBuyFrame(item.frame) })
+                        equipped -> StoreActionSpec(tr("✓ Đang đeo khung này", "✓ Equipped"), null, false, true, {})
+                        owned -> StoreActionSpec(tr("Trang bị ngay", "Equip Now"), null, true, true, { onEquipFrame(item.frame) })
+                        else -> StoreActionSpec(tr("Mua ngay", "Buy Now"), item.frame.gemPrice, true, eco.gems >= item.frame.gemPrice, { onBuyFrame(item.frame) })
                     }
                 }
                 is StoreInspectItem.CardVfx -> {
                     val owned = item.effect.name in eco.ownedCardEffects
                     val equipped = profile.profileCardEffect == item.effect
                     when {
-                        equipped -> Quad(tr("✓ Đang bật hiệu ứng thẻ", "✓ Equipped"), false, true, {})
-                        owned -> Quad(tr("Bật ngay", "Equip Now"), true, true, { onEquipCardEffect(item.effect) })
-                        else -> Quad(tr("Mua ngay · ${item.effect.gemPrice} 💎", "Buy Now · ${item.effect.gemPrice} 💎"), true, eco.gems >= item.effect.gemPrice, { onBuyCardEffect(item.effect) })
+                        equipped -> StoreActionSpec(tr("✓ Đang bật hiệu ứng thẻ", "✓ Equipped"), null, false, true, {})
+                        owned -> StoreActionSpec(tr("Bật ngay", "Equip Now"), null, true, true, { onEquipCardEffect(item.effect) })
+                        else -> StoreActionSpec(tr("Mua ngay", "Buy Now"), item.effect.gemPrice, true, eco.gems >= item.effect.gemPrice, { onBuyCardEffect(item.effect) })
                     }
                 }
                 is StoreInspectItem.NameVfx -> {
                     val owned = item.effect.name in eco.ownedNameEffects
                     val equipped = profile.nameEffect == item.effect
                     when {
-                        equipped -> Quad(tr("✓ Đang dùng hiệu ứng tên", "✓ Equipped"), false, true, {})
-                        owned -> Quad(tr("Áp dụng ngay", "Equip Now"), true, true, { onEquipNameEffect(item.effect) })
-                        else -> Quad(tr("Mua ngay · ${item.effect.gemPrice} 💎", "Buy Now · ${item.effect.gemPrice} 💎"), true, eco.gems >= item.effect.gemPrice, { onBuyNameEffect(item.effect) })
+                        equipped -> StoreActionSpec(tr("✓ Đang dùng hiệu ứng tên", "✓ Equipped"), null, false, true, {})
+                        owned -> StoreActionSpec(tr("Áp dụng ngay", "Equip Now"), null, true, true, { onEquipNameEffect(item.effect) })
+                        else -> StoreActionSpec(tr("Mua ngay", "Buy Now"), item.effect.gemPrice, true, eco.gems >= item.effect.gemPrice, { onBuyNameEffect(item.effect) })
                     }
                 }
                 is StoreInspectItem.Font -> {
                     val owned = item.font.isUnlocked(eco.ownedNameFonts)
                     val equipped = profile.nameFont == item.font
                     when {
-                        equipped -> Quad(tr("✓ Đang dùng phông chữ này", "✓ Active Font"), false, true, {})
-                        owned -> Quad(tr("Dùng phông chữ này", "Use This Font"), true, true, { onEquipNameFont(item.font) })
-                        else -> Quad(tr("Mở khóa phông · ${item.font.gemPrice} 💎", "Unlock Font · ${item.font.gemPrice} 💎"), true, eco.gems >= item.font.gemPrice, { onBuyNameFont(item.font) })
+                        equipped -> StoreActionSpec(tr("✓ Đang dùng phông chữ này", "✓ Active Font"), null, false, true, {})
+                        owned -> StoreActionSpec(tr("Dùng phông chữ này", "Use This Font"), null, true, true, { onEquipNameFont(item.font) })
+                        else -> StoreActionSpec(tr("Mở khóa phông", "Unlock Font"), item.font.gemPrice, true, eco.gems >= item.font.gemPrice, { onBuyNameFont(item.font) })
                     }
                 }
                 is StoreInspectItem.TitleReward -> {
                     val owned = item.frame.name in eco.ownedFrames
                     val equipped = profile.avatarFrame == item.frame
                     when {
-                        equipped -> Quad(tr("✓ Đang đeo khung độc quyền", "✓ Equipped"), false, true, {})
-                        owned -> Quad(tr("Trang bị ngay", "Equip Now"), true, true, { onEquipFrame(item.frame) })
-                        else -> Quad(tr("Nhận miễn phí qua Danh hiệu", "Unlock via Title Milestone"), false, true, {})
+                        equipped -> StoreActionSpec(tr("✓ Đang đeo khung độc quyền", "✓ Equipped"), null, false, true, {})
+                        owned -> StoreActionSpec(tr("Trang bị ngay", "Equip Now"), null, true, true, { onEquipFrame(item.frame) })
+                        else -> StoreActionSpec(tr("Nhận miễn phí qua Danh hiệu", "Unlock via Title Milestone"), null, false, true, {})
                     }
                 }
             }
 
             Button(
-                onClick = onPrimaryClick,
-                enabled = btnEnabled,
+                onClick = actionSpec.onClick,
+                enabled = actionSpec.enabled,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isAffordable) OledColors.Accent else Color(0xFF2B2F3D),
-                    contentColor = if (isAffordable) Color.Black else Color.White,
+                    containerColor = if (actionSpec.affordable) OledColors.Accent else Color(0xFF2B2F3D),
+                    contentColor = if (actionSpec.affordable) Color.Black else Color.White,
                     disabledContainerColor = Color(0xFF1F2330),
                     disabledContentColor = Color.White.copy(alpha = 0.7f),
                 ),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth().height(46.dp),
             ) {
-                Text(btnLabel, fontWeight = FontWeight.Black, fontSize = 14.sp)
+                val cost = actionSpec.gemCost
+                if (cost != null) {
+                    GemAmountLabel(
+                        text = "${actionSpec.label} · $cost",
+                        color = if (actionSpec.affordable) Color.Black else Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Black,
+                        iconSize = 15.dp,
+                    )
+                } else {
+                    Text(actionSpec.label, fontWeight = FontWeight.Black, fontSize = 14.sp)
+                }
             }
 
-            if (!isAffordable) {
+            if (!actionSpec.affordable) {
                 Text(
                     text = tr("Chưa đủ Gem? Làm Nhiệm vụ nhận Gem miễn phí →", "Need more Gems? Complete Quests for free Gems →"),
                     color = Color(0xFF7DD3FC),
@@ -2418,7 +2490,13 @@ private fun StoreInspectDialog(
     }
 }
 
-private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+private data class StoreActionSpec(
+    val label: String,
+    val gemCost: Int?,
+    val enabled: Boolean,
+    val affordable: Boolean,
+    val onClick: () -> Unit,
+)
 
 /**
  * Hộp thoại "Có gì mới" hiện tự động 1 lần ngay sau khi người dùng cập nhật lên phiên bản mới.
@@ -2450,9 +2528,12 @@ fun WhatsNewDialog(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(tr("✨ CÓ GÌ MỚI Ở BẢN v$versionName", "✨ WHAT'S NEW IN v$versionName"), color = OledColors.Accent, fontSize = 11.5.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
-                    Text(tr("Hiệu ứng Thẻ, Combo & Tiếng Anh!", "Card Effects, Bundles & Full English!"), color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        TecyIcon(TecyGlyph.SPARKLES, size = 14.dp)
+                        Text(tr("CÓ GÌ MỚI Ở BẢN v$versionName", "WHAT'S NEW IN v$versionName"), color = OledColors.Accent, fontSize = 11.5.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                    }
+                    Text(tr("Bộ Icon Tự Vẽ & Lyrics Chuẩn Nhịp!", "Custom Vector Icons & Synced Lyrics!"), color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
                 }
                 IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
                     Icon(Icons.Rounded.Close, contentDescription = tr("Đóng", "Close"), tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
@@ -2469,7 +2550,7 @@ fun WhatsNewDialog(
                         .padding(12.dp),
                     verticalAlignment = Alignment.Top,
                 ) {
-                    Text(item.icon, fontSize = 20.sp)
+                    TecyIcon(item.icon, size = 22.dp)
                     Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(item.title, color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold)

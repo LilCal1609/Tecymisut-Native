@@ -1,7 +1,6 @@
-### ✨ Có gì mới ở bản v1.2.32
+### Có gì mới ở bản v1.2.33
 
-- **🎤 Sửa triệt để lỗi Lyrics bị lệch nhịp / không theo lời trên cả Android & Windows**:
-  - **Tự nhận thời lượng thật của bài đang phát:** Khi bài được mở từ Recap, Đã thích, Playlist hay Chat (chưa có sẵn `durationSec`) hoặc là bản MV dài hơn bản Studio, app tự động đối chiếu lại đúng thời lượng thật ngay khi luồng nhạc sẵn sàng để lấy khớp phiên bản lời.
-  - **Chấm điểm dấu thời gian thực tế (`Timestamp Span Fit`):** Tự loại các file LRC lỗi/cắt ngắn (vd: bản 110s của bài 4 phút) và ưu tiên bản MV có mốc thời gian thật thay vì bản copy-paste từ bản Studio bị lệch đoạn intro 20–30 giây.
-  - **Hỗ trợ thẻ `[offset:±N]` chuẩn LRC & tốc độ phát (`playbackSpeed`):** Khi tua tốc độ `1.25x` / `1.5x` lời vẫn bám sát từng chữ.
-  - **Độ lệch nhịp riêng cho từng bài + nút `Bản 1/N`:** Chỉnh nhịp bài này không còn làm lệch các bài kế tiếp; nếu bài có nhiều bản đồng bộ (Studio / MV), chạm 1 phát nút **`Bản 1/N`** để đổi ngay!
+- **Thay toàn bộ 100% Emoji hệ thống bằng bộ Icon Vector Tự Vẽ đa sắc (Android & Windows/Web)**:
+  - Thiết kế riêng **71 icon vector đa sắc vẽ tay** (`TecyIcons.kt` trên Android Compose Canvas + `web/icons.js` SVG trên Windows/Web): viên Gem cắt giác 6 mặt, Tai nghe studio xanh lá, Bia ngắm mũi tên, Cúp vàng, Huy chương, Vương miện đính đá, Huy hiệu Tối Thượng 10.000h, Túi cửa hàng, Khung tranh, Tia VFX, Ngọn lửa, Tia sét, Trái tim, Đĩa than, Micro, Phím Piano, Cờ Việt Nam & Anh quốc sắc nét (hết lỗi Windows hiện chữ `VN`/`GB`).
+  - Áp dụng đồng bộ trên toàn bộ Hồ sơ, Cửa hàng, Tùy chỉnh, 87 Danh hiệu, Nhiệm vụ Gem, Bạn bè & Chat nhạc, Bảng xếp hạng và hộp thoại Có gì mới — không còn phụ thuộc font emoji hệ thống và không tăng dung lượng app.
+  - Bổ sung bộ kiểm thử tự động xác nhận toàn bộ 87 Danh hiệu, Nhiệm vụ & Changelog đều dùng icon vector tùy chỉnh sạch 100%.

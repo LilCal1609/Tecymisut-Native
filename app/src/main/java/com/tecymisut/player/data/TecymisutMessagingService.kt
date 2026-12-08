@@ -111,11 +111,11 @@ class TecymisutMessagingService : FirebaseMessagingService() {
             val first = titles.first()
             val totalGems = titles.sumOf { it.gemReward }
             val heading = if (titles.size == 1) {
-                if (en) "🏆 Title Unlocked: ${first.icon} ${first.badge(lang)}"
-                else "🏆 Mở khoá danh hiệu: ${first.icon} ${first.badge(lang)}"
+                if (en) "Title Unlocked: ${first.badge(lang)}"
+                else "Mở khoá danh hiệu: ${first.badge(lang)}"
             } else {
-                if (en) "🏆 ${titles.size} New Titles Unlocked (+$totalGems Gems)!"
-                else "🏆 Đạt ${titles.size} danh hiệu mới (+$totalGems Gem)!"
+                if (en) "${titles.size} New Titles Unlocked (+$totalGems Gems)!"
+                else "Đạt ${titles.size} danh hiệu mới (+$totalGems Gem)!"
             }
             val body = if (titles.size == 1) {
                 val frameNote = first.rewardFrame?.let {

@@ -1068,3 +1068,43 @@ body.glass .bottom-nav {
   max-width: 480px; max-height: 88vh; overflow-y: auto; padding: 16px;
 }
 .pub-close-btn { position: absolute; top: 10px; right: 10px; z-index: 5; }
+
+/* ---- Bespoke Hand-Drawn Vector Icons ---- */
+.t-ico {
+  display: inline-block;
+  vertical-align: -0.18em;
+  flex-shrink: 0;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
+}
+.pill-btn .t-ico,
+.gem-pill .t-ico,
+.badge .t-ico,
+.title-badge .t-ico,
+.page-title .t-ico,
+.sec-title .t-ico,
+.menu-ico .t-ico,
+.hub-ico .t-ico {
+  vertical-align: middle;
+}
+.page-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.hub-ico {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  margin-bottom: 6px;
+}
+.menu-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+}

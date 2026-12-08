@@ -2300,11 +2300,9 @@ fun ProfileTitleBadge(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(
-            text = if (isSecretLocked) "❓" else title.icon,
-            fontSize = if (compact) 10.sp else 12.sp,
-            maxLines = 1,
-            softWrap = false,
+        TecyIcon(
+            glyph = if (isSecretLocked) TecyGlyph.MYSTERY else TecyGlyph.fromKey(title.icon),
+            size = if (compact) 12.dp else 14.dp,
         )
         Text(
             text = title.displayBadge(lang, revealed = !isSecretLocked),
@@ -3320,7 +3318,7 @@ fun ProfileScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text("💎", fontSize = 12.sp)
+                    TecyIcon(TecyGlyph.GEM, size = 15.dp)
                     Text("${profile.economy.gems}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
                 }
                 Spacer(Modifier.width(6.dp))
@@ -3502,7 +3500,7 @@ fun ProfileScreen(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     ProfileQuickTile(
-                        emoji = "🎯",
+                        glyph = TecyGlyph.TARGET,
                         title = tr("Nhiệm vụ", "Quests"),
                         sub = if (claimableQuestsCount > 0) tr("$claimableQuestsCount quà chờ nhận", "$claimableQuestsCount ready") else tr("Kiếm Gem mỗi ngày", "Earn daily Gems"),
                         accent = Color(0xFF1ED760),
@@ -3511,7 +3509,7 @@ fun ProfileScreen(
                         modifier = Modifier.weight(1f),
                     )
                     ProfileQuickTile(
-                        emoji = "🏆",
+                        glyph = TecyGlyph.TROPHY,
                         title = tr("Danh hiệu", "Titles"),
                         sub = if (unclaimedTitlesCount > 0) tr("$unclaimedTitlesCount danh hiệu mới!", "$unclaimedTitlesCount new!") else "${profile.economy.claimedTitleIds.size}/${ProfileTitle.entries.size}",
                         accent = Color(0xFFFFD54F),
@@ -3522,7 +3520,7 @@ fun ProfileScreen(
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     ProfileQuickTile(
-                        emoji = "👥",
+                        glyph = TecyGlyph.USERS,
                         title = tr("Bạn bè & Chat", "Friends & Chat"),
                         sub = tr("Xem bạn đang nghe gì", "See friends listening"),
                         accent = Color(0xFF38BDF8),
@@ -3531,7 +3529,7 @@ fun ProfileScreen(
                         modifier = Modifier.weight(1f),
                     )
                     ProfileQuickTile(
-                        emoji = "🏅",
+                        glyph = TecyGlyph.MEDAL,
                         title = tr("Bảng xếp hạng", "Leaderboard"),
                         sub = tr("Đua top nghe nhạc", "Top listeners"),
                         accent = Color(0xFFC084FC),
@@ -3590,7 +3588,7 @@ fun ProfileScreen(
 
 @Composable
 private fun ProfileQuickTile(
-    emoji: String,
+    glyph: TecyGlyph,
     title: String,
     sub: String,
     accent: Color,
@@ -3617,8 +3615,8 @@ private fun ProfileQuickTile(
                 Text("+$badgeCount", color = Color.White, fontSize = 9.5.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(emoji, fontSize = 20.sp)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            TecyIcon(glyph = glyph, size = 24.dp)
             Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(sub, color = if (badgeCount > 0) accent else OledColors.TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

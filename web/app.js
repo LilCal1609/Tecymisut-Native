@@ -22,6 +22,7 @@ import {
   renderCommunityTab, renderPublicProfileModal, trOf,
 } from './cosmetics_ui.js';
 import { fetchSmartLyrics, activeLineIndex } from './lyrics.js';
+import { tecyIcon } from './icons.js';
 
 const SUPABASE_URL = 'https://ykekybcmliysyvqfyytx.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_WsvPSq1B93IpX_wMdnXKyA_ZiQ2vkqT';
@@ -2366,7 +2367,7 @@ function render() {
             ${renderFramedAvatar({ avatarUrl: library.profile.avatarPath, name: library.profile.name, frameId: library.profile.avatarFrame, size: 32 })}
             <div class="grow trunc">
               <div class="trunc">${renderStyledName({ text: library.profile.name, effectId: library.profile.nameEffect, fontId: library.profile.nameFont, sizePx: 13 })}</div>
-              <div style="font-size:11px;color:var(--muted)">💎 ${Number(library.profile.economy?.gems || 0).toLocaleString()}</div>
+              <div style="font-size:11px;color:var(--muted);display:flex;align-items:center;gap:4px">${tecyIcon('gem', 12)} <span>${Number(library.profile.economy?.gems || 0).toLocaleString()}</span></div>
             </div>
           </button>
         </div>
@@ -3300,7 +3301,7 @@ function bindCosmeticsAndSocialEvents() {
       const [kind, id] = b.dataset.buy.split(':');
       const item = kind === 'frame' ? FRAME_BY_ID[id] : kind === 'card' ? CARD_EFFECT_BY_ID[id] : kind === 'name' ? NAME_EFFECT_BY_ID[id] : NAME_FONT_BY_ID[id];
       if (!item || !item.gemPrice) return;
-      if (Number(eco.gems || 0) < item.gemPrice) { showToast(`Cần ${item.gemPrice.toLocaleString()} 💎 (bạn đang có ${Number(eco.gems || 0).toLocaleString()} 💎)`); return; }
+      if (Number(eco.gems || 0) < item.gemPrice) { showToast(`Cần ${item.gemPrice.toLocaleString()} Gem (bạn đang có ${Number(eco.gems || 0).toLocaleString()} Gem)`); return; }
       eco.gems -= item.gemPrice;
       if (kind === 'frame') { eco.ownedFrames = [...new Set([...(eco.ownedFrames || []), id])]; library.profile.avatarFrame = id; }
       else if (kind === 'card') { eco.ownedCardEffects = [...new Set([...(eco.ownedCardEffects || []), id])]; library.profile.profileCardEffect = id; }
@@ -3318,7 +3319,7 @@ function bindCosmeticsAndSocialEvents() {
       const c = COSMETIC_COMBOS.find((x) => x.id === b.dataset.buyCombo);
       if (!c) return;
       const price = comboEffectivePrice(c, eco);
-      if (Number(eco.gems || 0) < price) { showToast(`Cần ${price.toLocaleString()} 💎 để mua trọn bộ!`); return; }
+      if (Number(eco.gems || 0) < price) { showToast(`Cần ${price.toLocaleString()} Gem để mua trọn bộ!`); return; }
       eco.gems -= price;
       eco.ownedFrames = [...new Set([...(eco.ownedFrames || []), c.frame])];
       eco.ownedCardEffects = [...new Set([...(eco.ownedCardEffects || []), c.cardEffect])];
@@ -3370,7 +3371,7 @@ function bindCosmeticsAndSocialEvents() {
       eco.gems = Number(eco.gems || 0) + Number(tl.gemReward || 0);
       if (tl.rewardFrame) eco.ownedFrames = [...new Set([...(eco.ownedFrames || []), tl.rewardFrame])];
       library.profile.selectedTitleId = tl.id;
-      showToast(`Nhận danh hiệu "${tl.badge}" (+${tl.gemReward} 💎)!`);
+      showToast(`Nhận danh hiệu "${tl.badge}" (+${tl.gemReward} Gem)!`);
       touchEco();
     };
   });
@@ -3384,7 +3385,7 @@ function bindCosmeticsAndSocialEvents() {
       if (!key || (eco.claimedQuestKeys || []).includes(key)) return;
       eco.claimedQuestKeys = [...new Set([...(eco.claimedQuestKeys || []), key])];
       eco.gems = Number(eco.gems || 0) + reward;
-      showToast(`+${reward} 💎 vào ví Gem!`);
+      showToast(`+${reward} Gem vào ví!`);
       touchEco();
     };
   });

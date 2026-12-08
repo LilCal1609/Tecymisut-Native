@@ -12,9 +12,12 @@ import com.tecymisut.player.model.NowPlayingStatus
 import com.tecymisut.player.model.ProfileCardEffect
 import com.tecymisut.player.model.ProfileCosmetics
 import com.tecymisut.player.model.ProfileEconomy
+import com.tecymisut.player.model.AppChangelog
 import com.tecymisut.player.model.ProfileTitle
 import com.tecymisut.player.model.PublicProfileShowcase
+import com.tecymisut.player.model.QuestEngine
 import com.tecymisut.player.model.UserProfile
+import com.tecymisut.player.ui.TecyGlyph
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -267,5 +270,25 @@ class ProfileCosmeticsTest {
         assertEquals("https://img.example.com/cover.jpg", np?.thumbUrl)
         assertEquals(true, np?.isPlaying)
         assertEquals(now - 60_000L, np?.updatedAtMs)
+    }
+
+    @Test
+    fun allTitlesQuestsAndChangelogUseCustomVectorGlyphsWithNoEmojis() {
+        val validKeyPattern = Regex("^[a-z0-9_]+$")
+        ProfileTitle.entries.forEach { title ->
+            assertTrue("Expected ASCII key for ${title.name}, got '${title.icon}'", validKeyPattern.matches(title.icon))
+            assertNotNull(TecyGlyph.fromKey(title.icon))
+        }
+        val eco = ProfileEconomy()
+        val daily = QuestEngine.evaluateDailyQuests(emptyList(), eco)
+        val weekly = QuestEngine.evaluateWeeklyQuests(emptyList(), eco)
+        (daily + weekly).forEach { q ->
+            assertTrue("Expected ASCII key for quest ${q.claimKey}, got '${q.icon}'", validKeyPattern.matches(q.icon))
+            assertNotNull(TecyGlyph.fromKey(q.icon))
+        }
+        (AppChangelog.LATEST_HIGHLIGHTS + AppChangelog.LATEST_HIGHLIGHTS_EN).forEach { h ->
+            assertTrue("Expected ASCII key for changelog, got '${h.icon}'", validKeyPattern.matches(h.icon))
+            assertNotNull(TecyGlyph.fromKey(h.icon))
+        }
     }
 }
