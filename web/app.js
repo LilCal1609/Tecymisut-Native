@@ -2346,7 +2346,7 @@ function render() {
           <div class="brand-logo"><img src="./icon.png" alt="Tecymisut" /></div>
           <div>
             <div style="font-weight:800;font-size:15.5px;letter-spacing:0.04em">TECYMISUT</div>
-            <div style="font-size:11px;color:var(--accent);font-weight:700">v1.2.34 Desktop</div>
+            <div style="font-size:11px;color:var(--accent);font-weight:700">v1.2.35 Desktop</div>
           </div>
         </div>
         ${navItems.map(([k, ic, lb]) => `

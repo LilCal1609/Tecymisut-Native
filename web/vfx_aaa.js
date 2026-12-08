@@ -138,11 +138,24 @@ function buildSplitFireLayers(frameId, img) {
 }
 
 function drawTexturedTriangle(ctx, img, sx0, sy0, sx1, sy1, sx2, sy2, dx0, dy0, dx1, dy1, dx2, dy2) {
+  // Expand clip vertices by 0.65px outward from centroid to prevent anti-aliased hairline seams
+  const cx = (dx0 + dx1 + dx2) / 3;
+  const cy = (dy0 + dy1 + dy2) / 3;
+  const padPt = (x, y) => {
+    const vx = x - cx;
+    const vy = y - cy;
+    const len = Math.hypot(vx, vy) || 1;
+    return [x + (vx / len) * 0.65, y + (vy / len) * 0.65];
+  };
+  const [c0x, c0y] = padPt(dx0, dy0);
+  const [c1x, c1y] = padPt(dx1, dy1);
+  const [c2x, c2y] = padPt(dx2, dy2);
+
   ctx.save();
   ctx.beginPath();
-  ctx.moveTo(dx0, dy0);
-  ctx.lineTo(dx1, dy1);
-  ctx.lineTo(dx2, dy2);
+  ctx.moveTo(c0x, c0y);
+  ctx.lineTo(c1x, c1y);
+  ctx.lineTo(c2x, c2y);
   ctx.closePath();
   ctx.clip();
   const denom = (sx0 * (sy1 - sy2) - sy0 * (sx1 - sx2) + sx1 * sy2 - sx2 * sy1);
@@ -225,12 +238,13 @@ function drawLightningBolt(ctx, x1, y1, x2, y2, displace, depth, seed, color, wi
   }
 }
 
-// ---- 1. RIGGED AVATAR FRAME OVERLAY RENDERER (drawn cleanly above .af-inner) ----
+// ---- 1. RIGGED AVATAR FRAME OVERLAY RENDERER (drawn cleanly above .af-inner at high internal res) ----
 function drawRiggedFrame(ctx, W, H, frameId, tSec) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, W, H);
   const img = getAssetImage(frameId);
   if (!img) return;
-  const pad = W * 0.04;
+  const pad = W * 0.08;
   const fw = W - pad * 2;
   const fh = H - pad * 2;
   const cx = W * 0.5;
@@ -510,138 +524,199 @@ function drawRiggedFrame(ctx, W, H, frameId, tSec) {
   }
 }
 
-// ---- 2. 6 MULTI-LAYER AAA PROFILE CARD VFX ----
+// ---- 2. 6 MULTI-LAYER AAA PROFILE CARD VFX (logical CSS px, DPI-independent & aspect-safe) ----
 function drawAaaCard(ctx, W, H, effectId, tSec) {
   ctx.clearRect(0, 0, W, H);
   ctx.save();
+  const s = Math.max(0.75, Math.min(1.45, H / 196));
+  const pulse = 0.5 + 0.5 * Math.sin(tSec * 3.6);
+
   if (effectId === 'CARD_INFERNO_EMBERS') {
-    const g = ctx.createLinearGradient(0, H * 0.35, 0, H);
+    // Deep warm magma atmosphere so flames pop vibrantly on any card tint
+    const atmo = ctx.createRadialGradient(W * 0.5, H * 0.92, 6, W * 0.5, H * 0.92, Math.max(W * 0.72, H * 1.1));
+    atmo.addColorStop(0, `rgba(255,61,0,${0.34 + 0.12 * pulse})`);
+    atmo.addColorStop(0.55, `rgba(180,28,12,${0.22 + 0.08 * pulse})`);
+    atmo.addColorStop(1, 'transparent');
+    ctx.fillStyle = atmo;
+    ctx.fillRect(0, 0, W, H);
+
+    const g = ctx.createLinearGradient(0, H * 0.28, 0, H);
     g.addColorStop(0, 'transparent');
-    g.addColorStop(0.6, `rgba(255,61,0,${0.18 + 0.1 * Math.sin(tSec * 4)})`);
-    g.addColorStop(1, `rgba(255,145,0,${0.42 + 0.14 * Math.sin(tSec * 5.2)})`);
+    g.addColorStop(0.55, `rgba(255,61,0,${0.24 + 0.10 * Math.sin(tSec * 4)})`);
+    g.addColorStop(1, `rgba(255,145,0,${0.54 + 0.14 * Math.sin(tSec * 5.2)})`);
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
+
     ctx.globalCompositeOperation = 'lighter';
+    const step = Math.max(6, W / 56);
     for (let layer = 0; layer < 2; layer++) {
       ctx.beginPath();
       ctx.moveTo(0, H);
-      for (let x = 0; x <= W; x += 10) {
-        const w1 = Math.sin(x * 0.035 + tSec * (5.5 + layer * 2)) * Math.min(16, H * 0.09);
-        const w2 = Math.cos(x * 0.085 - tSec * (8.2 + layer * 3)) * Math.min(10, H * 0.055);
-        const fh = (layer === 0 ? H * 0.22 : H * 0.13) + w1 + w2;
-        ctx.lineTo(x, H - Math.max(6, fh));
+      for (let x = 0; x <= W + step; x += step) {
+        const cx = Math.min(x, W);
+        const nx = cx / W;
+        const w1 = Math.sin(nx * 14 + tSec * (5.5 + layer * 2)) * (H * 0.095);
+        const w2 = Math.cos(nx * 31 - tSec * (8.2 + layer * 3)) * (H * 0.058);
+        const fh = (layer === 0 ? H * 0.27 : H * 0.16) + w1 + w2;
+        ctx.lineTo(cx, H - Math.max(6 * s, fh));
       }
       ctx.lineTo(W, H);
       ctx.closePath();
-      const fg = ctx.createLinearGradient(0, H * 0.65, 0, H);
+      const fg = ctx.createLinearGradient(0, H * 0.52, 0, H);
       fg.addColorStop(0, 'transparent');
-      fg.addColorStop(0.5, layer === 0 ? 'rgba(255,61,0,0.42)' : 'rgba(255,213,79,0.48)');
-      fg.addColorStop(1, layer === 0 ? 'rgba(255,23,68,0.55)' : 'rgba(255,248,220,0.55)');
+      fg.addColorStop(0.45, layer === 0 ? 'rgba(255,61,0,0.56)' : 'rgba(255,213,79,0.62)');
+      fg.addColorStop(1, layer === 0 ? 'rgba(255,23,68,0.72)' : 'rgba(255,248,220,0.74)');
       ctx.fillStyle = fg;
       ctx.fill();
     }
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < 30; i++) {
       const life = (tSec * (0.38 + (i % 4) * 0.12) + i * 0.13) % 1;
       const a = Math.sin(life * Math.PI);
       const bx = ((i * 53 + 11) % 100) / 100 * W;
-      const x = bx + Math.sin(life * 7 + i) * 18;
-      const y = H + 8 - life * (H + 24);
-      ctx.strokeStyle = i % 3 === 0 ? `rgba(255,243,176,${a})` : `rgba(255,109,0,${a * 0.9})`;
-      ctx.lineWidth = 1.6 + (i % 3) * 0.8;
+      const x = bx + Math.sin(life * 7 + i) * 20 * s;
+      const y = H + 8 * s - life * (H + 24 * s);
+      ctx.strokeStyle = i % 3 === 0 ? `rgba(255,243,176,${a})` : `rgba(255,109,0,${a * 0.95})`;
+      ctx.lineWidth = (1.8 + (i % 3) * 0.85) * s;
       ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(x, y);
-      ctx.lineTo(x - Math.cos(life * 7 + i) * 5, y + 10);
+      ctx.lineTo(x - Math.cos(life * 7 + i) * 6 * s, y + 12 * s);
       ctx.stroke();
     }
   } else if (effectId === 'CARD_THUNDER_STORM') {
-    const stormFlash = Math.pow(Math.max(0, Math.sin(tSec * 4.3)), 10);
-    if (stormFlash > 0.05) {
-      ctx.fillStyle = `rgba(125,211,252,${stormFlash * 0.22})`;
+    const atmo = ctx.createRadialGradient(W * 0.68, H * 0.22, 6, W * 0.68, H * 0.22, Math.max(W * 0.65, H));
+    atmo.addColorStop(0, `rgba(56,189,248,${0.26 + 0.12 * pulse})`);
+    atmo.addColorStop(0.6, 'rgba(14,42,82,0.22)');
+    atmo.addColorStop(1, 'transparent');
+    ctx.fillStyle = atmo;
+    ctx.fillRect(0, 0, W, H);
+
+    const stormFlash = Math.pow(Math.max(0, Math.sin(tSec * 4.3)), 8);
+    if (stormFlash > 0.04) {
+      ctx.fillStyle = `rgba(125,211,252,${stormFlash * 0.30})`;
       ctx.fillRect(0, 0, W, H);
     }
     ctx.globalCompositeOperation = 'lighter';
     const tick = Math.floor(tSec * 12);
     for (let b = 0; b < 3; b++) {
       const p = (tSec * 1.15 + b * 0.34) % 1;
-      if (p < 0.26) {
-        const bx = W * (0.22 + b * 0.30);
+      if (p < 0.42) {
+        const bx = W * (0.20 + b * 0.30);
+        const endX = bx + (b - 1) * 68 * s;
         const col = b % 2 === 0 ? '#38f9ff' : '#ffd54f';
-        drawLightningBolt(ctx, bx, 0, bx + (b - 1) * 36, H, 34, 3, tick * 5 + b * 17, col, 2.8);
-        drawLightningBolt(ctx, bx, 0, bx + (b - 1) * 36, H, 20, 2, tick * 5 + b * 17, '#ffffff', 1.1);
+        const glowCol = b % 2 === 0 ? 'rgba(56,249,255,0.34)' : 'rgba(255,213,79,0.34)';
+        drawLightningBolt(ctx, bx, 0, endX, H, 54 * s, 3, tick * 5 + b * 17, glowCol, 7.2 * s);
+        drawLightningBolt(ctx, bx, 0, endX, H, 48 * s, 3, tick * 5 + b * 17, col, 3.0 * s);
+        drawLightningBolt(ctx, bx, 0, endX, H, 32 * s, 2, tick * 5 + b * 17, '#ffffff', 1.3 * s);
       }
     }
     const perim = (tSec * 0.65) % 1;
     const rx = perim < 0.5 ? (perim * 2) * W : (1 - (perim - 0.5) * 2) * W;
     const ry = perim < 0.5 ? 2 : H - 2;
-    const rg = ctx.createRadialGradient(rx, ry, 1, rx, ry, 54);
+    const rad = 62 * s;
+    const rg = ctx.createRadialGradient(rx, ry, 1, rx, ry, rad);
     rg.addColorStop(0, '#ffffff');
-    rg.addColorStop(0.35, '#38f9ffaa');
+    rg.addColorStop(0.35, 'rgba(56,249,255,0.80)');
     rg.addColorStop(1, 'transparent');
     ctx.fillStyle = rg;
-    ctx.fillRect(rx - 54, ry - 24, 108, 48);
+    ctx.fillRect(rx - rad, ry - 28 * s, rad * 2, 56 * s);
   } else if (effectId === 'CARD_KATANA_SLASH') {
-    const bg = ctx.createRadialGradient(W * 0.84, H * 0.28, 4, W * 0.84, H * 0.28, H * 0.55);
-    bg.addColorStop(0, 'rgba(255,23,68,0.34)');
+    const bg = ctx.createRadialGradient(W * 0.84, H * 0.28, 4, W * 0.84, H * 0.28, Math.max(H * 0.72, W * 0.32));
+    bg.addColorStop(0, `rgba(255,23,68,${0.44 + 0.10 * pulse})`);
+    bg.addColorStop(0.55, 'rgba(136,19,55,0.22)');
     bg.addColorStop(1, 'transparent');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
+
     ctx.globalCompositeOperation = 'lighter';
     for (let i = 0; i < 3; i++) {
       const p = (tSec * 0.72 + i * 0.33) % 1;
-      if (p < 0.45) {
-        const sp = p / 0.45;
+      if (p < 0.48) {
+        const sp = p / 0.48;
         const a = Math.sin(sp * Math.PI);
-        const y0 = H * (0.24 + i * 0.26);
+        const y0 = H * (0.26 + i * 0.26);
+        const dySpan = H * 0.32;
         const ex = W * (0.04 + 0.92 * sp);
-        const ey = y0 + 24 - 54 * sp;
-        ctx.strokeStyle = `rgba(255,46,76,${a * 0.85})`;
-        ctx.lineWidth = 6;
+        const ey = y0 + dySpan * 0.45 - dySpan * sp;
+        ctx.strokeStyle = `rgba(255,46,76,${a * 0.92})`;
+        ctx.lineWidth = 7.0 * s;
         ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.moveTo(W * 0.04, y0 + 24);
+        ctx.moveTo(W * 0.04, y0 + dySpan * 0.45);
         ctx.lineTo(ex, ey);
         ctx.stroke();
         ctx.strokeStyle = `rgba(255,255,255,${a})`;
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 2.4 * s;
         ctx.stroke();
-        drawFourStar(ctx, ex, ey, 11 * a, '#ffffff');
+        drawFourStar(ctx, ex, ey, 13 * s * a, '#ffffff');
       }
     }
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < 20; i++) {
       const life = (tSec * 0.65 + i * 0.19) % 1;
       const a = Math.sin(life * Math.PI);
-      const x = W * (0.1 + ((i * 31) % 85) / 100) + life * 36;
-      const y = H * (0.15 + ((i * 57) % 75) / 100) - life * 22;
+      const x = W * (0.1 + ((i * 31) % 85) / 100) + life * 40 * s;
+      const y = H * (0.15 + ((i * 57) % 75) / 100) - life * 24 * s;
       ctx.fillStyle = i % 2 === 0 ? `rgba(255,213,79,${a})` : `rgba(255,46,76,${a})`;
       ctx.beginPath();
-      ctx.arc(x, y, 2.2 * a, 0, Math.PI * 2);
+      ctx.arc(x, y, 2.6 * s * a, 0, Math.PI * 2);
       ctx.fill();
     }
   } else if (effectId === 'CARD_FROST_BLIZZARD') {
-    const cg = ctx.createRadialGradient(W * 0.88, H * 0.16, 4, W * 0.88, H * 0.16, W * 0.56);
-    cg.addColorStop(0, 'rgba(103,232,249,0.28)');
+    const cg = ctx.createRadialGradient(W * 0.86, H * 0.16, 4, W * 0.86, H * 0.16, Math.max(W * 0.56, H * 0.95));
+    cg.addColorStop(0, `rgba(103,232,249,${0.38 + 0.10 * pulse})`);
+    cg.addColorStop(0.55, 'rgba(14,116,144,0.22)');
     cg.addColorStop(1, 'transparent');
     ctx.fillStyle = cg;
     ctx.fillRect(0, 0, W, H);
+
+    const cg2 = ctx.createRadialGradient(W * 0.14, H * 0.86, 4, W * 0.14, H * 0.86, Math.max(W * 0.44, H * 0.75));
+    cg2.addColorStop(0, 'rgba(56,189,248,0.24)');
+    cg2.addColorStop(1, 'transparent');
+    ctx.fillStyle = cg2;
+    ctx.fillRect(0, 0, W, H);
+
     ctx.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 20; i++) {
-      const life = (tSec * 0.28 + i / 20) % 1;
+    for (let i = 0; i < 24; i++) {
+      const life = (tSec * 0.28 + i / 24) % 1;
       const a = Math.sin(life * Math.PI);
-      const x = (((i * 67) % 100) / 100 * W + life * W * 0.25) % W;
-      const y = -8 + life * (H + 16);
-      drawFourStar(ctx, x, y, (3 + (i % 4) * 2.2) * a, i % 2 ? '#e0faff' : '#38bdf8');
+      const x = (((i * 67) % 100) / 100 * W + life * W * 0.24) % W;
+      const y = -8 * s + life * (H + 16 * s);
+      const sz = (3.6 + (i % 4) * 2.2) * s * a;
+      if (i % 2 === 0) {
+        drawFourStar(ctx, x, y, sz * 1.45, `rgba(224,250,255,${a * 0.95})`);
+      } else {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(tSec * 1.6 + i);
+        ctx.strokeStyle = `rgba(56,189,248,${a * 0.9})`;
+        ctx.lineWidth = 1.6 * s;
+        ctx.lineCap = 'round';
+        for (let arm = 0; arm < 3; arm++) {
+          const rad = (arm * Math.PI) / 3;
+          ctx.beginPath();
+          ctx.moveTo(-Math.cos(rad) * sz, -Math.sin(rad) * sz);
+          ctx.lineTo(Math.cos(rad) * sz, Math.sin(rad) * sz);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
     }
   } else if (effectId === 'CARD_SAKURA_STORM') {
-    const sg = ctx.createRadialGradient(W * 0.78, H * 0.24, 4, W * 0.78, H * 0.24, W * 0.58);
-    sg.addColorStop(0, 'rgba(255,140,192,0.34)');
+    const sg = ctx.createRadialGradient(W * 0.78, H * 0.24, 4, W * 0.78, H * 0.24, Math.max(W * 0.62, H * 1.1));
+    sg.addColorStop(0, `rgba(255,140,192,${0.44 + 0.10 * pulse})`);
+    sg.addColorStop(0.55, 'rgba(131,24,67,0.22)');
     sg.addColorStop(1, 'transparent');
     ctx.fillStyle = sg;
     ctx.fillRect(0, 0, W, H);
 
+    // Anchor painted 16:9 sakura tree at bottom-right keeping natural aspect ratio (never squished on wide PC cards!)
     const treeImg = getAssetImage('SAKURA_TREE');
+    const treeH = H * 1.04;
+    const treeW = Math.min(W, Math.max(W * 0.62, treeH * (16 / 9)));
+    const treeX = W - treeW;
+    const treeY = H - treeH;
     if (treeImg) {
-      drawElasticMesh(ctx, treeImg, 0, 0, W, H, 10, 6, (u, v) => {
+      drawElasticMesh(ctx, treeImg, treeX, treeY, treeW, treeH, 10, 6, (u, v) => {
         const sw = Math.pow(Math.max(0, Math.min(1, (1 - v) * 0.75 + (1 - u) * 0.55)), 1.35);
         return [
           (Math.sin(tSec * 2.1) * 0.012 + Math.sin(tSec * 4.2 + 0.8) * 0.003) * sw,
@@ -650,58 +725,71 @@ function drawAaaCard(ctx, W, H, effectId, tSec) {
       });
     }
     const spawns = [[0.56, 0.16], [0.50, 0.30], [0.76, 0.08], [0.83, 0.35], [0.75, 0.44], [0.85, 0.60], [0.94, 0.14], [0.60, 0.22]];
-    for (let i = 0; i < 24; i++) {
-      const life = (tSec * 0.25 + i / 24) % 1;
+    for (let i = 0; i < 28; i++) {
+      const life = (tSec * 0.25 + i / 28) % 1;
       const a = Math.sin(life * Math.PI);
       const sp = spawns[i % spawns.length];
-      const sx = sp[0] * W + Math.sin(i * 4.1) * 10;
-      const sy = sp[1] * H + Math.cos(i * 3.3) * 8;
-      const px = sx - life * W * (0.55 + (i % 3) * 0.12) + Math.sin(tSec * 2.4 + i) * 14;
-      const py = sy + life * H * (0.74 + (i % 4) * 0.08);
+      const sx = treeX + sp[0] * treeW + Math.sin(i * 4.1) * 10 * s;
+      const sy = treeY + sp[1] * treeH + Math.cos(i * 3.3) * 8 * s;
+      const px = sx - life * W * (0.58 + (i % 3) * 0.12) + Math.sin(tSec * 2.4 + i) * 14 * s;
+      const py = sy + life * H * (0.76 + (i % 4) * 0.08);
+      const ps = s * (1.05 + (i % 3) * 0.18);
       ctx.save();
       ctx.translate(px, py);
       ctx.rotate(tSec * 1.9 + i);
       ctx.scale(1, Math.max(0.28, Math.abs(Math.cos(tSec * 3.2 + i))));
-      ctx.fillStyle = i % 3 === 0 ? `rgba(255,236,246,${a * 0.95})` : `rgba(244,114,182,${a * 0.9})`;
+      ctx.fillStyle = i % 3 === 0 ? `rgba(255,236,246,${a * 0.96})` : `rgba(244,114,182,${a * 0.92})`;
       ctx.beginPath();
-      ctx.moveTo(-5.5, 0);
-      ctx.quadraticCurveTo(-2, -4, 4.5, -2.5);
-      ctx.lineTo(3, 0);
-      ctx.lineTo(4.5, 2.5);
-      ctx.quadraticCurveTo(-2, 4, -5.5, 0);
+      ctx.moveTo(-5.8 * ps, 0);
+      ctx.quadraticCurveTo(-2 * ps, -4.2 * ps, 4.8 * ps, -2.6 * ps);
+      ctx.lineTo(3.1 * ps, 0);
+      ctx.lineTo(4.8 * ps, 2.6 * ps);
+      ctx.quadraticCurveTo(-2 * ps, 4.2 * ps, -5.8 * ps, 0);
       ctx.closePath();
       ctx.fill();
       ctx.restore();
     }
   } else if (effectId === 'CARD_CYBER_MATRIX') {
+    const bg = ctx.createRadialGradient(W * 0.82, H * 0.50, 4, W * 0.82, H * 0.50, Math.max(W * 0.55, H * 0.9));
+    bg.addColorStop(0, `rgba(0,245,212,${0.26 + 0.08 * pulse})`);
+    bg.addColorStop(0.6, 'rgba(8,36,56,0.20)');
+    bg.addColorStop(1, 'transparent');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
     ctx.globalCompositeOperation = 'lighter';
     const scanY = (tSec * 0.42 % 1) * H;
-    const lg = ctx.createLinearGradient(0, scanY - 18, 0, scanY + 18);
+    const scanHalf = 20 * s;
+    const lg = ctx.createLinearGradient(0, scanY - scanHalf, 0, scanY + scanHalf);
     lg.addColorStop(0, 'transparent');
-    lg.addColorStop(0.5, 'rgba(0,245,212,0.32)');
+    lg.addColorStop(0.5, 'rgba(0,245,212,0.42)');
     lg.addColorStop(1, 'transparent');
     ctx.fillStyle = lg;
-    ctx.fillRect(0, scanY - 18, W, 36);
-    for (let i = 0; i < 16; i++) {
+    ctx.fillRect(0, scanY - scanHalf, W, scanHalf * 2);
+
+    const cols = W > 480 ? 22 : 16;
+    const streamLen = Math.max(32 * s, H * 0.24);
+    for (let i = 0; i < cols; i++) {
       const life = (tSec * 0.55 + i * 0.17) % 1;
-      const x = (i + 0.5) * (W / 16);
-      const y = -30 + life * (H + 60);
-      const mg = ctx.createLinearGradient(x, y - 34, x, y);
+      const x = (i + 0.5) * (W / cols);
+      const y = -streamLen + life * (H + streamLen * 2);
+      const mg = ctx.createLinearGradient(x, y - streamLen, x, y);
       mg.addColorStop(0, 'transparent');
-      mg.addColorStop(0.8, 'rgba(0,245,212,0.55)');
+      mg.addColorStop(0.78, 'rgba(0,245,212,0.68)');
       mg.addColorStop(1, '#ffffff');
       ctx.strokeStyle = mg;
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2.3 * s;
+      ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(x, y - 34);
+      ctx.moveTo(x, y - streamLen);
       ctx.lineTo(x, y);
       ctx.stroke();
     }
-    const rx = W * 0.85;
-    const ry = H * 0.52;
-    const rr = H * 0.34;
-    ctx.strokeStyle = 'rgba(56,249,255,0.22)';
-    ctx.lineWidth = 1.2;
+    const rx = W * 0.86;
+    const ry = H * 0.50;
+    const rr = H * 0.36;
+    ctx.strokeStyle = 'rgba(56,249,255,0.32)';
+    ctx.lineWidth = 1.4 * s;
     ctx.beginPath();
     ctx.arc(rx, ry, rr, 0, Math.PI * 2);
     ctx.stroke();
@@ -709,8 +797,8 @@ function drawAaaCard(ctx, W, H, effectId, tSec) {
     ctx.arc(rx, ry, rr * 0.58, 0, Math.PI * 2);
     ctx.stroke();
     const ang = tSec * 2.8;
-    ctx.strokeStyle = 'rgba(56,249,255,0.85)';
-    ctx.lineWidth = 2.2;
+    ctx.strokeStyle = 'rgba(56,249,255,0.92)';
+    ctx.lineWidth = 2.6 * s;
     ctx.beginPath();
     ctx.moveTo(rx, ry);
     ctx.lineTo(rx + Math.cos(ang) * rr, ry + Math.sin(ang) * rr);
@@ -719,26 +807,27 @@ function drawAaaCard(ctx, W, H, effectId, tSec) {
   ctx.restore();
 }
 
-// ---- 3. CINEMATIC PROFILE FLEX BURST (1.8s) ----
+// ---- 3. CINEMATIC PROFILE FLEX BURST (1.8s — logical CSS px scaled by card height) ----
 function drawAaaFlex(ctx, W, H, theme, b) {
   ctx.clearRect(0, 0, W, H);
   if (b >= 1 || b < 0) return;
+  const s = Math.max(0.8, Math.min(1.45, H / 196));
   const fade = Math.max(0, 1 - b);
   const bell = Math.sin(b * Math.PI);
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
 
   if (b < 0.22) {
-    ctx.fillStyle = `rgba(255,255,255,${(1 - b / 0.22) * 0.38})`;
+    ctx.fillStyle = `rgba(255,255,255,${(1 - b / 0.22) * 0.44})`;
     ctx.fillRect(0, 0, W, H);
   }
   const sr = Math.max(W, H) * (0.08 + 1.15 * b);
-  ctx.strokeStyle = theme === 'THUNDER_STRIKE' ? `rgba(56,249,255,${fade * 0.9})`
-    : theme === 'BLADE_SLASH' ? `rgba(255,46,76,${fade * 0.95})`
-    : theme === 'COSMIC_WARP' ? `rgba(192,132,252,${fade * 0.95})`
-    : theme === 'SUPREME' || theme === 'CELESTIAL_BLOOM' ? `rgba(255,229,127,${fade * 0.95})`
-    : `rgba(255,87,34,${fade * 0.95})`;
-  ctx.lineWidth = 5 * fade;
+  ctx.strokeStyle = theme === 'THUNDER_STRIKE' ? `rgba(56,249,255,${fade * 0.92})`
+    : theme === 'BLADE_SLASH' ? `rgba(255,46,76,${fade * 0.96})`
+    : theme === 'COSMIC_WARP' ? `rgba(192,132,252,${fade * 0.96})`
+    : theme === 'SUPREME' || theme === 'CELESTIAL_BLOOM' ? `rgba(255,229,127,${fade * 0.96})`
+    : `rgba(255,87,34,${fade * 0.96})`;
+  ctx.lineWidth = 5.5 * s * fade;
   ctx.beginPath();
   ctx.arc(W * 0.22, H * 0.48, sr, 0, Math.PI * 2);
   ctx.stroke();
@@ -746,80 +835,80 @@ function drawAaaFlex(ctx, W, H, theme, b) {
   if (theme === 'INFERNO_BURST') {
     const g = ctx.createLinearGradient(0, H * (1 - b * 1.4), 0, H);
     g.addColorStop(0, 'transparent');
-    g.addColorStop(0.5, `rgba(255,87,34,${fade * 0.72})`);
-    g.addColorStop(1, `rgba(255,213,79,${fade * 0.85})`);
+    g.addColorStop(0.5, `rgba(255,87,34,${fade * 0.78})`);
+    g.addColorStop(1, `rgba(255,213,79,${fade * 0.90})`);
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
-    for (let i = 0; i < 32; i++) {
-      const ang = (-165 + i * (150 / 31)) * Math.PI / 180;
+    for (let i = 0; i < 36; i++) {
+      const ang = (-165 + i * (150 / 35)) * Math.PI / 180;
       const d = Math.max(W, H) * (0.08 + 0.95 * b) * (0.65 + (i % 3) * 0.2);
       ctx.fillStyle = i % 2 === 0 ? `rgba(255,243,176,${fade})` : `rgba(255,61,0,${fade})`;
       ctx.beginPath();
-      ctx.arc(W * 0.32 + Math.cos(ang) * d, H * 0.92 + Math.sin(ang) * d, (4 + (i % 3) * 2) * fade, 0, Math.PI * 2);
+      ctx.arc(W * 0.30 + Math.cos(ang) * d, H * 0.92 + Math.sin(ang) * d, (4.5 + (i % 3) * 2.2) * s * fade, 0, Math.PI * 2);
       ctx.fill();
     }
   } else if (theme === 'THUNDER_STRIKE') {
     const tick = Math.floor(b * 24);
-    for (const [idx, bx] of [W * 0.16, W * 0.36, W * 0.72].entries()) {
-      drawLightningBolt(ctx, bx, 0, bx + 20, H, 42, 4, tick * 7 + idx * 13, `rgba(56,249,255,${bell})`, 4.5);
-      drawLightningBolt(ctx, bx, 0, bx + 20, H, 26, 3, tick * 7 + idx * 13, `rgba(255,255,255,${bell})`, 2.0);
+    for (const [idx, bx] of [W * 0.16, W * 0.38, W * 0.74].entries()) {
+      drawLightningBolt(ctx, bx, 0, bx + 20 * s, H, 46 * s, 4, tick * 7 + idx * 13, `rgba(56,249,255,${bell})`, 4.8 * s);
+      drawLightningBolt(ctx, bx, 0, bx + 20 * s, H, 28 * s, 3, tick * 7 + idx * 13, `rgba(255,255,255,${bell})`, 2.2 * s);
     }
   } else if (theme === 'BLADE_SLASH') {
     const p1 = Math.min(1, b * 1.8);
     const a1 = Math.sin(p1 * Math.PI);
     ctx.strokeStyle = `rgba(255,46,76,${a1})`;
-    ctx.lineWidth = 12;
+    ctx.lineWidth = 12.5 * s;
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(0, H * 0.9);
     ctx.lineTo(W * p1, H * (0.9 - 0.82 * p1));
     ctx.stroke();
     ctx.strokeStyle = `rgba(255,255,255,${a1})`;
-    ctx.lineWidth = 4;
+    ctx.lineWidth = 4.2 * s;
     ctx.stroke();
     const p2 = Math.max(0, Math.min(1, (b - 0.14) * 1.8));
     if (p2 > 0) {
       const a2 = Math.sin(p2 * Math.PI);
       ctx.strokeStyle = `rgba(255,213,79,${a2})`;
-      ctx.lineWidth = 11;
+      ctx.lineWidth = 11.5 * s;
       ctx.beginPath();
       ctx.moveTo(W, H * 0.88);
       ctx.lineTo(W * (1 - p2), H * (0.88 - 0.78 * p2));
       ctx.stroke();
       ctx.strokeStyle = `rgba(255,255,255,${a2})`;
-      ctx.lineWidth = 3.5;
+      ctx.lineWidth = 3.8 * s;
       ctx.stroke();
     }
   } else if (theme === 'COSMIC_WARP') {
     const rg = ctx.createRadialGradient(W * 0.22, H * 0.5, 4, W * 0.22, H * 0.5, sr);
-    rg.addColorStop(0, `rgba(192,132,252,${fade * 0.7})`);
-    rg.addColorStop(0.5, `rgba(126,34,206,${fade * 0.45})`);
+    rg.addColorStop(0, `rgba(192,132,252,${fade * 0.75})`);
+    rg.addColorStop(0.5, `rgba(126,34,206,${fade * 0.50})`);
     rg.addColorStop(1, 'transparent');
     ctx.fillStyle = rg;
     ctx.fillRect(0, 0, W, H);
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2 + b * 3.2;
-      const r = 18 + b * W * 0.55;
-      drawFourStar(ctx, W * 0.22 + Math.cos(a) * r, H * 0.5 + Math.sin(a) * r, 8 * fade, '#e9d5ff');
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 2 + b * 3.2;
+      const r = 18 * s + b * W * 0.55;
+      drawFourStar(ctx, W * 0.22 + Math.cos(a) * r, H * 0.5 + Math.sin(a) * r, 9.5 * s * fade, '#e9d5ff');
     }
   } else {
     const pillar = ctx.createLinearGradient(W * 0.08, 0, W * 0.44, 0);
     pillar.addColorStop(0, 'transparent');
-    pillar.addColorStop(0.5, `rgba(255,229,127,${bell * 0.65})`);
+    pillar.addColorStop(0.5, `rgba(255,229,127,${bell * 0.72})`);
     pillar.addColorStop(1, 'transparent');
     ctx.fillStyle = pillar;
     ctx.fillRect(0, 0, W, H);
     const sx = -W * 0.2 + b * W * 1.5;
-    ctx.strokeStyle = `rgba(255,248,220,${fade * 0.75})`;
-    ctx.lineWidth = 26;
+    ctx.strokeStyle = `rgba(255,248,220,${fade * 0.80})`;
+    ctx.lineWidth = 28 * s;
     ctx.beginPath();
-    ctx.moveTo(sx - 40, 0);
-    ctx.lineTo(sx + 40, H);
+    ctx.moveTo(sx - 40 * s, 0);
+    ctx.lineTo(sx + 40 * s, H);
     ctx.stroke();
     for (let i = 0; i < 18; i++) {
       const ang = (i / 18) * Math.PI * 2;
       const d = b * W * 0.62;
-      drawFourStar(ctx, W * 0.24 + Math.cos(ang) * d, H * 0.48 + Math.sin(ang) * d, 9 * fade, i % 2 ? '#ffe57f' : '#67e8f9');
+      drawFourStar(ctx, W * 0.24 + Math.cos(ang) * d, H * 0.48 + Math.sin(ang) * d, 10 * s * fade, i % 2 ? '#ffe57f' : '#67e8f9');
     }
   }
   ctx.restore();
@@ -831,17 +920,22 @@ let activeFrames = [];
 let activeCards = [];
 let activeFlexes = [];
 
-function syncCanvasResolution(canvas) {
+function syncCanvasResolution(canvas, minBackPx = 0) {
   const rect = canvas.getBoundingClientRect();
-  if (rect.width < 2 || rect.height < 2) return false;
+  if (rect.width < 2 || rect.height < 2) return null;
   const dpr = Math.min(2, window.devicePixelRatio || 1);
-  const tw = Math.round(rect.width * dpr);
-  const th = Math.round(rect.height * dpr);
+  let tw = Math.round(rect.width * dpr);
+  let th = Math.round(rect.height * dpr);
+  if (minBackPx > 0 && Math.min(tw, th) < minBackPx) {
+    const boost = minBackPx / Math.max(1, Math.min(tw, th));
+    tw = Math.round(tw * boost);
+    th = Math.round(th * boost);
+  }
   if (canvas.width !== tw || canvas.height !== th) {
     canvas.width = tw;
     canvas.height = th;
   }
-  return true;
+  return { w: rect.width, h: rect.height, dpr: tw / rect.width };
 }
 
 function tickAaa(now) {
@@ -851,16 +945,21 @@ function tickAaa(now) {
   for (const c of activeFrames) {
     if (!c.isConnected) continue;
     anyAlive = true;
-    if (!syncCanvasResolution(c)) continue;
+    const sz = syncCanvasResolution(c, 288);
+    if (!sz) continue;
     const ctx = c.getContext('2d');
     if (ctx) drawRiggedFrame(ctx, c.width, c.height, c.dataset.aaaFrame, tSec);
   }
   for (const c of activeCards) {
     if (!c.isConnected) continue;
     anyAlive = true;
-    if (!syncCanvasResolution(c)) continue;
+    const sz = syncCanvasResolution(c, 0);
+    if (!sz) continue;
     const ctx = c.getContext('2d');
-    if (ctx) drawAaaCard(ctx, c.width, c.height, c.dataset.aaaCard, tSec);
+    if (ctx) {
+      ctx.setTransform(sz.dpr, 0, 0, sz.dpr, 0, 0);
+      drawAaaCard(ctx, sz.w, sz.h, c.dataset.aaaCard, tSec);
+    }
   }
   for (const c of activeFlexes) {
     if (!c.isConnected) continue;
@@ -870,14 +969,21 @@ function tickAaa(now) {
     const b = (now - start) / 1800;
     if (b < 1) {
       anyAlive = true;
-      if (syncCanvasResolution(c)) {
+      const sz = syncCanvasResolution(c, 0);
+      if (sz) {
         const ctx = c.getContext('2d');
-        if (ctx) drawAaaFlex(ctx, c.width, c.height, c.dataset.aaaFlex, b);
+        if (ctx) {
+          ctx.setTransform(sz.dpr, 0, 0, sz.dpr, 0, 0);
+          drawAaaFlex(ctx, sz.w, sz.h, c.dataset.aaaFlex, b);
+        }
       }
     } else if (!c.dataset.flexDone) {
       c.dataset.flexDone = '1';
       const ctx = c.getContext('2d');
-      if (ctx) ctx.clearRect(0, 0, c.width, c.height);
+      if (ctx) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, c.width, c.height);
+      }
     }
   }
 

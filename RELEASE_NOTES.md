@@ -1,3 +1,13 @@
+### Có gì mới ở bản v1.2.35
+
+- **Sửa triệt để lỗi VFX AAA bị mờ nhạt & nhỏ trên cả Android và Windows PC**:
+  - **Chuẩn hoá tỉ lệ DPI trên Android & Windows**: Toàn bộ cánh hoa anh đào, tàn lửa, tia sét rẽ nhánh, nhát chém Katana, tinh thể tuyết, sóng Ma Trận và Flex Burst giờ tự động nhân tỉ lệ theo mật độ màn hình (3× trên điện thoại, 1.25×–2× trên PC) thay vì vẽ pixel thô — sắc nét, đậm màu và sáng rõ y hệt bản Preview.
+  - **Khung AVT AAA sắc nét không bị mờ ghép lưới & không cắt cạnh**:
+    - Windows/Web: Ép độ phân giải canvas khung tối thiểu `288×288px` + khử hoàn toàn viền ghép tam giác khi biến dạng lưới, đồng thời tăng kích thước hiển thị khung trong Hồ sơ & Tùy chỉnh (`96–104px`).
+    - Android: Cấp lề thở 8% (`requiredSize 1.22×`), đồng bộ tốc độ lửa cháy/sét giật khớp bản Preview và tăng kích thước khung (`82–94dp`).
+  - **Cây Anh Đào giữ đúng tỉ lệ 16:9**: Neo góc phải-dưới không bị kéo dẹt trên thẻ ngang rộng của PC; thêm lớp hào quang nền riêng cho cả 6 Thẻ VFX AAA để luôn nổi bật trên mọi màu nền.
+  - **Flex Profile bung trên cùng (Android)**: Đưa `ProfileFlexOverlay` lên lớp trên cùng mặt thẻ + nâng cấp tia sét rẽ nhánh thật ở Hồ sơ, Tùy chỉnh, Hồ sơ công khai và Cửa hàng.
+
 ### Có gì mới ở bản v1.2.34
 
 - **Remake AAA 10 Khung AVT Chủ Lực — Chuyển Động Bộ Phận Thật 60fps (Android & Windows/Web)**:

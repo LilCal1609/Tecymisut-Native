@@ -221,25 +221,19 @@ fun ProfileCustomizeScreen(
                     effect = profile.profileCardEffect,
                     modifier = Modifier.matchParentSize(),
                 )
-                ProfileFlexOverlay(
-                    frame = profile.avatarFrame,
-                    cardEffect = profile.profileCardEffect,
-                    modifier = Modifier.matchParentSize(),
-                    replayNonce = flexReplayNonce,
-                )
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 14.dp),
+                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, top = 16.dp, bottom = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     AvatarCircle(
                         avatarPath = profile.avatarPath,
                         name = profile.name,
-                        size = 80.dp,
+                        size = 92.dp,
                         onClick = onPickAvatar,
                         showCameraBadge = activeTab == 2,
                         frame = profile.avatarFrame,
                     )
-                    Spacer(Modifier.width(14.dp))
+                    Spacer(Modifier.width(16.dp))
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(tr("XEM TRƯỚC TRỰC TIẾP", "LIVE PREVIEW"), color = Color.White.copy(alpha = 0.65f), fontSize = 9.5.sp, fontWeight = FontWeight.Black, letterSpacing = 1.1.sp)
                         StyledProfileName(text = profile.name, effect = profile.nameEffect, fontSize = 20.sp, font = profile.nameFont)
@@ -256,6 +250,12 @@ fun ProfileCustomizeScreen(
                         }
                     }
                 }
+                ProfileFlexOverlay(
+                    frame = profile.avatarFrame,
+                    cardEffect = profile.profileCardEffect,
+                    modifier = Modifier.matchParentSize(),
+                    replayNonce = flexReplayNonce,
+                )
                 // Nút thử lại Flex ngay góc phải trên thẻ preview
                 Box(
                     modifier = Modifier
@@ -449,11 +449,11 @@ fun ProfileCustomizeScreen(
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                             verticalArrangement = Arrangement.spacedBy(5.dp),
                                         ) {
-                                            Spacer(Modifier.height(2.dp))
+                                            Spacer(Modifier.height(4.dp))
                                             AvatarCircle(
                                                 avatarPath = profile.avatarPath,
                                                 name = profile.name,
-                                                size = 64.dp,
+                                                size = 82.dp,
                                                 frame = frame,
                                                 secretLocked = frame.isSecret && !unlocked,
                                             )
@@ -506,12 +506,12 @@ fun ProfileCustomizeScreen(
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(112.dp)
+                                            .height(124.dp)
                                             .clip(RoundedCornerShape(18.dp))
-                                            .background(if (selected) OledColors.Accent.copy(alpha = 0.14f) else Color(0xFF101522))
+                                            .background(if (selected) OledColors.Accent.copy(alpha = 0.14f) else Color(0xFF0E121E))
                                             .border(
                                                 width = if (selected) 1.6.dp else 1.dp,
-                                                color = if (selected) OledColors.Accent else rarityCol.copy(alpha = 0.30f),
+                                                color = if (selected) OledColors.Accent else rarityCol.copy(alpha = 0.34f),
                                                 shape = RoundedCornerShape(18.dp),
                                             )
                                             .clickable {
@@ -539,8 +539,8 @@ fun ProfileCustomizeScreen(
                                             modifier = Modifier
                                                 .align(Alignment.BottomStart)
                                                 .fillMaxWidth()
-                                                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC090C14))))
-                                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x99090C14))))
+                                                .padding(horizontal = 10.dp, vertical = 7.dp),
                                             verticalArrangement = Arrangement.spacedBy(2.dp),
                                         ) {
                                             Text(ce.label(lang), color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -2481,7 +2481,6 @@ private fun StoreInspectDialog(
                     .border(1.1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(20.dp)),
             ) {
                 ProfileCardEffectOverlay(effect = previewCard, modifier = Modifier.matchParentSize())
-                ProfileFlexOverlay(frame = previewFrame, cardEffect = previewCard, modifier = Modifier.matchParentSize())
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -2489,7 +2488,7 @@ private fun StoreInspectDialog(
                     AvatarCircle(
                         avatarPath = profile.avatarPath,
                         name = profile.name,
-                        size = 82.dp,
+                        size = 92.dp,
                         frame = previewFrame,
                     )
                     Spacer(Modifier.width(16.dp))
@@ -2510,6 +2509,7 @@ private fun StoreInspectDialog(
                         )
                     }
                 }
+                ProfileFlexOverlay(frame = previewFrame, cardEffect = previewCard, modifier = Modifier.matchParentSize())
             }
 
             // Nút Mua / Trang bị 1 chạm

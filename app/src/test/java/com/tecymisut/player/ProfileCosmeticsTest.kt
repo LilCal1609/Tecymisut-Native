@@ -319,5 +319,11 @@ class ProfileCosmeticsTest {
             assertTrue(openF in -0.2f..1.05f)
             assertTrue(flash in 0f..1.05f)
         }
+        // 7) DPI-normalized VFX scale matches 3x phones (~3.0x raw px vs 1x Preview) & keeps 16:9 Sakura tree anchored bottom-right
+        assertEquals(3.0f, com.tecymisut.player.ui.AaaVfxMath.vfxScale(196f * 3f, 3f), 0.01f)
+        assertTrue(com.tecymisut.player.ui.AaaVfxMath.vfxScale(196f * 3f, 3f) > com.tecymisut.player.ui.AaaVfxMath.vfxScale(196f, 1f) * 2.5f)
+        val wideTree = com.tecymisut.player.ui.AaaVfxMath.sakuraTreeRect(920f, 200f)
+        assertEquals(920f, wideTree[0] + wideTree[2], 0.01f) // anchored right edge
+        assertTrue(wideTree[2] < 920f && wideTree[2] >= 920f * 0.62f - 1f) // never stretched to full wide banner
     }
 }

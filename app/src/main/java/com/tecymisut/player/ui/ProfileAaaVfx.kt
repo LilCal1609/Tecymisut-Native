@@ -138,6 +138,20 @@ internal object AaaVfxMath {
         }
     }
 
+    /** Tỉ lệ chuẩn hoá theo DPI & chiều cao thẻ (tham chiếu Preview 196dp = 1.0x) để VFX Android sắc nét y hệt bản duyệt. */
+    fun vfxScale(cardHeightPx: Float, density: Float): Float {
+        val safeDensity = density.coerceAtLeast(1f)
+        val heightFactor = (cardHeightPx / (196f * safeDensity)).coerceIn(0.68f, 1.45f)
+        return safeDensity * heightFactor
+    }
+
+    /** Tính khung chữ nhật [x, y, w, h] cho cây anh đào 16:9 neo góc phải-dưới, không bị kéo dẹt trên thẻ rộng. */
+    fun sakuraTreeRect(cardW: Float, cardH: Float): FloatArray {
+        val treeH = cardH * 1.04f
+        val treeW = min(cardW, max(cardW * 0.62f, treeH * (16f / 9f)))
+        return floatArrayOf(cardW - treeW, cardH - treeH, treeW, treeH)
+    }
+
     /** Tính mảng đỉnh (cols+1)*(rows+1)*2 cho Android Canvas.drawBitmapMesh. */
     fun buildElasticMeshVerts(
         left: Float,
@@ -242,7 +256,7 @@ internal object AaaFrameBitmapCache {
     }
 }
 
-private fun DrawScope.drawAaaStar(cx: Float, cy: Float, r: Float, color: Color, blendMode: BlendMode = BlendMode.Plus) {
+internal fun DrawScope.drawAaaStar(cx: Float, cy: Float, r: Float, color: Color, blendMode: BlendMode = BlendMode.Plus) {
     if (r <= 0.5f) return
     val inner = r * 0.24f
     val path = Path().apply {
@@ -260,7 +274,7 @@ private fun DrawScope.drawAaaStar(cx: Float, cy: Float, r: Float, color: Color, 
 }
 
 /** Tia sét rẽ nhánh đệ quy ổn định theo seed (không nhấp nháy hỗn loạn). */
-private fun DrawScope.drawBranchingLightning(
+internal fun DrawScope.drawBranchingLightning(
     x1: Float,
     y1: Float,
     x2: Float,
@@ -341,7 +355,9 @@ internal fun AaaRiggedFrameLayer(
         if (w <= 4f || h <= 4f) return@ComposeCanvas
         val cx = w * 0.5f
         val cy = h * 0.5f
-        val dim = min(w, h)
+        val boxDim = min(w, h)
+        // Lề thở 8% khớp bản Preview để lửa ngoài, cánh giáp & hàm há không bao giờ bị cắt cạnh!
+        val dim = boxDim * 0.84f
         val padX = (w - dim) * 0.5f
         val padY = (h - dim) * 0.5f
 
@@ -368,12 +384,12 @@ internal fun AaaRiggedFrameLayer(
                 val jawOpen = AaaVfxMath.computeSkullJawOpen(phase)
                 val jawDrop = jawOpen * dim * 0.036f
 
-                // A) Lớp lửa ngoài tách rời uốn sóng — vòng kim loại & sừng đứng yên 100%!
+                // A) Lớp lửa ngoài tách rời uốn sóng nhịp sống động (7.4 rad/s khớp Preview) — vòng kim loại & sừng đứng yên 100%!
                 AaaVfxMath.buildElasticMeshVerts(padX, padY, dim, dim, 10, 10, verts10) { u, v ->
                     val d = hypot((u - 0.5f).toDouble(), (v - 0.5f).toDouble()).toFloat()
                     val weight = AaaVfxMath.smoothstep(0.35f, 0.49f, d) * (1f - AaaVfxMath.smoothstep(0.68f, 0.76f, v))
-                    val ox = (sin(v * 18f + tRad * 2f) * 0.022f + cos(v * 28f - tRad * 3f) * 0.010f) * weight
-                    val oy = (-0.014f - sin(u * 14f - tRad * 2f) * 0.014f) * weight
+                    val ox = (sin(v * 18f + tRad * 4f) * 0.024f + cos(v * 28f - tRad * 6f) * 0.011f) * weight
+                    val oy = (-0.015f - sin(u * 14f - tRad * 4f) * 0.015f) * weight
                     ox to oy
                 }
                 drawIntoCanvas { canvas ->
@@ -526,18 +542,18 @@ internal fun AaaRiggedFrameLayer(
                 val topGem = Offset(cx, padY + 0.155f * dim)
                 val botGem = Offset(cx, padY + 0.845f * dim)
                 val wdy = -flap * dim * 0.75f
-                val tick = (phase * 18f).toInt()
-                if (sin(tRad * 4f) > -0.25f) {
-                    drawBranchingLightning(topGem.x, topGem.y, padX + 0.08f * dim, padY + 0.27f * dim + wdy, dim * 0.085f, 3, tick * 7 + 1, Color(0xFF38F9FF).copy(alpha = 0.85f), dim * 0.015f)
-                    drawBranchingLightning(topGem.x, topGem.y, padX + 0.08f * dim, padY + 0.27f * dim + wdy, dim * 0.055f, 2, tick * 7 + 1, Color.White, dim * 0.006f)
+                val tick = (phase * 40f).toInt()
+                if (sin(tRad * 6f) > -0.25f) {
+                    drawBranchingLightning(topGem.x, topGem.y, padX + 0.08f * dim, padY + 0.27f * dim + wdy, dim * 0.085f, 3, tick * 7 + 1, Color(0xFF38F9FF).copy(alpha = 0.90f), dim * 0.018f)
+                    drawBranchingLightning(topGem.x, topGem.y, padX + 0.08f * dim, padY + 0.27f * dim + wdy, dim * 0.055f, 2, tick * 7 + 1, Color.White, dim * 0.008f)
                 }
-                if (cos(tRad * 4f) > -0.25f) {
-                    drawBranchingLightning(topGem.x, topGem.y, padX + 0.92f * dim, padY + 0.27f * dim + wdy, dim * 0.085f, 3, tick * 11 + 3, Color(0xFFFFD54F).copy(alpha = 0.85f), dim * 0.015f)
-                    drawBranchingLightning(topGem.x, topGem.y, padX + 0.92f * dim, padY + 0.27f * dim + wdy, dim * 0.055f, 2, tick * 11 + 3, Color.White, dim * 0.006f)
+                if (cos(tRad * 5f) > -0.25f) {
+                    drawBranchingLightning(topGem.x, topGem.y, padX + 0.92f * dim, padY + 0.27f * dim + wdy, dim * 0.085f, 3, tick * 11 + 3, Color(0xFFFFD54F).copy(alpha = 0.90f), dim * 0.018f)
+                    drawBranchingLightning(topGem.x, topGem.y, padX + 0.92f * dim, padY + 0.27f * dim + wdy, dim * 0.055f, 2, tick * 11 + 3, Color.White, dim * 0.008f)
                 }
-                if (sin(tRad * 6f + 1.5f) > 0.05f) {
-                    drawBranchingLightning(botGem.x, botGem.y, padX + 0.14f * dim, padY + 0.76f * dim, dim * 0.075f, 2, tick * 13 + 5, Color(0xFF38F9FF).copy(alpha = 0.75f), dim * 0.011f)
-                    drawBranchingLightning(botGem.x, botGem.y, padX + 0.86f * dim, padY + 0.76f * dim, dim * 0.075f, 2, tick * 17 + 9, Color(0xFFFFD54F).copy(alpha = 0.75f), dim * 0.011f)
+                if (sin(tRad * 8f + 1.5f) > 0.05f) {
+                    drawBranchingLightning(botGem.x, botGem.y, padX + 0.14f * dim, padY + 0.76f * dim, dim * 0.075f, 2, tick * 13 + 5, Color(0xFF38F9FF).copy(alpha = 0.80f), dim * 0.013f)
+                    drawBranchingLightning(botGem.x, botGem.y, padX + 0.86f * dim, padY + 0.76f * dim, dim * 0.075f, 2, tick * 17 + 9, Color(0xFFFFD54F).copy(alpha = 0.80f), dim * 0.013f)
                 }
                 drawAaaStar(topGem.x, topGem.y, dim * (0.042f + 0.024f * pulse), Color(0xFFE0FAFF))
                 drawAaaStar(botGem.x, botGem.y, dim * (0.038f + 0.022f * (1f - pulse)), Color(0xFFFFF3B0))
@@ -708,19 +724,29 @@ internal fun AaaCardVfxOverlay(
         val w = this.size.width
         val h = this.size.height
         if (w <= 4f || h <= 4f) return@ComposeCanvas
+        val s = AaaVfxMath.vfxScale(h, this.density)
 
         when (effect) {
             ProfileCardEffect.CARD_SAKURA_STORM -> {
                 drawRect(
                     brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFFFF8CC0).copy(alpha = 0.34f + 0.08f * pulse), Color.Transparent),
+                        colors = listOf(
+                            Color(0xFFFF8CC0).copy(alpha = 0.44f + 0.10f * pulse),
+                            Color(0xFF831843).copy(alpha = 0.22f),
+                            Color.Transparent,
+                        ),
                         center = Offset(w * 0.78f, h * 0.24f),
-                        radius = w * 0.58f,
+                        radius = max(w * 0.62f, h * 1.1f),
                     )
                 )
-                // Cây hoa anh đào vẽ tay neo gốc phải-dưới, cành tán đung đưa theo gió
+                // Cây hoa anh đào 16:9 neo góc phải-dưới đúng tỉ lệ gốc (không bị kéo dẹt trên mọi cỡ thẻ)
+                val tr = AaaVfxMath.sakuraTreeRect(w, h)
+                val treeX = tr[0]
+                val treeY = tr[1]
+                val treeW = tr[2]
+                val treeH = tr[3]
                 if (sakuraTreeBmp != null) {
-                    AaaVfxMath.buildElasticMeshVerts(0f, 0f, w, h, 10, 6, treeVerts) { u, v ->
+                    AaaVfxMath.buildElasticMeshVerts(treeX, treeY, treeW, treeH, 10, 6, treeVerts) { u, v ->
                         val sw = ((1f - v) * 0.75f + (1f - u) * 0.55f).coerceIn(0f, 1f).pow(1.35f)
                         val ox = if (lowSpec) 0f else (sin(tRad * 2f) * 0.012f + sin(tRad * 4f + 0.8f) * 0.003f) * sw
                         val oy = if (lowSpec) 0f else (sin(tRad * 2f - 0.5f) * 0.014f + cos(tRad * 4f) * 0.004f) * sw
@@ -730,45 +756,57 @@ internal fun AaaCardVfxOverlay(
                         canvas.nativeCanvas.drawBitmapMesh(sakuraTreeBmp, 10, 6, treeVerts, 0, null, 0, paint)
                     }
                 }
-                val count = if (lowSpec) 8 else 24
+                val count = if (lowSpec) 10 else 28
                 val spawns = AaaVfxMath.SAKURA_BLOSSOM_SPAWNS
                 for (i in 0 until count) {
                     val life = ((phase + i.toFloat() / count) % 1f)
                     val a = sin(life * PI.toFloat()).coerceIn(0f, 1f)
                     val sp = spawns[i % spawns.size]
-                    val sx = sp[0] * w + sin(i * 4.1f) * 10f
-                    val sy = sp[1] * h + cos(i * 3.3f) * 8f
-                    val px = sx - life * w * (0.55f + (i % 3) * 0.12f) + sin(tRad * 2f + i) * 14f
-                    val py = sy + life * h * (0.74f + (i % 4) * 0.08f)
+                    val sx = treeX + sp[0] * treeW + sin(i * 4.1f) * 10f * s
+                    val sy = treeY + sp[1] * treeH + cos(i * 3.3f) * 8f * s
+                    val px = sx - life * w * (0.58f + (i % 3) * 0.12f) + sin(tRad * 2f + i) * 14f * s
+                    val py = sy + life * h * (0.76f + (i % 4) * 0.08f)
                     val col = if (i % 3 == 0) Color(0xFFFFECF6) else Color(0xFFF472B6)
-                    drawSakuraPetal(px, py, 6.2f + (i % 3) * 1.4f, (phase * 360f + i * 37f), abs(cos(tRad * 3f + i)), col.copy(alpha = a * 0.92f))
+                    drawSakuraPetal(px, py, (6.0f + (i % 3) * 1.4f) * s, (phase * 360f + i * 37f), abs(cos(tRad * 3f + i)), col.copy(alpha = a * 0.94f))
                 }
             }
 
             ProfileCardEffect.CARD_INFERNO_EMBERS -> {
                 drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFFFF3D00).copy(alpha = 0.34f + 0.12f * pulse),
+                            Color(0xFFB41C0C).copy(alpha = 0.22f + 0.08f * pulse),
+                            Color.Transparent,
+                        ),
+                        center = Offset(w * 0.5f, h * 0.92f),
+                        radius = max(w * 0.72f, h * 1.1f),
+                    )
+                )
+                drawRect(
                     brush = Brush.verticalGradient(
                         colors = listOf(
                             Color.Transparent,
-                            Color(0xFFFF3D00).copy(alpha = 0.20f + 0.10f * pulse),
-                            Color(0xFFFF9100).copy(alpha = 0.44f + 0.12f * pulse),
+                            Color(0xFFFF3D00).copy(alpha = 0.26f + 0.10f * pulse),
+                            Color(0xFFFF9100).copy(alpha = 0.54f + 0.14f * pulse),
                         ),
-                        startY = h * 0.30f,
+                        startY = h * 0.26f,
                         endY = h,
                     )
                 )
-                // 2 lớp lưỡi lửa uốn sóng dọc cạnh đáy thẻ (additive bloom)
+                // 2 lớp lưỡi lửa uốn sóng chuẩn hoá theo chiều rộng thẻ (additive bloom rực rõ trên mọi màn hình)
                 for (layer in 0..1) {
-                    val step = (w / 24f).coerceAtLeast(10f)
+                    val step = (w / 32f).coerceAtLeast(8f)
                     val flamePath = Path().apply {
                         moveTo(0f, h)
                         var x = 0f
                         while (x <= w + step) {
                             val cx = min(x, w)
-                            val w1 = sin(cx * 0.035f + tRad * (2f + layer)) * h * 0.085f
-                            val w2 = cos(cx * 0.085f - tRad * (3f + layer)) * h * 0.052f
-                            val fh = (if (layer == 0) h * 0.22f else h * 0.13f) + w1 + w2
-                            lineTo(cx, h - max(6f, fh))
+                            val nx = cx / w
+                            val w1 = sin(nx * 14f + tRad * (3f + layer)) * h * 0.095f
+                            val w2 = cos(nx * 31f - tRad * (5f + layer)) * h * 0.058f
+                            val fh = (if (layer == 0) h * 0.27f else h * 0.16f) + w1 + w2
+                            lineTo(cx, h - max(6f * s, fh))
                             x += step
                         }
                         lineTo(w, h)
@@ -778,29 +816,29 @@ internal fun AaaCardVfxOverlay(
                         path = flamePath,
                         brush = Brush.verticalGradient(
                             colors = if (layer == 0) {
-                                listOf(Color.Transparent, Color(0x6BFF3D00), Color(0x8CFF1744))
+                                listOf(Color.Transparent, Color(0x8FFF3D00), Color(0xB8FF1744))
                             } else {
-                                listOf(Color.Transparent, Color(0x7AFFD54F), Color(0x8CFFF8DC))
+                                listOf(Color.Transparent, Color(0x9EFFD54F), Color(0xBDFFF8DC))
                             },
-                            startY = h * 0.65f,
+                            startY = h * 0.52f,
                             endY = h,
                         ),
                         blendMode = BlendMode.Plus,
                     )
                 }
-                val count = if (lowSpec) 10 else 26
+                val count = if (lowSpec) 12 else 30
                 for (i in 0 until count) {
                     val life = ((phase * (1f + (i % 2)) + i * 0.13f) % 1f)
                     val a = sin(life * PI.toFloat()).coerceIn(0f, 1f)
                     val bx = ((i * 53 + 11) % 100) / 100f * w
-                    val px = bx + sin(life * twoPi + i) * 18f
-                    val py = h + 8f - life * (h + 24f)
+                    val px = bx + sin(life * twoPi + i) * 20f * s
+                    val py = h + 8f * s - life * (h + 24f * s)
                     val col = if (i % 3 == 0) Color(0xFFFFF3B0) else Color(0xFFFF6D00)
                     drawLine(
-                        color = col.copy(alpha = a * 0.92f),
+                        color = col.copy(alpha = a * 0.95f),
                         start = Offset(px, py),
-                        end = Offset(px - cos(life * twoPi + i) * 5f, py + 11f),
-                        strokeWidth = 1.8f + (i % 3) * 0.8f,
+                        end = Offset(px - cos(life * twoPi + i) * 6f * s, py + 12f * s),
+                        strokeWidth = (1.8f + (i % 3) * 0.85f) * s,
                         cap = StrokeCap.Round,
                         blendMode = BlendMode.Plus,
                     )
@@ -808,69 +846,78 @@ internal fun AaaCardVfxOverlay(
             }
 
             ProfileCardEffect.CARD_THUNDER_STORM -> {
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color(0xFF38BDF8).copy(alpha = 0.26f + 0.12f * pulse), Color(0xFF0E2A52).copy(alpha = 0.22f), Color.Transparent),
+                        center = Offset(w * 0.68f, h * 0.22f),
+                        radius = max(w * 0.65f, h),
+                    )
+                )
                 val stormFlash = max(0f, sin(tRad * 3f)).pow(8)
                 if (stormFlash > 0.04f) {
-                    drawRect(color = Color(0xFF7DD3FC).copy(alpha = stormFlash * 0.24f), blendMode = BlendMode.Plus)
+                    drawRect(color = Color(0xFF7DD3FC).copy(alpha = stormFlash * 0.30f), blendMode = BlendMode.Plus)
                 }
-                val tick = (phase * 20f).toInt()
+                val tick = (phase * 36f).toInt()
                 val bolts = if (lowSpec) 2 else 3
                 for (b in 0 until bolts) {
                     val p = ((phase * 2f + b * 0.34f) % 1f)
-                    if (p < 0.28f) {
+                    if (p < 0.42f) {
                         val bx = w * (0.20f + b * 0.30f)
+                        val endX = bx + (b - 1) * 68f * s
                         val col = if (b % 2 == 0) Color(0xFF38F9FF) else Color(0xFFFFD54F)
-                        drawBranchingLightning(bx, 0f, bx + (b - 1) * 34f, h, 34f, 3, tick * 5 + b * 17, col.copy(alpha = 0.88f), 4.2f)
-                        drawBranchingLightning(bx, 0f, bx + (b - 1) * 34f, h, 20f, 2, tick * 5 + b * 17, Color.White, 1.6f)
+                        drawBranchingLightning(bx, 0f, endX, h, 54f * s, 3, tick * 5 + b * 17, col.copy(alpha = 0.34f), 7.2f * s)
+                        drawBranchingLightning(bx, 0f, endX, h, 48f * s, 3, tick * 5 + b * 17, col.copy(alpha = 0.94f), 3.0f * s)
+                        drawBranchingLightning(bx, 0f, endX, h, 32f * s, 2, tick * 5 + b * 17, Color.White, 1.3f * s)
                     }
                 }
                 val perim = (phase * 2f) % 1f
                 val rx = if (perim < 0.5f) (perim * 2f) * w else (1f - (perim - 0.5f) * 2f) * w
-                val ry = if (perim < 0.5f) 3f else h - 3f
+                val ry = if (perim < 0.5f) 3f * s else h - 3f * s
+                val runnerR = 62f * s
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(Color.White, Color(0xAA38F9FF), Color.Transparent),
+                        colors = listOf(Color.White, Color(0xCC38F9FF), Color.Transparent),
                         center = Offset(rx, ry),
-                        radius = 52f,
+                        radius = runnerR,
                     ),
-                    radius = 52f,
+                    radius = runnerR,
                     center = Offset(rx, ry),
                     blendMode = BlendMode.Plus,
                 )
             }
 
             ProfileCardEffect.CARD_KATANA_SLASH -> {
-                drawCircle(
+                drawRect(
                     brush = Brush.radialGradient(
-                        colors = listOf(Color(0x55FF1744), Color.Transparent),
+                        colors = listOf(Color(0xFFFF1744).copy(alpha = 0.44f + 0.10f * pulse), Color(0xFF881337).copy(alpha = 0.22f), Color.Transparent),
                         center = Offset(w * 0.84f, h * 0.28f),
-                        radius = h * 0.52f,
-                    ),
-                    radius = h * 0.52f,
-                    center = Offset(w * 0.84f, h * 0.28f),
+                        radius = max(h * 0.72f, w * 0.36f),
+                    )
                 )
                 val slashes = if (lowSpec) 2 else 3
                 for (i in 0 until slashes) {
                     val p = ((phase * 2f + i * 0.33f) % 1f)
-                    if (p < 0.45f) {
-                        val sp = p / 0.45f
+                    if (p < 0.48f) {
+                        val sp = p / 0.48f
                         val a = sin(sp * PI.toFloat()).coerceIn(0f, 1f)
-                        val y0 = h * (0.24f + i * 0.26f)
-                        val start = Offset(w * 0.04f, y0 + 26f)
-                        val end = Offset(w * (0.04f + 0.92f * sp), y0 + 26f - 54f * sp)
-                        drawLine(Color(0xFFFF2E4C).copy(alpha = a * 0.88f), start, end, strokeWidth = 6.5f, cap = StrokeCap.Round, blendMode = BlendMode.Plus)
-                        drawLine(Color.White.copy(alpha = a), start, end, strokeWidth = 2.2f, cap = StrokeCap.Round, blendMode = BlendMode.Plus)
-                        drawAaaStar(end.x, end.y, 12f * a, Color.White)
+                        val y0 = h * (0.26f + i * 0.26f)
+                        val dySpan = h * 0.32f
+                        val start = Offset(w * 0.04f, y0 + dySpan * 0.45f)
+                        val end = Offset(w * (0.04f + 0.92f * sp), y0 + dySpan * 0.45f - dySpan * sp)
+                        drawLine(Color(0xFFFF2E4C).copy(alpha = a * 0.92f), start, end, strokeWidth = 7.0f * s, cap = StrokeCap.Round, blendMode = BlendMode.Plus)
+                        drawLine(Color.White.copy(alpha = a), start, end, strokeWidth = 2.4f * s, cap = StrokeCap.Round, blendMode = BlendMode.Plus)
+                        drawAaaStar(end.x, end.y, 13f * s * a, Color.White)
                     }
                 }
-                val sparks = if (lowSpec) 8 else 18
+                val sparks = if (lowSpec) 10 else 20
                 for (i in 0 until sparks) {
                     val life = ((phase * 2f + i * 0.19f) % 1f)
                     val a = sin(life * PI.toFloat()).coerceIn(0f, 1f)
-                    val px = w * (0.10f + ((i * 31) % 85) / 100f) + life * 36f
-                    val py = h * (0.15f + ((i * 57) % 75) / 100f) - life * 22f
+                    val px = w * (0.10f + ((i * 31) % 85) / 100f) + life * 40f * s
+                    val py = h * (0.15f + ((i * 57) % 75) / 100f) - life * 24f * s
                     drawCircle(
                         color = (if (i % 2 == 0) Color(0xFFFFD54F) else Color(0xFFFF2E4C)).copy(alpha = a),
-                        radius = 2.6f * a,
+                        radius = 2.6f * s * a,
                         center = Offset(px, py),
                         blendMode = BlendMode.Plus,
                     )
@@ -880,34 +927,34 @@ internal fun AaaCardVfxOverlay(
             ProfileCardEffect.CARD_FROST_BLIZZARD -> {
                 drawRect(
                     brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFF67E8F9).copy(alpha = 0.28f + 0.08f * pulse), Color.Transparent),
-                        center = Offset(w * 0.88f, h * 0.16f),
-                        radius = w * 0.56f,
+                        colors = listOf(Color(0xFF67E8F9).copy(alpha = 0.38f + 0.10f * pulse), Color(0xFF0E7490).copy(alpha = 0.22f), Color.Transparent),
+                        center = Offset(w * 0.86f, h * 0.16f),
+                        radius = max(w * 0.56f, h * 0.95f),
                     )
                 )
                 drawRect(
                     brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFF38BDF8).copy(alpha = 0.18f), Color.Transparent),
-                        center = Offset(w * 0.12f, h * 0.86f),
-                        radius = w * 0.45f,
+                        colors = listOf(Color(0xFF38BDF8).copy(alpha = 0.24f), Color.Transparent),
+                        center = Offset(w * 0.14f, h * 0.86f),
+                        radius = max(w * 0.44f, h * 0.75f),
                     )
                 )
-                val count = if (lowSpec) 8 else 20
+                val count = if (lowSpec) 10 else 24
                 for (i in 0 until count) {
                     val life = ((phase + i.toFloat() / count) % 1f)
                     val a = sin(life * PI.toFloat()).coerceIn(0f, 1f)
-                    val px = ((((i * 67) % 100) / 100f) * w + life * w * 0.25f) % w
-                    val py = -8f + life * (h + 16f)
-                    val sz = (3.5f + (i % 4) * 2.2f) * a
+                    val px = ((((i * 67) % 100) / 100f) * w + life * w * 0.24f) % w
+                    val py = -8f * s + life * (h + 16f * s)
+                    val sz = (3.6f + (i % 4) * 2.2f) * s * a
                     if (i % 2 == 0) {
-                        drawAaaStar(px, py, sz * 1.4f, Color(0xFFE0FAFF).copy(alpha = a * 0.9f))
+                        drawAaaStar(px, py, sz * 1.45f, Color(0xFFE0FAFF).copy(alpha = a * 0.95f))
                     } else {
                         drawRotate(degrees = phase * 360f + i * 30f, pivot = Offset(px, py)) {
                             for (arm in 0 until 3) {
                                 val rad = arm * (PI / 3.0)
                                 val dx = (cos(rad) * sz).toFloat()
                                 val dy = (sin(rad) * sz).toFloat()
-                                drawLine(Color(0xFF38BDF8).copy(alpha = a * 0.85f), Offset(px - dx, py - dy), Offset(px + dx, py + dy), strokeWidth = 1.6f, cap = StrokeCap.Round, blendMode = BlendMode.Plus)
+                                drawLine(Color(0xFF38BDF8).copy(alpha = a * 0.90f), Offset(px - dx, py - dy), Offset(px + dx, py + dy), strokeWidth = 1.6f * s, cap = StrokeCap.Round, blendMode = BlendMode.Plus)
                             }
                         }
                     }
@@ -915,46 +962,55 @@ internal fun AaaCardVfxOverlay(
             }
 
             ProfileCardEffect.CARD_CYBER_MATRIX -> {
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color(0xFF00F5D4).copy(alpha = 0.26f + 0.08f * pulse), Color(0xFF082438).copy(alpha = 0.20f), Color.Transparent),
+                        center = Offset(w * 0.82f, h * 0.50f),
+                        radius = max(w * 0.55f, h * 0.9f),
+                    )
+                )
                 val scanY = ((phase * 2f) % 1f) * h
+                val scanHalf = 20f * s
                 drawRect(
                     brush = Brush.verticalGradient(
-                        colors = listOf(Color.Transparent, Color(0x5200F5D4), Color.Transparent),
-                        startY = scanY - 18f,
-                        endY = scanY + 18f,
+                        colors = listOf(Color.Transparent, Color(0x6B00F5D4), Color.Transparent),
+                        startY = scanY - scanHalf,
+                        endY = scanY + scanHalf,
                     ),
-                    topLeft = Offset(0f, scanY - 18f),
-                    size = Size(w, 36f),
+                    topLeft = Offset(0f, scanY - scanHalf),
+                    size = Size(w, scanHalf * 2f),
                     blendMode = BlendMode.Plus,
                 )
-                val cols = if (lowSpec) 8 else 16
+                val cols = if (lowSpec) 10 else 18
+                val streamLen = max(32f * s, h * 0.24f)
                 for (i in 0 until cols) {
                     val life = ((phase * 2f + i * 0.17f) % 1f)
                     val x = (i + 0.5f) * (w / cols)
-                    val y = -30f + life * (h + 60f)
+                    val y = -streamLen + life * (h + streamLen * 2f)
                     drawLine(
                         brush = Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, Color(0x8C00F5D4), Color.White),
-                            startY = y - 34f,
+                            colors = listOf(Color.Transparent, Color(0xAD00F5D4), Color.White),
+                            startY = y - streamLen,
                             endY = y,
                         ),
-                        start = Offset(x, y - 34f),
+                        start = Offset(x, y - streamLen),
                         end = Offset(x, y),
-                        strokeWidth = 2.4f,
+                        strokeWidth = 2.3f * s,
                         cap = StrokeCap.Round,
                         blendMode = BlendMode.Plus,
                     )
                 }
                 val rx = w * 0.85f
-                val ry = h * 0.52f
-                val rr = h * 0.34f
-                drawCircle(Color(0x3838F9FF), radius = rr, center = Offset(rx, ry), style = Stroke(1.4f), blendMode = BlendMode.Plus)
-                drawCircle(Color(0x3838F9FF), radius = rr * 0.58f, center = Offset(rx, ry), style = Stroke(1.2f), blendMode = BlendMode.Plus)
+                val ry = h * 0.50f
+                val rr = h * 0.36f
+                drawCircle(Color(0x5238F9FF), radius = rr, center = Offset(rx, ry), style = Stroke(1.4f * s), blendMode = BlendMode.Plus)
+                drawCircle(Color(0x5238F9FF), radius = rr * 0.58f, center = Offset(rx, ry), style = Stroke(1.2f * s), blendMode = BlendMode.Plus)
                 val ang = tRad * 2f
                 drawLine(
-                    color = Color(0xDD38F9FF),
+                    color = Color(0xEB38F9FF),
                     start = Offset(rx, ry),
                     end = Offset(rx + cos(ang) * rr, ry + sin(ang) * rr),
-                    strokeWidth = 2.4f,
+                    strokeWidth = 2.6f * s,
                     cap = StrokeCap.Round,
                     blendMode = BlendMode.Plus,
                 )

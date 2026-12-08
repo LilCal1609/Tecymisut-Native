@@ -30,7 +30,11 @@ export function renderFramedAvatar({ avatarUrl, name = 'T', frameId = 'NONE', si
   const hasFrame = f && f.id !== 'NONE';
   const c0 = f?.colors?.[0] || '#2ee6a6';
   const c1 = f?.colors?.[1] || c0;
-  const innerSize = hasFrame ? Math.round(size * (f.art ? 0.68 : 0.84)) : size;
+  const innerRatio = f.id === 'THUNDER_GOD' || f.id === 'ROYAL_DRAGON' ? 0.58
+    : f.id === 'SHARK_FANG' ? 0.62
+    : f.art ? 0.65
+    : 0.84;
+  const innerSize = hasFrame ? Math.round(size * innerRatio) : size;
   const letter = esc((name || 'T').trim().slice(0, 1).toUpperCase() || 'T');
   const idAttr = clickId ? `id="${clickId}"` : '';
 
@@ -48,10 +52,10 @@ export function renderFramedAvatar({ avatarUrl, name = 'T', frameId = 'NONE', si
       `;
     }
   } else if (f.art && AAA_RIGGED_FRAMES.has(f.id) && !secretLocked) {
-    const artSz = Math.round(size * 1.12);
+    const artSz = Math.round(size * 1.24);
     overlay = `<canvas class="af-art aaa-frame-canvas" data-aaa-frame="${f.id}" style="width:${artSz}px;height:${artSz}px" aria-label="${esc(f.label)}"></canvas>`;
   } else if (f.art) {
-    const artSz = Math.round(size * 1.08);
+    const artSz = Math.round(size * 1.10);
     overlay = `<img class="af-art ${f.animated ? 'af-art-glow' : ''}" style="width:${artSz}px;height:${artSz}px;--fc:${c0}" src="${f.art}" alt="${esc(f.label)}" />`;
   } else if (hasFrame) {
     overlay = `<div class="af-ring ${f.animated ? 'af-ring-spin' : ''}" style="--c0:${c0};--c1:${c1};--c2:${f.colors?.[2] || c0}"></div>`;
@@ -59,7 +63,7 @@ export function renderFramedAvatar({ avatarUrl, name = 'T', frameId = 'NONE', si
 
   return `
     <div class="af-box ${clickId ? 'clickable' : ''}" ${idAttr} style="width:${size}px;height:${size}px;--fc:${c0}">
-      ${hasFrame ? `<div class="af-aura" style="background:radial-gradient(circle, ${c0}44 0%, transparent 72%)"></div>` : ''}
+      ${hasFrame ? `<div class="af-aura" style="background:radial-gradient(circle, ${c0}66 0%, ${c1}26 52%, transparent 74%)"></div>` : ''}
       <div class="af-inner" style="width:${innerSize}px;height:${innerSize}px;font-size:${Math.round(innerSize * 0.40)}px">
         ${f.id === 'ETERNAL_SOVEREIGN' && secretLocked
           ? `<span style="color:#d8b4fe;font-weight:900">???</span>`
@@ -196,9 +200,9 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
         ${renderCardEffectLayer(p.profileCardEffect)}
         ${renderFlexOverlay(p.avatarFrame, p.profileCardEffect, ui.flexNonce)}
         <div class="vip-hero-inner">
-          <div class="row" style="gap:${isSupreme ? 26 : 18}px;align-items:center">
-            <div style="${isSupreme ? 'padding:12px 10px' : ''}">
-              ${renderFramedAvatar({ avatarUrl: p.avatarPath, name: p.name, frameId: p.avatarFrame, size: 88, clickId: 'prof-avatar-edit' })}
+          <div class="row" style="gap:${isSupreme ? 28 : 22}px;align-items:center">
+            <div style="${isSupreme ? 'padding:12px 10px' : 'padding:4px 2px'}">
+              ${renderFramedAvatar({ avatarUrl: p.avatarPath, name: p.name, frameId: p.avatarFrame, size: 104, clickId: 'prof-avatar-edit' })}
             </div>
             <div class="grow" style="min-width:0;display:flex;flex-direction:column;gap:6px">
               ${isSupreme ? `<div style="font-size:10px;font-weight:900;letter-spacing:1.3px;color:#ffe57f">${t('✦ 10.000 GIỜ · TỐI THƯỢNG ✦', '✦ 10,000H · SUPREME ✦')}</div>` : ''}
@@ -334,7 +338,7 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
           <div class="card">
             <div class="row between" style="margin-bottom:8px">
               <div style="font-weight:800">${t('Cập nhật Windows & Bảo mật', 'Windows Update & Backup')}</div>
-              <span class="badge">${ui.myBuildNum && ui.myBuildNum !== 999 ? `build-${ui.myBuildNum}` : 'v1.2.34'}</span>
+              <span class="badge">${ui.myBuildNum && ui.myBuildNum !== 999 ? `build-${ui.myBuildNum}` : 'v1.2.35'}</span>
             </div>
             <div class="track-sub" style="margin-bottom:10px">${esc(ui.updateMsg || (ui.desktopUpdate ? `Có bản mới ${ui.desktopUpdate.tag} (${ui.desktopUpdate.sizeMb} MB)` : t('Chung dữ liệu Google & Supabase với Android.', 'Synced with Android via Google & Supabase.')))}</div>
             <div class="row wrap">
@@ -418,7 +422,7 @@ export function renderShopTab({ library, ui }) {
             <span class="rarity-pill" style="--rc:${rMeta.color}">${lang === 'EN' ? rMeta.labelEn : rMeta.label}</span>
             <button class="pill-btn sm" data-try="frame:${f.id}" style="padding:3px 9px;font-size:11px">${tecyIcon('eye', 14)}</button>
           </div>
-          <div class="shop-stage">${renderFramedAvatar({ avatarUrl: p.avatarPath, name: p.name, frameId: f.id, size: 84 })}</div>
+          <div class="shop-stage">${renderFramedAvatar({ avatarUrl: p.avatarPath, name: p.name, frameId: f.id, size: 96 })}</div>
           <div class="trunc" style="font-weight:800;font-size:14px;margin-top:8px">${esc(lang === 'EN' ? f.labelEn : f.label)}</div>
           <div class="track-sub" style="font-size:11.5px;min-height:32px;margin:3px 0 10px">${esc(lang === 'EN' ? f.descEn : f.desc)}</div>
           ${owned
@@ -503,7 +507,7 @@ export function renderShopTab({ library, ui }) {
       <div class="vip-hero-inner">
         <div class="row between wrap">
           <div class="row" style="gap:16px">
-            ${renderFramedAvatar({ avatarUrl: p.avatarPath, name: p.name, frameId: pvFrame, size: 74 })}
+            ${renderFramedAvatar({ avatarUrl: p.avatarPath, name: p.name, frameId: pvFrame, size: 92 })}
             <div>
               <div style="font-size:10.5px;font-weight:800;letter-spacing:1px;color:var(--accent)">${t('PHÒNG THỬ ĐỒ TRỰC TIẾP', 'LIVE TRY-ON PREVIEW')}</div>
               <div style="margin:4px 0">${renderStyledName({ text: p.name, effectId: pvName, fontId: pvFont, sizePx: 22 })}</div>
@@ -580,7 +584,7 @@ export function renderCustomizeTab({ library, ui, totalSec }) {
                 ${active ? '<span class="badge" style="color:var(--accent)">✓</span>' : ''}
               </div>
             </div>
-            <div class="shop-stage">${renderFramedAvatar({ avatarUrl: p.avatarPath, name: p.name, frameId: f.id, size: 78, secretLocked: f.isSecret && !unlocked })}</div>
+            <div class="shop-stage">${renderFramedAvatar({ avatarUrl: p.avatarPath, name: p.name, frameId: f.id, size: 96, secretLocked: f.isSecret && !unlocked })}</div>
             <div class="trunc" style="font-weight:800;font-size:13.5px;margin-top:8px">${esc(label)}</div>
             <div class="track-sub" style="font-size:11px;margin:2px 0 8px">${esc(unlocked ? t('Đã mở khoá', 'Unlocked') : (lang === 'EN' ? f.hintEn : f.hint))}</div>
             ${unlocked
@@ -724,8 +728,8 @@ export function renderCustomizeTab({ library, ui, totalSec }) {
       ${renderFlexOverlay(p.avatarFrame, p.profileCardEffect, ui.flexNonce)}
       <button class="mini-flex-btn" id="cust-replay-flex">▶ ${t('Thử Flex', 'Test Flex')}</button>
       <div class="vip-hero-inner">
-        <div class="row" style="gap:18px;align-items:center">
-          ${renderFramedAvatar({ avatarUrl: p.avatarPath, name: p.name, frameId: p.avatarFrame, size: 84 })}
+        <div class="row" style="gap:22px;align-items:center">
+          ${renderFramedAvatar({ avatarUrl: p.avatarPath, name: p.name, frameId: p.avatarFrame, size: 104 })}
           <div style="display:flex;flex-direction:column;gap:5px;min-width:0">
             <div style="font-size:10px;font-weight:900;letter-spacing:1.1px;color:rgba(255,255,255,0.62)">${t('XEM TRƯỚC TRỰC TIẾP', 'LIVE PREVIEW')}</div>
             ${renderStyledName({ text: p.name, effectId: p.nameEffect, fontId: p.nameFont, sizePx: 23 })}
@@ -1045,7 +1049,7 @@ export function renderPublicProfileModal({ ui, authState, lang = 'VI' }) {
             <button class="icon-btn pub-close-btn" id="pub-prof-close" aria-label="Close">✕</button>
             ${isSupreme ? `<div style="font-size:10px;font-weight:900;letter-spacing:1.2px;color:#ffe57f;margin-bottom:8px">${t('✦ 10.000 GIỜ · TỐI THƯỢNG ✦', '✦ 10,000H · SUPREME ✦')}</div>` : ''}
             <div style="margin:${isSupreme ? '14px 0 8px' : '4px 0 6px'}">
-              ${renderFramedAvatar({ avatarUrl: sc.avatarUrl, name: sc.displayName, frameId: sc.avatarFrame, size: 88 })}
+              ${renderFramedAvatar({ avatarUrl: sc.avatarUrl, name: sc.displayName, frameId: sc.avatarFrame, size: 100 })}
             </div>
             <div>${renderStyledName({ text: isMe ? `${sc.displayName} (${t('Bạn', 'You')})` : sc.displayName, effectId: sc.nameEffect, fontId: sc.nameFont, sizePx: 22 })}</div>
             ${sc.titleId ? `<div style="margin-top:4px">${renderTitleBadge(sc.titleId, lang)}</div>` : ''}

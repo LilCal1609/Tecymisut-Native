@@ -367,13 +367,18 @@ fun AvatarCircle(
             ComposeCanvas(modifier = Modifier.fillMaxSize()) {
                 val dim = this.size.minDimension
                 val c = Offset(this.size.width / 2f, this.size.height / 2f)
+                val isAaaAura = frame.hasAaaBadge()
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(baseColors.first().copy(alpha = 0.30f + 0.16f * pulse), Color.Transparent),
+                        colors = listOf(
+                            baseColors.first().copy(alpha = (if (isAaaAura) 0.44f else 0.30f) + (if (isAaaAura) 0.22f else 0.16f) * pulse),
+                            baseColors.getOrElse(1) { baseColors.first() }.copy(alpha = if (isAaaAura) 0.18f else 0.0f),
+                            Color.Transparent,
+                        ),
                         center = c,
-                        radius = dim * 0.56f,
+                        radius = dim * (if (isAaaAura) 0.66f else 0.56f),
                     ),
-                    radius = dim * 0.56f,
+                    radius = dim * (if (isAaaAura) 0.66f else 0.56f),
                     center = c,
                 )
                 if (artRes == null) {
@@ -575,12 +580,12 @@ fun AvatarCircle(
                 }
             }
         } else if (artRes != null && !lowSpec && frame.hasAaaRig()) {
-            // 9 khung AVT chủ lực AAA: chuyển động bộ phận thật bằng native drawBitmapMesh (hàm há, lửa tách lớp, cánh giáp rung, tai mèo vẩy)
+            // 9 khung AVT chủ lực AAA: chuyển động bộ phận thật bằng native drawBitmapMesh (requiredSize 1.22x để lửa/cánh/hàm há bung tự do không cắt cạnh!)
             AaaRiggedFrameLayer(
                 frame = frame,
                 artRes = artRes,
                 phase = phase,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.requiredSize(size * 1.22f),
             )
         } else if (artRes != null) {
             // Khung nghệ thuật WebP tiêu chuẩn / máy cấu hình thấp
@@ -2171,13 +2176,14 @@ fun ProfileFlexOverlay(
         val w = this.size.width
         val h = this.size.height
         if (w <= 4f || h <= 4f) return@ComposeCanvas
+        val s = AaaVfxMath.vfxScale(h, this.density)
         val fade = (1f - b).coerceIn(0f, 1f)
         val bell = sin(b * PI.toFloat()).coerceIn(0f, 1f)
 
         // Chớp va chạm mở màn 0.22 đầu (Impact Flash)
         if (b < 0.22f) {
             val fl = 1f - b / 0.22f
-            drawRect(color = Color.White.copy(alpha = fl * 0.36f), blendMode = BlendMode.Plus)
+            drawRect(color = Color.White.copy(alpha = fl * 0.42f), blendMode = BlendMode.Plus)
         }
 
         // Sóng xung kích mở màn chung theo màu chủ đạo
@@ -2193,10 +2199,10 @@ fun ProfileFlexOverlay(
             blendMode = BlendMode.Plus,
         )
         drawCircle(
-            color = accent.copy(alpha = fade * 0.85f),
+            color = accent.copy(alpha = fade * 0.90f),
             radius = shockR * 0.92f,
             center = Offset(w * 0.26f, h * 0.45f),
-            style = Stroke(width = (5.5f * fade).coerceAtLeast(1f)),
+            style = Stroke(width = (5.5f * s * fade).coerceAtLeast(1.2f)),
             blendMode = BlendMode.Plus,
         )
 
@@ -2206,65 +2212,63 @@ fun ProfileFlexOverlay(
                 val p = (b * 1.65f).coerceIn(0f, 1f)
                 val sA = sin(p * PI.toFloat()).coerceIn(0f, 1f)
                 val x1 = w * p
-                drawLine(accent.copy(alpha = sA * 0.95f), Offset(0f, h * 0.88f), Offset(x1, h * (0.88f - 0.78f * p)), strokeWidth = 11f, cap = StrokeCap.Round, blendMode = BlendMode.Plus)
-                drawLine(Color.White.copy(alpha = sA), Offset(0f, h * 0.88f), Offset(x1, h * (0.88f - 0.78f * p)), strokeWidth = 3.6f, cap = StrokeCap.Round, blendMode = BlendMode.Plus)
+                drawLine(accent.copy(alpha = sA * 0.96f), Offset(0f, h * 0.88f), Offset(x1, h * (0.88f - 0.78f * p)), strokeWidth = 12f * s, cap = StrokeCap.Round, blendMode = BlendMode.Plus)
+                drawLine(Color.White.copy(alpha = sA), Offset(0f, h * 0.88f), Offset(x1, h * (0.88f - 0.78f * p)), strokeWidth = 4.0f * s, cap = StrokeCap.Round, blendMode = BlendMode.Plus)
                 val p2 = ((b - 0.14f) * 1.65f).coerceIn(0f, 1f)
                 val sA2 = sin(p2 * PI.toFloat()).coerceIn(0f, 1f)
                 if (p2 > 0f) {
-                    drawLine(accent2.copy(alpha = sA2 * 0.92f), Offset(w, h * 0.86f), Offset(w * (1f - p2), h * (0.86f - 0.74f * p2)), strokeWidth = 10f, cap = StrokeCap.Round, blendMode = BlendMode.Plus)
-                    drawLine(Color.White.copy(alpha = sA2), Offset(w, h * 0.86f), Offset(w * (1f - p2), h * (0.86f - 0.74f * p2)), strokeWidth = 3.2f, cap = StrokeCap.Round, blendMode = BlendMode.Plus)
+                    drawLine(accent2.copy(alpha = sA2 * 0.94f), Offset(w, h * 0.86f), Offset(w * (1f - p2), h * (0.86f - 0.74f * p2)), strokeWidth = 11f * s, cap = StrokeCap.Round, blendMode = BlendMode.Plus)
+                    drawLine(Color.White.copy(alpha = sA2), Offset(w, h * 0.86f), Offset(w * (1f - p2), h * (0.86f - 0.74f * p2)), strokeWidth = 3.6f * s, cap = StrokeCap.Round, blendMode = BlendMode.Plus)
                 }
             }
 
             ProfileFlexTheme.THUNDER_STRIKE -> {
-                // 3 tia sét gãy khúc đánh mạnh xuống thẻ kèm chớp điện!
+                // 3 tia sét rẽ nhánh chuẩn Preview đánh mạnh xuống thẻ kèm chớp điện!
+                val tick = (b * 24f).toInt()
                 listOf(w * 0.16f, w * 0.38f, w * 0.74f).forEachIndexed { idx, bx ->
-                    val sign = if (idx % 2 == 0) 1f else -1f
-                    val bolt = Path().apply {
-                        moveTo(bx, 0f)
-                        lineTo(bx + sign * 24f, h * 0.26f)
-                        lineTo(bx - sign * 16f, h * 0.54f)
-                        lineTo(bx + sign * 22f, h)
-                    }
-                    drawPath(bolt, color = (if (idx == 1) accent else accent2).copy(alpha = bell * 0.92f), style = Stroke(width = 7f, cap = StrokeCap.Round), blendMode = BlendMode.Plus)
-                    drawPath(bolt, color = Color.White.copy(alpha = bell), style = Stroke(width = 2.6f, cap = StrokeCap.Round), blendMode = BlendMode.Plus)
+                    val col = (if (idx == 1) accent else accent2).copy(alpha = bell * 0.95f)
+                    drawBranchingLightning(bx, 0f, bx + 20f * s, h, 46f * s, 4, tick * 7 + idx * 13, col, 4.8f * s)
+                    drawBranchingLightning(bx, 0f, bx + 20f * s, h, 28f * s, 3, tick * 7 + idx * 13, Color.White.copy(alpha = bell), 2.2f * s)
                 }
             }
 
             ProfileFlexTheme.INFERNO_BURST -> {
-                // Sóng lửa dung nham bùng lên từ đáy thẻ + 30 tàn lửa nổ tung!
+                // Sóng lửa dung nham bùng lên từ đáy thẻ + 36 tàn lửa nổ tung!
                 drawRect(
                     brush = Brush.verticalGradient(
-                        colors = listOf(Color.Transparent, accent.copy(alpha = fade * 0.68f), accent2.copy(alpha = fade * 0.78f)),
+                        colors = listOf(Color.Transparent, accent.copy(alpha = fade * 0.75f), accent2.copy(alpha = fade * 0.88f)),
                         startY = h * (1f - b * 1.35f).coerceIn(0f, 1f),
                         endY = h,
                     ),
                     blendMode = BlendMode.Plus,
                 )
-                for (i in 0 until 30) {
-                    val ang = (-165.0 + i * (150.0 / 29.0)) * PI / 180.0
+                for (i in 0 until 36) {
+                    val ang = (-165.0 + i * (150.0 / 35.0)) * PI / 180.0
                     val dist = maxOf(w, h) * (0.08f + 0.92f * b) * (0.65f + (i % 3) * 0.2f)
-                    val px = w * 0.35f + (dist * cos(ang)).toFloat()
+                    val px = w * 0.32f + (dist * cos(ang)).toFloat()
                     val py = h * 0.92f + (dist * sin(ang)).toFloat()
-                    drawCircle(color = (if (i % 2 == 0) Color(0xFFFFF3B0) else accent).copy(alpha = fade), radius = (4f + (i % 3) * 2f) * fade, center = Offset(px, py), blendMode = BlendMode.Plus)
+                    drawCircle(color = (if (i % 2 == 0) Color(0xFFFFF3B0) else accent).copy(alpha = fade), radius = (4.5f + (i % 3) * 2.2f) * s * fade, center = Offset(px, py), blendMode = BlendMode.Plus)
                 }
             }
 
             ProfileFlexTheme.COSMIC_WARP -> {
-                // Vòng cổng không gian mở rộng + 16 tia sao xoáy linh hồn!
-                drawCircle(color = accent.copy(alpha = fade * 0.8f), radius = shockR * 0.72f, center = Offset(w * 0.26f, h * 0.48f), style = Stroke(width = 3.5f), blendMode = BlendMode.Plus)
-                for (i in 0 until 16) {
-                    val rad = (i * 22.5 + b * 140.0) * PI / 180.0
+                // Vòng cổng không gian mở rộng + 18 ngôi sao xoáy linh hồn!
+                drawCircle(color = accent.copy(alpha = fade * 0.85f), radius = shockR * 0.72f, center = Offset(w * 0.26f, h * 0.48f), style = Stroke(width = 4.0f * s), blendMode = BlendMode.Plus)
+                for (i in 0 until 18) {
+                    val rad = (i * 20.0 + b * 165.0) * PI / 180.0
                     val r0 = maxOf(w, h) * (0.06f + 0.22f * b)
-                    val r1 = maxOf(w, h) * (0.24f + 0.68f * b)
+                    val r1 = maxOf(w, h) * (0.24f + 0.65f * b)
+                    val ex = w * 0.26f + (r1 * cos(rad)).toFloat()
+                    val ey = h * 0.48f + (r1 * sin(rad)).toFloat()
                     drawLine(
                         color = (if (i % 2 == 0) accent else accent2).copy(alpha = bell * 0.88f),
                         start = Offset(w * 0.26f + (r0 * cos(rad)).toFloat(), h * 0.48f + (r0 * sin(rad)).toFloat()),
-                        end = Offset(w * 0.26f + (r1 * cos(rad)).toFloat(), h * 0.48f + (r1 * sin(rad)).toFloat()),
-                        strokeWidth = 3f,
+                        end = Offset(ex, ey),
+                        strokeWidth = 3.0f * s,
                         cap = StrokeCap.Round,
                         blendMode = BlendMode.Plus,
                     )
+                    drawAaaStar(ex, ey, 9.5f * s * fade, Color(0xFFE9D5FF).copy(alpha = fade))
                 }
             }
 
@@ -2272,7 +2276,7 @@ fun ProfileFlexOverlay(
                 // Cột ánh sáng thiên giới + lụa sáng quét chéo + 18 ngôi sao bung nở!
                 drawRect(
                     brush = Brush.horizontalGradient(
-                        colors = listOf(Color.Transparent, accent.copy(alpha = bell * 0.52f), Color.Transparent),
+                        colors = listOf(Color.Transparent, accent.copy(alpha = bell * 0.62f), Color.Transparent),
                         startX = w * 0.08f,
                         endX = w * 0.46f,
                     ),
@@ -2281,12 +2285,12 @@ fun ProfileFlexOverlay(
                 val sweepX = -w * 0.25f + b * w * 1.55f
                 drawLine(
                     brush = Brush.horizontalGradient(
-                        colors = listOf(Color.Transparent, Color.White.copy(alpha = fade * 0.62f), accent.copy(alpha = fade * 0.45f), Color.Transparent),
+                        colors = listOf(Color.Transparent, Color.White.copy(alpha = fade * 0.72f), accent.copy(alpha = fade * 0.52f), Color.Transparent),
                         startX = sweepX - w * 0.18f,
                         endX = sweepX + w * 0.18f,
                     ),
-                    start = Offset(sweepX - 38f, 0f),
-                    end = Offset(sweepX + 38f, h),
+                    start = Offset(sweepX - 38f * s, 0f),
+                    end = Offset(sweepX + 38f * s, h),
                     strokeWidth = w * 0.22f,
                     blendMode = BlendMode.Plus,
                 )
@@ -2295,7 +2299,7 @@ fun ProfileFlexOverlay(
                     val dist = maxOf(w, h) * (0.10f + 0.62f * b) * (0.75f + (i % 3) * 0.14f)
                     val sx = w * 0.26f + (dist * cos(rad)).toFloat()
                     val sy = h * 0.48f + (dist * sin(rad)).toFloat()
-                    drawFourPointStar(sx, sy, (8f + (i % 3) * 2.5f) * bell, (if (i % 2 == 0) accent else Color.White).copy(alpha = bell))
+                    drawAaaStar(sx, sy, (9.0f + (i % 3) * 2.5f) * s * bell, (if (i % 2 == 0) accent else Color.White).copy(alpha = bell))
                 }
             }
 
@@ -2431,11 +2435,6 @@ fun PublicProfileDialog(
                     effect = showcase.profileCardEffect,
                     modifier = Modifier.matchParentSize(),
                 )
-                ProfileFlexOverlay(
-                    frame = showcase.avatarFrame,
-                    cardEffect = showcase.profileCardEffect,
-                    modifier = Modifier.matchParentSize(),
-                )
                 Box(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
                     IconButton(
                         onClick = onDismiss,
@@ -2464,7 +2463,7 @@ fun PublicProfileDialog(
                         AvatarCircle(
                             avatarPath = showcase.avatarUrl,
                             name = showcase.displayName,
-                            size = 86.dp,
+                            size = 94.dp,
                             frame = showcase.avatarFrame,
                         )
                         if (showcase.avatarFrame == AvatarFrame.ETERNAL_SOVEREIGN) {
@@ -2526,6 +2525,11 @@ fun PublicProfileDialog(
                         }
                     }
                 }
+                ProfileFlexOverlay(
+                    frame = showcase.avatarFrame,
+                    cardEffect = showcase.profileCardEffect,
+                    modifier = Modifier.matchParentSize(),
+                )
             }
 
             // Trạng thái Đang nghe nhạc trực tiếp kiểu Discord / Spotify
@@ -3395,7 +3399,6 @@ fun ProfileScreen(
                     ),
             ) {
                 ProfileCardEffectOverlay(effect = profile.profileCardEffect, modifier = Modifier.matchParentSize())
-                ProfileFlexOverlay(frame = profile.avatarFrame, cardEffect = profile.profileCardEffect, modifier = Modifier.matchParentSize())
 
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -3404,15 +3407,15 @@ fun ProfileScreen(
                     // Dòng thông tin chính: Avatar + Tên (kèm Phông & VFX) + Danh hiệu + Trạng thái Cloud gọn nhẹ
                     Row(
                         modifier = Modifier.padding(
-                            start = if (isSupremeEquipped) 12.dp else 0.dp,
-                            top = if (isSupremeEquipped) 10.dp else 2.dp,
+                            start = if (isSupremeEquipped) 12.dp else 4.dp,
+                            top = if (isSupremeEquipped) 10.dp else 4.dp,
                         ),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         AvatarCircle(
                             avatarPath = profile.avatarPath,
                             name = profile.name,
-                            size = 82.dp,
+                            size = 92.dp,
                             onClick = { onOpenCustomize(5) },
                             frame = profile.avatarFrame,
                         )
@@ -3510,6 +3513,8 @@ fun ProfileScreen(
                         }
                     }
                 }
+                // Flex vẽ TRÊN CÙNG (match Preview z-index: 5) để chớp sáng, nhát chém, tia sét & sóng xung kích bung trọn mặt thẻ!
+                ProfileFlexOverlay(frame = profile.avatarFrame, cardEffect = profile.profileCardEffect, modifier = Modifier.matchParentSize())
             }
         }
 
