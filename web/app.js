@@ -228,6 +228,9 @@ const player = {
   volume: Number(localStorage.getItem('tecymisut_vol') ?? 85),
   prevVolume: 85,
   shuffle: false,
+  shuffleBag: [],
+  shuffleHistory: [],
+  queueLocked: false,
   repeat: 'OFF',
   sleepUntilMs: 0,
   sleepEndOfTrack: false,
@@ -948,13 +951,76 @@ function buildFallbackQueue(currentTrack) {
   return currentTrack ? [currentTrack, ...extras.slice(0, 25)] : extras.slice(0, 25);
 }
 
-function playTrack(track, list = [track], slideDir = '') {
+function shuffleArrayInPlace(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function resetShuffleBag(queue, excludeId = null) {
+  const ids = [...new Set((queue || []).map((x) => x.id).filter((id) => id && id !== excludeId))];
+  player.shuffleBag = shuffleArrayInPlace(ids);
+}
+
+function drawNextShuffleIndex() {
+  const q = player.queue;
+  if (q.length <= 1) return 0;
+  const curId = player.track?.id;
+  const idToIdx = new Map();
+  q.forEach((t, i) => { if (t?.id && !idToIdx.has(t.id)) idToIdx.set(t.id, i); });
+  while (player.shuffleBag.length) {
+    const id = player.shuffleBag.shift();
+    const idx = idToIdx.get(id);
+    if (idx !== undefined && idx !== player.index && id !== curId) return idx;
+  }
+  // Đã phát trọn vẹn 100% danh sách -> xáo Fisher-Yates toàn bộ vòng mới, cấm lặp liền kề bài vừa phát
+  const fresh = shuffleArrayInPlace([...idToIdx.keys()]);
+  if (fresh.length > 1 && fresh[0] === curId) {
+    const swapIdx = 1 + Math.floor(Math.random() * (fresh.length - 1));
+    [fresh[0], fresh[swapIdx]] = [fresh[swapIdx], fresh[0]];
+  }
+  player.shuffleBag = fresh;
+  const picked = player.shuffleBag.shift();
+  const idx = idToIdx.get(picked);
+  return idx !== undefined ? idx : (player.index + 1) % q.length;
+}
+
+function toggleShuffleMode() {
+  player.shuffle = !player.shuffle;
+  if (player.shuffle) {
+    player.shuffleHistory = [];
+    resetShuffleBag(player.queue, player.track?.id);
+  } else {
+    player.shuffleBag = [];
+    player.shuffleHistory = [];
+  }
+  render();
+}
+
+function playTrack(track, list = [track], slideDir = '', opts = null) {
   flushListenSession(false);
   clearTimeout(ytAutoplayTimer);
   const dis = new Set((library.disliked || []).map((x) => x.id));
   let queue = list.filter((x) => x.id === track.id || !dis.has(x.id));
+  const sameQueue = list === player.queue && player.queue.length > 0;
   // Nếu hàng đợi chỉ có 1 bài (vd bấm từ Nghe nhiều nhất), tự nối thêm bài đề xuất để hết bài tự chuyển tiếp
   if (queue.length <= 1) queue = buildFallbackQueue(track);
+  const prevId = player.track?.id;
+  if (!sameQueue) {
+    player.shuffleHistory = [];
+    player.queueLocked = Boolean(opts?.locked);
+    resetShuffleBag(queue, track.id);
+  } else {
+    if (opts?.pushHistory !== false && player.shuffle && prevId && prevId !== track.id) {
+      if (player.shuffleHistory[player.shuffleHistory.length - 1] !== prevId) {
+        player.shuffleHistory.push(prevId);
+        if (player.shuffleHistory.length > 200) player.shuffleHistory.shift();
+      }
+    }
+    player.shuffleBag = player.shuffleBag.filter((id) => id !== track.id);
+  }
   player.queue = queue.length ? queue : [track];
   player.index = Math.max(0, player.queue.findIndex((x) => x.id === track.id));
   player.track = track;
@@ -1012,22 +1078,26 @@ async function nextTrack(auto = false) {
   }
   let idx;
   if (player.shuffle && player.queue.length > 1) {
-    do { idx = Math.floor(Math.random() * player.queue.length); } while (idx === player.index);
+    idx = drawNextShuffleIndex();
   } else {
     idx = player.index + 1;
     if (idx >= player.queue.length) {
-      // Hết hàng đợi: nếu Repeat OFF vẫn tự nối thêm bài liên quan hoặc quay vòng để nhạc phát liền mạch
-      const curIds = new Set(player.queue.map((x) => x.id));
-      const more = buildFallbackQueue(null).filter((x) => !curIds.has(x.id));
-      if (more.length) {
-        player.queue = [...player.queue, ...more.slice(0, 12)];
-      } else if (auto && player.track?.artist) {
-        const fetched = await searchSongs(`${player.track.artist} mix`).catch(() => []);
-        const fresh = fetched.filter((x) => !curIds.has(x.id));
-        if (fresh.length) player.queue = [...player.queue, ...fresh.slice(0, 10)];
-        else idx = 0;
-      } else {
+      if (player.queueLocked || player.repeat === 'ALL') {
         idx = 0;
+      } else {
+        // Hết hàng đợi: nếu Repeat OFF vẫn tự nối thêm bài liên quan hoặc quay vòng để nhạc phát liền mạch
+        const curIds = new Set(player.queue.map((x) => x.id));
+        const more = buildFallbackQueue(null).filter((x) => !curIds.has(x.id));
+        if (more.length) {
+          player.queue = [...player.queue, ...more.slice(0, 12)];
+        } else if (auto && player.track?.artist) {
+          const fetched = await searchSongs(`${player.track.artist} mix`).catch(() => []);
+          const fresh = fetched.filter((x) => !curIds.has(x.id));
+          if (fresh.length) player.queue = [...player.queue, ...fresh.slice(0, 10)];
+          else idx = 0;
+        } else {
+          idx = 0;
+        }
       }
     }
   }
@@ -1038,7 +1108,21 @@ async function nextTrack(auto = false) {
 function prevTrack() {
   if (!player.queue.length) return;
   if (player.posMs > 3500) { seekToMs(0); return; }
-  playTrack(player.queue[(player.index - 1 + player.queue.length) % player.queue.length], player.queue, 'prev');
+  if (player.shuffle && player.shuffleHistory.length) {
+    while (player.shuffleHistory.length) {
+      const prevId = player.shuffleHistory.pop();
+      const idx = player.queue.findIndex((x) => x.id === prevId);
+      if (idx >= 0 && idx !== player.index) {
+        const curId = player.track?.id;
+        if (curId && curId !== prevId && !player.shuffleBag.includes(curId)) {
+          player.shuffleBag.unshift(curId);
+        }
+        playTrack(player.queue[idx], player.queue, 'prev', { pushHistory: false });
+        return;
+      }
+    }
+  }
+  playTrack(player.queue[(player.index - 1 + player.queue.length) % player.queue.length], player.queue, 'prev', { pushHistory: false });
 }
 
 function seekToMs(ms) {
@@ -2348,7 +2432,7 @@ function render() {
           <div class="brand-logo"><img src="./icon.png" alt="Tecymisut" /></div>
           <div>
             <div style="font-weight:800;font-size:15.5px;letter-spacing:0.04em">TECYMISUT</div>
-            <div style="font-size:11px;color:var(--accent);font-weight:700">v1.2.38 Desktop</div>
+            <div style="font-size:11px;color:var(--accent);font-weight:700">v1.2.39 Desktop</div>
           </div>
         </div>
         ${navItems.map(([k, ic, lb]) => `
@@ -2730,7 +2814,14 @@ function bindEvents(disSet) {
   const parseSrcIdx = (val) => { const pos = val.lastIndexOf(':'); return [val.slice(0, pos), Number(val.slice(pos + 1))]; };
 
   document.querySelectorAll('.track-row[data-src]').forEach((el) => {
-    el.onclick = (e) => { if (e.target.closest('button')) return; const list = srcList(el.dataset.src); const t = list[Number(el.dataset.idx)]; if (t) playTrack(t, list); };
+    el.onclick = (e) => {
+      if (e.target.closest('button')) return;
+      const src = el.dataset.src;
+      const list = srcList(src);
+      const t = list[Number(el.dataset.idx)];
+      const locked = src === 'playlist' || src === 'artist' || (src === 'lib' && ui.libFilter === 'liked');
+      if (t) playTrack(t, list, '', { locked });
+    };
   });
   document.querySelectorAll('[data-like]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const [s, i] = parseSrcIdx(b.dataset.like); const t = srcList(s)[i]; if (t) toggleLike(t); }; });
   document.querySelectorAll('[data-dis]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const [s, i] = parseSrcIdx(b.dataset.dis); const t = srcList(s)[i]; if (t) dislikeTrack(t); }; });
@@ -2742,7 +2833,7 @@ function bindEvents(disSet) {
     const s = allTop[Number(el.dataset.top)];
     el.onclick = () => s && playTrack(s, allTop);
   });
-  document.getElementById('play-liked-card')?.addEventListener('click', () => playTrack(library.liked[0], library.liked));
+  document.getElementById('play-liked-card')?.addEventListener('click', () => playTrack(library.liked[0], library.liked, '', { locked: true }));
   document.getElementById('open-prof')?.addEventListener('click', (e) => { e.stopPropagation(); ui.tab = 'profile'; render(); });
   document.getElementById('btn-refresh-home')?.addEventListener('click', (e) => { e.stopPropagation(); loadHomeFeed(); });
   document.getElementById('hero-play')?.addEventListener('click', (e) => {
@@ -2797,7 +2888,7 @@ function bindEvents(disSet) {
   });
   document.getElementById('pl-play-all')?.addEventListener('click', () => {
     const pl = library.playlists.find((p) => p.id === ui.selectedPlaylistId);
-    if (pl?.tracks.length) playTrack(pl.tracks[0], pl.tracks);
+    if (pl?.tracks.length) playTrack(pl.tracks[0], pl.tracks, '', { locked: true });
   });
   document.getElementById('pl-del')?.addEventListener('click', () => {
     const pl = library.playlists.find((p) => p.id === ui.selectedPlaylistId);
@@ -2931,7 +3022,7 @@ function bindEvents(disSet) {
   document.getElementById('desk-play')?.addEventListener('click', togglePlay);
   document.getElementById('desk-prev')?.addEventListener('click', prevTrack);
   document.getElementById('desk-next')?.addEventListener('click', () => nextTrack(false));
-  document.getElementById('desk-shuf')?.addEventListener('click', () => { player.shuffle = !player.shuffle; render(); });
+  document.getElementById('desk-shuf')?.addEventListener('click', toggleShuffleMode);
   document.getElementById('desk-rep')?.addEventListener('click', cycleRepeat);
   document.getElementById('desk-seek')?.addEventListener('change', (e) => seekToMs(Number(e.target.value)));
   document.getElementById('desk-vol')?.addEventListener('input', (e) => setVolume(Number(e.target.value)));
@@ -3042,7 +3133,7 @@ function bindEvents(disSet) {
   document.getElementById('full-play')?.addEventListener('click', (e) => { e.stopPropagation(); togglePlay(); });
   document.getElementById('full-prev')?.addEventListener('click', prevTrack);
   document.getElementById('full-next')?.addEventListener('click', () => nextTrack(false));
-  document.getElementById('full-shuf')?.addEventListener('click', () => { player.shuffle = !player.shuffle; render(); });
+  document.getElementById('full-shuf')?.addEventListener('click', toggleShuffleMode);
   document.getElementById('full-rep')?.addEventListener('click', cycleRepeat);
   document.getElementById('full-like')?.addEventListener('click', () => player.track && toggleLike(player.track));
   document.getElementById('full-dis')?.addEventListener('click', () => player.track && dislikeTrack(player.track));

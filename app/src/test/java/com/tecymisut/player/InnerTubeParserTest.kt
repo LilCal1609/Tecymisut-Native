@@ -870,4 +870,43 @@ class InnerTubeParserTest {
         assertEquals(150, scEcoDecoded.economy?.gems)
         assertTrue("grinder" in (scEcoDecoded.economy?.claimedTitleIds ?: emptySet()))
     }
+
+    @Test
+    fun shuffleDeckVisitsEveryTrackExactlyOncePerCycleWithoutBackToBackRepeats() {
+        val n = 30
+        val ids = (0 until n).map { "track_$it" }
+        val eligible = ids.indices.toList()
+        val rng = kotlin.random.Random(20261209)
+        val deck = ArrayDeque<String>()
+
+        // Bắt đầu từ bài 0 (giả lập playTrack đã nạp n-1 bài còn lại vào deck)
+        var cur = 0
+        val initialRest = ids.drop(1).toMutableList().apply { shuffle(rng) }
+        deck.addAll(initialRest)
+
+        val cycle1 = mutableListOf(cur)
+        repeat(n - 1) {
+            val peeked = com.tecymisut.player.player.PlayerController.peekShuffleIndices(ids, cur, eligible, deck, ids[cur], maxCount = 2, rng = rng)
+            val next = com.tecymisut.player.player.PlayerController.drawFromShuffleDeck(ids, cur, eligible, deck, ids[cur], consume = true, rng = rng)!!
+            assertEquals("Prefetch phải khớp đúng bài tiếp theo của bộ bài trộn", peeked.first(), next)
+            assertTrue("Không được lặp liền kề", next != cur)
+            cycle1.add(next)
+            cur = next
+        }
+        assertEquals("Vòng 1 phải phát trọn vẹn 100% bài không trùng", n, cycle1.toSet().size)
+
+        // Vòng 2: phải phát lại đủ 30 bài đúng 1 lượt nữa và không trùng liền kề với bài cuối vòng 1
+        val lastOfCycle1 = cur
+        val cycle2 = mutableListOf<Int>()
+        repeat(n) { step ->
+            val next = com.tecymisut.player.player.PlayerController.drawFromShuffleDeck(ids, cur, eligible, deck, ids[cur], consume = true, rng = rng)!!
+            if (step == 0) assertTrue("Bài đầu vòng 2 không được trùng bài cuối vòng 1", next != lastOfCycle1)
+            assertTrue("Không được lặp liền kề ở vòng 2", next != cur)
+            cycle2.add(next)
+            cur = next
+        }
+        assertEquals("Vòng 2 phải phát trọn vẹn 100% bài không trùng", n, cycle2.toSet().size)
+        val totalCounts = (cycle1 + cycle2).groupingBy { it }.eachCount()
+        assertTrue("Sau 2 vòng mỗi bài phải xuất hiện đúng 2 lần", totalCounts.values.all { it == 2 })
+    }
 }

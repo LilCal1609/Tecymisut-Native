@@ -732,13 +732,13 @@ body.glass .bottom-nav {
    Live Now Playing Presence, Discord Shop, Quests, Social & Clean Profile
    ========================================================================= */
 
-@font-face { font-family: 'TecyRoyalSerif'; src: url('./assets/fonts/font_royal_serif.ttf') format('truetype'); font-display: swap; }
-@font-face { font-family: 'TecyCyberTech'; src: url('./assets/fonts/font_cyber_tech.ttf') format('truetype'); font-display: swap; }
-@font-face { font-family: 'TecyCalligraphy'; src: url('./assets/fonts/font_calligraphy.ttf') format('truetype'); font-display: swap; }
-@font-face { font-family: 'TecyPixelRetro'; src: url('./assets/fonts/font_pixel_retro.ttf') format('truetype'); font-display: swap; }
-@font-face { font-family: 'TecyStreetBold'; src: url('./assets/fonts/font_street_bold.ttf') format('truetype'); font-display: swap; }
-@font-face { font-family: 'TecyStencilTactical'; src: url('./assets/fonts/font_stencil_tactical.ttf') format('truetype'); font-display: swap; }
-@font-face { font-family: 'TecyRetroScript'; src: url('./assets/fonts/font_retro_script.ttf') format('truetype'); font-display: swap; }
+@font-face { font-family: 'TecyRoyalSerif'; src: url('./assets/fonts/font_royal_serif.ttf') format('truetype'); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: 'TecyCyberTech'; src: url('./assets/fonts/font_cyber_tech.ttf') format('truetype'); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: 'TecyCalligraphy'; src: url('./assets/fonts/font_calligraphy.ttf') format('truetype'); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: 'TecyPixelRetro'; src: url('./assets/fonts/font_pixel_retro.ttf') format('truetype'); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: 'TecyStreetBold'; src: url('./assets/fonts/font_street_bold.ttf') format('truetype'); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: 'TecyStencilTactical'; src: url('./assets/fonts/font_stencil_tactical.ttf') format('truetype'); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: 'TecyRetroScript'; src: url('./assets/fonts/font_retro_script.ttf') format('truetype'); font-weight: 100 900; font-style: normal; font-display: swap; }
 
 /* ---- Framed Avatars & 10,000h Supreme 3D Flapping Wings + Spinning Halo ---- */
 .af-box {
@@ -795,13 +795,15 @@ body.glass .bottom-nav {
 
 /* ---- Styled Profile Name ---- */
 @keyframes nameGradShift { 0% { background-position: 0% 50%; } 100% { background-position: 200% 50%; } }
-.styled-name { font-weight: 900; line-height: 1.2; display: inline-block; max-width: 100%; }
+.styled-name { font-weight: 900; line-height: 1.25; display: inline-block; max-width: 100%; padding: 0 3px; }
 .styled-name.grad {
   background-size: 200% auto;
-  -webkit-background-clip: text; background-clip: text; color: transparent;
+  -webkit-background-clip: text; background-clip: text;
+  color: transparent; -webkit-text-fill-color: transparent;
 }
 .styled-name.grad.anim { animation: nameGradShift 4.5s linear infinite; }
 .name-vfx-glyph { font-size: 0.72em; -webkit-text-fill-color: initial; vertical-align: middle; }
+select, select option { background: #141824; color: #f4f6fa; }
 
 /* ---- Title Badges ---- */
 .title-badge {

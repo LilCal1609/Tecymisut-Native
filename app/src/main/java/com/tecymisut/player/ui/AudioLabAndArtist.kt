@@ -579,7 +579,7 @@ fun ArtistDetailScreen(
                                     Text("Phát tất cả", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
                                 }
                                 Button(
-                                    onClick = { onPlay(tracks.random(), tracks.shuffled(), QueueOrigin.PLAYLIST) },
+                                    onClick = { val shuf = tracks.shuffled(); onPlay(shuf.first(), shuf, QueueOrigin.PLAYLIST) },
                                     colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.16f), contentColor = Color.White),
                                     shape = RoundedCornerShape(20.dp),
                                 ) {

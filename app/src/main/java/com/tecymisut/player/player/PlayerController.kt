@@ -116,6 +116,9 @@ class PlayerController(
     private var handledEndForTrackId: String? = null
     private var plannedNextIndex: Int? = null
     private var retriedErrorTrackId: String? = null
+    // Bộ bài trộn Fisher-Yates (mỗi bài phát đủ 1 lượt mới quay vòng, tuyệt đối không lặp quanh quẩn vài bài)
+    private val shuffleBag = ArrayDeque<String>()
+    private val shuffleHistory = ArrayDeque<String>()
 
     // Theo dõi thời gian nghe thật của bài đang phát để ghi vào thống kê / Recap
     private var trackedSong: Track? = null
@@ -301,7 +304,9 @@ class PlayerController(
             else -> null
         }
         _uiState.update { it.copy(queueOrigin = origin, queueLabel = label) }
-        activateTrack(track, queue, idx)
+        shuffleHistory.clear()
+        resetShuffleBag(queue, track.id)
+        activateTrack(track, queue, idx, pushHistory = false)
     }
 
     /** Gỡ bài khỏi hàng đợi đang phát ngay khi người dùng bấm bỏ bài khỏi playlist / tuyển tập. */
@@ -333,14 +338,22 @@ class PlayerController(
         }
     }
 
-    fun playAtIndex(index: Int) {
+    fun playAtIndex(index: Int, pushHistory: Boolean = true) {
         val q = _uiState.value.queue
         if (index !in q.indices) return
         flushListenSession()
-        activateTrack(q[index], q, index)
+        activateTrack(q[index], q, index, pushHistory = pushHistory)
     }
 
-    private fun activateTrack(track: Track, queue: List<Track>, index: Int) {
+    private fun activateTrack(track: Track, queue: List<Track>, index: Int, pushHistory: Boolean = true) {
+        val prevId = _uiState.value.currentTrack?.id
+        if (pushHistory && _uiState.value.shuffle && prevId != null && prevId != track.id) {
+            if (shuffleHistory.lastOrNull() != prevId) {
+                shuffleHistory.addLast(prevId)
+                while (shuffleHistory.size > 200) shuffleHistory.removeFirst()
+            }
+        }
+        shuffleBag.remove(track.id)
         autoplayJob?.cancel()
         autoplayJob = null
         loadingTrackId = track.id
@@ -416,17 +429,43 @@ class PlayerController(
         }
     }
 
+    private fun resetShuffleBag(queue: List<Track>, excludeTrackId: String?) {
+        shuffleBag.clear()
+        val disliked = libraryStore.state.value.dislikedIds
+        val ids = queue.asSequence()
+            .map { it.id }
+            .filter { it !in disliked && it != excludeTrackId }
+            .distinct()
+            .toMutableList()
+        ids.shuffle(Random)
+        shuffleBag.addAll(ids)
+    }
+
+    private fun drawNextShuffleIndex(queue: List<Track>, currentIndex: Int, eligible: List<Int>): Int? {
+        val currentId = queue.getOrNull(currentIndex)?.id
+        return drawFromShuffleDeck(
+            queueIds = queue.map { it.id },
+            currentIndex = currentIndex,
+            eligibleIndices = eligible,
+            deck = shuffleBag,
+            currentId = currentId,
+            consume = true,
+        )
+    }
+
     fun next() {
         val st = _uiState.value
         val disliked = libraryStore.state.value.dislikedIds
         val candidates = st.queue.indices.filter { st.queue[it].id !in disliked }
         if (candidates.isEmpty()) return
-        val preplanned = plannedNextIndex?.takeIf { it in candidates && (candidates.size == 1 || it != st.currentIndex) }
-        val nextIdx = preplanned ?: if (st.shuffle && candidates.size > 1) {
-            val others = candidates.filter { it != st.currentIndex }
-            others[Random.nextInt(others.size)]
+        val nextIdx = if (st.shuffle && candidates.size > 1) {
+            drawNextShuffleIndex(st.queue, st.currentIndex, candidates)
+                ?: candidates.firstOrNull { it != st.currentIndex }
+                ?: candidates.first()
         } else {
-            candidates.firstOrNull { it > st.currentIndex } ?: candidates.first()
+            plannedNextIndex?.takeIf { it in candidates && (candidates.size == 1 || it != st.currentIndex) }
+                ?: candidates.firstOrNull { it > st.currentIndex }
+                ?: candidates.first()
         }
         plannedNextIndex = null
         playAtIndex(nextIdx)
@@ -443,8 +482,23 @@ class PlayerController(
         val disliked = libraryStore.state.value.dislikedIds
         val candidates = st.queue.indices.filter { st.queue[it].id !in disliked }
         if (candidates.isEmpty()) return
+        if (st.shuffle) {
+            val candidateSet = candidates.toHashSet()
+            while (shuffleHistory.isNotEmpty()) {
+                val prevId = shuffleHistory.removeLast()
+                val idx = st.queue.indexOfFirst { it.id == prevId }
+                if (idx in candidateSet && idx != st.currentIndex) {
+                    val curId = st.currentTrack?.id
+                    if (curId != null && curId != prevId && curId !in shuffleBag) {
+                        shuffleBag.addFirst(curId)
+                    }
+                    playAtIndex(idx, pushHistory = false)
+                    return
+                }
+            }
+        }
         val prevIdx = candidates.lastOrNull { it < st.currentIndex } ?: candidates.last()
-        playAtIndex(prevIdx)
+        playAtIndex(prevIdx, pushHistory = false)
     }
 
     fun seekTo(positionMs: Long) {
@@ -458,7 +512,15 @@ class PlayerController(
 
     fun toggleShuffle() {
         plannedNextIndex = null
-        _uiState.update { it.copy(shuffle = !it.shuffle) }
+        val enabling = !_uiState.value.shuffle
+        _uiState.update { it.copy(shuffle = enabling) }
+        if (enabling) {
+            val st = _uiState.value
+            resetShuffleBag(st.queue, st.currentTrack?.id)
+        } else {
+            shuffleBag.clear()
+            shuffleHistory.clear()
+        }
         prefetchNextTrack()
     }
 
@@ -511,12 +573,17 @@ class PlayerController(
                 val eligible = st.queue.indices.filter { st.queue[it].id !in disliked }
                 // Khi đang phát Playlist / Yêu thích / Album: TUYỆT ĐỐI giữ nguyên trong danh sách, không bao giờ nhảy bài ngoài!
                 if (queueOrigin != QueueOrigin.AUTO_RADIO) {
-                    val preplanned = plannedNextIndex?.takeIf { it in eligible && (eligible.size == 1 || it != st.currentIndex) }
-                    val lockedNext = preplanned ?: pickNextIndexInLockedList(
-                        currentIndex = st.currentIndex,
-                        eligibleIndices = eligible,
-                        shuffle = st.shuffle,
-                    )
+                    val lockedNext = if (st.shuffle && eligible.size > 1) {
+                        drawNextShuffleIndex(st.queue, st.currentIndex, eligible)
+                            ?: pickNextIndexInLockedList(st.currentIndex, eligible, shuffle = true)
+                    } else {
+                        plannedNextIndex?.takeIf { it in eligible && (eligible.size == 1 || it != st.currentIndex) }
+                            ?: pickNextIndexInLockedList(
+                                currentIndex = st.currentIndex,
+                                eligibleIndices = eligible,
+                                shuffle = false,
+                            )
+                    }
                     plannedNextIndex = null
                     if (lockedNext != null) {
                         playAtIndex(lockedNext)
@@ -825,24 +892,29 @@ class PlayerController(
         val eligible = st.queue.indices.filter { st.queue[it].id !in disliked }
         if (eligible.isEmpty()) return
 
-        // Nếu đang bật trộn bài: chọn sẵn trước chỉ mục bài tiếp theo để prefetch + pre-warm đúng bài đó (0ms khi chuyển!)
-        if (st.shuffle && eligible.size > 1) {
-            val validPlanned = plannedNextIndex?.takeIf { it in eligible && it != st.currentIndex }
-            plannedNextIndex = validPlanned ?: eligible.filter { it != st.currentIndex }.let { others ->
-                others[Random.nextInt(others.size)]
-            }
+        // Nếu đang bật trộn bài: xem trước 2 bài kế tiếp từ bộ bài trộn Fisher-Yates để prefetch chuẩn 100% (không làm xáo trộn deck!)
+        val upcomingIndices = if (st.shuffle && eligible.size > 1) {
+            val peeked = peekShuffleIndices(
+                queueIds = st.queue.map { it.id },
+                currentIndex = st.currentIndex,
+                eligibleIndices = eligible,
+                deck = shuffleBag,
+                currentId = st.currentTrack?.id,
+                maxCount = 2,
+            )
+            plannedNextIndex = peeked.firstOrNull()
+            peeked
         } else {
             plannedNextIndex = null
+            planUpcomingIndices(
+                currentIndex = st.currentIndex,
+                eligibleIndices = eligible,
+                shuffle = false,
+                lockedList = queueOrigin != QueueOrigin.AUTO_RADIO || st.repeatMode == RepeatMode.ALL,
+                plannedShuffleIndex = null,
+                maxCount = 2,
+            )
         }
-
-        val upcomingIndices = planUpcomingIndices(
-            currentIndex = st.currentIndex,
-            eligibleIndices = eligible,
-            shuffle = st.shuffle,
-            lockedList = queueOrigin != QueueOrigin.AUTO_RADIO || st.repeatMode == RepeatMode.ALL,
-            plannedShuffleIndex = plannedNextIndex,
-            maxCount = 2,
-        )
         val upcomingTracks = upcomingIndices
             .mapNotNull { st.queue.getOrNull(it) }
             .filter { it.source == TrackSource.YOUTUBE }
@@ -1027,6 +1099,76 @@ class PlayerController(
                 for (idx in eligibleIndices) {
                     if (out.size >= maxCount) break
                     if (idx != currentIndex) out.add(idx)
+                }
+            }
+            return out.toList()
+        }
+
+        /**
+         * Rút (hoặc xem trước) chỉ mục bài kế tiếp từ bộ bài trộn Fisher-Yates không lặp:
+         * phát trọn vẹn 100% bài trong danh sách mới xáo lại vòng mới, và cấm trùng liền kề khi sang vòng mới.
+         */
+        internal fun drawFromShuffleDeck(
+            queueIds: List<String>,
+            currentIndex: Int,
+            eligibleIndices: List<Int>,
+            deck: ArrayDeque<String>,
+            currentId: String? = queueIds.getOrNull(currentIndex),
+            consume: Boolean = true,
+            rng: Random = Random,
+        ): Int? {
+            if (eligibleIndices.isEmpty()) return null
+            if (eligibleIndices.size == 1) return eligibleIndices.first()
+            val idToIdx = HashMap<String, Int>(eligibleIndices.size * 2)
+            for (i in eligibleIndices) {
+                queueIds.getOrNull(i)?.let { idToIdx.putIfAbsent(it, i) }
+            }
+            // Dọn các bài không còn hợp lệ hoặc trùng bài đang phát ở đầu bộ bài
+            while (deck.isNotEmpty()) {
+                val head = deck.first()
+                val idx = idToIdx[head]
+                if (idx != null && idx != currentIndex && head != currentId) {
+                    if (consume) deck.removeFirst()
+                    return idx
+                }
+                deck.removeFirst()
+            }
+            // Đã phát hết trọn vẹn 1 vòng -> xáo toàn bộ danh sách bằng Fisher-Yates cho vòng mới
+            val fresh = idToIdx.keys.toMutableList()
+            fresh.shuffle(rng)
+            if (fresh.size > 1 && fresh.first() == currentId) {
+                val swapIdx = 1 + rng.nextInt(fresh.size - 1)
+                val tmp = fresh[0]
+                fresh[0] = fresh[swapIdx]
+                fresh[swapIdx] = tmp
+            }
+            deck.addAll(fresh)
+            val pickedId = if (consume) deck.removeFirstOrNull() else deck.firstOrNull()
+            return pickedId?.let { idToIdx[it] } ?: eligibleIndices.firstOrNull { it != currentIndex }
+        }
+
+        /** Xem trước tối đa [maxCount] bài sắp phát trong bộ bài trộn để prefetch 0ms mà không tiêu thụ bộ bài. */
+        internal fun peekShuffleIndices(
+            queueIds: List<String>,
+            currentIndex: Int,
+            eligibleIndices: List<Int>,
+            deck: ArrayDeque<String>,
+            currentId: String? = queueIds.getOrNull(currentIndex),
+            maxCount: Int = 2,
+            rng: Random = Random,
+        ): List<Int> {
+            if (eligibleIndices.isEmpty() || maxCount <= 0) return emptyList()
+            val first = drawFromShuffleDeck(queueIds, currentIndex, eligibleIndices, deck, currentId, consume = false, rng = rng)
+                ?: return emptyList()
+            val out = LinkedHashSet<Int>()
+            out.add(first)
+            if (out.size < maxCount) {
+                val idToIdx = HashMap<String, Int>(eligibleIndices.size * 2)
+                for (i in eligibleIndices) queueIds.getOrNull(i)?.let { idToIdx.putIfAbsent(it, i) }
+                for (id in deck) {
+                    if (out.size >= maxCount) break
+                    val idx = idToIdx[id]
+                    if (idx != null && idx != currentIndex) out.add(idx)
                 }
             }
             return out.toList()

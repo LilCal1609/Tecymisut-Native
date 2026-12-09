@@ -1,3 +1,7 @@
+### Có gì mới ở bản v1.2.39
+- **Trộn bài Fisher-Yates không lặp (Android & PC/Web)**: Khắc phục triệt để lỗi bật trộn bài trong Playlist bị lặp quanh quẩn ~10 bài (có bài phát 3 lần trong khi nhiều bài 2 tiếng chưa ra). Bộ trộn bài mới đảm bảo phát trọn vẹn 100% danh sách mỗi lượt mới xáo lại vòng kế tiếp, cấm lặp liền kề khi sang vòng mới, đồng thời nút Quay lại (`Previous`) trả về đúng bài vừa nghe và hỗ trợ tải trước (prefetch) khớp 100% thứ tự trộn.
+- **Sửa triệt để lỗi font chữ bị tàng hình trên Windows/Web**: Sửa lỗi ngoặc kép cắt cụt thuộc tính `style="..."` trong `renderStyledName` khiến cả 7 phông chữ tùy biến mất hiệu ứng màu gradient và biến mất trên Windows WebView2; chuẩn hoá `@font-face` (`font-weight: 100 900`) và đệm viền chống cắt nét chữ nghiêng/thư pháp.
+
 ### Có gì mới ở bản v1.2.38
 
 - **Panel Admin Chủ Sở Hữu (khóa cứng bằng mã băm SHA-256 theo email Google, ẩn hoàn toàn với người dùng thường)**:

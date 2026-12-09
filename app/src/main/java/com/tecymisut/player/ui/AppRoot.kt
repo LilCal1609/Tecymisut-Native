@@ -2855,7 +2855,7 @@ private fun LibraryScreen(
                     )
                 }
                 if (library.liked.isNotEmpty()) {
-                    IconButton(onClick = { onPlay(library.liked.random(), library.liked, QueueOrigin.LIKED, "Bài hát yêu thích") }) {
+                    IconButton(onClick = { val shuf = library.liked.shuffled(); onPlay(shuf.first(), shuf, QueueOrigin.LIKED, "Bài hát yêu thích") }) {
                         Icon(Icons.Rounded.Shuffle, contentDescription = "Shuffle", tint = OledColors.Accent)
                     }
                 }
@@ -3064,7 +3064,7 @@ private fun LibraryScreen(
                             IconButton(onClick = { onPlay(openPl.tracks.first(), openPl.tracks, QueueOrigin.PLAYLIST, openPl.name) }) {
                                 Icon(Icons.Rounded.PlayArrow, contentDescription = "Phát tất cả", tint = OledColors.Accent)
                             }
-                            IconButton(onClick = { onPlay(openPl.tracks.random(), openPl.tracks.shuffled(), QueueOrigin.PLAYLIST, openPl.name) }) {
+                            IconButton(onClick = { val shuf = openPl.tracks.shuffled(); onPlay(shuf.first(), shuf, QueueOrigin.PLAYLIST, openPl.name) }) {
                                 Icon(Icons.Rounded.Shuffle, contentDescription = "Trộn bài", tint = OledColors.TextPrimary, modifier = Modifier.size(20.dp))
                             }
                         }
@@ -3340,7 +3340,7 @@ private fun LibraryScreen(
                         IconButton(onClick = { onPlay(colTracks.first(), colTracks, QueueOrigin.ALBUM, colQueueLabel) }, modifier = Modifier.size(34.dp)) {
                             Icon(Icons.Rounded.PlayArrow, contentDescription = "Phát tất cả", tint = OledColors.Accent, modifier = Modifier.size(20.dp))
                         }
-                        IconButton(onClick = { onPlay(colTracks.random(), colTracks.shuffled(), QueueOrigin.ALBUM, colQueueLabel) }, modifier = Modifier.size(34.dp)) {
+                        IconButton(onClick = { val shuf = colTracks.shuffled(); onPlay(shuf.first(), shuf, QueueOrigin.ALBUM, colQueueLabel) }, modifier = Modifier.size(34.dp)) {
                             Icon(Icons.Rounded.Shuffle, contentDescription = "Trộn bài", tint = OledColors.TextPrimary, modifier = Modifier.size(18.dp))
                         }
                         TextButton(

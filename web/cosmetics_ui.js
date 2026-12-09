@@ -145,7 +145,7 @@ export function renderStyledName({ text, effectId = 'DEFAULT', fontId = 'DEFAULT
   const fx = NAME_EFFECT_BY_ID[effectId] || NAME_EFFECT_BY_ID.DEFAULT;
   const fn = NAME_FONT_BY_ID[fontId] || NAME_FONT_BY_ID.DEFAULT;
   const scaled = Math.round(sizePx * (fn?.scale || 1));
-  const fam = fn?.cssFamily ? `font-family:'${fn.cssFamily}',"Segoe UI Variable",sans-serif;` : '';
+  const fam = fn?.cssFamily ? `font-family:'${fn.cssFamily}','Segoe UI Variable','Segoe UI',sans-serif;` : '';
   const colors = fx?.colors || ['#FFFFFF'];
   const isGrad = colors.length > 1;
   const grad = isGrad ? `background-image:linear-gradient(90deg,${[...colors, colors[0]].join(',')});` : `color:${colors[0]};`;
@@ -403,7 +403,7 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
           <div class="card">
             <div class="row between" style="margin-bottom:8px">
               <div style="font-weight:800">${t('Cập nhật Windows & Bảo mật', 'Windows Update & Backup')}</div>
-              <span class="badge">${ui.myBuildNum && ui.myBuildNum !== 999 ? `build-${ui.myBuildNum}` : 'v1.2.38'}</span>
+              <span class="badge">${ui.myBuildNum && ui.myBuildNum !== 999 ? `build-${ui.myBuildNum}` : 'v1.2.39'}</span>
             </div>
             <div class="track-sub" style="margin-bottom:10px">${esc(ui.updateMsg || (ui.desktopUpdate ? `Có bản mới ${ui.desktopUpdate.tag} (${ui.desktopUpdate.sizeMb} MB)` : t('Chung dữ liệu Google & Supabase với Android.', 'Synced with Android via Google & Supabase.')))}</div>
             <div class="row wrap">
