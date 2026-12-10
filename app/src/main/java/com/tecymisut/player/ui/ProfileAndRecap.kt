@@ -3383,15 +3383,15 @@ fun ProfileScreen(
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(99.dp))
-                        .background(Color(0xFF171C28))
-                        .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(99.dp))
+                        .background(OledColors.Surface)
+                        .border(1.dp, OledColors.Divider, RoundedCornerShape(99.dp))
                         .clickable(onClick = onOpenStore)
                         .padding(horizontal = 11.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    TecyIcon(TecyGlyph.GEM, size = 15.dp)
-                    Text("${profile.economy.gems}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+                    TecyIcon(TecyGlyph.GEM, size = 14.dp)
+                    Text("${profile.economy.gems}", color = OledColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                 }
                 Spacer(Modifier.width(6.dp))
                 IconButton(onClick = onOpenSettings, modifier = Modifier.size(38.dp)) {
@@ -3505,7 +3505,7 @@ fun ProfileScreen(
                         )
                     }
 
-                    // 2 nút hành động chính rõ ràng ngay trong thẻ: Tùy chỉnh & Cửa hàng
+                    // 2 nút hành động chính gọn gàng ngay trong thẻ: Tùy chỉnh & Cửa hàng
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -3513,31 +3513,31 @@ fun ProfileScreen(
                         Row(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color.White.copy(alpha = 0.12f))
-                                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color.White.copy(alpha = 0.10f))
+                                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(10.dp))
                                 .clickable { onOpenCustomize(0) }
                                 .padding(vertical = if (isCompact) 8.5.dp else 9.5.dp),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(5.dp))
-                            Text(tr("Tùy chỉnh", "Customize"), color = Color.White, fontSize = if (isCompact) 12.5.sp else 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(tr("Tùy chỉnh", "Customize"), color = Color.White, fontSize = if (isCompact) 12.5.sp else 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Row(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(OledColors.Accent)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(OledColors.TextPrimary)
                                 .clickable(onClick = onOpenStore)
                                 .padding(vertical = if (isCompact) 8.5.dp else 9.5.dp),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(Icons.Rounded.Storefront, contentDescription = null, tint = Color.Black, modifier = Modifier.size(15.dp))
+                            Icon(Icons.Rounded.Storefront, contentDescription = null, tint = Color.Black, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(5.dp))
-                            Text(tr("Cửa hàng", "Shop"), color = Color.Black, fontSize = if (isCompact) 12.5.sp else 13.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(tr("Cửa hàng", "Shop"), color = Color.Black, fontSize = if (isCompact) 12.5.sp else 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -3546,30 +3546,30 @@ fun ProfileScreen(
             }
         }
 
-        // 3. Thanh 3 chỉ số thống kê gọn gàng (chạm để mở Recap đầy đủ)
+        // 3. Thanh 3 chỉ số thống kê tối giản (chạm để mở Recap)
         item(key = "card_compact_stats") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color(0xFF141722))
-                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(OledColors.Surface)
+                    .border(1.dp, OledColors.Divider, RoundedCornerShape(14.dp))
                     .clickable(onClick = onOpenRecap)
-                    .padding(horizontal = 12.dp, vertical = if (isCompact) 9.dp else 11.dp),
+                    .padding(horizontal = 12.dp, vertical = if (isCompact) 10.dp else 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(formatListenTotal(library.totalListenSec, profLang), color = OledColors.Accent, fontSize = if (isCompact) 14.5.sp else 16.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(formatListenTotal(library.totalListenSec, profLang), color = OledColors.TextPrimary, fontSize = if (isCompact) 14.5.sp else 15.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(tr("Tổng nghe", "Total Time"), color = OledColors.TextSecondary, fontSize = if (isCompact) 10.sp else 11.sp, maxLines = 1)
                 }
-                Box(modifier = Modifier.width(1.dp).height(24.dp).background(Color.White.copy(alpha = 0.10f)))
+                Box(modifier = Modifier.width(1.dp).height(22.dp).background(OledColors.Divider))
                 Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("${library.totalCompletedPlays}", color = Color.White, fontSize = if (isCompact) 14.5.sp else 16.sp, fontWeight = FontWeight.Black, maxLines = 1)
+                    Text("${library.totalCompletedPlays}", color = OledColors.TextPrimary, fontSize = if (isCompact) 14.5.sp else 15.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     Text(tr("Lượt nghe", "Plays"), color = OledColors.TextSecondary, fontSize = if (isCompact) 10.sp else 11.sp, maxLines = 1)
                 }
-                Box(modifier = Modifier.width(1.dp).height(24.dp).background(Color.White.copy(alpha = 0.10f)))
+                Box(modifier = Modifier.width(1.dp).height(22.dp).background(OledColors.Divider))
                 Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("${library.liked.size}", color = Color(0xFFFF6B9D), fontSize = if (isCompact) 14.5.sp else 16.sp, fontWeight = FontWeight.Black, maxLines = 1)
+                    Text("${library.liked.size}", color = OledColors.TextPrimary, fontSize = if (isCompact) 14.5.sp else 15.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     Text(tr("Yêu thích", "Favorites"), color = OledColors.TextSecondary, fontSize = if (isCompact) 10.sp else 11.sp, maxLines = 1)
                 }
                 Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = OledColors.TextSecondary, modifier = Modifier.size(16.dp))
@@ -3622,14 +3622,14 @@ fun ProfileScreen(
             }
         }
 
-        // 5. Khối menu phụ gom gọn 1 thẻ sạch sẽ (Cộng đồng · Audio Lab · Gu nhạc · Cài đặt & Tài khoản)
+        // 5. Khối menu phụ gom gọn 1 thẻ tối giản (Cộng đồng · Audio Lab · Gu nhạc · Tài khoản)
         item(key = "card_clean_menu") {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Color(0xFF141722))
-                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp)),
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(OledColors.Surface)
+                    .border(1.dp, OledColors.Divider, RoundedCornerShape(14.dp)),
             ) {
                 ProfileCompactRow(
                     icon = Icons.Rounded.CloudUpload,
@@ -3637,7 +3637,7 @@ fun ProfileScreen(
                     trailing = null,
                     onClick = onOpenCommunity,
                 )
-                Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(Color.White.copy(alpha = 0.06f)))
+                Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(OledColors.Divider))
                 ProfileCompactRow(
                     icon = Icons.Rounded.Equalizer,
                     title = "Audio Lab · EQ & Bass",
@@ -3645,7 +3645,7 @@ fun ProfileScreen(
                     trailingAccent = profile.audioLab.enabled,
                     onClick = onOpenAudioLab,
                 )
-                Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(Color.White.copy(alpha = 0.06f)))
+                Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(OledColors.Divider))
                 ProfileCompactRow(
                     icon = Icons.Rounded.MusicNote,
                     title = tr("Gu thể loại yêu thích", "Favorite Genres"),
@@ -3653,7 +3653,7 @@ fun ProfileScreen(
                     onClick = onEditGenres,
                 )
                 if (cloud.session != null) {
-                    Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(Color.White.copy(alpha = 0.06f)))
+                    Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(OledColors.Divider))
                     ProfileCompactRow(
                         icon = Icons.Rounded.Logout,
                         title = tr("Đăng xuất tài khoản", "Sign Out"),
@@ -3680,11 +3680,11 @@ private fun ProfileQuickTile(
     val isCompact = LocalCompactPhone.current
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xFF141722))
-            .border(1.dp, if (badgeCount > 0) accent.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(14.dp))
+            .background(OledColors.Surface)
+            .border(1.dp, OledColors.Divider, RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = if (isCompact) 10.dp else 12.dp, vertical = if (isCompact) 9.dp else 11.dp),
+            .padding(horizontal = if (isCompact) 10.dp else 12.dp, vertical = if (isCompact) 10.dp else 11.dp),
     ) {
         if (badgeCount > 0) {
             Box(
@@ -3694,7 +3694,7 @@ private fun ProfileQuickTile(
                     .background(Color(0xFFFF3B5C))
                     .padding(horizontal = 5.5.dp, vertical = 1.dp),
             ) {
-                Text("+$badgeCount", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+                Text("+$badgeCount", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
             }
         }
         Row(
@@ -3703,16 +3703,16 @@ private fun ProfileQuickTile(
         ) {
             Box(
                 modifier = Modifier
-                    .size(if (isCompact) 34.dp else 38.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(accent.copy(alpha = 0.14f)),
+                    .size(if (isCompact) 32.dp else 36.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(Color.White.copy(alpha = 0.06f)),
                 contentAlignment = Alignment.Center,
             ) {
-                TecyIcon(glyph = glyph, size = if (isCompact) 19.dp else 21.dp)
+                TecyIcon(glyph = glyph, size = if (isCompact) 17.dp else 19.dp)
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text(title, color = Color.White, fontSize = if (isCompact) 12.5.sp else 13.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(sub, color = if (badgeCount > 0) accent else OledColors.TextSecondary, fontSize = if (isCompact) 10.sp else 10.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(title, color = OledColors.TextPrimary, fontSize = if (isCompact) 12.5.sp else 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(sub, color = if (badgeCount > 0) accent else OledColors.TextSecondary, fontSize = if (isCompact) 10.sp else 10.5.sp, fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -3724,7 +3724,7 @@ private fun ProfileCompactRow(
     title: String,
     trailing: String?,
     trailingAccent: Boolean = false,
-    tint: Color = OledColors.Accent,
+    tint: Color = OledColors.TextSecondary,
     onClick: () -> Unit,
 ) {
     val isCompact = LocalCompactPhone.current

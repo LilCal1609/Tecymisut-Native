@@ -53,12 +53,12 @@ object ResponsiveUiMetrics {
 
 object OledColors {
     val Bg = Color(0xFF000000)
-    val Surface = Color(0xFF101014)
-    val SurfaceElevated = Color(0xFF1A1A22)
-    val TextPrimary = Color(0xFFFFFFFF)
-    val TextSecondary = Color(0xFFA0A0AC)
+    val Surface = Color(0xFF111113)
+    val SurfaceElevated = Color(0xFF19191D)
+    val TextPrimary = Color(0xFFF5F5F7)
+    val TextSecondary = Color(0xFF8E8E93)
     val Accent = Color(0xFF2EE6A6)
-    val Divider = Color(0x18FFFFFF)
+    val Divider = Color(0x14FFFFFF)
 }
 
 /**

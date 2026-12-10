@@ -2356,100 +2356,71 @@ function render() {
   let mainHtml = '';
   if (ui.tab === 'home') {
     const hero = player.track || homePool[0] || fullHistory[0];
-    const top6 = buildRecap('all').top.slice(0, 6);
     const top50Cover = autoTopMix[0]?.track?.thumbUrl || '';
     mainHtml = `
-      <div class="hero" id="hero-card">
-        ${hero?.thumbUrl ? `<img class="bg" src="${esc(hero.thumbUrl)}" alt="" />` : ''}
-        <div class="shade"></div>
-        <div class="row between">
-          <div>
-            <div style="font-size:24px;font-weight:800;letter-spacing:-0.02em">${greetingText()}</div>
-            <div class="track-sub">Xin chào, ${esc(library.profile.name)} · ${IS_TAURI ? 'Tecymisut Windows' : 'Tecymisut Web'}</div>
-          </div>
-          <div class="row">
-            <button class="icon-btn" id="btn-refresh-home" aria-label="Làm mới đề xuất" title="Làm mới đề xuất">${ico('refresh', 18)}</button>
-            <div id="open-prof" style="cursor:pointer" title="Hồ sơ">
-              ${renderFramedAvatar({ avatarUrl: library.profile.avatarPath, name: library.profile.name, frameId: library.profile.avatarFrame, size: 42 })}
-            </div>
+      <div class="home-topbar">
+        <div class="grow" style="min-width:0">
+          <div style="font-size:21px;font-weight:700;letter-spacing:-0.02em">${greetingText()}</div>
+          <div class="track-sub trunc">${esc(library.profile.name)}</div>
+        </div>
+        <div class="row">
+          <button class="icon-btn" id="btn-refresh-home" aria-label="Làm mới đề xuất" title="Làm mới đề xuất">${ico('refresh', 17)}</button>
+          <div id="open-prof" style="cursor:pointer" title="Hồ sơ">
+            ${renderFramedAvatar({ avatarUrl: library.profile.avatarPath, name: library.profile.name, frameId: library.profile.avatarFrame, size: 38 })}
           </div>
         </div>
-        ${hero ? `
-          <div class="hero-body">
-            ${hero.thumbUrl ? `<div class="hero-thumb"><img src="${esc(hero.thumbUrl)}" alt="${esc(hero.title)}" /></div>` : ''}
-            <div class="grow">
-              <div style="font-size:11.5px;font-weight:800;color:var(--accent);text-transform:uppercase;letter-spacing:0.08em">${player.track ? 'Đang phát' : 'Đề xuất cho bạn'}</div>
-              <div style="font-size:22px;font-weight:800;letter-spacing:-0.02em;margin:4px 0 4px" class="trunc">${esc(hero.title)}</div>
-              <div class="track-sub trunc" style="margin-bottom:14px">${esc(hero.artist)}</div>
-              <div class="row wrap">
-                <button class="pill-btn primary" id="hero-play">${ico(player.track && player.playing ? 'pause' : 'play', 15)}<span>${player.track && player.playing ? 'Tạm dừng' : 'Phát ngay'}</span></button>
-                ${player.track ? `<button class="pill-btn" id="hero-split">${ico('disc', 16)}<span>Đĩa & Lyrics</span></button>` : ''}
-              </div>
-            </div>
-          </div>` : ''}
       </div>
 
-      ${(library.liked.length || fullHistory.length) ? `
+      ${hero ? `
+        <div class="hero-strip" id="hero-card">
+          <div class="row grow" style="gap:12px;min-width:0">
+            <div class="hero-strip-art">${hero.thumbUrl ? `<img src="${esc(hero.thumbUrl)}" alt="${esc(hero.title)}" />` : ico('music', 22)}</div>
+            <div class="grow" style="min-width:0">
+              <div style="font-size:11px;font-weight:500;color:var(--muted)">${player.track ? 'Đang phát' : 'Đề xuất cho bạn'}</div>
+              <div style="font-size:14.5px;font-weight:600;margin:1px 0" class="trunc">${esc(hero.title)}</div>
+              <div class="track-sub trunc">${esc(hero.artist)}</div>
+            </div>
+          </div>
+          <div class="row">
+            ${player.track ? `<button class="pill-btn sm" id="hero-split">${ico('disc', 14)}<span>Lyrics</span></button>` : ''}
+            <button class="play-circle" id="hero-play" aria-label="${player.track && player.playing ? 'Tạm dừng' : 'Phát ngay'}">${ico(player.track && player.playing ? 'pause' : 'play', 16)}</button>
+          </div>
+        </div>` : ''}
+
+      ${(library.liked.length || autoTopMix.length || fullHistory.length) ? `
         <div class="sec-title">
           <span>Phát gần đây</span>
-          ${fullHistory.length ? `<button class="pill-btn sm" id="home-open-history">Lịch sử (${fullHistory.length}) →</button>` : ''}
+          ${fullHistory.length ? `<button class="pill-btn sm" id="home-open-history">Lịch sử (${fullHistory.length})</button>` : ''}
         </div>
         <div class="h-scroll">
           ${library.liked.length ? `
             <div class="q-card" id="play-liked-card">
-              <div class="q-art liked">${ico('heartFill', 36)}<div class="art-play">${ico('play', 24)}</div></div>
-              <div class="trunc" style="font-weight:700;font-size:13.5px">Đã thích</div>
-              <div class="track-sub">${library.liked.length} bài hát</div>
+              <div class="q-art liked">${ico('heartFill', 32)}<div class="art-play">${ico('play', 22)}</div></div>
+              <div class="trunc" style="font-weight:600;font-size:13px">Đã thích</div>
+              <div class="track-sub">${library.liked.length} bài</div>
             </div>` : ''}
-          ${fullHistory.slice(0, 20).map((t, i) => `
+          ${autoTopMix.length ? `
+            <div class="q-card" id="home-top50-card">
+              <div class="q-art">${top50Cover ? `<img src="${esc(top50Cover)}" alt="Top 50"/>` : ico('disc', 28)}<div class="art-play">${ico('play', 22)}</div></div>
+              <div class="trunc" style="font-weight:600;font-size:13px">Top 50 của bạn</div>
+              <div class="track-sub">Tự động · ${autoTopMix.length} bài</div>
+            </div>` : ''}
+          ${fullHistory.slice(0, 18).map((t, i) => `
             <div class="q-card" data-rec="${i}">
-              <div class="q-art">${t.thumbUrl ? `<img src="${esc(t.thumbUrl)}" alt="${esc(t.title)}"/>` : ico('music', 28)}<div class="art-play">${ico('play', 24)}</div></div>
-              <div class="trunc" style="font-weight:700;font-size:13.5px;color:${t.id === player.track?.id ? 'var(--accent)' : 'var(--text)'}">${esc(t.title)}</div>
+              <div class="q-art">${t.thumbUrl ? `<img src="${esc(t.thumbUrl)}" alt="${esc(t.title)}"/>` : ico('music', 24)}<div class="art-play">${ico('play', 22)}</div></div>
+              <div class="trunc" style="font-weight:600;font-size:13px;color:${t.id === player.track?.id ? 'var(--accent)' : 'var(--text)'}">${esc(t.title)}</div>
               <div class="track-sub trunc">${esc(t.artist)}</div>
             </div>`).join('')}
         </div>` : ''}
 
-      ${autoTopMix.length ? `
-        <div class="sec-title">
-          <span>Tuyển tập tự động (giống YouTube Music)</span>
-          <button class="pill-btn sm" id="home-open-top50">Xem đủ ${autoTopMix.length} bài →</button>
-        </div>
-        <div class="card row between wrap" id="home-top50-card" style="cursor:pointer;gap:14px;margin-bottom:14px;border-color:rgba(46,230,166,0.45);background:linear-gradient(125deg,rgba(14,59,46,0.72),rgba(20,24,36,0.92))">
-          <div class="row" style="gap:14px;min-width:0;flex:1">
-            <div class="track-art" style="width:68px;height:68px;flex:0 0 68px;border-radius:14px;border:1px solid rgba(46,230,166,0.5)">
-              ${top50Cover ? `<img src="${esc(top50Cover)}" alt="Top 50"/>` : ico('disc', 28)}
-            </div>
-            <div style="min-width:0">
-              <span class="badge" style="background:var(--accent);color:#04130a;font-weight:900;margin-bottom:4px">AUTO TOP 50</span>
-              <div style="font-size:16px;font-weight:800" class="trunc">Tuyển tập Nghe Nhiều Nhất</div>
-              <div class="track-sub trunc">Tự động xếp hạng ${autoTopMix.length} bài bạn nghe nhiều nhất · Cập nhật liên tục</div>
-            </div>
-          </div>
-          <div class="row">
-            <button class="pill-btn primary sm" id="home-top50-play">${ico('play', 14)}<span>Phát tất cả</span></button>
-            <button class="pill-btn sm" id="home-top50-shuf">${ico('shuffle', 14)}<span>Trộn bài</span></button>
-          </div>
-        </div>` : ''}
-
-      ${top6.length ? `
-        <div class="sec-title"><span>Nghe nhiều nhất</span></div>
-        <div class="track-grid">
-          ${top6.map((s, i) => `
-            <div class="track-row" data-top="${i}">
-              <div style="width:22px;font-weight:800;color:${i < 3 ? 'var(--accent)' : 'var(--muted)'};font-variant-numeric:tabular-nums">${i + 1}</div>
-              <div class="track-art">${s.thumbUrl ? `<img src="${esc(s.thumbUrl)}" alt=""/>` : ico('music', 18)}<div class="art-play">${ico('play', 16)}</div></div>
-              <div class="grow"><div class="track-title trunc">${esc(s.title)}</div><div class="track-sub trunc">${esc(s.artist)} · ${s.playCount} lượt</div></div>
-            </div>`).join('')}
-        </div>` : ''}
-
-      ${ui.homeLoading && !ui.homeSections.length ? `<div class="track-sub" style="padding:24px 0">Đang tải đề xuất MCK, B Ray, Lil Liem, Obito...</div>` : ''}
+      ${ui.homeLoading && !ui.homeSections.length ? `<div class="track-sub" style="padding:24px 0">Đang tải đề xuất...</div>` : ''}
       ${ui.homeSections.map((sec, sIdx) => {
         const list = sec.tracks.filter((t) => !disSet.has(t.id));
         if (!list.length) return '';
         return `
           <div class="sec-title">
             <span>${esc(sec.title)}</span>
-            <button class="pill-btn sm" data-playsec="${sIdx}">${ico('play', 13)}<span>Phát tất cả</span></button>
+            <button class="pill-btn sm" data-playsec="${sIdx}">${ico('play', 12)}<span>Phát tất cả</span></button>
           </div>
           <div class="track-grid">
             ${list.map((t, i) => trackRowHtml(t, likedSet.has(t.id), `sec:${sIdx}`, i)).join('')}
@@ -2462,14 +2433,14 @@ function render() {
       <div class="search-wrap">
         <form id="search-form" class="search-field">
           <span style="color:var(--muted)">${ico('search', 18)}</span>
-          <input class="search-input" id="search-box" autocomplete="off" value="${esc(ui.searchQuery)}" placeholder="Tìm bài hát, MCK, B Ray, Lil Liem, nghệ sĩ..." />
+          <input class="search-input" id="search-box" autocomplete="off" value="${esc(ui.searchQuery)}" placeholder="Tìm bài hát, nghệ sĩ..." />
           ${ui.searchQuery ? `<button type="button" class="icon-btn" id="search-clear" aria-label="Xoá từ khoá">${ico('close', 16)}</button>` : ''}
         </form>
         <div id="suggest-container">${renderSuggestionsHtml()}</div>
       </div>
 
       ${!ui.searchResults.length && (library.searchHistory || []).length ? `
-        <div class="row wrap" style="margin-top:14px">
+        <div class="row wrap" style="margin-top:12px">
           <span class="track-sub">Gần đây:</span>
           ${library.searchHistory.slice(0, 8).map((q) => `<button class="pill-btn sm" data-shist="${esc(q)}">${esc(q)}</button>`).join('')}
         </div>` : ''}
@@ -2481,22 +2452,19 @@ function render() {
           ${ui.searchResults.filter((t) => !disSet.has(t.id)).map((t, i) => trackRowHtml(t, likedSet.has(t.id), 'search', i)).join('')}
         </div>
       ` : `
-        <div class="sec-title"><span>Tâm trạng và khoảnh khắc</span></div>
+        <div class="sec-title"><span>Tâm trạng</span></div>
         <div class="mood-grid">
-          ${MOODS.map((m, i) => `<div class="mood-tile" data-mood="${i}" style="background:linear-gradient(135deg,${m.color},#101218)"><span>${esc(m.title)}</span><span style="opacity:0.45">${ico('music', 18)}</span></div>`).join('')}
+          ${MOODS.map((m, i) => `<div class="mood-tile" data-mood="${i}" style="--mc:${m.color}"><span class="mood-bar"></span><span class="trunc">${esc(m.title)}</span></div>`).join('')}
         </div>
         <div class="sec-title"><span>Dòng nhạc</span></div>
         <div class="mood-grid">
-          ${Object.keys(GENRE_QUERIES).map((g) => `<div class="mood-tile" data-genre="${esc(g)}" style="background:linear-gradient(135deg,#172d28,#11131a)"><span>${esc(g)}</span><span style="opacity:0.45">${ico('disc', 18)}</span></div>`).join('')}
+          ${Object.keys(GENRE_QUERIES).map((g) => `<div class="mood-tile" data-genre="${esc(g)}" style="--mc:rgba(255,255,255,0.28)"><span class="mood-bar"></span><span class="trunc">${esc(g)}</span></div>`).join('')}
         </div>
       `}
     `;
   } else if (ui.tab === 'library') {
     const localList = [...localFilesMap.keys()].map((id) => library.recent.find((x) => x.id === id) || { id, title: id.replace('local:', ''), artist: 'Trên máy', source: 'LOCAL' });
     const artists = collectArtists();
-    const now = new Date();
-    const hm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-    const ss = `:${String(now.getSeconds()).padStart(2, '0')}`;
 
     let bodyHtml = '';
     if (ui.libFilter === 'artists') {
@@ -2505,14 +2473,14 @@ function render() {
         bodyHtml = `
           <div class="row between" style="margin-bottom:12px">
             <button class="pill-btn sm" id="art-back">← Tất cả nghệ sĩ</button>
-            <div style="font-weight:800">${esc(ui.selectedArtist)} (${list.length})</div>
+            <div style="font-weight:700">${esc(ui.selectedArtist)} (${list.length})</div>
           </div>
           <div class="track-grid">${list.map((t, i) => trackRowHtml(t, likedSet.has(t.id), 'artist', i)).join('')}</div>`;
       } else {
         bodyHtml = artists.length
           ? `<div class="mood-grid">${artists.map(([name, tracks]) => `
-              <div class="card" style="cursor:pointer" data-artist="${esc(name)}">
-                <div style="font-weight:700" class="trunc">${esc(name)}</div>
+              <div class="card" style="cursor:pointer;padding:13px 15px" data-artist="${esc(name)}">
+                <div style="font-weight:600" class="trunc">${esc(name)}</div>
                 <div class="track-sub">${tracks.length} bài hát</div>
               </div>`).join('')}</div>`
           : `<div class="track-sub" style="padding:18px 0">Nghe hoặc thích bài hát để gom theo nghệ sĩ.</div>`;
@@ -2537,8 +2505,8 @@ function render() {
             <button class="pill-btn primary sm" id="pl-new">${ico('plus', 15)}<span>Tạo danh sách mới</span></button>
           </div>
           ${library.playlists.length ? `<div class="mood-grid">${library.playlists.map((p) => `
-            <div class="card" style="cursor:pointer" data-pl="${esc(p.id)}">
-              <div style="font-weight:700" class="trunc">${esc(p.name)}</div>
+            <div class="card" style="cursor:pointer;padding:13px 15px" data-pl="${esc(p.id)}">
+              <div style="font-weight:600" class="trunc">${esc(p.name)}</div>
               <div class="track-sub">${p.tracks.length} bài hát</div>
             </div>`).join('')}</div>` : '<div class="track-sub" style="padding:12px 0">Chưa có danh sách phát nào.</div>'}`;
       }
@@ -2546,23 +2514,23 @@ function render() {
       bodyHtml = autoTopMix.length ? `
         <div class="row between wrap" style="margin-bottom:12px;gap:8px">
           <div>
-            <div style="font-weight:800;color:var(--accent)">Top 50 Nghe Nhiều · Tự động (${autoTopMix.length}/${AUTO_TOP_MIX_LIMIT})</div>
-            <div class="track-sub">Tự động xếp hạng theo lượt nghe & thời lượng (giống YouTube Music Replay Mix)</div>
+            <div style="font-weight:600">Top 50 Nghe Nhiều (${autoTopMix.length})</div>
+            <div class="track-sub">Tự động xếp hạng theo lượt nghe & thời lượng</div>
           </div>
           <div class="row">
-            <button class="pill-btn primary sm" id="lib-top50-play">${ico('play', 14)}<span>Phát tất cả</span></button>
-            <button class="pill-btn sm" id="lib-top50-shuf">${ico('shuffle', 14)}<span>Trộn bài</span></button>
+            <button class="pill-btn primary sm" id="lib-top50-play">${ico('play', 13)}<span>Phát tất cả</span></button>
+            <button class="pill-btn sm" id="lib-top50-shuf">${ico('shuffle', 13)}<span>Trộn bài</span></button>
           </div>
         </div>
         <div class="track-grid">
           ${autoTopMix.map((e, i) => {
-            const rankCol = e.rank === 1 ? '#ffd54f' : e.rank === 2 ? '#d0d7e2' : e.rank === 3 ? '#e09f67' : 'var(--muted)';
+            const rankCol = e.rank <= 3 ? 'var(--text)' : 'var(--muted)';
             const mins = Math.floor((e.totalListenSec || 0) / 60);
             const statTxt = e.playCount > 0 ? `${e.playCount} lượt${mins > 0 ? ` · ${mins}p` : ''}` : 'Gần đây';
             const t = e.track;
             return `
               <div class="track-row ${t.id === player.track?.id ? 'playing-row' : ''}" data-src="auto50" data-idx="${i}">
-                <div style="width:28px;font-weight:900;font-size:12.5px;color:${rankCol};font-variant-numeric:tabular-nums">#${e.rank}</div>
+                <div style="width:24px;font-weight:700;font-size:12px;color:${rankCol};font-variant-numeric:tabular-nums">${e.rank}</div>
                 <div class="track-art">${t.thumbUrl ? `<img src="${esc(t.thumbUrl)}" alt=""/>` : ico('music', 18)}<div class="art-play">${ico('play', 16)}</div></div>
                 <div class="grow">
                   <div class="track-title trunc ${t.id === player.track?.id ? 'active' : ''}">${esc(t.title)}</div>
@@ -2572,17 +2540,14 @@ function render() {
                 <button class="icon-btn" data-addpl="auto50:${i}" title="Thêm vào danh sách">${ico('plus', 16)}</button>
               </div>`;
           }).join('')}
-        </div>` : '<div class="track-sub" style="padding:20px 0">Nghe vài bài hát để hệ thống tự xếp Tuyển tập Top 50 của bạn!</div>';
+        </div>` : '<div class="track-sub" style="padding:20px 0">Nghe vài bài hát để hệ thống tự xếp Top 50 của bạn.</div>';
     } else if (ui.libFilter === 'recent') {
       bodyHtml = fullHistory.length ? `
         <div class="row between wrap" style="margin-bottom:12px;gap:8px">
-          <div>
-            <div style="font-weight:800;color:var(--accent)">Lịch sử nghe (${fullHistory.length}/${MAX_RECENT_TRACKS})</div>
-            <div class="track-sub">Lưu đầy đủ lịch sử các bài bạn đã nghe gần đây</div>
-          </div>
+          <div style="font-weight:600">Lịch sử nghe (${fullHistory.length})</div>
           <div class="row">
-            <button class="pill-btn primary sm" id="lib-hist-play">${ico('play', 14)}<span>Phát tất cả</span></button>
-            <button class="pill-btn sm" id="lib-hist-shuf">${ico('shuffle', 14)}<span>Trộn bài</span></button>
+            <button class="pill-btn primary sm" id="lib-hist-play">${ico('play', 13)}<span>Phát tất cả</span></button>
+            <button class="pill-btn sm" id="lib-hist-shuf">${ico('shuffle', 13)}<span>Trộn bài</span></button>
           </div>
         </div>
         <div class="track-grid">${fullHistory.map((t, i) => trackRowHtml(t, likedSet.has(t.id), 'lib', i)).join('')}</div>`
@@ -2595,26 +2560,17 @@ function render() {
     }
 
     mainHtml = `
-      <div class="row between" style="margin-bottom:16px">
-        <div>
-          <h2 class="page-title">Thư viện</h2>
-          <div class="track-sub">${library.liked.length} yêu thích · ${fullHistory.length} lịch sử · ${autoTopMix.length} Top 50 · ${library.playlists.length} danh sách phát</div>
-        </div>
-        <div class="row">
-          <label class="pill-btn">${ico('plus', 15)}<span>Mở nhạc máy</span><input type="file" id="pick-local" accept="audio/*" multiple hidden /></label>
-          <div class="clock-pill">
-            <div id="lib-clock-hm" style="font-size:18px;font-weight:800;line-height:1.1">${hm}</div>
-            <div id="lib-clock-s" style="font-size:11px;color:var(--accent);font-weight:700">${ss}</div>
-          </div>
-        </div>
+      <div class="row between" style="margin-bottom:14px">
+        <h2 class="page-title">Thư viện</h2>
+        <label class="pill-btn sm">${ico('plus', 14)}<span>Mở nhạc máy</span><input type="file" id="pick-local" accept="audio/*" multiple hidden /></label>
       </div>
-      <div class="bento-grid">
-        <div class="card bento ${ui.libFilter === 'liked' ? 'active' : ''}" data-lf="liked"><div class="track-sub">Yêu thích</div><div class="num">${library.liked.length}</div></div>
-        <div class="card bento ${ui.libFilter === 'recent' ? 'active' : ''}" data-lf="recent"><div class="track-sub">Lịch sử nghe</div><div class="num">${fullHistory.length}</div></div>
-        <div class="card bento ${ui.libFilter === 'auto50' ? 'active' : ''}" data-lf="auto50"><div class="track-sub">Top 50 tự động</div><div class="num">${autoTopMix.length}</div></div>
-        <div class="card bento ${ui.libFilter === 'playlists' ? 'active' : ''}" data-lf="playlists"><div class="track-sub">Danh sách phát</div><div class="num">${library.playlists.length}</div></div>
-        <div class="card bento ${ui.libFilter === 'artists' ? 'active' : ''}" data-lf="artists"><div class="track-sub">Nghệ sĩ</div><div class="num">${artists.length}</div></div>
-        <div class="card bento ${ui.libFilter === 'local' ? 'active' : ''}" data-lf="local"><div class="track-sub">Nhạc trên máy</div><div class="num">${localList.length}</div></div>
+      <div class="lib-tabs">
+        <button class="lib-tab ${ui.libFilter === 'liked' ? 'active' : ''}" data-lf="liked"><span>Yêu thích</span><span class="cnt">${library.liked.length}</span></button>
+        <button class="lib-tab ${ui.libFilter === 'recent' ? 'active' : ''}" data-lf="recent"><span>Lịch sử</span><span class="cnt">${fullHistory.length}</span></button>
+        <button class="lib-tab ${ui.libFilter === 'auto50' ? 'active' : ''}" data-lf="auto50"><span>Top 50</span><span class="cnt">${autoTopMix.length}</span></button>
+        <button class="lib-tab ${ui.libFilter === 'playlists' ? 'active' : ''}" data-lf="playlists"><span>Danh sách phát</span><span class="cnt">${library.playlists.length}</span></button>
+        <button class="lib-tab ${ui.libFilter === 'artists' ? 'active' : ''}" data-lf="artists"><span>Nghệ sĩ</span><span class="cnt">${artists.length}</span></button>
+        <button class="lib-tab ${ui.libFilter === 'local' ? 'active' : ''}" data-lf="local"><span>Trên máy</span><span class="cnt">${localList.length}</span></button>
       </div>
       ${bodyHtml}
     `;
@@ -2681,17 +2637,25 @@ function render() {
   }
 
   const lang = library.profile.language || 'VI';
-  const navItems = [
+  const navCore = [
     ['home', 'home', trOf(lang, 'Trang chủ', 'Home')],
     ['search', 'search', trOf(lang, 'Tìm kiếm', 'Search')],
     ['library', 'library', trOf(lang, 'Thư viện', 'Library')],
-    ['audiolab', 'sliders', 'Audio Lab'],
-    ['friends', 'users', trOf(lang, 'Bạn bè & Chat', 'Friends & Chat')],
-    ['leaderboard', 'trophy', trOf(lang, 'Bảng xếp hạng', 'Leaderboard')],
+  ];
+  const navSocial = [
+    ['community', 'cloud', trOf(lang, 'Cộng đồng', 'Community')],
+    ['friends', 'users', trOf(lang, 'Bạn bè', 'Friends')],
+    ['leaderboard', 'trophy', trOf(lang, 'Xếp hạng', 'Leaderboard')],
+  ];
+  const navTools = [
     ['shop', 'store', trOf(lang, 'Cửa hàng', 'Shop')],
-    ['community', 'cloud', trOf(lang, 'Nhạc cộng đồng', 'Community')],
+    ['audiolab', 'sliders', 'Audio Lab'],
     ['profile', 'user', trOf(lang, 'Hồ sơ', 'Profile')],
   ];
+  const renderNavGroup = (items) => items.map(([k, ic, lb]) => `
+    <button class="side-btn ${ui.tab === k || (k === 'profile' && ['customize', 'quests'].includes(ui.tab)) ? 'active' : ''}" data-tab="${k}">
+      ${ico(ic, 17)}<span>${lb}</span>
+    </button>`).join('');
 
   const viewAnim = !sameTab && lastRenderedTab
     ? (TAB_ORDER.indexOf(ui.tab) >= TAB_ORDER.indexOf(lastRenderedTab) ? 'anim-next' : 'anim-prev')
@@ -2702,31 +2666,29 @@ function render() {
       <aside class="sidebar">
         <div class="brand-row">
           <div class="brand-logo"><img src="./icon.png" alt="Tecymisut" /></div>
-          <div>
-            <div style="font-weight:800;font-size:15.5px;letter-spacing:0.04em">TECYMISUT</div>
-            <div style="font-size:11px;color:var(--accent);font-weight:700">v1.2.41 Desktop</div>
-          </div>
+          <div style="font-weight:700;font-size:14.5px;letter-spacing:0.01em">Tecymisut</div>
         </div>
-        ${navItems.map(([k, ic, lb]) => `
-          <button class="side-btn ${ui.tab === k || (k === 'profile' && ['customize', 'quests'].includes(ui.tab)) ? 'active' : ''}" data-tab="${k}">
-            ${ico(ic, 18)}<span>${lb}</span>
-          </button>`).join('')}
+        ${renderNavGroup(navCore)}
+        <div class="side-section-label">${trOf(lang, 'Khám phá', 'Explore')}</div>
+        ${renderNavGroup(navSocial)}
+        <div class="side-section-label">${trOf(lang, 'Cá nhân', 'Personal')}</div>
+        ${renderNavGroup(navTools)}
         ${library.playlists.length ? `
           <div class="side-section-label">${trOf(lang, 'Danh sách phát', 'Playlists')}</div>
           ${library.playlists.slice(0, 6).map((pl) => `
             <button class="side-btn" data-sidepl="${esc(pl.id)}">
-              ${ico('music', 16)}<span class="trunc">${esc(pl.name)}</span>
+              ${ico('music', 15)}<span class="trunc">${esc(pl.name)}</span>
             </button>`).join('')}` : ''}
         <div class="side-footer">
           ${ui.desktopUpdate ? `
             <button class="upd-chip" id="side-upd-btn">
-              ${ico('download', 15)}<span class="trunc">${trOf(lang, 'Cập nhật', 'Update')} ${esc(ui.desktopUpdate.tag)}</span>
+              ${ico('download', 14)}<span class="trunc">${trOf(lang, 'Cập nhật', 'Update')} ${esc(ui.desktopUpdate.tag)}</span>
             </button>` : ''}
           <button class="side-btn" data-tab="profile">
-            ${renderFramedAvatar({ avatarUrl: library.profile.avatarPath, name: library.profile.name, frameId: library.profile.avatarFrame, size: 32 })}
+            ${renderFramedAvatar({ avatarUrl: library.profile.avatarPath, name: library.profile.name, frameId: library.profile.avatarFrame, size: 30 })}
             <div class="grow trunc">
               <div class="trunc">${renderStyledName({ text: library.profile.name, effectId: library.profile.nameEffect, fontId: library.profile.nameFont, sizePx: 13 })}</div>
-              <div style="font-size:11px;color:var(--muted);display:flex;align-items:center;gap:4px">${tecyIcon('gem', 12)} <span>${Number(library.profile.economy?.gems || 0).toLocaleString()}</span></div>
+              <div style="font-size:11px;color:var(--muted);display:flex;align-items:center;gap:4px">${tecyIcon('gem', 11)} <span>${Number(library.profile.economy?.gems || 0).toLocaleString()}</span></div>
             </div>
           </button>
         </div>

@@ -231,10 +231,10 @@ fun TrackRow(
             .clickable {
                 if (quickActive) quickPl!!.onQuickToggleTrack(track) else onClick()
             }
-            .padding(horizontal = 16.dp, vertical = 9.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CoverArt(url = track.highResThumb(160), size = 50.dp, cornerRadius = 9.dp)
+        CoverArt(url = track.highResThumb(160), size = 48.dp, cornerRadius = 8.dp)
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -340,11 +340,6 @@ fun MiniPlayerBar(
 ) {
     val track = playback.currentTrack ?: return
     val isGlass = LocalUiStyle.current == UiStyle.LIQUID_GLASS
-    val bgTint by animateColorAsState(
-        targetValue = playback.accentTint.copy(alpha = if (isGlass) 0.16f else 0.34f),
-        animationSpec = tween(360),
-        label = "miniTint",
-    )
     val frac = if (progress.durationMs > 0L) {
         (progress.positionMs.toFloat() / progress.durationMs.toFloat()).coerceIn(0f, 1f)
     } else 0f
@@ -353,23 +348,22 @@ fun MiniPlayerBar(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp)
-            .glassSurface(cornerRadius = 18.dp, elevated = true, tint = playback.accentTint, showBorderInDefault = false)
-            .background(if (isGlass) Color.Transparent else bgTint)
+            .glassSurface(cornerRadius = 14.dp, elevated = true, tint = if (isGlass) playback.accentTint else Color.Transparent, showBorderInDefault = true)
             .clickable(onClick = onOpenFull),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = 10.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CoverArt(url = track.highResThumb(160), size = 44.dp, cornerRadius = 10.dp)
+            CoverArt(url = track.highResThumb(160), size = 42.dp, cornerRadius = 8.dp)
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = track.title,
                     color = OledColors.TextPrimary,
-                    fontSize = 14.sp,
+                    fontSize = 13.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -377,7 +371,7 @@ fun MiniPlayerBar(
                 Text(
                     text = track.artist,
                     color = OledColors.TextSecondary,
-                    fontSize = 12.sp,
+                    fontSize = 11.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -388,24 +382,24 @@ fun MiniPlayerBar(
                     strokeWidth = 2.dp,
                     modifier = Modifier
                         .padding(horizontal = 10.dp)
-                        .size(20.dp),
+                        .size(18.dp),
                 )
             } else {
-                IconButton(onClick = onTogglePlay, modifier = Modifier.size(40.dp)) {
+                IconButton(onClick = onTogglePlay, modifier = Modifier.size(38.dp)) {
                     Icon(
                         imageVector = if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         contentDescription = "Play/Pause",
                         tint = OledColors.TextPrimary,
-                        modifier = Modifier.size(26.dp),
+                        modifier = Modifier.size(24.dp),
                     )
                 }
             }
-            IconButton(onClick = onNext, modifier = Modifier.size(38.dp)) {
+            IconButton(onClick = onNext, modifier = Modifier.size(36.dp)) {
                 Icon(
                     imageVector = Icons.Rounded.SkipNext,
                     contentDescription = "Next",
                     tint = OledColors.TextPrimary,
-                    modifier = Modifier.size(24.dp),
+                    modifier = Modifier.size(22.dp),
                 )
             }
         }
@@ -414,8 +408,8 @@ fun MiniPlayerBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(2.dp),
-            color = OledColors.TextPrimary.copy(alpha = 0.85f),
-            trackColor = Color.White.copy(alpha = 0.10f),
+            color = OledColors.TextPrimary.copy(alpha = 0.9f),
+            trackColor = Color.White.copy(alpha = 0.08f),
         )
     }
 }

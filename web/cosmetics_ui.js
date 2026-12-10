@@ -302,18 +302,18 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
 
       <!-- 3. Compact 3-Stat Strip (tap to toggle Recap) -->
       <div class="stat-strip" id="btn-recap" title="${t('Chạm để xem Recap chi tiết', 'Click to view Recap')}">
-        <div class="stat-cell"><div class="stat-val" style="color:var(--accent)">${fmtTotalLang(totalSec, lang)}</div><div class="stat-lbl">${t('Tổng nghe', 'Total Time')}</div></div>
+        <div class="stat-cell"><div class="stat-val">${fmtTotalLang(totalSec, lang)}</div><div class="stat-lbl">${t('Tổng nghe', 'Total Time')}</div></div>
         <div class="stat-div"></div>
         <div class="stat-cell"><div class="stat-val">${totalDone}</div><div class="stat-lbl">${t('Lượt nghe', 'Plays')}</div></div>
         <div class="stat-div"></div>
-        <div class="stat-cell"><div class="stat-val" style="color:#ff6b9d">${(library.liked || []).length}</div><div class="stat-lbl">${t('Yêu thích', 'Favorites')}</div></div>
-        <span style="color:var(--muted);font-size:18px">›</span>
+        <div class="stat-cell"><div class="stat-val">${(library.liked || []).length}</div><div class="stat-lbl">${t('Yêu thích', 'Favorites')}</div></div>
+        <span style="color:var(--muted);font-size:16px">›</span>
       </div>
 
       ${ui.recapOpen ? `
-        <div class="card" style="margin-bottom:14px">
+        <div class="card" style="margin-bottom:12px">
           <div class="row between wrap" style="margin-bottom:10px">
-            <div style="font-weight:800;font-size:15px;display:inline-flex;align-items:center;gap:6px">${tecyIcon('chart', 16)} Recap · ${fmtTotalLang(recap.totalSec, lang)} (${recap.totalPlays} ${t('lượt', 'plays')})</div>
+            <div style="font-weight:700;font-size:14.5px;display:inline-flex;align-items:center;gap:6px">${tecyIcon('chart', 15)} Recap · ${fmtTotalLang(recap.totalSec, lang)} (${recap.totalPlays} ${t('lượt', 'plays')})</div>
             <div class="row">
               ${[['month', t('Tháng này', 'Month')], ['year', t('Năm nay', 'Year')], ['all', t('Tất cả', 'All')]].map(([k, l]) => `<button class="pill-btn sm ${ui.recapPeriod === k ? 'primary' : ''}" data-rp="${k}">${l}</button>`).join('')}
             </div>
@@ -325,29 +325,37 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
             </div>`).join('') : `<div class="track-sub">${t('Nghe trọn bài để hiện bảng xếp hạng cá nhân.', 'Complete songs to see your personal Recap.')}</div>`}
         </div>` : ''}
 
-      <!-- 4. 2x2 Quick Hub Grid -->
+      <!-- 4. 2x2 Quick Hub Grid (Compact horizontal tiles matching Android) -->
       <div class="hub-grid">
-        <button class="hub-tile ${claimableQuests > 0 ? 'has-badge' : ''}" style="--ha:#1ed760" id="hub-quests">
+        <button class="hub-tile ${claimableQuests > 0 ? 'has-badge' : ''}" id="hub-quests">
           ${claimableQuests > 0 ? `<span class="hub-badge">+${claimableQuests}</span>` : ''}
-          <div class="hub-ico">${tecyIcon('target', 26)}</div>
-          <div class="hub-title">${t('Nhiệm vụ', 'Quests')}</div>
-          <div class="hub-sub">${claimableQuests > 0 ? t(`${claimableQuests} quà chờ nhận`, `${claimableQuests} ready`) : t('Kiếm Gem mỗi ngày', 'Earn daily Gems')}</div>
+          <div class="hub-ico">${tecyIcon('target', 19)}</div>
+          <div class="hub-text">
+            <div class="hub-title">${t('Nhiệm vụ', 'Quests')}</div>
+            <div class="hub-sub">${claimableQuests > 0 ? t(`${claimableQuests} quà chờ nhận`, `${claimableQuests} ready`) : t('Kiếm Gem mỗi ngày', 'Earn daily Gems')}</div>
+          </div>
         </button>
-        <button class="hub-tile ${unclaimedTitles > 0 ? 'has-badge' : ''}" style="--ha:#ffd54f" id="hub-titles">
+        <button class="hub-tile ${unclaimedTitles > 0 ? 'has-badge' : ''}" id="hub-titles">
           ${unclaimedTitles > 0 ? `<span class="hub-badge">+${unclaimedTitles}</span>` : ''}
-          <div class="hub-ico">${tecyIcon('trophy', 26)}</div>
-          <div class="hub-title">${t('Danh hiệu', 'Titles')}</div>
-          <div class="hub-sub">${unclaimedTitles > 0 ? t(`${unclaimedTitles} danh hiệu mới!`, `${unclaimedTitles} new!`) : `${claimedSet.size}/${PROFILE_TITLES.length}`}</div>
+          <div class="hub-ico">${tecyIcon('trophy', 19)}</div>
+          <div class="hub-text">
+            <div class="hub-title">${t('Danh hiệu', 'Titles')}</div>
+            <div class="hub-sub">${unclaimedTitles > 0 ? t(`${unclaimedTitles} danh hiệu mới!`, `${unclaimedTitles} new!`) : `${claimedSet.size}/${PROFILE_TITLES.length}`}</div>
+          </div>
         </button>
-        <button class="hub-tile" style="--ha:#38bdf8" id="hub-friends">
-          <div class="hub-ico">${tecyIcon('users', 26)}</div>
-          <div class="hub-title">${t('Bạn bè & Chat', 'Friends & Chat')}</div>
-          <div class="hub-sub">${t('Xem bạn đang nghe gì', 'See friends listening')}</div>
+        <button class="hub-tile" id="hub-friends">
+          <div class="hub-ico">${tecyIcon('users', 19)}</div>
+          <div class="hub-text">
+            <div class="hub-title">${t('Bạn bè & Chat', 'Friends & Chat')}</div>
+            <div class="hub-sub">${t('Xem bạn đang nghe gì', 'See friends listening')}</div>
+          </div>
         </button>
-        <button class="hub-tile" style="--ha:#c084fc" id="hub-lb">
-          <div class="hub-ico">${tecyIcon('medal', 26)}</div>
-          <div class="hub-title">${t('Bảng xếp hạng', 'Leaderboard')}</div>
-          <div class="hub-sub">${t('Đua top nghe nhạc', 'Top listeners')}</div>
+        <button class="hub-tile" id="hub-lb">
+          <div class="hub-ico">${tecyIcon('medal', 19)}</div>
+          <div class="hub-text">
+            <div class="hub-title">${t('Bảng xếp hạng', 'Leaderboard')}</div>
+            <div class="hub-sub">${t('Đua top nghe nhạc', 'Top listeners')}</div>
+          </div>
         </button>
       </div>
 
