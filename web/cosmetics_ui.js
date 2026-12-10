@@ -422,6 +422,15 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
                 <button class="seg-btn ${p.lyricsStyle === 'CODING' ? 'active' : ''}" id="set-lyr-coding">Coding IDE</button>
               </div>
             </div>
+            <div class="set-row">
+              <div class="set-row-head">
+                <span class="set-row-title">${t('Crossfade chuyển bài mượt', 'Crossfade Transition')}</span>
+                <span class="set-row-sub">${(p.crossfadeSec ?? 5) > 0 ? `${p.crossfadeSec ?? 5}s` : t('Tắt', 'Off')}</span>
+              </div>
+              <div class="seg-bar">
+                ${[0, 3, 5, 8, 12].map((sec) => `<button class="seg-btn ${(p.crossfadeSec ?? 5) === sec ? 'active' : ''}" data-cf="${sec}">${sec === 0 ? t('Tắt', 'Off') : `${sec}s`}</button>`).join('')}
+              </div>
+            </div>
             <div class="set-row inline">
               <span class="set-row-title">${t('Bố cục trình phát', 'Player Layout')}</span>
               <div class="seg-bar compact">

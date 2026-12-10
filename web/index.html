@@ -16,9 +16,11 @@
 <body>
   <div id="ambient-bg"></div>
   <div id="app"></div>
-  <!-- Trình phát YouTube ẩn cho Web/iOS & Windows WebView2 -->
+  <!-- Hai bộ phát YouTube & Audio ẩn để trộn chuyển bài chồng âm Crossfade (Mochy style) -->
   <div id="yt-host" aria-hidden="true"></div>
+  <div id="yt-host-b" aria-hidden="true"></div>
   <audio id="local-audio" playsinline></audio>
+  <audio id="local-audio-b" playsinline></audio>
   <script src="https://www.youtube.com/iframe_api" async></script>
   <script type="module" src="./app.js"></script>
 </body>

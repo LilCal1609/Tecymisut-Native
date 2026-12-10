@@ -161,15 +161,39 @@ object LyricsClient {
         }
 
         val best = pickBestCandidate(pooled, q.title, q.artist, track.durationSec, q.allArtists)
-        val resolved = if (best != null && best.synced) {
+        val usableSynced = best != null && best.synced && isUsableSyncedLrc(best.lines, track.durationSec)
+        val resolved = if (usableSynced) {
             best
         } else {
             NewWaveLyricsEngine.lookupCurated(track)
                 ?: NewWaveLyricsEngine.fetchFromYouTube(track)
-                ?: best
+                ?: best?.let { fallback ->
+                    // Chặn đứng lỗi lời đứng im: nếu LRCLIB chỉ có plainLyrics hoặc LRC lỗi mốc [00:00], tự canh nhịp chạy mượt!
+                    val rawText = fallback.lines.joinToString("\n") { it.text }
+                    NewWaveLyricsEngine.buildTimedLyricsFromRawText(rawText, track.durationSec) ?: fallback
+                }
         }
         if (resolved != null) cache[cacheKey] = resolved
         resolved
+    }
+
+    /** Kiểm tra bản LRC đồng bộ có mốc thời gian thật sự chạy đều hay không (chặn LRC lỗi toàn [00:00] gây đứng im lời). */
+    internal fun isUsableSyncedLrc(lines: List<LyricLine>, durationSec: Int): Boolean {
+        if (lines.size < 3) return false
+        val valid = lines.filter { it.timeMs >= 0L }
+        if (valid.size < 3) return false
+        val distinctBuckets = valid.map { it.timeMs / 500L }.distinct().size
+        if (distinctBuckets < 3) return false
+        val firstMs = valid.first().timeMs
+        val lastMs = valid.last().timeMs
+        val spanMs = lastMs - firstMs
+        if (spanMs < 8_000L) return false
+        if (durationSec >= 45) {
+            val durMs = durationSec * 1000L
+            if (firstMs > durMs - 5_000L) return false
+            if (spanMs < (durMs * 0.14).toLong()) return false
+        }
+        return true
     }
 
     private fun fetchGetItem(title: String, artist: String, durationSec: Int): JSONObject? {

@@ -1514,6 +1514,7 @@ data class UserProfile(
     val landscapeLyricsOnLeft: Boolean = false,
     val lyricsStyle: LyricsStyle = LyricsStyle.CLASSIC,
     val smoothEndFade: Boolean = true,
+    val crossfadeSec: Int = 5,
     val profileCardColorHex: Long = 0xFF142E27,
     val avatarFrame: AvatarFrame = AvatarFrame.NONE,
     val nameEffect: NameEffect = NameEffect.DEFAULT,

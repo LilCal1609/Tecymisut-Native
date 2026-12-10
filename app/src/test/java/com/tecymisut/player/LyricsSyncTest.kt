@@ -7,9 +7,11 @@ import com.tecymisut.player.data.NewWaveLyricsEngine
 import com.tecymisut.player.model.LyricLine
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.TrackSource
+import com.tecymisut.player.player.CrossfadeBridge
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -173,5 +175,30 @@ class LyricsSyncTest {
         assertNotNull(timed)
         assertTrue(timed!!.synced)
         assertEquals(7, timed.lines.size)
+    }
+
+    @Test
+    fun brokenZeroTimestampLrcIsRejectedAndCrossfadeMaintainsEqualPower() {
+        val brokenAllZero = listOf(
+            LyricLine(0L, "Line 1"),
+            LyricLine(0L, "Line 2"),
+            LyricLine(0L, "Line 3"),
+            LyricLine(0L, "Line 4"),
+        )
+        assertFalse("LRC toàn mốc [00:00] phải bị loại để tự canh nhịp, không để lời đứng im", LyricsClient.isUsableSyncedLrc(brokenAllZero, 180))
+
+        val validSynced = listOf(
+            LyricLine(12_000L, "Line 1"),
+            LyricLine(25_000L, "Line 2"),
+            LyricLine(48_000L, "Line 3"),
+            LyricLine(95_000L, "Line 4"),
+        )
+        assertTrue(LyricsClient.isUsableSyncedLrc(validSynced, 180))
+
+        for (t in listOf(0f, 0.25f, 0.5f, 0.75f, 1f)) {
+            val (outGain, inGain) = CrossfadeBridge.computeEqualPowerGains(t)
+            val power = outGain * outGain + inGain * inGain
+            assertEquals("Equal-power crossfade không được hụt âm lượng giữa 2 bài", 1f, power, 0.01f)
+        }
     }
 }

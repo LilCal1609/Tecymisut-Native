@@ -1323,6 +1323,7 @@ fun AppRoot(
                     onChangeLandscapeLyricsOnLeft = { libraryStore.updateLandscapeLyricsOnLeft(it) },
                     onChangeLyricsStyle = { libraryStore.updateLyricsStyle(it) },
                     onToggleSmoothEndFade = { libraryStore.updateSmoothEndFade(it) },
+                    onChangeCrossfadeSec = { libraryStore.updateCrossfadeSec(it) },
                     onOpenLinkPlatform = { plat -> linkingPlatform = plat },
                     onOpenAudioLab = { audioLabOpen = true },
                     onRestoreDisliked = { libraryStore.toggleDislike(it) },

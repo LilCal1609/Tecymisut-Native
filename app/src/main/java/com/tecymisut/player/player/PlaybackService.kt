@@ -4,12 +4,21 @@ import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes as AndroidAudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.os.Build
 import android.os.Bundle
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
+import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.ForwardingPlayer
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
@@ -146,14 +155,209 @@ object NotificationActionBridge {
     @Volatile var onNext: (() -> Unit)? = null
     @Volatile var onPrev: (() -> Unit)? = null
     @Volatile var onUpdateCustomLayout: ((isLiked: Boolean, repeatMode: RepeatMode) -> Unit)? = null
+    @Volatile var liveArtworkTrackId: String? = null
+    @Volatile var liveArtworkBytes: ByteArray? = null
+    @Volatile var onRefreshNotification: (() -> Unit)? = null
+
+    fun setLiveArtwork(trackId: String, bytes: ByteArray?) {
+        liveArtworkTrackId = trackId
+        liveArtworkBytes = bytes
+        onRefreshNotification?.invoke()
+    }
+}
+
+/**
+ * Bộ trộn chuyển bài chồng âm (Crossfade Equal-Power kiểu Mochy/Spotify) chạy trực tiếp trên 2 ExoPlayer deck trong PlaybackService.
+ */
+object CrossfadeBridge {
+    @Volatile var onPrepareStandby: ((trackId: String, item: MediaItem, speed: Float) -> Unit)? = null
+    @Volatile var onIsStandbyReady: ((trackId: String) -> Boolean)? = null
+    @Volatile var onExecuteCrossfade: ((trackId: String, durationMs: Long) -> Boolean)? = null
+    @Volatile var onCancelCrossfade: (() -> Unit)? = null
+    @Volatile var onIsCrossfading: (() -> Boolean)? = null
+
+    /** Đường cong Equal-Power giữ âm lượng tổng không bị hụt ở giữa lúc 2 bài chồng lên nhau. */
+    fun computeEqualPowerGains(progress: Float): Pair<Float, Float> {
+        val t = progress.coerceIn(0f, 1f).toDouble()
+        val outGain = kotlin.math.cos(t * Math.PI * 0.5).toFloat().coerceIn(0f, 1f)
+        val inGain = kotlin.math.sin(t * Math.PI * 0.5).toFloat().coerceIn(0f, 1f)
+        return outGain to inGain
+    }
 }
 
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var deckA: ExoPlayer? = null
+    private var deckB: ExoPlayer? = null
+    private var activeDeck: ExoPlayer? = null
+    private var standbyDeck: ExoPlayer? = null
+    private var standbyTrackId: String? = null
+    private var crossfadeRunnable: Runnable? = null
+    private var crossfadeActive: Boolean = false
+
+    private var audioManager: AudioManager? = null
+    private var focusRequest: AudioFocusRequest? = null
+    private var hasAudioFocus: Boolean = false
+    private var resumeOnFocusGain: Boolean = false
+    private var duckMultiplier: Float = 1f
+
+    private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { change ->
+        when (change) {
+            AudioManager.AUDIOFOCUS_GAIN -> {
+                hasAudioFocus = true
+                duckMultiplier = 1f
+                if (!crossfadeActive) activeDeck?.volume = 1f
+                if (resumeOnFocusGain) {
+                    resumeOnFocusGain = false
+                    activeDeck?.play()
+                }
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                duckMultiplier = 0.25f
+                if (!crossfadeActive) activeDeck?.volume = 0.25f
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                val wasPlaying = activeDeck?.isPlaying == true || activeDeck?.playWhenReady == true
+                resumeOnFocusGain = wasPlaying
+                cancelCrossfadeInternal(keepActiveVolume = false)
+                activeDeck?.pause()
+            }
+            AudioManager.AUDIOFOCUS_LOSS -> {
+                hasAudioFocus = false
+                resumeOnFocusGain = false
+                cancelCrossfadeInternal(keepActiveVolume = false)
+                activeDeck?.pause()
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun requestAudioFocusIfNeeded(): Boolean {
+        if (hasAudioFocus) return true
+        val am = audioManager ?: return true
+        val res = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val attrs = AndroidAudioAttributes.Builder()
+                .setUsage(AndroidAudioAttributes.USAGE_MEDIA)
+                .setContentType(AndroidAudioAttributes.CONTENT_TYPE_MUSIC)
+                .build()
+            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                .setAudioAttributes(attrs)
+                .setWillPauseWhenDucked(false)
+                .setOnAudioFocusChangeListener(audioFocusListener, mainHandler)
+                .build()
+            focusRequest = req
+            am.requestAudioFocus(req)
+        } else {
+            am.requestAudioFocus(audioFocusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
+        }
+        hasAudioFocus = (res == AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        return hasAudioFocus
+    }
+
+    @Suppress("DEPRECATION")
+    private fun abandonAudioFocus() {
+        val am = audioManager ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            focusRequest?.let { am.abandonAudioFocusRequest(it) }
+            focusRequest = null
+        } else {
+            am.abandonAudioFocus(audioFocusListener)
+        }
+        hasAudioFocus = false
+    }
+
+    private fun buildExoDeck(cacheDataSourceFactory: CacheDataSource.Factory): ExoPlayer {
+        val audioAttributes = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+            .build()
+        // Đệm sâu 25s..90s để vượt qua sóng yếu/chuyển 4G-WiFi không bị dừng giữa bài, vẫn khởi phát cực nhanh 450ms
+        val resilientLoadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(25_000, 90_000, 450, 1_200)
+            .setPrioritizeTimeOverSizeThresholds(true)
+            .build()
+        val exo = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(cacheDataSourceFactory))
+            .setLoadControl(resilientLoadControl)
+            .setAudioAttributes(audioAttributes, /* handleAudioFocus = */ false)
+            .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .build()
+        exo.trackSelectionParameters = exo.trackSelectionParameters
+            .buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true)
+            .build()
+        exo.addListener(object : Player.Listener {
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                if (exo === activeDeck) AudioLabEngine.attachToSession(audioSessionId)
+            }
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (exo === activeDeck && playWhenReady) {
+                    requestAudioFocusIfNeeded()
+                }
+            }
+        })
+        return exo
+    }
+
+    private fun wrapSessionPlayer(exo: ExoPlayer): ForwardingPlayer = object : ForwardingPlayer(exo) {
+        override fun getMediaMetadata(): MediaMetadata {
+            val base = super.getMediaMetadata()
+            val curId = currentMediaItem?.mediaId
+            val artBytes = NotificationActionBridge.liveArtworkBytes
+            if (curId != null && curId == NotificationActionBridge.liveArtworkTrackId && artBytes != null) {
+                return base.buildUpon()
+                    .setArtworkData(artBytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+                    .build()
+            }
+            return base
+        }
+
+        override fun getAvailableCommands(): Player.Commands {
+            return super.getAvailableCommands().buildUpon()
+                .add(Player.COMMAND_SEEK_TO_NEXT)
+                .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+                .add(Player.COMMAND_SEEK_TO_PREVIOUS)
+                .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+                .build()
+        }
+
+        override fun isCommandAvailable(command: Int): Boolean = when (command) {
+            Player.COMMAND_SEEK_TO_NEXT,
+            Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+            Player.COMMAND_SEEK_TO_PREVIOUS,
+            Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> true
+            else -> super.isCommandAvailable(command)
+        }
+
+        override fun hasNextMediaItem(): Boolean = true
+        override fun hasPreviousMediaItem(): Boolean = true
+        override fun seekToNext() { NotificationActionBridge.onNext?.invoke() }
+        override fun seekToNextMediaItem() { NotificationActionBridge.onNext?.invoke() }
+        override fun seekToPrevious() { NotificationActionBridge.onPrev?.invoke() }
+        override fun seekToPreviousMediaItem() { NotificationActionBridge.onPrev?.invoke() }
+    }
+
+    private fun cancelCrossfadeInternal(keepActiveVolume: Boolean = true) {
+        crossfadeRunnable?.let { mainHandler.removeCallbacks(it) }
+        crossfadeRunnable = null
+        crossfadeActive = false
+        standbyTrackId = null
+        runCatching {
+            standbyDeck?.stop()
+            standbyDeck?.clearMediaItems()
+            standbyDeck?.volume = 1f
+        }
+        if (keepActiveVolume) {
+            activeDeck?.volume = duckMultiplier
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
+        audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
 
         // Kênh thông báo riêng tương thích OriginOS Atomic Island / HyperOS / ColorOS / Android 16 Live Updates
         val delegateProvider = DefaultMediaNotificationProvider.Builder(this)
@@ -207,75 +411,15 @@ class PlaybackService : MediaSessionService() {
         val upstreamFactory = PlaybackAudioCache.buildOkHttpUpstream(this)
         val cacheDataSourceFactory = PlaybackAudioCache.buildCacheDataSourceFactory(this, upstreamFactory)
 
-        val audioAttributes = AudioAttributes.Builder()
-            .setUsage(C.USAGE_MEDIA)
-            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-            .build()
+        val a = buildExoDeck(cacheDataSourceFactory)
+        val b = buildExoDeck(cacheDataSourceFactory)
+        deckA = a
+        deckB = b
+        activeDeck = a
+        standbyDeck = b
+        AudioLabEngine.attachToSession(a.audioSessionId)
 
-        // Giảm ngưỡng đệm khởi phát (450ms thay vì 2500ms mặc định) + đọc qua SimpleCache 50MB + tắt giải mã video để chuyển bài tức thì
-        val fastLoadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(15_000, 50_000, 450, 1_000)
-            .setPrioritizeTimeOverSizeThresholds(true)
-            .build()
-
-        val exoPlayer = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(cacheDataSourceFactory))
-            .setLoadControl(fastLoadControl)
-            .setAudioAttributes(audioAttributes, true)
-            .setHandleAudioBecomingNoisy(true)
-            .setWakeMode(C.WAKE_MODE_NETWORK)
-            .build()
-        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
-            .buildUpon()
-            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true)
-            .build()
-
-        AudioLabEngine.attachToSession(exoPlayer.audioSessionId)
-        exoPlayer.addListener(object : Player.Listener {
-            override fun onAudioSessionIdChanged(audioSessionId: Int) {
-                AudioLabEngine.attachToSession(audioSessionId)
-            }
-        })
-
-        // Bọc ForwardingPlayer để thanh thông báo, màn hình khoá, tai nghe & OriginOS Atomic Island
-        // LUÔN hiện đủ cả 5 nút: Lùi | Phát/Tạm dừng | Kế tiếp | Tim | Lặp lại!
-        val sessionPlayer = object : ForwardingPlayer(exoPlayer) {
-            override fun getAvailableCommands(): Player.Commands {
-                return super.getAvailableCommands().buildUpon()
-                    .add(Player.COMMAND_SEEK_TO_NEXT)
-                    .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
-                    .add(Player.COMMAND_SEEK_TO_PREVIOUS)
-                    .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
-                    .build()
-            }
-
-            override fun isCommandAvailable(command: Int): Boolean = when (command) {
-                Player.COMMAND_SEEK_TO_NEXT,
-                Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
-                Player.COMMAND_SEEK_TO_PREVIOUS,
-                Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> true
-                else -> super.isCommandAvailable(command)
-            }
-
-            override fun hasNextMediaItem(): Boolean = true
-            override fun hasPreviousMediaItem(): Boolean = true
-
-            override fun seekToNext() {
-                NotificationActionBridge.onNext?.invoke()
-            }
-
-            override fun seekToNextMediaItem() {
-                NotificationActionBridge.onNext?.invoke()
-            }
-
-            override fun seekToPrevious() {
-                NotificationActionBridge.onPrev?.invoke()
-            }
-
-            override fun seekToPreviousMediaItem() {
-                NotificationActionBridge.onPrev?.invoke()
-            }
-        }
+        val sessionPlayer = wrapSessionPlayer(a)
 
         val launchIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -337,6 +481,87 @@ class PlaybackService : MediaSessionService() {
         NotificationActionBridge.onUpdateCustomLayout = { liked, repeat ->
             mediaSession?.setCustomLayout(buildCustomButtons(liked, repeat))
         }
+        NotificationActionBridge.onRefreshNotification = {
+            mainHandler.post {
+                mediaSession?.let { s ->
+                    runCatching { onUpdateNotification(s, false) }
+                }
+            }
+        }
+
+        CrossfadeBridge.onPrepareStandby = { trackId, item, speed ->
+            mainHandler.post {
+                val sd = standbyDeck ?: return@post
+                if (crossfadeActive || standbyTrackId == trackId) return@post
+                standbyTrackId = trackId
+                sd.stop()
+                sd.setMediaItem(item)
+                sd.volume = 0f
+                sd.setPlaybackSpeed(speed.coerceIn(0.5f, 2.0f))
+                sd.playWhenReady = false
+                sd.prepare()
+            }
+        }
+        CrossfadeBridge.onIsStandbyReady = { trackId ->
+            val sd = standbyDeck
+            standbyTrackId == trackId && sd != null &&
+                sd.currentMediaItem?.mediaId == trackId &&
+                (sd.playbackState == Player.STATE_READY || sd.playbackState == Player.STATE_BUFFERING)
+        }
+        CrossfadeBridge.onIsCrossfading = { crossfadeActive }
+        CrossfadeBridge.onCancelCrossfade = {
+            mainHandler.post { cancelCrossfadeInternal(keepActiveVolume = true) }
+        }
+        CrossfadeBridge.onExecuteCrossfade = { expectedTrackId, durationMs ->
+            val outgoing = activeDeck
+            val incoming = standbyDeck
+            val session = mediaSession
+            if (outgoing == null || incoming == null || session == null || standbyTrackId != expectedTrackId) {
+                false
+            } else {
+                crossfadeRunnable?.let { mainHandler.removeCallbacks(it) }
+                crossfadeActive = true
+                standbyTrackId = null
+                requestAudioFocusIfNeeded()
+
+                // Khởi phát ngay bài mới trên deck B với âm lượng ~0 trong khi deck A vẫn đang hát!
+                incoming.volume = 0.01f
+                incoming.play()
+
+                // Hoán đổi Active Deck & gắn MediaSession sang bài mới không hề ngắt luồng âm thanh
+                activeDeck = incoming
+                standbyDeck = outgoing
+                AudioLabEngine.attachToSession(incoming.audioSessionId)
+                session.setPlayer(wrapSessionPlayer(incoming))
+
+                val safeDur = durationMs.coerceIn(1_200L, 12_500L)
+                val startAt = SystemClock.elapsedRealtime()
+                val stepRunnable = object : Runnable {
+                    override fun run() {
+                        val elapsed = SystemClock.elapsedRealtime() - startAt
+                        val t = (elapsed.toFloat() / safeDur.toFloat()).coerceIn(0f, 1f)
+                        val (outGain, inGain) = CrossfadeBridge.computeEqualPowerGains(t)
+                        outgoing.volume = (outGain * duckMultiplier).coerceIn(0f, 1f)
+                        incoming.volume = (inGain * duckMultiplier).coerceIn(0f, 1f)
+                        if (t < 1f && crossfadeActive) {
+                            mainHandler.postDelayed(this, 33L)
+                        } else {
+                            crossfadeActive = false
+                            crossfadeRunnable = null
+                            incoming.volume = duckMultiplier
+                            runCatching {
+                                outgoing.stop()
+                                outgoing.clearMediaItems()
+                                outgoing.volume = 1f
+                            }
+                        }
+                    }
+                }
+                crossfadeRunnable = stepRunnable
+                mainHandler.post(stepRunnable)
+                true
+            }
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? {
@@ -387,12 +612,23 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         NotificationActionBridge.onUpdateCustomLayout = null
+        NotificationActionBridge.onRefreshNotification = null
+        CrossfadeBridge.onPrepareStandby = null
+        CrossfadeBridge.onIsStandbyReady = null
+        CrossfadeBridge.onExecuteCrossfade = null
+        CrossfadeBridge.onCancelCrossfade = null
+        CrossfadeBridge.onIsCrossfading = null
+        cancelCrossfadeInternal(keepActiveVolume = false)
+        abandonAudioFocus()
         AudioLabEngine.release()
-        mediaSession?.run {
-            player.release()
-            release()
-        }
+        mediaSession?.release()
         mediaSession = null
+        deckA?.release()
+        deckB?.release()
+        deckA = null
+        deckB = null
+        activeDeck = null
+        standbyDeck = null
         super.onDestroy()
     }
 }

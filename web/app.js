@@ -245,12 +245,32 @@ const player = {
 
 let ytPlayer = null;
 let ytReady = false;
+const ytDecks = [null, null];
+const ytDecksReady = [false, false];
+let activeDeckIdx = 0;
 let pendingVideoId = null;
 let zenIdleTimer = null;
 let toastTimer = null;
 let suggestTimer = null;
-const localAudio = document.getElementById('local-audio');
+const localAudios = [
+  document.getElementById('local-audio'),
+  document.getElementById('local-audio-b') || document.getElementById('local-audio'),
+];
+let localAudio = localAudios[0];
 const localFilesMap = new Map();
+let userPaused = false;
+let lastGoodTrackId = '';
+let lastGoodPosMs = 0;
+let ytRetryCount = 0;
+let unexpectedPauseTimer = null;
+const crossfadeState = {
+  active: false,
+  timer: null,
+  preparedTrackId: '',
+  preparedIndex: -1,
+  outDeckIdx: -1,
+  outIsDirect: false,
+};
 
 // Web Audio API EQ chain cho nhạc trên máy
 let audioCtx = null;
@@ -349,6 +369,7 @@ function defaultProfile() {
     landscapePlayerStyle: 'STANDARD',
     landscapeLyricsOnLeft: false,
     lyricsStyle: 'CLASSIC',
+    crossfadeSec: 5,
     lyricOffsetMs: 0,
     eqEnabled: true,
     eqPreset: 'flat',
@@ -613,6 +634,7 @@ function mergeCloudBackup(root) {
       landscapePlayerStyle: cp.landscapePlayerStyle || lp.landscapePlayerStyle,
       landscapeLyricsOnLeft: cp.landscapeLyricsOnLeft ?? lp.landscapeLyricsOnLeft,
       lyricsStyle: cp.lyricsStyle || lp.lyricsStyle || 'CLASSIC',
+      crossfadeSec: typeof cp.crossfadeSec === 'number' ? cp.crossfadeSec : (lp.crossfadeSec ?? 5),
       profileCardColorHex: cloudNewer ? (cp.profileCardColorHex ?? lp.profileCardColorHex) : lp.profileCardColorHex,
       avatarFrame: cloudNewer ? (cp.avatarFrame || lp.avatarFrame) : lp.avatarFrame,
       nameEffect: cloudNewer ? (cp.nameEffect || lp.nameEffect) : lp.nameEffect,
@@ -859,6 +881,8 @@ function restorePlaybackState() {
     player.playing = false;
     player.wantPlaying = false;
     player.needsColdLoad = true;
+    lastGoodTrackId = s.track.id;
+    lastGoodPosMs = player.posMs;
     if (player.shuffle) resetShuffleBag(player.queue, player.track.id);
     fetchLyrics(player.track);
   } catch {}
@@ -866,51 +890,270 @@ function restorePlaybackState() {
 
 window.addEventListener('beforeunload', () => savePlaybackState(true));
 
-// ---- Trình phát nhạc (Chuyển bài bền bỉ cả khi chạy nền & lỗi embed) ----
-window.onYouTubeIframeAPIReady = () => {
-  ytPlayer = new YT.Player('yt-host', {
+// ---- Trình phát nhạc 2 Deck (Crossfade chồng âm Mochy + chống dừng/reset bài) ----
+function cancelWebCrossfade() {
+  if (crossfadeState.timer) {
+    clearInterval(crossfadeState.timer);
+    crossfadeState.timer = null;
+  }
+  const outIdx = crossfadeState.outDeckIdx;
+  if (crossfadeState.active && outIdx >= 0 && outIdx !== activeDeckIdx) {
+    try {
+      if (crossfadeState.outIsDirect) {
+        localAudios[outIdx]?.pause();
+        if (localAudios[outIdx]) localAudios[outIdx].volume = Math.max(0, Math.min(1, player.volume / 100));
+      } else if (ytDecksReady[outIdx] && ytDecks[outIdx]) {
+        ytDecks[outIdx].pauseVideo?.();
+        ytDecks[outIdx].setVolume?.(player.volume);
+      }
+    } catch {}
+  }
+  crossfadeState.active = false;
+  crossfadeState.preparedTrackId = '';
+  crossfadeState.preparedIndex = -1;
+  crossfadeState.outDeckIdx = -1;
+  try {
+    if (ytReady && ytPlayer?.setVolume) ytPlayer.setVolume(player.volume);
+    if (localAudio) localAudio.volume = Math.max(0, Math.min(1, player.volume / 100));
+  } catch {}
+}
+
+function peekWebNextTrack() {
+  if (!player.queue.length || player.repeat === 'ONE') return null;
+  if (player.shuffle && player.queue.length > 1) {
+    const idToIdx = new Map();
+    player.queue.forEach((t, i) => { if (t?.id && !idToIdx.has(t.id)) idToIdx.set(t.id, i); });
+    const nextId = (player.shuffleBag || []).find((id) => id && id !== player.track?.id && idToIdx.has(id));
+    if (nextId !== undefined) {
+      const idx = idToIdx.get(nextId);
+      return { idx, track: player.queue[idx] };
+    }
+    return null;
+  }
+  let idx = player.index + 1;
+  if (idx >= player.queue.length) {
+    if (player.queueLocked || player.repeat === 'ALL') idx = 0;
+    else return null;
+  }
+  const track = player.queue[idx];
+  return (track && track.id !== player.track?.id) ? { idx, track } : null;
+}
+
+function prepareWebCrossfadeStandby() {
+  if (crossfadeState.active) return;
+  const cand = peekWebNextTrack();
+  if (!cand || crossfadeState.preparedTrackId === cand.track.id) return;
+  const standbyIdx = 1 - activeDeckIdx;
+  crossfadeState.preparedTrackId = cand.track.id;
+  crossfadeState.preparedIndex = cand.idx;
+  try {
+    if (isDirectAudio(cand.track)) {
+      const a = localAudios[standbyIdx];
+      if (!a) return;
+      a.pause();
+      a.src = cand.track.source === 'COMMUNITY' ? (cand.track.localUri || '') : (localFilesMap.get(cand.track.id) || '');
+      a.volume = 0;
+      a.currentTime = 0;
+      a.load();
+    } else if (ytDecksReady[standbyIdx] && ytDecks[standbyIdx]?.cueVideoById) {
+      ytDecks[standbyIdx].setVolume?.(0);
+      ytDecks[standbyIdx].cueVideoById({ videoId: cand.track.id, startSeconds: 0 });
+    }
+  } catch {}
+}
+
+function startWebOverlappingCrossfade(nextIdx, nextTrack, durationMs) {
+  const outIdx = activeDeckIdx;
+  const inIdx = 1 - activeDeckIdx;
+  const outDirect = isDirectAudio(player.track);
+  const inDirect = isDirectAudio(nextTrack);
+  if (!inDirect && (!ytDecksReady[inIdx] || !ytDecks[inIdx])) return false;
+
+  const prevTrack = player.track;
+  flushListenSession(true);
+  if (player.shuffle && prevTrack && prevTrack.id !== nextTrack.id) {
+    if (player.shuffleHistory[player.shuffleHistory.length - 1] !== prevTrack.id) {
+      player.shuffleHistory.push(prevTrack.id);
+      if (player.shuffleHistory.length > 200) player.shuffleHistory.shift();
+    }
+    player.shuffleBag = player.shuffleBag.filter((id) => id !== nextTrack.id);
+  }
+
+  // Khởi phát ngay bài mới trên deck dự phòng ở mức âm lượng 0 trong khi bài cũ vẫn đang hát!
+  try {
+    if (inDirect) {
+      const aIn = localAudios[inIdx];
+      if (!aIn) return false;
+      if (!aIn.src) aIn.src = nextTrack.source === 'COMMUNITY' ? (nextTrack.localUri || '') : (localFilesMap.get(nextTrack.id) || '');
+      aIn.volume = 0;
+      aIn.currentTime = 0;
+      aIn.play().catch(() => {});
+      if (nextTrack.source === 'COMMUNITY') incrementCommunityPlay(nextTrack.id);
+    } else {
+      ytDecks[inIdx].setVolume?.(0);
+      if (crossfadeState.preparedTrackId === nextTrack.id) {
+        ytDecks[inIdx].playVideo?.();
+      } else {
+        ytDecks[inIdx].loadVideoById?.({ videoId: nextTrack.id, startSeconds: 0 });
+      }
+    }
+  } catch {
+    return false;
+  }
+
+  // Chuyển deck chính sang bài mới ngay lập tức để UI/Lyrics/Seek bám mượt bài mới
+  activeDeckIdx = inIdx;
+  ytPlayer = ytDecks[activeDeckIdx];
+  ytReady = ytDecksReady[activeDeckIdx];
+  localAudio = localAudios[activeDeckIdx];
+
+  player.index = nextIdx;
+  player.track = nextTrack;
+  player.posMs = 0;
+  player.durMs = (nextTrack.durationSec || 0) * 1000;
+  player.listenMs = 0;
+  player.completedRun = false;
+  player.activeLine = -1;
+  player.playing = true;
+  player.wantPlaying = true;
+  player.needsColdLoad = false;
+  lastGoodTrackId = nextTrack.id;
+  lastGoodPosMs = 0;
+  ytRetriedTrackId = null;
+  ytRetryCount = 0;
+  lastEndedKey = '';
+  stuckEndTicks = 0;
+  stallTicks = 0;
+  trackSlideDir = ui.playerOpen ? 'next' : '';
+
+  library.recent = [nextTrack, ...(library.recent || []).filter((x) => x.id !== nextTrack.id)].slice(0, 300);
+  saveLibrary(true);
+  savePlaybackState(true);
+  fetchLyrics(nextTrack);
+  render();
+  trackSlideDir = '';
+
+  const safeDur = Math.max(1200, Math.min(12500, durationMs));
+  const startAt = performance.now();
+  crossfadeState.active = true;
+  crossfadeState.preparedTrackId = '';
+  crossfadeState.preparedIndex = -1;
+  crossfadeState.outDeckIdx = outIdx;
+  crossfadeState.outIsDirect = outDirect;
+
+  if (crossfadeState.timer) clearInterval(crossfadeState.timer);
+  crossfadeState.timer = setInterval(() => {
+    const t = Math.max(0, Math.min(1, (performance.now() - startAt) / safeDur));
+    // Đường cong Equal-Power (cos/sin): không hụt âm lượng giữa 2 bài
+    const outGain = Math.cos(t * Math.PI * 0.5);
+    const inGain = Math.sin(t * Math.PI * 0.5);
+    const targetVol = Math.max(0, Math.min(100, player.volume));
+    try {
+      if (outDirect) {
+        if (localAudios[outIdx]) localAudios[outIdx].volume = Math.max(0, Math.min(1, (targetVol / 100) * outGain));
+      } else if (ytDecksReady[outIdx] && ytDecks[outIdx]?.setVolume) {
+        ytDecks[outIdx].setVolume(Math.round(targetVol * outGain));
+      }
+      if (inDirect) {
+        if (localAudios[inIdx]) localAudios[inIdx].volume = Math.max(0, Math.min(1, (targetVol / 100) * inGain));
+      } else if (ytDecksReady[inIdx] && ytDecks[inIdx]?.setVolume) {
+        ytDecks[inIdx].setVolume(Math.round(targetVol * inGain));
+      }
+    } catch {}
+    if (t >= 1) {
+      clearInterval(crossfadeState.timer);
+      crossfadeState.timer = null;
+      crossfadeState.active = false;
+      crossfadeState.outDeckIdx = -1;
+      try {
+        if (outDirect) {
+          localAudios[outIdx]?.pause();
+          if (localAudios[outIdx]) localAudios[outIdx].volume = targetVol / 100;
+        } else if (ytDecksReady[outIdx] && ytDecks[outIdx]) {
+          ytDecks[outIdx].pauseVideo?.();
+          ytDecks[outIdx].setVolume?.(targetVol);
+        }
+      } catch {}
+    }
+  }, 33);
+  return true;
+}
+
+function createYtDeck(deckIdx, hostId) {
+  return new YT.Player(hostId, {
     height: '1', width: '1',
     playerVars: { autoplay: 1, playsinline: 1, controls: 0, rel: 0 },
     events: {
       onReady: () => {
-        ytReady = true;
-        ytPlayer.setVolume?.(player.volume);
-        applyAudioLabSettings();
-        if (pendingVideoId && ytPlayer?.loadVideoById) {
-          const vid = pendingVideoId;
-          const startSec = Math.max(0, Math.floor((player.posMs || 0) / 1000));
-          pendingVideoId = null;
-          player.needsColdLoad = false;
-          ytPlayer.loadVideoById({ videoId: vid, startSeconds: startSec });
+        ytDecksReady[deckIdx] = true;
+        ytDecks[deckIdx]?.setVolume?.(deckIdx === activeDeckIdx ? player.volume : 0);
+        if (deckIdx === activeDeckIdx) {
+          ytPlayer = ytDecks[deckIdx];
+          ytReady = true;
+          applyAudioLabSettings();
+          if (pendingVideoId && ytPlayer?.loadVideoById) {
+            const vid = pendingVideoId;
+            const startSec = Math.max(0, Math.floor((player.posMs || 0) / 1000));
+            pendingVideoId = null;
+            player.needsColdLoad = false;
+            ytPlayer.loadVideoById({ videoId: vid, startSeconds: startSec });
+          }
         }
       },
       onStateChange: (e) => {
+        if (deckIdx !== activeDeckIdx) return;
         if (e.data === YT.PlayerState.PLAYING) {
+          clearTimeout(unexpectedPauseTimer);
           consecutiveErrors = 0;
           ytRetriedTrackId = null;
+          ytRetryCount = 0;
           stuckEndTicks = 0;
           stallTicks = 0;
+          userPaused = false;
           player.needsColdLoad = false;
           player.playing = true; player.wantPlaying = true; player.lastTick = performance.now(); applyAudioLabSettings(); renderMiniAndControls();
           scheduleShowcaseSync();
         } else if (e.data === YT.PlayerState.PAUSED) {
-          flushTick(); player.playing = false; player.wantPlaying = false; savePlaybackState(true); renderMiniAndControls();
+          flushTick();
+          player.playing = false;
+          if (userPaused) {
+            player.wantPlaying = false;
+          } else if (player.wantPlaying && !crossfadeState.active) {
+            // Tự phục hồi nếu WebView2/YouTube tạm ngắt bất thường không phải do người dùng bấm Pause
+            const expectId = player.track?.id;
+            clearTimeout(unexpectedPauseTimer);
+            unexpectedPauseTimer = setTimeout(() => {
+              if (userPaused || !player.wantPlaying || player.track?.id !== expectId || !ytReady || !ytPlayer?.getPlayerState) return;
+              const stNow = ytPlayer.getPlayerState();
+              const d = ytPlayer.getDuration?.() || 0;
+              const c = ytPlayer.getCurrentTime?.() || 0;
+              if (stNow === 2 && (d <= 0 || c < d - 1.5)) {
+                try { ytPlayer.playVideo(); } catch {}
+              }
+            }, 900);
+          }
+          savePlaybackState(true); renderMiniAndControls();
           scheduleShowcaseSync();
         } else if (e.data === YT.PlayerState.ENDED) {
-          // Tách ra khỏi synchronous callback của YouTube IFrame để loadVideoById bài kế không bị kẹt autoplay
           setTimeout(() => onTrackEnded(), 60);
         }
       },
       onError: () => {
-        if (!player.track || isDirectAudio(player.track)) return;
-        // Thử phục hồi đúng giây đang nghe 1 lần trước khi bỏ qua bài (tránh đứt luồng/reset về 0 khi mạng chập chờn)
-        if (ytRetriedTrackId !== player.track.id && ytReady && ytPlayer?.loadVideoById) {
+        if (deckIdx !== activeDeckIdx || !player.track || isDirectAudio(player.track)) return;
+        const resumeMs = Math.max(player.posMs || 0, lastGoodTrackId === player.track.id ? lastGoodPosMs : 0);
+        const resumeSec = Math.max(0, Math.floor(resumeMs / 1000));
+        if (ytRetriedTrackId !== player.track.id) {
           ytRetriedTrackId = player.track.id;
-          const resumeSec = Math.max(0, Math.floor((player.posMs || 0) / 1000));
+          ytRetryCount = 0;
+        }
+        if (ytRetryCount < 3 && ytReady && ytPlayer?.loadVideoById) {
+          ytRetryCount += 1;
+          const backoff = ytRetryCount === 1 ? 500 : ytRetryCount === 2 ? 1200 : 2500;
+          const targetId = player.track.id;
           setTimeout(() => {
-            if (!player.track || isDirectAudio(player.track)) return;
-            try { ytPlayer.loadVideoById({ videoId: player.track.id, startSeconds: resumeSec }); } catch {}
-          }, 600);
+            if (player.track?.id !== targetId || isDirectAudio(player.track) || userPaused) return;
+            try { ytPlayer.loadVideoById({ videoId: targetId, startSeconds: resumeSec }); } catch {}
+          }, backoff);
           return;
         }
         consecutiveErrors += 1;
@@ -927,23 +1170,68 @@ window.onYouTubeIframeAPIReady = () => {
       },
     },
   });
+}
+
+window.onYouTubeIframeAPIReady = () => {
+  ytDecks[0] = createYtDeck(0, 'yt-host');
+  ytPlayer = ytDecks[0];
+  if (document.getElementById('yt-host-b')) {
+    ytDecks[1] = createYtDeck(1, 'yt-host-b');
+  }
 };
 
-// Watchdog chạy nền mỗi 1s (hoạt động kể cả khi cửa sổ Windows bị thu nhỏ làm rAF tạm ngưng)
+// Watchdog chạy nền mỗi 250ms (kích Crossfade chồng âm + chống kẹt buffering kể cả khi cửa sổ Windows thu nhỏ)
+let bgTickCounter = 0;
 setInterval(() => {
-  if (!player.track || isDirectAudio(player.track) || !ytReady || !ytPlayer?.getPlayerState) return;
+  if (!player.track) return;
+  bgTickCounter += 1;
+  const direct = isDirectAudio(player.track);
+  const cfSec = Math.max(0, Math.min(12, Number(library.profile.crossfadeSec ?? 5)));
   try {
-    const st = ytPlayer.getPlayerState();
-    const cur = ytPlayer.getCurrentTime?.() || 0;
-    const dur = ytPlayer.getDuration?.() || 0;
-    if (cur > 0) player.posMs = Math.round(cur * 1000);
+    let cur = 0;
+    let dur = 0;
+    let isPlayingNow = false;
+    let ytSt = -1;
+    if (direct) {
+      cur = localAudio?.currentTime || 0;
+      dur = localAudio?.duration || player.track.durationSec || 0;
+      isPlayingNow = Boolean(localAudio && !localAudio.paused && !localAudio.ended);
+    } else if (ytReady && ytPlayer?.getPlayerState) {
+      ytSt = ytPlayer.getPlayerState();
+      cur = ytPlayer.getCurrentTime?.() || 0;
+      dur = ytPlayer.getDuration?.() || 0;
+      isPlayingNow = ytSt === 1;
+    } else {
+      return;
+    }
+    if (cur > 0.2) {
+      player.posMs = Math.round(cur * 1000);
+      lastGoodTrackId = player.track.id;
+      lastGoodPosMs = player.posMs;
+    }
     if (dur > 0) player.durMs = Math.round(dur * 1000);
-    if (st === 1) savePlaybackState(false);
-    if (st === 0) {
+
+    // Crossfade chuẩn bị (còn <= cfSec + 10s) & kích hoạt chồng âm (còn <= cfSec giây)
+    const remSec = dur > 0 ? dur - cur : 999;
+    if (isPlayingNow && cfSec > 0 && player.repeat !== 'ONE' && dur >= cfSec * 2 + 10 && cur > 4 && !crossfadeState.active) {
+      if (remSec > 0 && remSec <= cfSec + 10) {
+        prepareWebCrossfadeStandby();
+      }
+      if (remSec > 0 && remSec <= cfSec) {
+        const cand = peekWebNextTrack();
+        if (cand && startWebOverlappingCrossfade(cand.idx, cand.track, Math.round(remSec * 1000))) {
+          return;
+        }
+      }
+    }
+
+    if (bgTickCounter % 4 !== 0 || direct) return;
+    if (ytSt === 1) savePlaybackState(false);
+    if (ytSt === 0) {
       onTrackEnded();
       return;
     }
-    if (dur > 5 && cur >= dur - 0.65 && (st === 1 || st === 2 || st === 3)) {
+    if (dur > 5 && cur >= dur - 0.65 && (ytSt === 1 || ytSt === 2 || ytSt === 3)) {
       if (Math.abs(cur - lastBgPos) < 0.08) stuckEndTicks += 1;
       else stuckEndTicks = 0;
       lastBgPos = cur;
@@ -951,13 +1239,13 @@ setInterval(() => {
         stuckEndTicks = 0;
         onTrackEnded();
       }
-    } else if (player.wantPlaying && (st === 3 || st === 5 || st === -1) && Math.abs(cur - lastBgPos) < 0.08) {
+    } else if (player.wantPlaying && !userPaused && (ytSt === 3 || ytSt === 5 || ytSt === -1) && Math.abs(cur - lastBgPos) < 0.08) {
       stallTicks += 1;
       lastBgPos = cur;
-      if (stallTicks >= 12) {
+      if (stallTicks >= 10) {
         stallTicks = 0;
-        const resumeSec = Math.max(0, Math.floor((player.posMs || 0) / 1000));
-        ytPlayer.loadVideoById({ videoId: player.track.id, startSeconds: resumeSec });
+        const resumeMs = Math.max(player.posMs || 0, lastGoodTrackId === player.track.id ? lastGoodPosMs : 0);
+        ytPlayer.loadVideoById({ videoId: player.track.id, startSeconds: Math.max(0, Math.floor(resumeMs / 1000)) });
       }
     } else {
       lastBgPos = cur;
@@ -965,18 +1253,26 @@ setInterval(() => {
       stallTicks = 0;
     }
   } catch {}
-}, 1000);
+}, 250);
 
-localAudio.volume = Math.max(0, Math.min(1, player.volume / 100));
-localAudio.addEventListener('ended', () => onTrackEnded());
-localAudio.addEventListener('play', () => {
-  ensureWebAudioEq();
-  if (audioCtx?.state === 'suspended') audioCtx.resume().catch(() => {});
-  consecutiveErrors = 0;
-  player.playing = true; player.lastTick = performance.now(); renderMiniAndControls();
-  scheduleShowcaseSync();
+localAudios.forEach((aud, idx) => {
+  if (!aud) return;
+  aud.volume = Math.max(0, Math.min(1, player.volume / 100));
+  aud.addEventListener('ended', () => { if (idx === activeDeckIdx) onTrackEnded(); });
+  aud.addEventListener('play', () => {
+    if (idx !== activeDeckIdx) return;
+    if (idx === 0) ensureWebAudioEq();
+    if (audioCtx?.state === 'suspended') audioCtx.resume().catch(() => {});
+    consecutiveErrors = 0;
+    userPaused = false;
+    player.playing = true; player.wantPlaying = true; player.lastTick = performance.now(); renderMiniAndControls();
+    scheduleShowcaseSync();
+  });
+  aud.addEventListener('pause', () => {
+    if (idx !== activeDeckIdx) return;
+    flushTick(); player.playing = false; renderMiniAndControls(); scheduleShowcaseSync();
+  });
 });
-localAudio.addEventListener('pause', () => { flushTick(); player.playing = false; renderMiniAndControls(); scheduleShowcaseSync(); });
 
 function onTrackEnded() {
   const t = player.track;
@@ -1093,7 +1389,10 @@ function toggleShuffleMode() {
 
 function playTrack(track, list = [track], slideDir = '', opts = null) {
   flushListenSession(false);
+  cancelWebCrossfade();
   clearTimeout(ytAutoplayTimer);
+  clearTimeout(unexpectedPauseTimer);
+  userPaused = false;
   const dis = new Set((library.disliked || []).map((x) => x.id));
   let queue = list.filter((x) => x.id === track.id || !dis.has(x.id));
   const sameQueue = list === player.queue && player.queue.length > 0;
@@ -1123,7 +1422,10 @@ function playTrack(track, list = [track], slideDir = '', opts = null) {
   player.activeLine = -1;
   player.wantPlaying = true;
   player.needsColdLoad = false;
+  lastGoodTrackId = track.id;
+  lastGoodPosMs = player.posMs;
   ytRetriedTrackId = null;
+  ytRetryCount = 0;
   lastEndedKey = '';
   stuckEndTicks = 0;
   stallTicks = 0;
@@ -1166,15 +1468,16 @@ function playTrack(track, list = [track], slideDir = '', opts = null) {
 function togglePlay() {
   if (!player.track) return;
   if (player.needsColdLoad) {
-    playTrack(player.track, player.queue.length ? player.queue : [player.track], '', { startPosMs: player.posMs, pushHistory: false, locked: player.queueLocked });
+    const resumeMs = Math.max(player.posMs || 0, lastGoodTrackId === player.track.id ? lastGoodPosMs : 0);
+    playTrack(player.track, player.queue.length ? player.queue : [player.track], '', { startPosMs: resumeMs, pushHistory: false, locked: player.queueLocked });
     return;
   }
   if (isDirectAudio(player.track)) {
-    if (localAudio.paused) { player.wantPlaying = true; localAudio.play().catch(() => {}); }
-    else { player.wantPlaying = false; localAudio.pause(); }
+    if (localAudio.paused) { userPaused = false; player.wantPlaying = true; localAudio.play().catch(() => {}); }
+    else { userPaused = true; player.wantPlaying = false; cancelWebCrossfade(); localAudio.pause(); }
   } else if (ytReady && ytPlayer) {
-    if (player.playing) { player.wantPlaying = false; ytPlayer.pauseVideo(); }
-    else { player.wantPlaying = true; ytPlayer.playVideo(); }
+    if (player.playing) { userPaused = true; player.wantPlaying = false; clearTimeout(unexpectedPauseTimer); cancelWebCrossfade(); ytPlayer.pauseVideo(); }
+    else { userPaused = false; player.wantPlaying = true; ytPlayer.playVideo(); }
   }
 }
 
@@ -1235,7 +1538,12 @@ function prevTrack() {
 
 function seekToMs(ms) {
   const safe = Math.max(0, Math.min(player.durMs || 1e9, ms));
+  cancelWebCrossfade();
   player.posMs = safe;
+  if (player.track) {
+    lastGoodTrackId = player.track.id;
+    lastGoodPosMs = safe;
+  }
   if (isDirectAudio(player.track)) localAudio.currentTime = safe / 1000;
   else if (ytReady && ytPlayer?.seekTo) ytPlayer.seekTo(safe / 1000, true);
 }
@@ -1316,12 +1624,18 @@ async function fetchLyrics(track, overrideDurSec = 0, silent = false) {
     if (best) {
       player.lyrics = best;
       player.activeLine = -1;
+      lastCodingTypedKey = '';
     } else if (!silent) {
       player.lyrics = null;
     }
   } catch {}
   player.lyricsLoading = false;
-  if (ui.playerOpen) render();
+  if (ui.playerOpen) {
+    render();
+    if (player.lyrics?.synced) {
+      requestAnimationFrame(() => updateKaraokeDom(Math.max(0, player.posMs + getTrackLyricOffsetMs())));
+    }
+  }
 }
 
 function cycleLyricsVersion() {
@@ -1347,12 +1661,18 @@ function animationLoop() {
     player.lastTick = now;
 
     if (isDirectAudio(player.track)) {
-      player.posMs = (localAudio.currentTime || 0) * 1000;
+      const cSec = localAudio.currentTime || 0;
+      if (cSec > 0.1 || player.posMs < 2000) player.posMs = cSec * 1000;
       player.durMs = (localAudio.duration || player.track.durationSec || 0) * 1000;
     } else if (ytReady && ytPlayer?.getCurrentTime) {
-      player.posMs = (ytPlayer.getCurrentTime() || 0) * 1000;
+      const cSec = ytPlayer.getCurrentTime() || 0;
+      if (cSec > 0.1 || player.posMs < 2000) player.posMs = cSec * 1000;
       const d = ytPlayer.getDuration?.() || 0;
       if (d > 0) player.durMs = d * 1000;
+    }
+    if (player.posMs > 200) {
+      lastGoodTrackId = player.track.id;
+      lastGoodPosMs = player.posMs;
     }
 
     // Khi luồng phát báo thời lượng thật khác >= 3s so với lúc mới tìm lời (vd: bản MV có intro hoặc durationSec=0), tự tải lại đúng bản lời khớp nhịp!
@@ -1419,7 +1739,8 @@ function updateKaraokeDom(posMs) {
   if (stage.dataset.mode === 'coding') {
     const doc = getCodingLyricsDoc(player.track, lines);
     const nodes = stage.querySelectorAll('.code-line[data-idx]');
-    if (active !== player.activeLine) {
+    const domNeedsInit = active >= 0 && !stage.querySelector('.code-line.active');
+    if (active !== player.activeLine || domNeedsInit) {
       const prev = player.activeLine;
       player.activeLine = active;
       lastCodingTypedKey = '';
@@ -1460,7 +1781,8 @@ function updateKaraokeDom(posMs) {
     return;
   }
 
-  if (active !== player.activeLine) {
+  const domNeedsInit = active >= 0 && !stage.querySelector('.lyric-line.active');
+  if (active !== player.activeLine || domNeedsInit) {
     player.activeLine = active;
     const nodes = stage.querySelectorAll('.lyric-line');
     nodes.forEach((el, idx) => {
@@ -3495,6 +3817,15 @@ function bindEvents(disSet) {
   document.getElementById('set-pos-l')?.addEventListener('click', () => { library.profile.landscapeLyricsOnLeft = true; saveLibrary(true); render(); });
   document.getElementById('set-lyr-classic')?.addEventListener('click', () => { library.profile.lyricsStyle = 'CLASSIC'; saveLibrary(true); render(); });
   document.getElementById('set-lyr-coding')?.addEventListener('click', () => { library.profile.lyricsStyle = 'CODING'; saveLibrary(true); render(); });
+  document.querySelectorAll('[data-cf]').forEach((b) => {
+    b.onclick = () => {
+      const sec = Math.max(0, Math.min(12, Number(b.dataset.cf || 0)));
+      library.profile.crossfadeSec = sec;
+      library.profile.smoothEndFade = sec > 0;
+      saveLibrary(true);
+      render();
+    };
+  });
   document.getElementById('btn-check-upd')?.addEventListener('click', () => checkWindowsUpdate(true));
   document.getElementById('btn-install-upd')?.addEventListener('click', runWindowsUpdateInstall);
   document.getElementById('btn-toggle-genres')?.addEventListener('click', () => { ui.genrePickerOpen = !ui.genrePickerOpen; render(); });

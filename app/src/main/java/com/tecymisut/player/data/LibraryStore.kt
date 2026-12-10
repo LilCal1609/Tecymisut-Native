@@ -236,8 +236,16 @@ class LibraryStore(private val context: Context) {
 
     fun updateSmoothEndFade(enabled: Boolean) {
         val cur = _state.value
-        if (cur.profile.smoothEndFade == enabled) return
-        commit(cur.copy(profile = cur.profile.copy(smoothEndFade = enabled)))
+        val nextSec = if (enabled) cur.profile.crossfadeSec.takeIf { it > 0 } ?: 5 else 0
+        if (cur.profile.smoothEndFade == enabled && cur.profile.crossfadeSec == nextSec) return
+        commit(cur.copy(profile = cur.profile.copy(smoothEndFade = enabled, crossfadeSec = nextSec)))
+    }
+
+    fun updateCrossfadeSec(seconds: Int) {
+        val clamped = seconds.coerceIn(0, 12)
+        val cur = _state.value
+        if (cur.profile.crossfadeSec == clamped && cur.profile.smoothEndFade == (clamped > 0)) return
+        commit(cur.copy(profile = cur.profile.copy(crossfadeSec = clamped, smoothEndFade = clamped > 0)))
     }
 
     fun updateProfileCardColor(colorHex: Long) {
@@ -1115,6 +1123,7 @@ class LibraryStore(private val context: Context) {
                     landscapeLyricsOnLeft = lp.landscapeLyricsOnLeft,
                     lyricsStyle = lp.lyricsStyle,
                     smoothEndFade = lp.smoothEndFade,
+                    crossfadeSec = lp.crossfadeSec,
                     profileCardColorHex = mergedCardColor,
                     avatarFrame = mergedFrame,
                     nameEffect = mergedNameEffect,
@@ -1271,6 +1280,7 @@ class LibraryStore(private val context: Context) {
                 .put("landscapeLyricsOnLeft", snapshot.profile.landscapeLyricsOnLeft)
                 .put("lyricsStyle", snapshot.profile.lyricsStyle.name)
                 .put("smoothEndFade", snapshot.profile.smoothEndFade)
+                .put("crossfadeSec", snapshot.profile.crossfadeSec)
                 .put("profileCardColorHex", snapshot.profile.profileCardColorHex)
                 .put("avatarFrame", snapshot.profile.avatarFrame.name)
                 .put("nameEffect", snapshot.profile.nameEffect.name)
@@ -1366,6 +1376,11 @@ class LibraryStore(private val context: Context) {
                     landscapeLyricsOnLeft = profObj.optBoolean("landscapeLyricsOnLeft", false),
                     lyricsStyle = lyricsStyle,
                     smoothEndFade = profObj.optBoolean("smoothEndFade", true),
+                    crossfadeSec = if (profObj.has("crossfadeSec")) {
+                        profObj.optInt("crossfadeSec", 5).coerceIn(0, 12)
+                    } else {
+                        if (profObj.optBoolean("smoothEndFade", true)) 5 else 0
+                    },
                     profileCardColorHex = profObj.optLong("profileCardColorHex", 0xFF142E27),
                     avatarFrame = avatarFrame,
                     nameEffect = nameEffect,

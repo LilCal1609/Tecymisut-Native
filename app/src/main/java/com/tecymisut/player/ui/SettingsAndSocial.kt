@@ -289,6 +289,7 @@ fun SettingsScreen(
     onChangeLandscapeLyricsOnLeft: (Boolean) -> Unit,
     onChangeLyricsStyle: (LyricsStyle) -> Unit,
     onToggleSmoothEndFade: (Boolean) -> Unit,
+    onChangeCrossfadeSec: (Int) -> Unit = {},
     onOpenLinkPlatform: (MusicPlatform) -> Unit,
     onOpenAudioLab: () -> Unit,
     onRestoreDisliked: (Track) -> Unit,
@@ -631,20 +632,38 @@ fun SettingsScreen(
 
                         SettingsInnerDivider()
 
-                        // Chuyển bài mượt
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onToggleSmoothEndFade(!profile.smoothEndFade) }
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        // Chuyển bài siêu mượt (Crossfade chồng âm kiểu Mochy)
+                        val cfOptions = listOf(0, 3, 5, 8, 12)
+                        val cfLabels = listOf(tr("Tắt", "Off"), "3s", "5s", "8s", "12s")
+                        val cfIdx = cfOptions.indexOf(profile.crossfadeSec).let { if (it >= 0) it else if (profile.crossfadeSec > 0) 2 else 0 }
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(tr("Chuyển bài mượt", "Smooth track fade"), color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                                Text(tr("Tự nhỏ dần 5 giây cuối bài", "Fade out smoothly in the last 5s"), color = OledColors.TextSecondary, fontSize = 11.5.sp)
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text(tr("Crossfade chuyển bài mượt", "Crossfade transition"), color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                Text(
+                                    text = if (profile.crossfadeSec > 0) "${profile.crossfadeSec}s" else tr("Tắt", "Off"),
+                                    color = if (profile.crossfadeSec > 0) OledColors.Accent else OledColors.TextSecondary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
                             }
-                            Spacer(Modifier.width(10.dp))
-                            Switch(checked = profile.smoothEndFade, onCheckedChange = onToggleSmoothEndFade, colors = switchColors)
+                            Text(
+                                text = tr("Bài sắp hết mờ dần và lồng thẳng vào âm thanh bài tiếp theo không ngắt quãng", "Smoothly fade out the current song while blending in the next track"),
+                                color = OledColors.TextSecondary,
+                                fontSize = 11.5.sp,
+                            )
+                            SettingsSegmentBar(
+                                labels = cfLabels,
+                                selectedIndex = cfIdx,
+                                activeColor = activePillBg,
+                                onSelect = { sel ->
+                                    val sec = cfOptions[sel]
+                                    onChangeCrossfadeSec(sec)
+                                    onToggleSmoothEndFade(sec > 0)
+                                },
+                            )
                         }
 
                         SettingsInnerDivider()

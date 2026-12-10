@@ -2162,7 +2162,7 @@ private fun SyncedLyricsPanel(
     val supportsHardwareBlur = !lowSpec && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val appleEase = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
 
-    LaunchedEffect(activeIdx) {
+    LaunchedEffect(activeIdx, data.lines) {
         if (activeIdx < 0) return@LaunchedEffect
         val visible = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == activeIdx }
         if (visible != null) {
@@ -2445,7 +2445,7 @@ private fun CodingLyricsPanel(
         listState.scrollToItem(0)
     }
     val ideEase = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
-    LaunchedEffect(activeIdx) {
+    LaunchedEffect(activeIdx, doc.rows) {
         if (activeIdx < 0) return@LaunchedEffect
         val itemIdx = activeIdx + 1 // +1 vì item 0 là dòng header `async function ...`
         val visible = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == itemIdx }

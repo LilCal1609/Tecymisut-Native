@@ -301,18 +301,42 @@ export async function fetchSmartLyrics(track, overrideDurationSec = 0) {
   }
 
   const best = pickBestCandidate(pooled, q.title, q.artist, durSec, q.allArtists);
-  let resolved = best;
-  if (!resolved || !resolved.synced) {
+  let resolved = (best && best.synced && isUsableSyncedLrc(best.lines, durSec)) ? best : null;
+  if (!resolved) {
     const curated = lookupCuratedNewWaveLyrics(track, durSec);
     if (curated) {
       resolved = curated;
     } else {
       const fromYt = await fetchYouTubeCommentLyrics(track, durSec);
-      if (fromYt) resolved = fromYt;
+      if (fromYt) {
+        resolved = fromYt;
+      } else if (best?.lines?.length) {
+        // Nếu LRCLIB chỉ có plainLyrics hoặc LRC lỗi toàn mốc [00:00], tự canh nhịp để lời luôn chạy mượt thay vì đứng im
+        const rawText = best.lines.map((l) => l.text).join('\n');
+        resolved = buildTimedLyricsFromRawText(rawText, durSec || track.durationSec || 0) || best;
+      }
     }
   }
   if (resolved) lyricsCache.set(cacheKey, resolved);
   return resolved;
+}
+
+export function isUsableSyncedLrc(lines, durationSec = 0) {
+  if (!Array.isArray(lines) || lines.length < 3) return false;
+  const valid = lines.filter((l) => Number(l?.timeMs) >= 0);
+  if (valid.length < 3) return false;
+  const distinctBuckets = new Set(valid.map((l) => Math.floor(l.timeMs / 500))).size;
+  if (distinctBuckets < 3) return false;
+  const firstMs = valid[0].timeMs;
+  const lastMs = valid[valid.length - 1].timeMs;
+  const spanMs = lastMs - firstMs;
+  if (spanMs < 8000) return false;
+  if (durationSec >= 45) {
+    const durMs = durationSec * 1000;
+    if (firstMs > durMs - 5000) return false;
+    if (spanMs < durMs * 0.14) return false;
+  }
+  return true;
 }
 
 // ---- Kho lời New Wave tuyển chọn + Trích xuất & canh nhịp tự động từ bình luận/mô tả YouTube ----
