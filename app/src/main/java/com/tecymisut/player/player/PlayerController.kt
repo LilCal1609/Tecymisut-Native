@@ -1103,7 +1103,7 @@ class PlayerController(
         val disliked = libraryStore.state.value.dislikedIds
         val eligible = st.queue.indices.filter { st.queue[it].id !in disliked }
         if (eligible.isEmpty()) return null
-        val nextIdx = if (st.shuffle && eligible.size > 1) {
+        val nextIdx: Int = (if (st.shuffle && eligible.size > 1) {
             plannedNextIndex?.takeIf { it in eligible && it != st.currentIndex }
                 ?: peekShuffleIndices(
                     queueIds = st.queue.map { it.id },
@@ -1122,7 +1122,7 @@ class PlayerController(
                 remaining.firstOrNull { InnerTubeClient.isVietnameseTrack(st.queue[it].title, st.queue[it].artist) }
                     ?: remaining.firstOrNull()
             } else remaining.firstOrNull()
-        } ?: return null
+        }) ?: return null
         val track = st.queue.getOrNull(nextIdx) ?: return null
         if (track.id == cur.id) return null
         return nextIdx to track
