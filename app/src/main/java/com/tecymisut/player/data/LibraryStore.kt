@@ -1786,7 +1786,7 @@ class LibraryStore(private val context: Context) {
             }
 
             val dayMs = 86_400_000L
-            data class Scored(val track: Track, val playCount: Int, val totalSec: Int, val lastMs: Long, val score: Double)
+            class Scored(val track: Track, val playCount: Int, val totalSec: Int, val lastMs: Long, val score: Double)
             val ranked = byId.values.map { acc ->
                 val ageMs = (nowMs - acc.lastMs).coerceAtLeast(0L)
                 val recencyMult = when {
