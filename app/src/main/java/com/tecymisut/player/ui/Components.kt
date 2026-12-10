@@ -2139,7 +2139,7 @@ private fun SyncedLyricsPanel(
         CodingLyricsPanel(
             trackTitle = trackTitle,
             trackArtist = trackArtist,
-            trackId = lyricsState.trackId,
+            trackId = lyricsState.trackId.orEmpty(),
             data = data,
             versionIndex = lyricsState.versionIndex,
             adjustedPosMs = adjustedPosMs,
