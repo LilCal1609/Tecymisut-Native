@@ -4,6 +4,7 @@ import com.tecymisut.player.data.LibrarySnapshot
 import com.tecymisut.player.data.LibraryStore
 import com.tecymisut.player.data.SocialClient
 import com.tecymisut.player.model.AppLanguage
+import com.tecymisut.player.model.AutoMixEntry
 import com.tecymisut.player.model.AvatarFrame
 import com.tecymisut.player.model.CosmeticCombo
 import com.tecymisut.player.model.NameEffect
@@ -16,6 +17,7 @@ import com.tecymisut.player.model.AppChangelog
 import com.tecymisut.player.model.ProfileTitle
 import com.tecymisut.player.model.PublicProfileShowcase
 import com.tecymisut.player.model.QuestEngine
+import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.UserProfile
 import com.tecymisut.player.ui.TecyGlyph
 import com.tecymisut.player.ui.hasAaaBadge
@@ -346,5 +348,28 @@ class ProfileCosmeticsTest {
         val h2 = com.tecymisut.player.ui.AdminAccess.hashEmail("  test@example.com  ")
         assertEquals(64, h1.length)
         assertEquals(h1, h2)
+    }
+
+    @Test
+    fun radioMixBuilderGeneratesDistinctArtistCardsAndTop50Mix() {
+        val tracks = listOf(
+            Track("t1", "Bài 1", "Dangrangto, MIN", 200, "https://img/1.jpg"),
+            Track("t2", "Bài 2", "Dangrangto", 210, "https://img/2.jpg"),
+            Track("t3", "Bài 3", "buitruonglinh", 190, "https://img/3.jpg"),
+            Track("t4", "Bài 4", "Obito ft. MCK", 220, "https://img/4.jpg"),
+            Track("t5", "Bài 5", "Wren Evans", 180, "https://img/5.jpg"),
+        )
+        val topMix = tracks.mapIndexed { i, t -> AutoMixEntry(t, rank = i + 1, playCount = 10 - i, totalListenSec = 1000, score = 100.0 - i) }
+        val mixes = com.tecymisut.player.data.LibraryStore.buildRadioMixes(tracks, topMix, limit = 5)
+        assertEquals(5, mixes.size)
+        assertEquals("Top 50", mixes[0].title)
+        assertEquals("MIX", mixes[0].badge)
+        assertEquals("Dangrangto", mixes[1].title)
+        assertEquals("RADIO", mixes[1].badge)
+        assertTrue(mixes[1].subtitle.contains("Dangrangto"))
+        assertTrue(mixes[1].tracks.size >= 4)
+        assertNotNull(mixes[1].centerThumb)
+        assertNotNull(mixes[1].leftThumb)
+        assertNotNull(mixes[1].rightThumb)
     }
 }

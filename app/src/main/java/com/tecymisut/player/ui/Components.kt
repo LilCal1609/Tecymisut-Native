@@ -2272,6 +2272,192 @@ private fun SyncedLyricsPanel(
     }
 }
 
+/**
+ * Bìa Album / Radio kiểu Spotify Editorial: nền pastel đặc, logo sóng nhỏ góc trái trên,
+ * nhãn RADIO/MIX góc phải trên, 3 chân dung tròn lồng nhau (ảnh giữa có viền cắt cùng màu nền)
+ * và tên nghệ sĩ/album chữ đen đậm sát đáy trái.
+ */
+@Composable
+fun SpotifyRadioCover(
+    title: String,
+    badge: String,
+    pastelColor: Color,
+    centerThumb: String?,
+    leftThumb: String?,
+    rightThumb: String?,
+    size: Dp = 156.dp,
+    cornerRadius: Dp = 8.dp,
+    modifier: Modifier = Modifier,
+) {
+    val ctx = LocalContext.current
+    val ink = Color(0xFF0D0D0F)
+    val showLabels = size >= 96.dp
+    val sideSize = size * if (showLabels) 0.44f else 0.50f
+    val centerSize = size * if (showLabels) 0.56f else 0.64f
+    val sideShift = size * 0.34f
+    val portraitOffsetY = if (showLabels) -size * 0.03f else 0.dp
+
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(pastelColor),
+    ) {
+        // 3 chân dung tròn lồng nhau ở giữa (trái & phải tràn nhẹ ra mép, giữa đè lên với viền cắt cùng màu pastel)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .offset(y = portraitOffsetY),
+            contentAlignment = Alignment.Center,
+        ) {
+            // Trái
+            Box(
+                modifier = Modifier
+                    .offset(x = -sideShift)
+                    .size(sideSize)
+                    .clip(CircleShape)
+                    .background(ink.copy(alpha = 0.20f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (!leftThumb.isNullOrBlank()) {
+                    AsyncImage(
+                        model = remember(leftThumb) { ImageRequest.Builder(ctx).data(leftThumb).crossfade(120).build() },
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+            // Phải
+            Box(
+                modifier = Modifier
+                    .offset(x = sideShift)
+                    .size(sideSize)
+                    .clip(CircleShape)
+                    .background(ink.copy(alpha = 0.20f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (!rightThumb.isNullOrBlank()) {
+                    AsyncImage(
+                        model = remember(rightThumb) { ImageRequest.Builder(ctx).data(rightThumb).crossfade(120).build() },
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+            // Giữa (nổi trên cùng + viền cắt cùng màu pastel tạo rãnh sạch giống hệt Spotify)
+            Box(
+                modifier = Modifier
+                    .size(centerSize)
+                    .clip(CircleShape)
+                    .background(pastelColor)
+                    .padding(3.dp)
+                    .clip(CircleShape)
+                    .background(ink.copy(alpha = 0.28f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (!centerThumb.isNullOrBlank()) {
+                    AsyncImage(
+                        model = remember(centerThumb) { ImageRequest.Builder(ctx).data(centerThumb).crossfade(120).build() },
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(centerSize * 0.36f))
+                }
+            }
+        }
+
+        if (showLabels) {
+            // Hàng trên cùng: Icon sóng nhỏ góc trái + nhãn RADIO / MIX góc phải
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Canvas(modifier = Modifier.size(16.dp)) {
+                    drawCircle(color = ink, radius = this.size.minDimension / 2f)
+                    val w = this.size.width
+                    val h = this.size.height
+                    drawLine(color = pastelColor, start = androidx.compose.ui.geometry.Offset(w * 0.24f, h * 0.36f), end = androidx.compose.ui.geometry.Offset(w * 0.76f, h * 0.32f), strokeWidth = w * 0.11f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                    drawLine(color = pastelColor, start = androidx.compose.ui.geometry.Offset(w * 0.28f, h * 0.54f), end = androidx.compose.ui.geometry.Offset(w * 0.72f, h * 0.50f), strokeWidth = w * 0.095f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                    drawLine(color = pastelColor, start = androidx.compose.ui.geometry.Offset(w * 0.33f, h * 0.70f), end = androidx.compose.ui.geometry.Offset(w * 0.67f, h * 0.67f), strokeWidth = w * 0.085f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                }
+                Text(
+                    text = badge.uppercase(),
+                    color = ink,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 1.1.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+
+            // Đáy trái: Tên nghệ sĩ / tuyển tập chữ đen đậm sắc nét
+            Text(
+                text = title,
+                color = ink,
+                fontSize = if (title.length > 13) 15.5.sp else 18.5.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = (-0.5).sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+            )
+        }
+    }
+}
+
+@Composable
+fun SpotifyRadioCard(
+    title: String,
+    badge: String,
+    subtitle: String,
+    pastelColor: Color,
+    centerThumb: String?,
+    leftThumb: String?,
+    rightThumb: String?,
+    cardWidth: Dp = 156.dp,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .width(cardWidth)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick),
+    ) {
+        SpotifyRadioCover(
+            title = title,
+            badge = badge,
+            pastelColor = pastelColor,
+            centerThumb = centerThumb,
+            leftThumb = leftThumb,
+            rightThumb = rightThumb,
+            size = cardWidth,
+            cornerRadius = 8.dp,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = subtitle,
+            color = OledColors.TextSecondary,
+            fontSize = 12.5.sp,
+            lineHeight = 16.5.sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
 /** Lướt sáng ngang liên tục từng ký tự (dải chuyển mềm 6 ký tự) thay vì nhảy giật theo từng từ. */
 private fun buildContinuousSweepLine(text: String, progress: Float): AnnotatedString {
     if (text.isEmpty()) return AnnotatedString("")

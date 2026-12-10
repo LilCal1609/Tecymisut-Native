@@ -1630,6 +1630,106 @@ function collectArtists() {
   return [...map.entries()].sort((a, b) => b[1].length - a[1].length);
 }
 
+const SPOTIFY_PASTELS = ['#a9a9fa', '#9cf0df', '#d8a8fa', '#ffc1a1', '#f5e693', '#fcacc8', '#9ccefd'];
+
+function primaryArtistOf(raw) {
+  const s = String(raw || '').split(/[,&×]|\bfeat\.?\b|\bft\.?\b|\bx\b/i)[0]?.trim() || '';
+  return s || String(raw || '').trim() || 'Tecymisut';
+}
+
+function buildRadioMixes(pool, autoTopMix = [], limit = 7) {
+  const seen = new Set();
+  const cleanPool = [];
+  for (const t of pool || []) {
+    if (!t?.id || !t.title || seen.has(t.id)) continue;
+    seen.add(t.id);
+    cleanPool.push(t);
+  }
+  if (!cleanPool.length || limit <= 0) return [];
+
+  const byArtist = new Map();
+  for (const t of cleanPool) {
+    const key = primaryArtistOf(t.artist);
+    if (/^(unknown|trên máy|khác)$/i.test(key)) continue;
+    if (!byArtist.has(key)) byArtist.set(key, []);
+    byArtist.get(key).push(t);
+  }
+  const rankedArtists = [...byArtist.entries()].sort((a, b) => b[1].length - a[1].length);
+  const out = [];
+
+  if (autoTopMix.length >= 3) {
+    const topTracks = autoTopMix.map((e) => e.track).filter(Boolean);
+    const thumbs = [...new Set(topTracks.map((t) => t.thumbUrl).filter(Boolean))];
+    const names = [...new Set(topTracks.map((t) => primaryArtistOf(t.artist)))].slice(0, 5);
+    out.push({
+      id: 'radio_auto_top50',
+      title: 'Top 50',
+      badge: 'MIX',
+      subtitle: names.join(', '),
+      centerThumb: thumbs[0] || '',
+      leftThumb: thumbs[1] || thumbs[0] || '',
+      rightThumb: thumbs[2] || thumbs[0] || '',
+      pastel: SPOTIFY_PASTELS[1],
+      tracks: topTracks,
+    });
+  }
+
+  rankedArtists.forEach(([artist, list], idx) => {
+    if (out.length >= limit) return;
+    const comps = rankedArtists.filter(([n]) => n !== artist);
+    const c1 = comps.length ? comps[idx % comps.length] : null;
+    const c2 = comps.length ? comps[(idx + 1) % comps.length] : null;
+    const compNames = comps.slice(idx % Math.max(1, comps.length)).concat(comps).map(([n]) => n);
+    const subNames = [...new Set([artist, ...compNames])].slice(0, 5);
+    const qIds = new Set(list.map((t) => t.id));
+    const queue = [...list];
+    for (const [, cList] of comps) {
+      for (const t of cList.slice(0, 2)) {
+        if (queue.length >= 25) break;
+        if (!qIds.has(t.id)) { qIds.add(t.id); queue.push(t); }
+      }
+      if (queue.length >= 25) break;
+    }
+    const centerThumb = list.find((t) => t.thumbUrl)?.thumbUrl || '';
+    const leftThumb = c1?.[1]?.find((t) => t.thumbUrl)?.thumbUrl || list[1]?.thumbUrl || centerThumb;
+    const rightThumb = c2?.[1]?.find((t) => t.thumbUrl)?.thumbUrl || list[2]?.thumbUrl || centerThumb;
+    const colorIdx = out.length === 0 ? 0 : (out.length + 1) % SPOTIFY_PASTELS.length;
+    out.push({
+      id: `radio_art_${artist.toLowerCase()}`,
+      title: artist,
+      badge: 'RADIO',
+      subtitle: subNames.join(', '),
+      centerThumb,
+      leftThumb,
+      rightThumb,
+      pastel: SPOTIFY_PASTELS[colorIdx],
+      tracks: queue,
+    });
+  });
+  return out;
+}
+
+const SP_BRAND_SVG = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#0d0d0f"/><path d="M6.5 9.2c3.5-1 7.6-.8 10.8.7M7.4 12.6c2.9-.8 6.4-.6 9 .6M8.3 15.8c2.2-.5 4.8-.4 7 .5" fill="none" stroke="var(--sp-bg)" stroke-width="1.9" stroke-linecap="round"/></svg>`;
+
+function renderSpotifyPosterHtml({ title, badge = 'RADIO', pastel, centerThumb, leftThumb, rightThumb }) {
+  const imgTag = (u) => (u ? `<img src="${esc(u)}" alt="" loading="lazy"/>` : '');
+  const longCls = String(title || '').length > 13 ? ' long' : '';
+  return `
+    <div class="sp-poster" style="--sp-bg:${pastel}">
+      <div class="sp-circles">
+        <div class="sp-circle left">${imgTag(leftThumb)}</div>
+        <div class="sp-circle right">${imgTag(rightThumb)}</div>
+        <div class="sp-circle center">${imgTag(centerThumb)}</div>
+      </div>
+      <div class="sp-top">
+        <span class="sp-brand">${SP_BRAND_SVG}</span>
+        <span class="sp-badge">${esc(badge)}</span>
+      </div>
+      <div class="sp-title${longCls}">${esc(title)}</div>
+      <div class="art-play">${ico('play', 24)}</div>
+    </div>`;
+}
+
 // ---- Xuất Video Full HD 1080p 60fps & Ảnh PNG Đĩa nhạc + Lyrics (Cắt đoạn 3–30s + Xem trước trực tiếp!) ----
 let exportRecorder = null;
 let exportChunks = [];
@@ -2360,6 +2460,8 @@ function render() {
   if (ui.tab === 'home') {
     const hero = player.track || homePool[0] || fullHistory[0];
     const top50Cover = autoTopMix[0]?.track?.thumbUrl || '';
+    const radioMixes = buildRadioMixes([...autoTopMix.map((e) => e.track), ...fullHistory, ...(library.liked || []), ...homePool], autoTopMix, 7);
+    ui.lastRadioMixes = radioMixes;
     const homeHeaderHtml = isClassicUi ? `
       <div class="hero" id="hero-card">
         ${hero?.thumbUrl ? `<img class="bg" src="${esc(hero.thumbUrl)}" alt="" />` : ''}
@@ -2446,6 +2548,16 @@ function render() {
             </div>`).join('')}
         </div>` : ''}
 
+      ${radioMixes.length ? `
+        <div class="sec-title"><span style="font-size:19px;font-weight:800;letter-spacing:-0.02em">Radio phổ biến</span></div>
+        <div class="h-scroll sp-radio-row">
+          ${radioMixes.map((m, i) => `
+            <div class="sp-radio-card" data-radio="${i}">
+              ${renderSpotifyPosterHtml(m)}
+              <div class="sp-sub">${esc(m.subtitle)}</div>
+            </div>`).join('')}
+        </div>` : ''}
+
       ${ui.homeLoading && !ui.homeSections.length ? `<div class="track-sub" style="padding:24px 0">Đang tải đề xuất...</div>` : ''}
       ${ui.homeSections.map((sec, sIdx) => {
         const list = sec.tracks.filter((t) => !disSet.has(t.id));
@@ -2511,11 +2623,15 @@ function render() {
           <div class="track-grid">${list.map((t, i) => trackRowHtml(t, likedSet.has(t.id), 'artist', i)).join('')}</div>`;
       } else {
         bodyHtml = artists.length
-          ? `<div class="mood-grid">${artists.map(([name, tracks]) => `
-              <div class="card" style="cursor:pointer;padding:13px 15px" data-artist="${esc(name)}">
-                <div style="font-weight:600" class="trunc">${esc(name)}</div>
-                <div class="track-sub">${tracks.length} bài hát</div>
-              </div>`).join('')}</div>`
+          ? `<div class="sp-radio-grid">${artists.map(([name, tracks], idx) => {
+              const thumbs = [...new Set(tracks.map((t) => t.thumbUrl).filter(Boolean))];
+              const pastel = SPOTIFY_PASTELS[idx % SPOTIFY_PASTELS.length];
+              return `
+                <div class="sp-radio-card grid" data-artist="${esc(name)}">
+                  ${renderSpotifyPosterHtml({ title: name, badge: 'RADIO', pastel, centerThumb: thumbs[0] || '', leftThumb: thumbs[1] || thumbs[0] || '', rightThumb: thumbs[2] || thumbs[0] || '' })}
+                  <div class="sp-sub">${tracks.length} bài hát</div>
+                </div>`;
+            }).join('')}</div>`
           : `<div class="track-sub" style="padding:18px 0">Nghe hoặc thích bài hát để gom theo nghệ sĩ.</div>`;
       }
     } else if (ui.libFilter === 'playlists') {
@@ -2537,11 +2653,16 @@ function render() {
             <span class="track-sub">${library.playlists.length} danh sách phát</span>
             <button class="pill-btn primary sm" id="pl-new">${ico('plus', 15)}<span>Tạo danh sách mới</span></button>
           </div>
-          ${library.playlists.length ? `<div class="mood-grid">${library.playlists.map((p) => `
-            <div class="card" style="cursor:pointer;padding:13px 15px" data-pl="${esc(p.id)}">
-              <div style="font-weight:600" class="trunc">${esc(p.name)}</div>
-              <div class="track-sub">${p.tracks.length} bài hát</div>
-            </div>`).join('')}</div>` : '<div class="track-sub" style="padding:12px 0">Chưa có danh sách phát nào.</div>'}`;
+          ${library.playlists.length ? `<div class="sp-radio-grid">${library.playlists.map((p, idx) => {
+            const thumbs = [...new Set((p.tracks || []).map((t) => t.thumbUrl).filter(Boolean))];
+            const pastel = SPOTIFY_PASTELS[idx % SPOTIFY_PASTELS.length];
+            const artNames = [...new Set((p.tracks || []).map((t) => primaryArtistOf(t.artist)))].slice(0, 4).join(', ');
+            return `
+              <div class="sp-radio-card grid" data-pl="${esc(p.id)}">
+                ${renderSpotifyPosterHtml({ title: p.name, badge: 'MIX', pastel, centerThumb: thumbs[0] || '', leftThumb: thumbs[1] || thumbs[0] || '', rightThumb: thumbs[2] || thumbs[0] || '' })}
+                <div class="sp-sub">${artNames ? `${esc(artNames)} · ` : ''}${p.tracks.length} bài hát</div>
+              </div>`;
+          }).join('')}</div>` : '<div class="track-sub" style="padding:12px 0">Chưa có danh sách phát nào.</div>'}`;
       }
     } else if (ui.libFilter === 'auto50') {
       bodyHtml = autoTopMix.length ? `
@@ -3115,6 +3236,14 @@ function bindEvents(disSet) {
       const hist = buildFullHistory(library);
       const t = hist[Number(el.dataset.rec)];
       if (t) playTrack(t, hist, '', { locked: true });
+    };
+  });
+  document.querySelectorAll('[data-radio]').forEach((el) => {
+    el.onclick = () => {
+      const mix = (ui.lastRadioMixes || [])[Number(el.dataset.radio)];
+      if (!mix) return;
+      if (mix.id === 'radio_auto_top50') { ui.tab = 'library'; ui.libFilter = 'auto50'; render(); return; }
+      if (mix.tracks?.length) playTrack(mix.tracks[0], mix.tracks, '', { locked: true });
     };
   });
   document.getElementById('home-open-history')?.addEventListener('click', () => { ui.tab = 'library'; ui.libFilter = 'recent'; render(); });

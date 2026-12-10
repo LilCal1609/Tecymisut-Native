@@ -1319,3 +1319,63 @@ body.classic .mood-tile {
   background: linear-gradient(135deg, color-mix(in srgb, var(--mc, #28344b) 75%, #111319), #111319);
 }
 body.classic .mood-bar { display: none; }
+
+/* ---- Spotify Editorial Radio / Album Cover (3 Overlapping Circles on Solid Pastel) ---- */
+.sp-radio-row { gap: 14px; padding-bottom: 8px; }
+.sp-radio-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  gap: 16px 14px;
+}
+.sp-radio-card {
+  width: 168px; flex: 0 0 168px; cursor: pointer;
+}
+.sp-radio-card.grid { width: 100%; flex: none; }
+.sp-poster {
+  position: relative; width: 100%; aspect-ratio: 1 / 1;
+  border-radius: 8px; overflow: hidden;
+  background: var(--sp-bg, #a9a9fa);
+  transition: transform 0.16s var(--ease), filter 0.16s ease;
+}
+.sp-radio-card:hover .sp-poster { filter: brightness(1.03); }
+.sp-circles {
+  position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  transform: translateY(-3%);
+}
+.sp-circle {
+  position: absolute; border-radius: 50%; overflow: hidden;
+  background: rgba(13, 13, 15, 0.22);
+}
+.sp-circle img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.sp-circle.left { width: 44%; height: 44%; left: -12%; z-index: 1; }
+.sp-circle.right { width: 44%; height: 44%; right: -12%; z-index: 1; }
+.sp-circle.center {
+  width: 56%; height: 56%; z-index: 2;
+  box-shadow: 0 0 0 3px var(--sp-bg, #a9a9fa);
+}
+.sp-top {
+  position: absolute; top: 9px; left: 10px; right: 10px; z-index: 3;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.sp-brand { display: inline-flex; align-items: center; }
+.sp-badge {
+  color: #0d0d0f; font-size: 10px; font-weight: 900; letter-spacing: 0.12em;
+  text-transform: uppercase; line-height: 1;
+}
+.sp-title {
+  position: absolute; left: 10px; right: 10px; bottom: 8px; z-index: 3;
+  color: #0d0d0f; font-size: 19px; font-weight: 900; letter-spacing: -0.03em; line-height: 1.1;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.sp-title.long { font-size: 15.5px; }
+.sp-poster .art-play {
+  position: absolute; inset: 0; z-index: 4; display: grid; place-items: center;
+  background: rgba(9, 9, 11, 0.35); color: #fff; opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.sp-radio-card:hover .sp-poster .art-play { opacity: 1; }
+.sp-sub {
+  margin-top: 8px; font-size: 12.5px; line-height: 1.35; color: var(--muted);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}

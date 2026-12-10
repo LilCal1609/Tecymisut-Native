@@ -165,6 +165,7 @@ import com.tecymisut.player.model.ProfileCosmetics
 import com.tecymisut.player.model.ProfileTitle
 import com.tecymisut.player.model.PublicProfileShowcase
 import com.tecymisut.player.model.RecapPeriod
+import com.tecymisut.player.model.SPOTIFY_RADIO_PASTELS
 import com.tecymisut.player.model.SearchScope
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.TrackSource
@@ -1830,6 +1831,13 @@ private fun HomeScreen(
     val heroIsCurrent = playback.currentTrack != null
     val linkedTracks = remember(linkedCollections) { linkedCollections.flatMap { it.tracks }.distinctBy { it.id }.take(16) }
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val radioMixes = remember(recent, likedTracks, autoTopMix, sections) {
+        LibraryStore.buildRadioMixes(
+            pool = autoTopMix.map { it.track } + recent + likedTracks + sections.flatMap { it.tracks },
+            autoTopMix = autoTopMix,
+            limit = 7,
+        )
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -2138,6 +2146,47 @@ private fun HomeScreen(
                     }
                 }
                 Spacer(Modifier.height(6.dp))
+            }
+        }
+
+        // Hàng Radio phổ biến / Mix kiểu Spotify (nền pastel + 3 chân dung tròn lồng nhau)
+        if (radioMixes.isNotEmpty()) {
+            item(key = "spotify_radio_head") {
+                Text(
+                    text = tr("Radio phổ biến", "Popular Radio"),
+                    color = OledColors.TextPrimary,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.4).sp,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 10.dp),
+                )
+            }
+            item(key = "spotify_radio_row") {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(radioMixes, key = { it.id }) { mix ->
+                        SpotifyRadioCard(
+                            title = mix.title,
+                            badge = mix.badge,
+                            subtitle = mix.subtitle,
+                            pastelColor = Color(mix.pastelHex),
+                            centerThumb = mix.centerThumb,
+                            leftThumb = mix.leftThumb,
+                            rightThumb = mix.rightThumb,
+                            cardWidth = if (LocalCompactPhone.current) 144.dp else 158.dp,
+                            onClick = {
+                                if (mix.id == "radio_auto_top50") {
+                                    onOpenAutoTopMix()
+                                } else if (mix.tracks.isNotEmpty()) {
+                                    onPlay(mix.tracks.first(), mix.tracks, QueueOrigin.PLAYLIST)
+                                }
+                            },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
             }
         }
 
@@ -3090,28 +3139,31 @@ private fun LibraryScreen(
                             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottomInset),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            items(library.playlists, key = { "pl:${it.id}" }) { pl ->
+                            itemsIndexed(library.playlists, key = { _, pl -> "pl:${pl.id}" }) { idx, pl ->
+                                val thumbs = pl.tracks.mapNotNull { it.highResThumb(200) }.distinct()
+                                val pastel = Color(SPOTIFY_RADIO_PASTELS[idx % SPOTIFY_RADIO_PASTELS.size])
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .glassSurface(cornerRadius = 16.dp)
+                                        .glassSurface(cornerRadius = 14.dp)
                                         .clickable { selectedPlaylistId = pl.id }
-                                        .padding(12.dp),
+                                        .padding(10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(48.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(OledColors.Accent.copy(alpha = 0.18f)),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(Icons.Rounded.QueueMusic, contentDescription = null, tint = OledColors.Accent)
-                                    }
+                                    SpotifyRadioCover(
+                                        title = pl.name,
+                                        badge = "MIX",
+                                        pastelColor = pastel,
+                                        centerThumb = thumbs.getOrNull(0),
+                                        leftThumb = thumbs.getOrNull(1) ?: thumbs.getOrNull(0),
+                                        rightThumb = thumbs.getOrNull(2) ?: thumbs.getOrNull(0),
+                                        size = 58.dp,
+                                        cornerRadius = 8.dp,
+                                    )
                                     Spacer(Modifier.width(12.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(pl.name, color = OledColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text("${pl.tracks.size}/${LibraryStore.MAX_PLAYLIST_TRACKS} bài hát · chạm để xem & bỏ chọn", color = OledColors.TextSecondary, fontSize = 12.sp, maxLines = 1)
+                                        Text("${pl.tracks.size}/${LibraryStore.MAX_PLAYLIST_TRACKS} bài hát", color = OledColors.TextSecondary, fontSize = 12.sp, maxLines = 1)
                                     }
                                     if (pl.tracks.isNotEmpty()) {
                                         IconButton(onClick = { onPlay(pl.tracks.first(), pl.tracks, QueueOrigin.PLAYLIST, pl.name) }) {

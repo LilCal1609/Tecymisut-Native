@@ -1847,6 +1847,96 @@ class LibraryStore(private val context: Context) {
             return out
         }
 
+        /**
+         * Tạo danh sách thẻ Radio / Mix kiểu Spotify (bìa pastel + 3 chân dung tròn lồng nhau)
+         * từ lịch sử nghe, bài yêu thích và feed hiện có — hoàn toàn tức thì không tốn thêm request mạng.
+         */
+        fun buildRadioMixes(
+            pool: List<Track>,
+            autoTopMix: List<com.tecymisut.player.model.AutoMixEntry> = emptyList(),
+            limit: Int = 7,
+        ): List<com.tecymisut.player.model.RadioMixCardData> {
+            val cleanPool = pool.distinctBy { it.id }.filter { it.title.isNotBlank() }
+            if (cleanPool.isEmpty() || limit <= 0) return emptyList()
+
+            fun primaryArtistOf(raw: String): String {
+                val cut = raw.split(Regex("[,&×]|\\bfeat\\.?\\b|\\bft\\.?\\b|\\bx\\b", RegexOption.IGNORE_CASE))
+                    .firstOrNull()?.trim().orEmpty()
+                return cut.ifBlank { raw.trim().ifBlank { "Tecymisut" } }
+            }
+
+            val palette = com.tecymisut.player.model.SPOTIFY_RADIO_PASTELS
+            val result = ArrayList<com.tecymisut.player.model.RadioMixCardData>(limit)
+
+            val byArtist = LinkedHashMap<String, MutableList<Track>>()
+            for (t in cleanPool) {
+                val key = primaryArtistOf(t.artist)
+                if (key.equals("Unknown", true) || key.equals("Trên máy", true)) continue
+                byArtist.getOrPut(key) { mutableListOf() }.add(t)
+            }
+            val rankedArtists = byArtist.entries
+                .sortedWith(compareByDescending<Map.Entry<String, MutableList<Track>>> { it.value.size })
+                .map { it.key to it.value.toList() }
+
+            if (autoTopMix.size >= 3) {
+                val topTracks = autoTopMix.map { it.track }
+                val distinctThumbs = topTracks.mapNotNull { it.highResThumb(260) }.distinct()
+                val topArtistNames = topTracks.map { primaryArtistOf(it.artist) }.distinct().take(5)
+                result.add(
+                    com.tecymisut.player.model.RadioMixCardData(
+                        id = "radio_auto_top50",
+                        title = "Top 50",
+                        badge = "MIX",
+                        subtitle = topArtistNames.joinToString(", "),
+                        centerThumb = distinctThumbs.getOrNull(0),
+                        leftThumb = distinctThumbs.getOrNull(1) ?: distinctThumbs.getOrNull(0),
+                        rightThumb = distinctThumbs.getOrNull(2) ?: distinctThumbs.getOrNull(0),
+                        pastelHex = palette[1],
+                        tracks = topTracks,
+                    )
+                )
+            }
+
+            rankedArtists.forEachIndexed { idx, (artist, artistTracks) ->
+                if (result.size >= limit) return@forEachIndexed
+                val companions = rankedArtists.filter { it.first != artist }
+                val comp1 = companions.getOrNull(idx % companions.size.coerceAtLeast(1))
+                val comp2 = companions.getOrNull((idx + 1) % companions.size.coerceAtLeast(1))
+                val companionNames = companions.drop(idx % companions.size.coerceAtLeast(1)).plus(companions)
+                    .map { it.first }.distinct().take(4)
+                val queue = buildList {
+                    addAll(artistTracks)
+                    for ((_, list) in companions) {
+                        for (t in list.take(2)) {
+                            if (size >= 25) break
+                            if (none { it.id == t.id }) add(t)
+                        }
+                        if (size >= 25) break
+                    }
+                }
+                val centerArt = artistTracks.firstOrNull { !it.thumbUrl.isNullOrBlank() }?.highResThumb(300)
+                val leftArt = comp1?.second?.firstOrNull { !it.thumbUrl.isNullOrBlank() }?.highResThumb(240)
+                    ?: artistTracks.getOrNull(1)?.highResThumb(240) ?: centerArt
+                val rightArt = comp2?.second?.firstOrNull { !it.thumbUrl.isNullOrBlank() }?.highResThumb(240)
+                    ?: artistTracks.getOrNull(2)?.highResThumb(240) ?: centerArt
+                val colorIdx = if (result.isEmpty()) 0 else (result.size + 1) % palette.size
+                result.add(
+                    com.tecymisut.player.model.RadioMixCardData(
+                        id = "radio_art_${artist.lowercase()}",
+                        title = artist,
+                        badge = "RADIO",
+                        subtitle = (listOf(artist) + companionNames).distinct().take(5).joinToString(", "),
+                        centerThumb = centerArt,
+                        leftThumb = leftArt,
+                        rightThumb = rightArt,
+                        pastelHex = palette[colorIdx],
+                        tracks = queue,
+                    )
+                )
+            }
+            return result
+        }
+
         private fun computeListeningPersona(
             totalPlays: Int,
             uniqueTracks: Int,

@@ -1639,6 +1639,29 @@ val GENRE_QUERIES: Map<String, List<String>> = mapOf(
 
 val GENRE_LIST: List<String> = GENRE_QUERIES.keys.toList()
 
+val SPOTIFY_RADIO_PASTELS: List<Long> = listOf(
+    0xFFA9A9FA, // Periwinkle Lavender
+    0xFF9CF0DF, // Mint Aqua
+    0xFFD8A8FA, // Soft Orchid
+    0xFFFFC1A1, // Warm Apricot
+    0xFFF5E693, // Butter Yellow
+    0xFFFCACC8, // Blush Rose
+    0xFF9CCEFD, // Sky Mist
+)
+
+@Immutable
+data class RadioMixCardData(
+    val id: String,
+    val title: String,
+    val badge: String = "RADIO",
+    val subtitle: String,
+    val centerThumb: String?,
+    val leftThumb: String?,
+    val rightThumb: String?,
+    val pastelHex: Long,
+    val tracks: List<Track>,
+)
+
 fun formatDuration(seconds: Int): String {
     val safe = seconds.coerceAtLeast(0)
     val h = safe / 3600
