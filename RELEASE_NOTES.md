@@ -1,3 +1,6 @@
+### Có gì mới ở bản v1.2.44 (Android) · v1.2.41 (Windows/Web)
+- **Khoá cứng danh sách khi phát từ Lịch sử nghe & Nghe nhiều nhất**: Sửa lỗi bấm phát từ *Phát gần đây* / *Nghe nhiều nhất* trên Trang chủ dùng chế độ `AUTO_RADIO` khiến YouTube Autoplay tự chèn các bài lạ không có trong lịch sử vào hàng đợi. Giờ phát từ Lịch sử nghe (cả ở Trang chủ lẫn Thư viện) luôn phát chuẩn 100% các bài trong lịch sử và không bao giờ nhảy bài lạ.
+
 ### Có gì mới ở bản v1.2.43 (Android)
 - **Tối ưu đa màn hình Android — Hồ sơ siêu gọn trên mọi dòng máy**:
   - Thêm bộ chuẩn hoá mật độ & giới hạn `fontScale` trong `Theme.kt` (`ResponsiveUiMetrics`): giữ nguyên 100% độ sắc nét trên màn lớn như Vivo X300 Pro, đồng thời tự kích chế độ gọn và chặn tràn chữ/kéo dài thẻ trên máy màn nhỏ/hẹp (360–390dp) hoặc bật cỡ chữ hệ thống to.

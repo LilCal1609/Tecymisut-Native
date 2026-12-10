@@ -2206,7 +2206,7 @@ private fun HomeScreen(
                             track = track,
                             isActive = track.id == activeTrackId,
                             playCount = playCountOf(track.id),
-                            onClick = { onPlay(track, recent, QueueOrigin.AUTO_RADIO) },
+                            onClick = { onPlay(track, recent, QueueOrigin.PLAYLIST) },
                         )
                     }
                 }
@@ -2342,11 +2342,24 @@ private fun HomeScreen(
             }
         }
 
-        // Nghe nhiều nhất (Top 5)
+        // Nghe nhiều nhất (Top 5 — phát khoá trong danh sách Top nghe nhiều, không nhảy bài lạ ngoài)
         if (topTracks.isNotEmpty()) {
+            val topQueue = if (autoTopMix.isNotEmpty()) {
+                autoTopMix.map { it.track }
+            } else {
+                topTracks.map { s ->
+                    Track(
+                        id = s.trackId,
+                        title = s.title,
+                        artist = s.artist,
+                        thumbUrl = s.thumbUrl,
+                        source = if (s.trackId.startsWith("local:")) TrackSource.LOCAL else TrackSource.YOUTUBE,
+                    )
+                }
+            }
             item(key = "top_head") { SectionHeader(str.mostPlayed) }
             itemsIndexed(topTracks, key = { _, s -> "home_top:${s.trackId}" }) { idx, stat ->
-                val asTrack = Track(
+                val asTrack = topQueue.firstOrNull { it.id == stat.trackId } ?: Track(
                     id = stat.trackId,
                     title = stat.title,
                     artist = stat.artist,
@@ -2356,7 +2369,7 @@ private fun HomeScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onPlay(asTrack, listOf(asTrack), QueueOrigin.AUTO_RADIO) }
+                        .clickable { onPlay(asTrack, topQueue, QueueOrigin.PLAYLIST) }
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

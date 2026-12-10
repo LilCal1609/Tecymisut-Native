@@ -1093,8 +1093,8 @@ function playTrack(track, list = [track], slideDir = '', opts = null) {
   const dis = new Set((library.disliked || []).map((x) => x.id));
   let queue = list.filter((x) => x.id === track.id || !dis.has(x.id));
   const sameQueue = list === player.queue && player.queue.length > 0;
-  // Nếu hàng đợi chỉ có 1 bài (vd bấm từ Nghe nhiều nhất), tự nối thêm bài đề xuất để hết bài tự chuyển tiếp
-  if (queue.length <= 1) queue = buildFallbackQueue(track);
+  // Nếu hàng đợi chỉ có 1 bài ở chế độ tự do (không khoá Playlist/Lịch sử), tự nối thêm bài đề xuất
+  if (queue.length <= 1 && !opts?.locked) queue = buildFallbackQueue(track);
   const prevId = player.track?.id;
   if (!sameQueue) {
     player.shuffleHistory = [];
@@ -2704,7 +2704,7 @@ function render() {
           <div class="brand-logo"><img src="./icon.png" alt="Tecymisut" /></div>
           <div>
             <div style="font-weight:800;font-size:15.5px;letter-spacing:0.04em">TECYMISUT</div>
-            <div style="font-size:11px;color:var(--accent);font-weight:700">v1.2.40 Desktop</div>
+            <div style="font-size:11px;color:var(--accent);font-weight:700">v1.2.41 Desktop</div>
           </div>
         </div>
         ${navItems.map(([k, ic, lb]) => `
@@ -3125,7 +3125,7 @@ function bindEvents(disSet) {
   document.querySelectorAll('[data-top]').forEach((el) => {
     const allTop = buildRecap('all').top.map((s) => ({ id: s.trackId, title: s.title, artist: s.artist, thumbUrl: s.thumbUrl, source: 'YOUTUBE' }));
     const s = allTop[Number(el.dataset.top)];
-    el.onclick = () => s && playTrack(s, allTop);
+    el.onclick = () => s && playTrack(s, allTop, '', { locked: true });
   });
   document.getElementById('play-liked-card')?.addEventListener('click', () => playTrack(library.liked[0], library.liked, '', { locked: true }));
   document.getElementById('open-prof')?.addEventListener('click', (e) => { e.stopPropagation(); ui.tab = 'profile'; render(); });
