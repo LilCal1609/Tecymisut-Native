@@ -223,6 +223,7 @@ class PlaybackService : MediaSessionService() {
             .setLoadControl(fastLoadControl)
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
         exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
             .buildUpon()
@@ -377,7 +378,9 @@ class PlaybackService : MediaSessionService() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         val player = mediaSession?.player
-        if (player == null || (!player.playWhenReady && !player.isPlaying) || player.mediaItemCount == 0) {
+        val keepAlive = NotificationActionBridge.isTransitioningTrack ||
+            (player != null && (player.playWhenReady || player.isPlaying) && player.mediaItemCount > 0)
+        if (!keepAlive) {
             stopSelf()
         }
     }

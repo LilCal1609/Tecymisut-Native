@@ -909,4 +909,105 @@ class InnerTubeParserTest {
         val totalCounts = (cycle1 + cycle2).groupingBy { it }.eachCount()
         assertTrue("Sau 2 vòng mỗi bài phải xuất hiện đúng 2 lần", totalCounts.values.all { it == 2 })
     }
+
+    @Test
+    fun playbackStateRoundTripPreservesTrackQueueAndPosition() {
+        val queue = (0 until 120).map { i ->
+            Track(
+                id = "vid_$i",
+                title = "Bài hát $i",
+                artist = "Nghệ sĩ $i",
+                durationSec = 210,
+                thumbUrl = "https://i.ytimg.com/vi/vid_$i/hqdefault.jpg",
+                source = TrackSource.YOUTUBE,
+            )
+        }
+        val cur = queue[75]
+        val raw = com.tecymisut.player.player.PlayerController.encodePlaybackStateJson(
+            currentTrack = cur,
+            queue = queue,
+            currentIndex = 75,
+            positionMs = 123_456L,
+            durationMs = 210_000L,
+            shuffle = true,
+            repeatMode = com.tecymisut.player.player.RepeatMode.ALL,
+            queueOrigin = com.tecymisut.player.player.QueueOrigin.PLAYLIST,
+            queueLabel = "Top 50 Nghe Nhiều",
+        )
+        val decoded = com.tecymisut.player.player.PlayerController.decodePlaybackStateJson(raw)
+        assertTrue(decoded != null)
+        assertEquals("vid_75", decoded!!.currentTrack.id)
+        assertEquals(123_456L, decoded.positionMs)
+        assertEquals(210_000L, decoded.durationMs)
+        assertEquals(true, decoded.shuffle)
+        assertEquals(com.tecymisut.player.player.RepeatMode.ALL, decoded.repeatMode)
+        assertEquals(com.tecymisut.player.player.QueueOrigin.PLAYLIST, decoded.queueOrigin)
+        assertEquals("Top 50 Nghe Nhiều", decoded.queueLabel)
+        assertEquals(100, decoded.queue.size)
+        assertEquals("vid_75", decoded.queue[decoded.currentIndex].id)
+    }
+
+    @Test
+    fun fullHistoryBackfillsFromListenEventsAndAutoTopMixRanksTop50() {
+        val now = 1_800_000_000_000L
+        val recentTracks = (0 until 10).map { i ->
+            Track(id = "rec_$i", title = "Recent $i", artist = "Artist R", durationSec = 200)
+        }
+        val disliked = listOf(Track(id = "dis_1", title = "Disliked", artist = "X"))
+        // Tạo 65 bài khác nhau trong listenEvents (nhiều hơn mốc 50 để kiểm tra cắt đúng Top 50 và thứ hạng)
+        val events = mutableListOf<com.tecymisut.player.model.ListenEvent>()
+        for (i in 0 until 65) {
+            val plays = when (i) {
+                42 -> 18 // Bài nghe nhiều nhất phải đứng #1
+                7 -> 12  // Bài nghe nhiều nhì phải đứng #2
+                else -> (i % 5) + 1
+            }
+            repeat(plays) { k ->
+                events.add(
+                    com.tecymisut.player.model.ListenEvent(
+                        trackId = "ev_$i",
+                        title = "Song $i",
+                        artist = "Artist $i",
+                        thumbUrl = null,
+                        timestampMs = now - (i * 60_000L) - k * 1_000L,
+                        listenedSec = 190,
+                        completed = true,
+                    )
+                )
+            }
+        }
+        // Thêm sự kiện của bài bị Dislike để kiểm tra phải bị loại khỏi cả History & Top 50
+        events.add(
+            com.tecymisut.player.model.ListenEvent(
+                trackId = "dis_1",
+                title = "Disliked",
+                artist = "X",
+                thumbUrl = null,
+                timestampMs = now,
+                listenedSec = 200,
+                completed = true,
+            )
+        )
+        val snap = LibrarySnapshot(
+            recent = recentTracks,
+            disliked = disliked,
+            listenEvents = events,
+        )
+
+        val history = LibraryStore.buildFullHistory(snap)
+        assertEquals("Lịch sử phải tự khôi phục đủ 10 recent + 65 bài từ listenEvents = 75 bài", 75, history.size)
+        assertEquals("rec_0", history.first().id)
+        assertTrue("Bài đã dislike không được xuất hiện trong lịch sử", history.none { it.id == "dis_1" })
+
+        val topMix = LibraryStore.buildAutoTopMix(snap, limit = LibraryStore.AUTO_TOP_MIX_LIMIT, nowMs = now)
+        assertEquals("Tuyển tập tự động phải chốt tối đa 50 bài", 50, topMix.size)
+        assertEquals("ev_42", topMix[0].track.id)
+        assertEquals(1, topMix[0].rank)
+        assertEquals(18, topMix[0].playCount)
+        assertEquals("ev_7", topMix[1].track.id)
+        assertEquals(2, topMix[1].rank)
+        assertEquals(12, topMix[1].playCount)
+        assertTrue("Bài dislike không được lọt vào Top 50", topMix.none { it.track.id == "dis_1" })
+        assertEquals(50, topMix.map { it.track.id }.toSet().size)
+    }
 }

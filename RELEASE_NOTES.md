@@ -1,3 +1,10 @@
+### Có gì mới ở bản v1.2.40
+- **Chống tắt nhạc nền & không reset về 0:00 (Android & Windows/Web)**:
+  - Bật `WAKE_MODE_NETWORK` cho ExoPlayer, bảo vệ `PlaybackService` lúc chuyển bài, và giữ `PlayerController` sống xuyên suốt tiến trình (không còn bị `MainActivity.onDestroy()` ngắt kết nối làm tắt nhạc hoặc reset hàng đợi khi chạy nền).
+  - Tự phục hồi lỗi luồng/đổi mạng Wi-Fi ↔ 4G tối đa 2 lần tại **đúng giây đang nghe** (`startPositionMs`) thay vì phát lại từ `0:00`, đồng thời tự lưu & khôi phục bài đang nghe + hàng đợi + vị trí giây + Trộn/Lặp khi mở lại app trên cả Android và Windows/Web.
+- **Mở rộng Lịch sử nghe (300 bài + tự khôi phục lịch sử cũ)**: Nâng giới hạn `recent` từ 40/60 lên **300 bài**, tự động khôi phục đầy đủ danh sách các bài đã nghe từ kho `listenEvents`, và bổ sung mục **Lịch sử nghe** riêng trong Thư viện kèm lối tắt ngay trên Trang chủ.
+- **Tuyển tập tự động Top 50 (kiểu YouTube Music Replay Mix)**: Tự động xếp hạng tối đa **50 bài bạn nghe nhiều nhất** dựa theo lượt nghe hoàn chỉnh, tổng thời lượng, độ gần đây (7/30 ngày) và bài yêu thích — có mặt ngay trên Trang chủ và mục Tuyển tập / Thư viện ở cả Android lẫn Windows/Web, hỗ trợ Phát tất cả và Trộn bài không lặp.
+
 ### Có gì mới ở bản v1.2.39
 - **Trộn bài Fisher-Yates không lặp (Android & PC/Web)**: Khắc phục triệt để lỗi bật trộn bài trong Playlist bị lặp quanh quẩn ~10 bài (có bài phát 3 lần trong khi nhiều bài 2 tiếng chưa ra). Bộ trộn bài mới đảm bảo phát trọn vẹn 100% danh sách mỗi lượt mới xáo lại vòng kế tiếp, cấm lặp liền kề khi sang vòng mới, đồng thời nút Quay lại (`Previous`) trả về đúng bài vừa nghe và hỗ trợ tải trước (prefetch) khớp 100% thứ tự trộn.
 - **Sửa triệt để lỗi font chữ bị tàng hình trên Windows/Web**: Sửa lỗi ngoặc kép cắt cụt thuộc tính `style="..."` trong `renderStyledName` khiến cả 7 phông chữ tùy biến mất hiệu ứng màu gradient và biến mất trên Windows WebView2; chuẩn hoá `@font-face` (`font-weight: 100 900`) và đệm viền chống cắt nét chữ nghiêng/thư pháp.

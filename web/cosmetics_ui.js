@@ -403,7 +403,7 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
           <div class="card">
             <div class="row between" style="margin-bottom:8px">
               <div style="font-weight:800">${t('Cập nhật Windows & Bảo mật', 'Windows Update & Backup')}</div>
-              <span class="badge">${ui.myBuildNum && ui.myBuildNum !== 999 ? `build-${ui.myBuildNum}` : 'v1.2.39'}</span>
+              <span class="badge">${ui.myBuildNum && ui.myBuildNum !== 999 ? `build-${ui.myBuildNum}` : 'v1.2.40'}</span>
             </div>
             <div class="track-sub" style="margin-bottom:10px">${esc(ui.updateMsg || (ui.desktopUpdate ? `Có bản mới ${ui.desktopUpdate.tag} (${ui.desktopUpdate.sizeMb} MB)` : t('Chung dữ liệu Google & Supabase với Android.', 'Synced with Android via Google & Supabase.')))}</div>
             <div class="row wrap">

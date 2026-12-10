@@ -376,8 +376,11 @@ body.glass .modal-card {
 .mood-tile:hover { border-color: rgba(255, 255, 255, 0.26); filter: brightness(1.1); }
 
 .bento-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 16px; }
-@media (min-width: 820px) {
-  .bento-grid { grid-template-columns: repeat(4, 1fr); }
+@media (min-width: 720px) {
+  .bento-grid { grid-template-columns: repeat(3, 1fr); }
+}
+@media (min-width: 1180px) {
+  .bento-grid { grid-template-columns: repeat(6, 1fr); }
 }
 .bento { padding: 16px 18px; border-radius: 16px; cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease; }
 .bento:hover { border-color: var(--border-strong); }

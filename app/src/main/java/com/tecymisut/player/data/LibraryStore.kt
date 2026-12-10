@@ -131,7 +131,7 @@ class LibraryStore(private val context: Context) {
     fun recordPlay(track: Track) {
         val cur = _state.value
         if (track.id in cur.dislikedIds) return
-        val nextRecent = (listOf(track) + cur.recent.filterNot { it.id == track.id }).take(60)
+        val nextRecent = (listOf(track) + cur.recent.filterNot { it.id == track.id }).take(MAX_RECENT_TRACKS)
         commit(cur.copy(recent = nextRecent))
     }
 
@@ -931,6 +931,8 @@ class LibraryStore(private val context: Context) {
     companion object {
         const val MAX_PLAYLIST_TRACKS = 200
         const val MAX_COLLECTION_TRACKS = 200
+        const val MAX_RECENT_TRACKS = 300
+        const val AUTO_TOP_MIX_LIMIT = 50
 
         /** Gộp 2 snapshot cục bộ & đám mây theo mốc thời gian mới nhất (Last-Write-Wins cho trang bị & Gem, hợp nhất cho kho vật phẩm/danh hiệu/nhạc). */
         fun mergeSnapshots(local: LibrarySnapshot, cloud: LibrarySnapshot): LibrarySnapshot {
@@ -940,7 +942,7 @@ class LibraryStore(private val context: Context) {
             val mergedRecent = (local.recent + cloud.recent)
                 .distinctBy { it.id }
                 .filterNot { it.id in dislikedSet }
-                .take(60)
+                .take(MAX_RECENT_TRACKS)
             val mergedHistory = (local.searchHistory + cloud.searchHistory)
                 .distinctBy { it.lowercase() }
                 .take(12)
@@ -1708,6 +1710,141 @@ class LibraryStore(private val context: Context) {
                 personaDesc = personaDesc,
                 topArtistSharePct = topArtistSharePct,
             )
+        }
+
+        private fun indexKnownTracks(snapshot: LibrarySnapshot): Map<String, Track> {
+            val map = LinkedHashMap<String, Track>()
+            snapshot.liked.forEach { map.putIfAbsent(it.id, it) }
+            snapshot.playlists.forEach { pl -> pl.tracks.forEach { map.putIfAbsent(it.id, it) } }
+            snapshot.linkedCollections.forEach { col -> col.tracks.forEach { map.putIfAbsent(it.id, it) } }
+            snapshot.recent.forEach { map.putIfAbsent(it.id, it) }
+            return map
+        }
+
+        private fun trackFromEvent(e: ListenEvent, known: Map<String, Track>): Track =
+            known[e.trackId] ?: Track(
+                id = e.trackId,
+                title = e.title.ifBlank { "Không rõ tên bài" },
+                artist = e.artist.ifBlank { "Không rõ nghệ sĩ" },
+                thumbUrl = e.thumbUrl,
+                source = if (e.trackId.startsWith("local:")) TrackSource.LOCAL else TrackSource.YOUTUBE,
+            )
+
+        /**
+         * Dựng danh sách Lịch sử nghe đầy đủ (tối đa 300 bài):
+         * kết hợp danh sách phát gần đây + tự khôi phục thêm các bài đã nghe trước đó từ toàn bộ listenEvents.
+         */
+        fun buildFullHistory(snapshot: LibrarySnapshot, limit: Int = MAX_RECENT_TRACKS): List<Track> {
+            val disliked = snapshot.dislikedIds
+            val known = indexKnownTracks(snapshot)
+            val seen = HashSet<String>()
+            val out = ArrayList<Track>(minOf(limit, 64))
+            for (t in snapshot.recent) {
+                if (out.size >= limit) break
+                if (t.id !in disliked && seen.add(t.id)) out.add(t)
+            }
+            if (out.size < limit && snapshot.listenEvents.isNotEmpty()) {
+                val sortedEvents = snapshot.listenEvents.sortedByDescending { it.timestampMs }
+                for (e in sortedEvents) {
+                    if (out.size >= limit) break
+                    if (e.trackId.isNotBlank() && e.trackId !in disliked && seen.add(e.trackId)) {
+                        out.add(trackFromEvent(e, known))
+                    }
+                }
+            }
+            return out
+        }
+
+        /**
+         * Tuyển tập tự động kiểu YouTube Music Replay Mix (tối đa 50 bài):
+         * tự động xếp hạng theo số lượt nghe hoàn chỉnh, tổng thời lượng nghe, độ gần đây (7/30 ngày) và bài yêu thích.
+         */
+        fun buildAutoTopMix(
+            snapshot: LibrarySnapshot,
+            limit: Int = AUTO_TOP_MIX_LIMIT,
+            nowMs: Long = System.currentTimeMillis(),
+        ): List<com.tecymisut.player.model.AutoMixEntry> {
+            if (limit <= 0) return emptyList()
+            val disliked = snapshot.dislikedIds
+            val likedIds = snapshot.likedIds
+            val known = indexKnownTracks(snapshot)
+
+            class Acc(var sample: ListenEvent, var completed: Int = 0, var starts: Int = 0, var totalSec: Int = 0, var lastMs: Long = 0L)
+            val byId = LinkedHashMap<String, Acc>()
+            for (e in snapshot.listenEvents) {
+                if (e.trackId.isBlank() || e.trackId in disliked) continue
+                val acc = byId.getOrPut(e.trackId) { Acc(e) }
+                if (e.completed) acc.completed += 1
+                acc.starts += 1
+                acc.totalSec += e.listenedSec.coerceAtLeast(0)
+                if (e.timestampMs >= acc.lastMs) {
+                    acc.lastMs = e.timestampMs
+                    if (!e.thumbUrl.isNullOrBlank() || acc.sample.thumbUrl.isNullOrBlank()) {
+                        acc.sample = e
+                    }
+                }
+            }
+
+            val dayMs = 86_400_000L
+            data class Scored(val track: Track, val playCount: Int, val totalSec: Int, val lastMs: Long, val score: Double)
+            val ranked = byId.values.map { acc ->
+                val ageMs = (nowMs - acc.lastMs).coerceAtLeast(0L)
+                val recencyMult = when {
+                    ageMs <= 7L * dayMs -> 1.25
+                    ageMs <= 30L * dayMs -> 1.12
+                    else -> 1.0
+                }
+                val likedBonus = if (acc.sample.trackId in likedIds) 30.0 else 0.0
+                val base = acc.completed * 120.0 + (acc.totalSec / 15.0) + acc.starts * 15.0
+                val score = base * recencyMult + likedBonus
+                Scored(
+                    track = trackFromEvent(acc.sample, known),
+                    playCount = acc.completed,
+                    totalSec = acc.totalSec,
+                    lastMs = acc.lastMs,
+                    score = score,
+                )
+            }.sortedWith(
+                compareByDescending<Scored> { it.score }
+                    .thenByDescending { it.playCount }
+                    .thenByDescending { it.totalSec }
+                    .thenByDescending { it.lastMs }
+            )
+
+            val out = ArrayList<com.tecymisut.player.model.AutoMixEntry>(limit)
+            val seen = HashSet<String>()
+            for (item in ranked) {
+                if (out.size >= limit) break
+                if (seen.add(item.track.id)) {
+                    out.add(
+                        com.tecymisut.player.model.AutoMixEntry(
+                            track = item.track,
+                            rank = out.size + 1,
+                            playCount = item.playCount,
+                            totalListenSec = item.totalSec,
+                            score = item.score,
+                        )
+                    )
+                }
+            }
+            // Nếu tài khoản mới nghe ít hơn 50 bài khác nhau -> tự bổ sung từ Phát gần đây & Yêu thích cho đầy đủ tuyển tập
+            if (out.size < limit) {
+                for (t in snapshot.recent + snapshot.liked) {
+                    if (out.size >= limit) break
+                    if (t.id !in disliked && seen.add(t.id)) {
+                        out.add(
+                            com.tecymisut.player.model.AutoMixEntry(
+                                track = t,
+                                rank = out.size + 1,
+                                playCount = 0,
+                                totalListenSec = 0,
+                                score = 0.0,
+                            )
+                        )
+                    }
+                }
+            }
+            return out
         }
 
         private fun computeListeningPersona(

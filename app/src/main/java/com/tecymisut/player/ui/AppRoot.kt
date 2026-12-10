@@ -152,6 +152,7 @@ import com.tecymisut.player.model.ClockStyle
 import com.tecymisut.player.model.CommunityUpload
 import com.tecymisut.player.model.FriendEntry
 import com.tecymisut.player.model.GENRE_QUERIES
+import com.tecymisut.player.model.AutoMixEntry
 import com.tecymisut.player.model.HomeSection
 import com.tecymisut.player.model.LinkedCollection
 import com.tecymisut.player.model.MOOD_CARDS
@@ -187,11 +188,12 @@ private enum class NavTab(val icon: ImageVector) {
 
 private enum class LibraryFilter {
     LIKED,
+    HISTORY,
+    COLLECTIONS,
     ARTISTS,
     ALBUMS,
     PLAYLISTS,
     LOCAL,
-    COLLECTIONS,
 }
 
 private data class SharePayload(
@@ -372,6 +374,7 @@ fun AppRoot(
     }
 
     var currentTab by rememberSaveable { mutableStateOf(NavTab.HOME) }
+    var libraryFilter by rememberSaveable { mutableStateOf(LibraryFilter.LIKED) }
     var playerExpanded by rememberSaveable { mutableStateOf(false) }
     var recapOpen by rememberSaveable { mutableStateOf(false) }
     var leaderboardOpen by rememberSaveable { mutableStateOf(false) }
@@ -1027,10 +1030,17 @@ fun AppRoot(
                         val topTracks = remember(library.listenEvents) {
                             LibraryStore.buildRecap(library.listenEvents, RecapPeriod.ALL).topTracks.take(5)
                         }
+                        val fullHistory = remember(library.recent, library.listenEvents, library.dislikedIds) {
+                            LibraryStore.buildFullHistory(library)
+                        }
+                        val autoTopMix = remember(library.listenEvents, library.recent, library.liked, library.dislikedIds) {
+                            LibraryStore.buildAutoTopMix(library)
+                        }
                         HomeScreen(
                             profileName = library.profile.name,
                             avatarPath = library.profile.avatarPath,
                             linkedCollections = library.linkedCollections,
+                            autoTopMix = autoTopMix,
                             playback = playback,
                             sections = visibleSections,
                             selectedGenres = library.profile.selectedGenres,
@@ -1038,7 +1048,7 @@ fun AppRoot(
                             loading = if (library.profile.selectedGenres.isNotEmpty()) genreLoading else homeLoading,
                             error = homeError,
                             likedTracks = library.liked,
-                            recent = library.recent.filterNot { it.id in library.dislikedIds },
+                            recent = fullHistory,
                             topTracks = topTracks,
                             localTracks = visibleLocal,
                             activeTrackId = playback.currentTrack?.id,
@@ -1046,6 +1056,14 @@ fun AppRoot(
                             playCountOf = library::playCountOf,
                             bottomInset = effectiveBottomInset,
                             onOpenProfile = { currentTab = NavTab.PROFILE },
+                            onOpenHistory = {
+                                libraryFilter = LibraryFilter.HISTORY
+                                currentTab = NavTab.LIBRARY
+                            },
+                            onOpenAutoTopMix = {
+                                libraryFilter = LibraryFilter.COLLECTIONS
+                                currentTab = NavTab.LIBRARY
+                            },
                             onEditGenres = { editingGenres = true },
                             onOpenPlayer = { if (playback.currentTrack != null) playerExpanded = true },
                             onOpenCommunity = { communityOpen = true },
@@ -1104,6 +1122,8 @@ fun AppRoot(
 
                     NavTab.LIBRARY -> LibraryScreen(
                         library = library,
+                        filter = libraryFilter,
+                        onChangeFilter = { libraryFilter = it },
                         localTracks = visibleLocal,
                         hasLocalPermission = hasLocalPermission,
                         activeTrackId = playback.currentTrack?.id,
@@ -1768,6 +1788,7 @@ private fun HomeScreen(
     profileName: String,
     avatarPath: String?,
     linkedCollections: List<LinkedCollection>,
+    autoTopMix: List<AutoMixEntry>,
     playback: PlaybackUiState,
     sections: List<HomeSection>,
     selectedGenres: List<String>,
@@ -1783,6 +1804,8 @@ private fun HomeScreen(
     playCountOf: (String) -> Int,
     bottomInset: Dp,
     onOpenProfile: () -> Unit,
+    onOpenHistory: () -> Unit,
+    onOpenAutoTopMix: () -> Unit,
     onEditGenres: () -> Unit,
     onOpenPlayer: () -> Unit,
     onOpenCommunity: () -> Unit,
@@ -2130,7 +2153,20 @@ private fun HomeScreen(
 
         // Phát gần đây + thẻ Đã thích
         if (likedTracks.isNotEmpty() || recent.isNotEmpty()) {
-            item(key = "recent_head") { SectionHeader(str.recentlyPlayed) }
+            item(key = "recent_head") {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(end = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SectionHeader(str.recentlyPlayed)
+                    if (recent.isNotEmpty()) {
+                        TextButton(onClick = onOpenHistory) {
+                            Text("Lịch sử (${recent.size})", color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
             item(key = "recent_row") {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
@@ -2160,7 +2196,7 @@ private fun HomeScreen(
                             }
                         }
                     }
-                    items(recent.take(12), key = { "rec:${it.id}" }) { track ->
+                    items(recent.take(20), key = { "rec:${it.id}" }) { track ->
                         QuickCard(
                             track = track,
                             isActive = track.id == activeTrackId,
@@ -2173,16 +2209,79 @@ private fun HomeScreen(
             }
         }
 
-        // Tuyển tập bài hát THẬT — hiện riêng từng Album / Playlist đã liên kết (có thể thêm nhiều mục)
-        if (linkedCollections.isNotEmpty()) {
+        // Tuyển tập tự động Top 50 (kiểu YouTube Music Replay Mix) + các Tuyển tập đã liên kết
+        if (autoTopMix.isNotEmpty() || linkedCollections.isNotEmpty()) {
+            val totalCols = linkedCollections.size + if (autoTopMix.isNotEmpty()) 1 else 0
             item(key = "linked_collections_head") {
-                SectionHeader("${str.collections} (${linkedCollections.size})")
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(end = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SectionHeader("${str.collections} ($totalCols)")
+                    TextButton(onClick = onOpenAutoTopMix) {
+                        Text("Mở tuyển tập", color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
             item(key = "linked_collections_row") {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    if (autoTopMix.isNotEmpty()) {
+                        item(key = "auto_top_50_card") {
+                            val topCover = autoTopMix.firstOrNull()?.track?.highResThumb(260)
+                            Column(
+                                modifier = Modifier
+                                    .width(142.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable { onOpenAutoTopMix() },
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(142.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(Brush.linearGradient(listOf(Color(0xFF0E3B2E), Color(0xFF17253B), Color(0xFF121520))))
+                                        .border(1.3.dp, OledColors.Accent.copy(alpha = 0.65f), RoundedCornerShape(14.dp)),
+                                ) {
+                                    if (!topCover.isNullOrBlank()) {
+                                        CoverArt(url = topCover, size = 142.dp, cornerRadius = 14.dp)
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .background(
+                                                    Brush.verticalGradient(
+                                                        listOf(Color.Black.copy(alpha = 0.15f), Color(0xCC06140F))
+                                                    )
+                                                )
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopStart)
+                                            .padding(8.dp)
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(OledColors.Accent)
+                                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                                    ) {
+                                        Text("AUTO 50", color = Color.Black, fontSize = 9.5.sp, fontWeight = FontWeight.Black)
+                                    }
+                                    Column(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomStart)
+                                            .padding(10.dp),
+                                    ) {
+                                        Text("Top 50 của bạn", color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                                        Text("Nghe nhiều nhất", color = OledColors.Accent, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                    }
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Text("Top 50 Nghe Nhiều", color = OledColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("Tự động · ${autoTopMix.size} bài hát", color = OledColors.Accent, fontSize = 11.sp, maxLines = 1)
+                            }
+                        }
+                    }
                     items(linkedCollections, key = { "col_card:${it.sourceUrl}" }) { col ->
                         val cover = col.tracks.firstOrNull()?.highResThumb(260)
                         Column(
@@ -2721,6 +2820,8 @@ private fun SearchScreen(
 @Composable
 private fun LibraryScreen(
     library: LibrarySnapshot,
+    filter: LibraryFilter,
+    onChangeFilter: (LibraryFilter) -> Unit,
     localTracks: List<Track>,
     hasLocalPermission: Boolean,
     activeTrackId: String?,
@@ -2741,19 +2842,23 @@ private fun LibraryScreen(
     val str = LocalStrings.current
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val hasLinked = library.linkedCollections.isNotEmpty()
-    val availableFilters = remember(hasLinked) {
-        buildList {
-            add(LibraryFilter.LIKED)
-            add(LibraryFilter.ARTISTS)
-            add(LibraryFilter.ALBUMS)
-            add(LibraryFilter.PLAYLISTS)
-            add(LibraryFilter.LOCAL)
-            if (hasLinked) add(LibraryFilter.COLLECTIONS)
-        }
+    val fullHistory = remember(library.recent, library.listenEvents, library.dislikedIds) {
+        LibraryStore.buildFullHistory(library)
     }
-    var filter by rememberSaveable { mutableStateOf(LibraryFilter.LIKED) }
-    if (filter == LibraryFilter.COLLECTIONS && !hasLinked) filter = LibraryFilter.LIKED
+    val autoTopMix = remember(library.listenEvents, library.recent, library.liked, library.dislikedIds) {
+        LibraryStore.buildAutoTopMix(library)
+    }
+    val availableFilters = remember {
+        listOf(
+            LibraryFilter.LIKED,
+            LibraryFilter.HISTORY,
+            LibraryFilter.COLLECTIONS,
+            LibraryFilter.ARTISTS,
+            LibraryFilter.ALBUMS,
+            LibraryFilter.PLAYLISTS,
+            LibraryFilter.LOCAL,
+        )
+    }
 
     var selectedArtist by remember { mutableStateOf<String?>(null) }
     var selectedPlaylistId by remember { mutableStateOf<String?>(null) }
@@ -2817,11 +2922,12 @@ private fun LibraryScreen(
 
     fun filterLabel(f: LibraryFilter): String = when (f) {
         LibraryFilter.LIKED -> str.likedSongs
+        LibraryFilter.HISTORY -> "Lịch sử (${fullHistory.size})"
+        LibraryFilter.COLLECTIONS -> str.collections
         LibraryFilter.ARTISTS -> str.artists
         LibraryFilter.ALBUMS -> str.albums
         LibraryFilter.PLAYLISTS -> str.playlists
         LibraryFilter.LOCAL -> str.onDevice
-        LibraryFilter.COLLECTIONS -> str.collections
     }
 
     Column(
@@ -2866,21 +2972,21 @@ private fun LibraryScreen(
             }
         }
 
-        // Lưới Bento 2x2 gom gọn 4 mục chính trong 1 khu dễ bấm: Yêu thích · Nghệ sĩ · Album · Danh sách phát
+        // Lưới Bento 2x2 gom gọn 4 mục chính: Yêu thích · Lịch sử nghe · Tuyển tập Top 50 · Danh sách phát
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            LibraryBentoCard(str.likedSongs, library.liked.size, filter == LibraryFilter.LIKED, { filter = LibraryFilter.LIKED; selectedArtist = null }, Modifier.weight(1f))
-            LibraryBentoCard(str.artists, artistGroups.size, filter == LibraryFilter.ARTISTS, { filter = LibraryFilter.ARTISTS; selectedArtist = null }, Modifier.weight(1f))
+            LibraryBentoCard(str.likedSongs, library.liked.size, filter == LibraryFilter.LIKED, { onChangeFilter(LibraryFilter.LIKED); selectedArtist = null }, Modifier.weight(1f))
+            LibraryBentoCard("Lịch sử nghe", fullHistory.size, filter == LibraryFilter.HISTORY, { onChangeFilter(LibraryFilter.HISTORY); selectedArtist = null }, Modifier.weight(1f))
         }
         Spacer(Modifier.height(6.dp))
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            LibraryBentoCard(str.albums, albums.size, filter == LibraryFilter.ALBUMS, { filter = LibraryFilter.ALBUMS; selectedPlaylistId = null }, Modifier.weight(1f))
-            LibraryBentoCard(str.playlists, library.playlists.size, filter == LibraryFilter.PLAYLISTS, { filter = LibraryFilter.PLAYLISTS; selectedPlaylistId = null }, Modifier.weight(1f))
+            LibraryBentoCard("Top 50 tự động", autoTopMix.size, filter == LibraryFilter.COLLECTIONS, { onChangeFilter(LibraryFilter.COLLECTIONS); selectedPlaylistId = null }, Modifier.weight(1f))
+            LibraryBentoCard(str.playlists, library.playlists.size, filter == LibraryFilter.PLAYLISTS, { onChangeFilter(LibraryFilter.PLAYLISTS); selectedPlaylistId = null }, Modifier.weight(1f))
         }
         Spacer(Modifier.height(8.dp))
 
@@ -2892,7 +2998,7 @@ private fun LibraryScreen(
                 val selected = f == filter
                 FilterChip(
                     selected = selected,
-                    onClick = { filter = f; selectedArtist = null; selectedPlaylistId = null },
+                    onClick = { onChangeFilter(f); selectedArtist = null; selectedPlaylistId = null },
                     label = { Text(filterLabel(f), fontSize = 13.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = OledColors.Accent,
@@ -2922,6 +3028,44 @@ private fun LibraryScreen(
                                 isLiked = true,
                                 playCount = library.playCountOf(track.id),
                                 onClick = { onPlay(track, library.liked, QueueOrigin.LIKED, "Bài hát yêu thích") },
+                                onToggleLike = { onToggleLike(track) },
+                                onDislike = { onDislike(track) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            LibraryFilter.HISTORY -> {
+                if (fullHistory.isEmpty()) {
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Text("Chưa có lịch sử nghe nhạc nào", color = OledColors.TextSecondary, fontSize = 14.sp)
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Lịch sử nghe (${fullHistory.size}/${LibraryStore.MAX_RECENT_TRACKS})", color = OledColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Text("Lưu đầy đủ các bài đã phát gần đây", color = OledColors.TextSecondary, fontSize = 10.5.sp)
+                        }
+                        IconButton(onClick = { onPlay(fullHistory.first(), fullHistory, QueueOrigin.PLAYLIST, "Lịch sử nghe") }, modifier = Modifier.size(34.dp)) {
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = "Phát tất cả", tint = OledColors.Accent, modifier = Modifier.size(20.dp))
+                        }
+                        IconButton(onClick = { val shuf = fullHistory.shuffled(); onPlay(shuf.first(), shuf, QueueOrigin.PLAYLIST, "Lịch sử nghe") }, modifier = Modifier.size(34.dp)) {
+                            Icon(Icons.Rounded.Shuffle, contentDescription = "Trộn bài", tint = OledColors.TextPrimary, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                    LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = bottomInset)) {
+                        items(fullHistory, key = { "lib_hist:${it.id}" }) { track ->
+                            TrackRow(
+                                track = track,
+                                isActive = track.id == activeTrackId,
+                                isLiked = track.id in library.likedIds,
+                                playCount = library.playCountOf(track.id),
+                                onClick = { onPlay(track, fullHistory, QueueOrigin.PLAYLIST, "Lịch sử nghe") },
                                 onToggleLike = { onToggleLike(track) },
                                 onDislike = { onDislike(track) },
                             )
@@ -3212,18 +3356,28 @@ private fun LibraryScreen(
             }
 
             LibraryFilter.COLLECTIONS -> {
-                var selectedColUrl by rememberSaveable { mutableStateOf<String?>(null) }
+                val autoMixKey = "__auto_top_50__"
+                var selectedColUrl by rememberSaveable { mutableStateOf<String?>(autoMixKey) }
                 var confirmDeleteCol by remember { mutableStateOf<LinkedCollection?>(null) }
                 var showDeleteColPicker by remember { mutableStateOf(false) }
-                if (selectedColUrl != null && library.linkedCollections.none { it.sourceUrl == selectedColUrl }) {
-                    selectedColUrl = null
+                if (selectedColUrl != null && selectedColUrl != autoMixKey && library.linkedCollections.none { it.sourceUrl == selectedColUrl }) {
+                    selectedColUrl = autoMixKey
                 }
-                val activeCol = library.linkedCollections.firstOrNull { it.sourceUrl == selectedColUrl }
-                val colTracks = remember(library.linkedCollections, activeCol, library.dislikedIds) {
-                    val base = activeCol?.tracks ?: library.linkedCollections.flatMap { it.tracks }.distinctBy { it.id }
-                    base.filterNot { it.id in library.dislikedIds }
+                val isAutoTopSelected = selectedColUrl == autoMixKey
+                val activeCol = if (isAutoTopSelected) null else library.linkedCollections.firstOrNull { it.sourceUrl == selectedColUrl }
+                val autoMixTracks = remember(autoTopMix) { autoTopMix.map { it.track } }
+                val colTracks = remember(isAutoTopSelected, autoMixTracks, library.linkedCollections, activeCol, library.dislikedIds) {
+                    if (isAutoTopSelected) autoMixTracks
+                    else {
+                        val base = activeCol?.tracks ?: library.linkedCollections.flatMap { it.tracks }.distinctBy { it.id }
+                        base.filterNot { it.id in library.dislikedIds }
+                    }
                 }
-                val colQueueLabel = activeCol?.title ?: "Tuyển tập"
+                val colQueueLabel = when {
+                    isAutoTopSelected -> "Top 50 Nghe Nhiều"
+                    activeCol != null -> activeCol.title
+                    else -> "Tuyển tập"
+                }
 
                 confirmDeleteCol?.let { target ->
                     AlertDialog(
@@ -3295,11 +3449,11 @@ private fun LibraryScreen(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    item(key = "col_all") {
+                    item(key = "col_auto_50") {
                         FilterChip(
-                            selected = activeCol == null,
-                            onClick = { selectedColUrl = null },
-                            label = { Text("Tất cả (${library.linkedCollections.size})", fontSize = 12.sp) },
+                            selected = isAutoTopSelected,
+                            onClick = { selectedColUrl = autoMixKey },
+                            label = { Text("Top 50 Tự Động (${autoTopMix.size})", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = OledColors.Accent,
                                 selectedLabelColor = Color.Black,
@@ -3308,6 +3462,22 @@ private fun LibraryScreen(
                             ),
                             border = null,
                         )
+                    }
+                    if (library.linkedCollections.isNotEmpty()) {
+                        item(key = "col_all") {
+                            FilterChip(
+                                selected = !isAutoTopSelected && activeCol == null,
+                                onClick = { selectedColUrl = null },
+                                label = { Text("Tất cả liên kết (${library.linkedCollections.size})", fontSize = 12.sp) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = OledColors.Accent,
+                                    selectedLabelColor = Color.Black,
+                                    containerColor = OledColors.SurfaceElevated,
+                                    labelColor = OledColors.TextPrimary,
+                                ),
+                                border = null,
+                            )
+                        }
                     }
                     items(library.linkedCollections, key = { "col_chip:${it.sourceUrl}" }) { col ->
                         val sel = col.sourceUrl == selectedColUrl
@@ -3330,11 +3500,19 @@ private fun LibraryScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    val heading = activeCol?.let { "${it.title} (${colTracks.size}/${LibraryStore.MAX_COLLECTION_TRACKS})" }
-                        ?: "Tất cả tuyển tập (${colTracks.size} bài)"
+                    val heading = when {
+                        isAutoTopSelected -> "Top 50 Nghe Nhiều (${autoTopMix.size}/${LibraryStore.AUTO_TOP_MIX_LIMIT})"
+                        activeCol != null -> "${activeCol.title} (${colTracks.size}/${LibraryStore.MAX_COLLECTION_TRACKS})"
+                        else -> "Tất cả tuyển tập (${colTracks.size} bài)"
+                    }
+                    val subHeading = if (isAutoTopSelected) {
+                        "Tự động xếp hạng theo tần suất & thời lượng nghe của bạn"
+                    } else {
+                        "Bấm ✕ trên bài để bỏ nhạc · Thùng rác để xoá tuyển tập"
+                    }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(heading, color = OledColors.Accent, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("Bấm ✕ trên bài để bỏ nhạc · Thùng rác để xoá tuyển tập", color = OledColors.TextSecondary, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(subHeading, color = OledColors.TextSecondary, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     if (colTracks.isNotEmpty()) {
                         IconButton(onClick = { onPlay(colTracks.first(), colTracks, QueueOrigin.ALBUM, colQueueLabel) }, modifier = Modifier.size(34.dp)) {
@@ -3350,7 +3528,7 @@ private fun LibraryScreen(
                             Text("Chia sẻ", color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                         }
                     }
-                    if (library.linkedCollections.isNotEmpty()) {
+                    if (!isAutoTopSelected && library.linkedCollections.isNotEmpty()) {
                         IconButton(
                             onClick = {
                                 when {
@@ -3365,21 +3543,63 @@ private fun LibraryScreen(
                         }
                     }
                 }
-                LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = bottomInset)) {
-                    items(colTracks, key = { "lib_col:${activeCol?.sourceUrl ?: "all"}:${it.id}" }) { track ->
-                        TrackRow(
-                            track = track,
-                            isActive = track.id == activeTrackId,
-                            isLiked = track.id in library.likedIds,
-                            playCount = library.playCountOf(track.id),
-                            onClick = { onPlay(track, colTracks, QueueOrigin.ALBUM, colQueueLabel) },
-                            onToggleLike = { onToggleLike(track) },
-                            onDislike = null,
-                            onRemoveFromPlaylist = {
-                                onRemoveTrackFromCollection(activeCol?.sourceUrl, track)
-                                Toast.makeText(ctx, "Đã bỏ \"${track.title}\" khỏi tuyển tập", Toast.LENGTH_SHORT).show()
-                            },
-                        )
+                if (isAutoTopSelected) {
+                    if (autoTopMix.isEmpty()) {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            Text("Nghe vài bài hát để hệ thống tự xếp Tuyển tập Top 50 của bạn!", color = OledColors.TextSecondary, fontSize = 13.5.sp)
+                        }
+                    } else {
+                        LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = bottomInset)) {
+                            items(autoTopMix, key = { "auto_top:${it.track.id}" }) { entry ->
+                                val rankColor = when (entry.rank) {
+                                    1 -> Color(0xFFFFD54F)
+                                    2 -> Color(0xFFD0D7E2)
+                                    3 -> Color(0xFFE09F67)
+                                    else -> OledColors.TextSecondary
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(start = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "#${entry.rank}",
+                                        color = rankColor,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier.width(30.dp),
+                                    )
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        TrackRow(
+                                            track = entry.track,
+                                            isActive = entry.track.id == activeTrackId,
+                                            isLiked = entry.track.id in library.likedIds,
+                                            playCount = entry.playCount,
+                                            onClick = { onPlay(entry.track, autoMixTracks, QueueOrigin.ALBUM, colQueueLabel) },
+                                            onToggleLike = { onToggleLike(entry.track) },
+                                            onDislike = { onDislike(entry.track) },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = bottomInset)) {
+                        items(colTracks, key = { "lib_col:${activeCol?.sourceUrl ?: "all"}:${it.id}" }) { track ->
+                            TrackRow(
+                                track = track,
+                                isActive = track.id == activeTrackId,
+                                isLiked = track.id in library.likedIds,
+                                playCount = library.playCountOf(track.id),
+                                onClick = { onPlay(track, colTracks, QueueOrigin.ALBUM, colQueueLabel) },
+                                onToggleLike = { onToggleLike(track) },
+                                onDislike = null,
+                                onRemoveFromPlaylist = {
+                                    onRemoveTrackFromCollection(activeCol?.sourceUrl, track)
+                                    Toast.makeText(ctx, "Đã bỏ \"${track.title}\" khỏi tuyển tập", Toast.LENGTH_SHORT).show()
+                                },
+                            )
+                        }
                     }
                 }
             }

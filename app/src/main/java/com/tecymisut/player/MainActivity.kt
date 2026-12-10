@@ -36,6 +36,29 @@ import com.tecymisut.player.ui.AvatarCropDialog
 import com.tecymisut.player.ui.TecymisutTheme
 import kotlinx.coroutines.launch
 
+/**
+ * Giữ các controller cốt lõi sống xuyên suốt vòng đời tiến trình (không bị huỷ khi Android recreate/dọn Activity ở nền),
+ * giúp nhạc phát liên tục không bị tắt giữa chừng hay reset về 0 khi quay lại app.
+ */
+private object AppRuntimeHolder {
+    @Volatile
+    private var instance: Holder? = null
+
+    class Holder(appCtx: Context) {
+        val libraryStore = LibraryStore(appCtx)
+        val securityManager = SecurityManager(appCtx)
+        val supabaseSync = SupabaseSync(appCtx, libraryStore, securityManager)
+        val appUpdater = AppUpdater(appCtx)
+        val youTubeWatchSync = YouTubeWatchSync(appCtx)
+        val playerController = PlayerController(appCtx, libraryStore, youTubeWatchSync)
+    }
+
+    fun get(context: Context): Holder =
+        instance ?: synchronized(this) {
+            instance ?: Holder(context.applicationContext).also { instance = it }
+        }
+}
+
 class MainActivity : ComponentActivity() {
     private lateinit var libraryStore: LibraryStore
     private lateinit var securityManager: SecurityManager
@@ -123,12 +146,13 @@ class MainActivity : ComponentActivity() {
         }
 
         FirebaseTelemetry.init(applicationContext)
-        libraryStore = LibraryStore(applicationContext)
-        securityManager = SecurityManager(applicationContext)
-        supabaseSync = SupabaseSync(applicationContext, libraryStore, securityManager)
-        appUpdater = AppUpdater(applicationContext)
-        youTubeWatchSync = YouTubeWatchSync(applicationContext)
-        playerController = PlayerController(applicationContext, libraryStore, youTubeWatchSync)
+        val runtime = AppRuntimeHolder.get(applicationContext)
+        libraryStore = runtime.libraryStore
+        securityManager = runtime.securityManager
+        supabaseSync = runtime.supabaseSync
+        appUpdater = runtime.appUpdater
+        youTubeWatchSync = runtime.youTubeWatchSync
+        playerController = runtime.playerController
 
         // Xử lý callback nếu app được mở lại từ trình duyệt đăng nhập Google
         supabaseSync.handleAuthCallback(intent?.data)
@@ -215,6 +239,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        playerController.persistPlaybackStateNow()
         supabaseSync.flushOnBackground()
         youTubeWatchSync.flushCurrentSession(final = false)
         super.onStop()
@@ -227,7 +252,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        playerController.release()
+        // Không release playerController khi Activity bị đóng/recreate — giữ phát nhạc nền & tự chuyển bài liên tục
+        playerController.persistPlaybackStateNow()
         super.onDestroy()
     }
 }

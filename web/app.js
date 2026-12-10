@@ -586,7 +586,7 @@ function mergeCloudBackup(root) {
   const disSet = new Set(disliked.map((t) => t.id));
   library.disliked = disliked;
   library.liked = uniqBy([...(library.liked || []), ...(nat.liked || []), ...zyxLiked], (t) => t.id).filter((t) => !disSet.has(t.id));
-  library.recent = uniqBy([...(library.recent || []), ...(nat.recent || [])], (t) => t.id).filter((t) => !disSet.has(t.id)).slice(0, 40);
+  library.recent = uniqBy([...(library.recent || []), ...(nat.recent || [])], (t) => t.id).filter((t) => !disSet.has(t.id)).slice(0, 300);
   library.playlists = uniqBy([...(library.playlists || []), ...(nat.playlists || [])], (p) => p.id);
   library.linkedCollections = uniqBy([...(library.linkedCollections || []), ...(nat.linkedCollections || [])], (c) => c.sourceUrl);
   library.listenEvents = uniqBy([...(library.listenEvents || []), ...(nat.listenEvents || []), ...zyxEvents], (e) => `${e.trackId}:${e.timestampMs}`)
@@ -799,10 +799,68 @@ let lastEndedAt = 0;
 let consecutiveErrors = 0;
 let lastBgPos = -1;
 let stuckEndTicks = 0;
+let stallTicks = 0;
+let ytRetriedTrackId = null;
+let lastPlaybackSaveAt = 0;
 let sheetJustOpened = false;
 let trackSlideDir = '';
+const PLAYBACK_STORAGE_KEY = 'tecymisut_playback_v1';
 const TAB_ORDER = ['home', 'search', 'library', 'audiolab', 'friends', 'leaderboard', 'shop', 'community', 'profile', 'customize', 'quests'];
 const isDirectAudio = (t) => Boolean(t && (t.source === 'LOCAL' || t.source === 'COMMUNITY'));
+
+function savePlaybackState(force = false) {
+  if (!player.track) return;
+  const now = Date.now();
+  if (!force && now - lastPlaybackSaveAt < 8000) return;
+  lastPlaybackSaveAt = now;
+  try {
+    const q = player.queue.length ? player.queue : [player.track];
+    const idx = player.index >= 0 && player.index < q.length ? player.index : Math.max(0, q.findIndex((x) => x.id === player.track.id));
+    const maxQ = 100;
+    const start = q.length > maxQ ? Math.max(0, Math.min(idx - 50, q.length - maxQ)) : 0;
+    const sliced = q.slice(start, start + maxQ).filter((x) => x && x.source !== 'LOCAL');
+    const adjIdx = Math.max(0, sliced.findIndex((x) => x.id === player.track.id));
+    if (player.track.source === 'LOCAL') return;
+    localStorage.setItem(PLAYBACK_STORAGE_KEY, JSON.stringify({
+      track: player.track,
+      queue: sliced.length ? sliced : [player.track],
+      index: adjIdx,
+      posMs: Math.max(0, Math.round(player.posMs || 0)),
+      durMs: Math.max(0, Math.round(player.durMs || (player.track.durationSec || 0) * 1000)),
+      shuffle: Boolean(player.shuffle),
+      repeat: player.repeat || 'OFF',
+      queueLocked: Boolean(player.queueLocked),
+    }));
+  } catch {}
+}
+
+function restorePlaybackState() {
+  try {
+    const raw = localStorage.getItem(PLAYBACK_STORAGE_KEY);
+    if (!raw) return;
+    const s = JSON.parse(raw);
+    if (!s?.track?.id) return;
+    const q = Array.isArray(s.queue) && s.queue.length ? s.queue : [s.track];
+    const idx = typeof s.index === 'number' && s.index >= 0 && s.index < q.length
+      ? s.index
+      : Math.max(0, q.findIndex((x) => x.id === s.track.id));
+    player.queue = q;
+    player.index = idx;
+    player.track = s.track;
+    player.posMs = Math.max(0, Number(s.posMs || 0));
+    player.durMs = Math.max(0, Number(s.durMs || (s.track.durationSec || 0) * 1000));
+    player.shuffle = Boolean(s.shuffle);
+    player.repeat = ['OFF', 'ALL', 'ONE'].includes(s.repeat) ? s.repeat : 'OFF';
+    player.queueLocked = Boolean(s.queueLocked);
+    player.playing = false;
+    player.wantPlaying = false;
+    player.needsColdLoad = true;
+    if (player.shuffle) resetShuffleBag(player.queue, player.track.id);
+    fetchLyrics(player.track);
+  } catch {}
+}
+
+window.addEventListener('beforeunload', () => savePlaybackState(true));
 
 // ---- Trình phát nhạc (Chuyển bài bền bỉ cả khi chạy nền & lỗi embed) ----
 window.onYouTubeIframeAPIReady = () => {
@@ -816,18 +874,23 @@ window.onYouTubeIframeAPIReady = () => {
         applyAudioLabSettings();
         if (pendingVideoId && ytPlayer?.loadVideoById) {
           const vid = pendingVideoId;
+          const startSec = Math.max(0, Math.floor((player.posMs || 0) / 1000));
           pendingVideoId = null;
-          ytPlayer.loadVideoById(vid);
+          player.needsColdLoad = false;
+          ytPlayer.loadVideoById({ videoId: vid, startSeconds: startSec });
         }
       },
       onStateChange: (e) => {
         if (e.data === YT.PlayerState.PLAYING) {
           consecutiveErrors = 0;
+          ytRetriedTrackId = null;
           stuckEndTicks = 0;
-          player.playing = true; player.lastTick = performance.now(); applyAudioLabSettings(); renderMiniAndControls();
+          stallTicks = 0;
+          player.needsColdLoad = false;
+          player.playing = true; player.wantPlaying = true; player.lastTick = performance.now(); applyAudioLabSettings(); renderMiniAndControls();
           scheduleShowcaseSync();
         } else if (e.data === YT.PlayerState.PAUSED) {
-          flushTick(); player.playing = false; renderMiniAndControls();
+          flushTick(); player.playing = false; player.wantPlaying = false; savePlaybackState(true); renderMiniAndControls();
           scheduleShowcaseSync();
         } else if (e.data === YT.PlayerState.ENDED) {
           // Tách ra khỏi synchronous callback của YouTube IFrame để loadVideoById bài kế không bị kẹt autoplay
@@ -836,12 +899,24 @@ window.onYouTubeIframeAPIReady = () => {
       },
       onError: () => {
         if (!player.track || isDirectAudio(player.track)) return;
+        // Thử phục hồi đúng giây đang nghe 1 lần trước khi bỏ qua bài (tránh đứt luồng/reset về 0 khi mạng chập chờn)
+        if (ytRetriedTrackId !== player.track.id && ytReady && ytPlayer?.loadVideoById) {
+          ytRetriedTrackId = player.track.id;
+          const resumeSec = Math.max(0, Math.floor((player.posMs || 0) / 1000));
+          setTimeout(() => {
+            if (!player.track || isDirectAudio(player.track)) return;
+            try { ytPlayer.loadVideoById({ videoId: player.track.id, startSeconds: resumeSec }); } catch {}
+          }, 600);
+          return;
+        }
         consecutiveErrors += 1;
         if (consecutiveErrors <= 3) {
           showToast('Bài này không phát được, đang chuyển bài kế...');
           setTimeout(() => nextTrack(true), 450);
         } else {
           player.playing = false;
+          player.wantPlaying = false;
+          savePlaybackState(true);
           renderMiniAndControls();
           showToast('Không thể phát luồng nhạc — hãy kiểm tra kết nối mạng');
         }
@@ -857,6 +932,9 @@ setInterval(() => {
     const st = ytPlayer.getPlayerState();
     const cur = ytPlayer.getCurrentTime?.() || 0;
     const dur = ytPlayer.getDuration?.() || 0;
+    if (cur > 0) player.posMs = Math.round(cur * 1000);
+    if (dur > 0) player.durMs = Math.round(dur * 1000);
+    if (st === 1) savePlaybackState(false);
     if (st === 0) {
       onTrackEnded();
       return;
@@ -869,9 +947,18 @@ setInterval(() => {
         stuckEndTicks = 0;
         onTrackEnded();
       }
+    } else if (player.wantPlaying && (st === 3 || st === 5 || st === -1) && Math.abs(cur - lastBgPos) < 0.08) {
+      stallTicks += 1;
+      lastBgPos = cur;
+      if (stallTicks >= 12) {
+        stallTicks = 0;
+        const resumeSec = Math.max(0, Math.floor((player.posMs || 0) / 1000));
+        ytPlayer.loadVideoById({ videoId: player.track.id, startSeconds: resumeSec });
+      }
     } else {
       lastBgPos = cur;
       stuckEndTicks = 0;
+      stallTicks = 0;
     }
   } catch {}
 }, 1000);
@@ -996,6 +1083,7 @@ function toggleShuffleMode() {
     player.shuffleBag = [];
     player.shuffleHistory = [];
   }
+  savePlaybackState(true);
   render();
 }
 
@@ -1024,23 +1112,30 @@ function playTrack(track, list = [track], slideDir = '', opts = null) {
   player.queue = queue.length ? queue : [track];
   player.index = Math.max(0, player.queue.findIndex((x) => x.id === track.id));
   player.track = track;
-  player.posMs = 0;
+  player.posMs = Math.max(0, Number(opts?.startPosMs || 0));
   player.durMs = (track.durationSec || 0) * 1000;
   player.listenMs = 0;
   player.completedRun = false;
   player.activeLine = -1;
+  player.wantPlaying = true;
+  player.needsColdLoad = false;
+  ytRetriedTrackId = null;
   lastEndedKey = '';
   stuckEndTicks = 0;
+  stallTicks = 0;
   trackSlideDir = ui.playerOpen ? slideDir : '';
 
-  library.recent = [track, ...(library.recent || []).filter((x) => x.id !== track.id)].slice(0, 40);
+  library.recent = [track, ...(library.recent || []).filter((x) => x.id !== track.id)].slice(0, 300);
   saveLibrary(true);
+  savePlaybackState(true);
   fetchLyrics(track);
 
+  const startSec = Math.max(0, Math.floor(player.posMs / 1000));
   if (isDirectAudio(track)) {
     if (ytReady && ytPlayer?.pauseVideo) ytPlayer.pauseVideo();
     localAudio.src = track.source === 'COMMUNITY' ? (track.localUri || '') : (localFilesMap.get(track.id) || '');
     localAudio.volume = Math.max(0, Math.min(1, player.volume / 100));
+    if (startSec > 0) localAudio.currentTime = startSec;
     localAudio.play().catch(() => {});
     if (track.source === 'COMMUNITY') incrementCommunityPlay(track.id);
   } else {
@@ -1048,7 +1143,7 @@ function playTrack(track, list = [track], slideDir = '', opts = null) {
     if (ytReady && ytPlayer?.loadVideoById) {
       pendingVideoId = null;
       ytPlayer.setVolume?.(player.volume);
-      ytPlayer.loadVideoById({ videoId: track.id, startSeconds: 0 });
+      ytPlayer.loadVideoById({ videoId: track.id, startSeconds: startSec });
       // Watchdog: nếu WebView2 bị kẹt ở trạng thái CUED (5) hoặc UNSTARTED (-1), tự kích playVideo()
       const expectId = track.id;
       ytAutoplayTimer = setTimeout(() => {
@@ -1066,8 +1161,17 @@ function playTrack(track, list = [track], slideDir = '', opts = null) {
 
 function togglePlay() {
   if (!player.track) return;
-  if (isDirectAudio(player.track)) { if (localAudio.paused) localAudio.play(); else localAudio.pause(); }
-  else if (ytReady && ytPlayer) { if (player.playing) ytPlayer.pauseVideo(); else ytPlayer.playVideo(); }
+  if (player.needsColdLoad) {
+    playTrack(player.track, player.queue.length ? player.queue : [player.track], '', { startPosMs: player.posMs, pushHistory: false, locked: player.queueLocked });
+    return;
+  }
+  if (isDirectAudio(player.track)) {
+    if (localAudio.paused) { player.wantPlaying = true; localAudio.play().catch(() => {}); }
+    else { player.wantPlaying = false; localAudio.pause(); }
+  } else if (ytReady && ytPlayer) {
+    if (player.playing) { player.wantPlaying = false; ytPlayer.pauseVideo(); }
+    else { player.wantPlaying = true; ytPlayer.playVideo(); }
+  }
 }
 
 async function nextTrack(auto = false) {
@@ -1399,6 +1503,99 @@ function addTrackToPlaylist(track) {
     saveLibrary(true); showToast(`Đã tạo danh sách "${pick.trim()}"`);
   }
   render();
+}
+
+const MAX_RECENT_TRACKS = 300;
+const AUTO_TOP_MIX_LIMIT = 50;
+
+function indexKnownTracks(lib = library) {
+  const map = new Map();
+  for (const t of lib?.liked || []) if (t?.id && !map.has(t.id)) map.set(t.id, t);
+  for (const pl of lib?.playlists || []) for (const t of pl?.tracks || []) if (t?.id && !map.has(t.id)) map.set(t.id, t);
+  for (const col of lib?.linkedCollections || []) for (const t of col?.tracks || []) if (t?.id && !map.has(t.id)) map.set(t.id, t);
+  for (const t of lib?.recent || []) if (t?.id && !map.has(t.id)) map.set(t.id, t);
+  return map;
+}
+
+function trackFromListenEvent(e, known) {
+  return known.get(e.trackId) || {
+    id: e.trackId,
+    title: e.title || 'Không rõ tên bài',
+    artist: e.artist || 'Không rõ nghệ sĩ',
+    thumbUrl: e.thumbUrl || null,
+    durationSec: 0,
+    source: String(e.trackId || '').startsWith('local:') ? 'LOCAL' : 'YOUTUBE',
+  };
+}
+
+function buildFullHistory(lib = library, limit = MAX_RECENT_TRACKS) {
+  const dis = new Set((lib?.disliked || []).map((x) => x.id));
+  const known = indexKnownTracks(lib);
+  const seen = new Set();
+  const out = [];
+  for (const t of lib?.recent || []) {
+    if (out.length >= limit) break;
+    if (t?.id && !dis.has(t.id) && !seen.has(t.id)) { seen.add(t.id); out.push(t); }
+  }
+  if (out.length < limit && Array.isArray(lib?.listenEvents) && lib.listenEvents.length) {
+    const sorted = [...lib.listenEvents].sort((a, b) => (b.timestampMs || 0) - (a.timestampMs || 0));
+    for (const e of sorted) {
+      if (out.length >= limit) break;
+      if (e?.trackId && !dis.has(e.trackId) && !seen.has(e.trackId)) {
+        seen.add(e.trackId);
+        out.push(trackFromListenEvent(e, known));
+      }
+    }
+  }
+  return out;
+}
+
+function buildAutoTopMix(lib = library, limit = AUTO_TOP_MIX_LIMIT, nowMs = Date.now()) {
+  if (limit <= 0) return [];
+  const dis = new Set((lib?.disliked || []).map((x) => x.id));
+  const likedSet = new Set((lib?.liked || []).map((x) => x.id));
+  const known = indexKnownTracks(lib);
+  const byId = new Map();
+  for (const e of lib?.listenEvents || []) {
+    if (!e?.trackId || dis.has(e.trackId)) continue;
+    let acc = byId.get(e.trackId);
+    if (!acc) { acc = { sample: e, completed: 0, starts: 0, totalSec: 0, lastMs: 0 }; byId.set(e.trackId, acc); }
+    if (e.completed) acc.completed += 1;
+    acc.starts += 1;
+    acc.totalSec += Math.max(0, Number(e.listenedSec || 0));
+    const ts = Number(e.timestampMs || 0);
+    if (ts >= acc.lastMs) {
+      acc.lastMs = ts;
+      if (e.thumbUrl || !acc.sample.thumbUrl) acc.sample = e;
+    }
+  }
+  const dayMs = 86400000;
+  const ranked = [...byId.values()].map((acc) => {
+    const ageMs = Math.max(0, nowMs - acc.lastMs);
+    const recencyMult = ageMs <= 7 * dayMs ? 1.25 : ageMs <= 30 * dayMs ? 1.12 : 1.0;
+    const likedBonus = likedSet.has(acc.sample.trackId) ? 30 : 0;
+    const score = (acc.completed * 120 + acc.totalSec / 15 + acc.starts * 15) * recencyMult + likedBonus;
+    return { track: trackFromListenEvent(acc.sample, known), playCount: acc.completed, totalListenSec: acc.totalSec, lastMs: acc.lastMs, score };
+  }).sort((a, b) => b.score - a.score || b.playCount - a.playCount || b.totalListenSec - a.totalListenSec || b.lastMs - a.lastMs);
+
+  const out = [];
+  const seen = new Set();
+  for (const item of ranked) {
+    if (out.length >= limit) break;
+    if (seen.has(item.track.id)) continue;
+    seen.add(item.track.id);
+    out.push({ track: item.track, rank: out.length + 1, playCount: item.playCount, totalListenSec: item.totalListenSec, score: item.score });
+  }
+  if (out.length < limit) {
+    for (const t of [...(lib?.recent || []), ...(lib?.liked || [])]) {
+      if (out.length >= limit) break;
+      if (t?.id && !dis.has(t.id) && !seen.has(t.id)) {
+        seen.add(t.id);
+        out.push({ track: t, rank: out.length + 1, playCount: 0, totalListenSec: 0, score: 0 });
+      }
+    }
+  }
+  return out;
 }
 
 function buildRecap(period) {
@@ -2153,11 +2350,14 @@ function render() {
   const disSet = new Set((library.disliked || []).map((x) => x.id));
   const likedSet = new Set((library.liked || []).map((x) => x.id));
   const homePool = ui.homeSections.flatMap((s) => s.tracks).filter((t) => !disSet.has(t.id));
+  const fullHistory = buildFullHistory(library);
+  const autoTopMix = buildAutoTopMix(library);
 
   let mainHtml = '';
   if (ui.tab === 'home') {
-    const hero = player.track || homePool[0] || library.recent[0];
+    const hero = player.track || homePool[0] || fullHistory[0];
     const top6 = buildRecap('all').top.slice(0, 6);
+    const top50Cover = autoTopMix[0]?.track?.thumbUrl || '';
     mainHtml = `
       <div class="hero" id="hero-card">
         ${hero?.thumbUrl ? `<img class="bg" src="${esc(hero.thumbUrl)}" alt="" />` : ''}
@@ -2189,8 +2389,11 @@ function render() {
           </div>` : ''}
       </div>
 
-      ${(library.liked.length || library.recent.length) ? `
-        <div class="sec-title"><span>Phát gần đây</span></div>
+      ${(library.liked.length || fullHistory.length) ? `
+        <div class="sec-title">
+          <span>Phát gần đây</span>
+          ${fullHistory.length ? `<button class="pill-btn sm" id="home-open-history">Lịch sử (${fullHistory.length}) →</button>` : ''}
+        </div>
         <div class="h-scroll">
           ${library.liked.length ? `
             <div class="q-card" id="play-liked-card">
@@ -2198,12 +2401,34 @@ function render() {
               <div class="trunc" style="font-weight:700;font-size:13.5px">Đã thích</div>
               <div class="track-sub">${library.liked.length} bài hát</div>
             </div>` : ''}
-          ${(library.recent || []).slice(0, 14).map((t, i) => `
+          ${fullHistory.slice(0, 20).map((t, i) => `
             <div class="q-card" data-rec="${i}">
               <div class="q-art">${t.thumbUrl ? `<img src="${esc(t.thumbUrl)}" alt="${esc(t.title)}"/>` : ico('music', 28)}<div class="art-play">${ico('play', 24)}</div></div>
               <div class="trunc" style="font-weight:700;font-size:13.5px;color:${t.id === player.track?.id ? 'var(--accent)' : 'var(--text)'}">${esc(t.title)}</div>
               <div class="track-sub trunc">${esc(t.artist)}</div>
             </div>`).join('')}
+        </div>` : ''}
+
+      ${autoTopMix.length ? `
+        <div class="sec-title">
+          <span>Tuyển tập tự động (giống YouTube Music)</span>
+          <button class="pill-btn sm" id="home-open-top50">Xem đủ ${autoTopMix.length} bài →</button>
+        </div>
+        <div class="card row between wrap" id="home-top50-card" style="cursor:pointer;gap:14px;margin-bottom:14px;border-color:rgba(46,230,166,0.45);background:linear-gradient(125deg,rgba(14,59,46,0.72),rgba(20,24,36,0.92))">
+          <div class="row" style="gap:14px;min-width:0;flex:1">
+            <div class="track-art" style="width:68px;height:68px;flex:0 0 68px;border-radius:14px;border:1px solid rgba(46,230,166,0.5)">
+              ${top50Cover ? `<img src="${esc(top50Cover)}" alt="Top 50"/>` : ico('disc', 28)}
+            </div>
+            <div style="min-width:0">
+              <span class="badge" style="background:var(--accent);color:#04130a;font-weight:900;margin-bottom:4px">AUTO TOP 50</span>
+              <div style="font-size:16px;font-weight:800" class="trunc">Tuyển tập Nghe Nhiều Nhất</div>
+              <div class="track-sub trunc">Tự động xếp hạng ${autoTopMix.length} bài bạn nghe nhiều nhất · Cập nhật liên tục</div>
+            </div>
+          </div>
+          <div class="row">
+            <button class="pill-btn primary sm" id="home-top50-play">${ico('play', 14)}<span>Phát tất cả</span></button>
+            <button class="pill-btn sm" id="home-top50-shuf">${ico('shuffle', 14)}<span>Trộn bài</span></button>
+          </div>
         </div>` : ''}
 
       ${top6.length ? `
@@ -2317,8 +2542,53 @@ function render() {
               <div class="track-sub">${p.tracks.length} bài hát</div>
             </div>`).join('')}</div>` : '<div class="track-sub" style="padding:12px 0">Chưa có danh sách phát nào.</div>'}`;
       }
+    } else if (ui.libFilter === 'auto50') {
+      bodyHtml = autoTopMix.length ? `
+        <div class="row between wrap" style="margin-bottom:12px;gap:8px">
+          <div>
+            <div style="font-weight:800;color:var(--accent)">Top 50 Nghe Nhiều · Tự động (${autoTopMix.length}/${AUTO_TOP_MIX_LIMIT})</div>
+            <div class="track-sub">Tự động xếp hạng theo lượt nghe & thời lượng (giống YouTube Music Replay Mix)</div>
+          </div>
+          <div class="row">
+            <button class="pill-btn primary sm" id="lib-top50-play">${ico('play', 14)}<span>Phát tất cả</span></button>
+            <button class="pill-btn sm" id="lib-top50-shuf">${ico('shuffle', 14)}<span>Trộn bài</span></button>
+          </div>
+        </div>
+        <div class="track-grid">
+          ${autoTopMix.map((e, i) => {
+            const rankCol = e.rank === 1 ? '#ffd54f' : e.rank === 2 ? '#d0d7e2' : e.rank === 3 ? '#e09f67' : 'var(--muted)';
+            const mins = Math.floor((e.totalListenSec || 0) / 60);
+            const statTxt = e.playCount > 0 ? `${e.playCount} lượt${mins > 0 ? ` · ${mins}p` : ''}` : 'Gần đây';
+            const t = e.track;
+            return `
+              <div class="track-row ${t.id === player.track?.id ? 'playing-row' : ''}" data-src="auto50" data-idx="${i}">
+                <div style="width:28px;font-weight:900;font-size:12.5px;color:${rankCol};font-variant-numeric:tabular-nums">#${e.rank}</div>
+                <div class="track-art">${t.thumbUrl ? `<img src="${esc(t.thumbUrl)}" alt=""/>` : ico('music', 18)}<div class="art-play">${ico('play', 16)}</div></div>
+                <div class="grow">
+                  <div class="track-title trunc ${t.id === player.track?.id ? 'active' : ''}">${esc(t.title)}</div>
+                  <div class="track-sub trunc">${esc(t.artist)} · ${statTxt}</div>
+                </div>
+                <button class="icon-btn ${likedSet.has(t.id) ? 'on' : ''}" data-like="auto50:${i}" title="Yêu thích">${ico(likedSet.has(t.id) ? 'heartFill' : 'heart', 16)}</button>
+                <button class="icon-btn" data-addpl="auto50:${i}" title="Thêm vào danh sách">${ico('plus', 16)}</button>
+              </div>`;
+          }).join('')}
+        </div>` : '<div class="track-sub" style="padding:20px 0">Nghe vài bài hát để hệ thống tự xếp Tuyển tập Top 50 của bạn!</div>';
+    } else if (ui.libFilter === 'recent') {
+      bodyHtml = fullHistory.length ? `
+        <div class="row between wrap" style="margin-bottom:12px;gap:8px">
+          <div>
+            <div style="font-weight:800;color:var(--accent)">Lịch sử nghe (${fullHistory.length}/${MAX_RECENT_TRACKS})</div>
+            <div class="track-sub">Lưu đầy đủ lịch sử các bài bạn đã nghe gần đây</div>
+          </div>
+          <div class="row">
+            <button class="pill-btn primary sm" id="lib-hist-play">${ico('play', 14)}<span>Phát tất cả</span></button>
+            <button class="pill-btn sm" id="lib-hist-shuf">${ico('shuffle', 14)}<span>Trộn bài</span></button>
+          </div>
+        </div>
+        <div class="track-grid">${fullHistory.map((t, i) => trackRowHtml(t, likedSet.has(t.id), 'lib', i)).join('')}</div>`
+        : '<div class="track-sub" style="padding:20px 0">Chưa có lịch sử nghe nhạc nào.</div>';
     } else {
-      const list = ui.libFilter === 'liked' ? library.liked : ui.libFilter === 'recent' ? library.recent : localList;
+      const list = ui.libFilter === 'liked' ? library.liked : localList;
       bodyHtml = list.length
         ? `<div class="track-grid">${list.map((t, i) => trackRowHtml(t, likedSet.has(t.id), 'lib', i)).join('')}</div>`
         : `<div class="track-sub" style="padding:20px 0">Chưa có bài hát nào trong mục này.</div>`;
@@ -2328,7 +2598,7 @@ function render() {
       <div class="row between" style="margin-bottom:16px">
         <div>
           <h2 class="page-title">Thư viện</h2>
-          <div class="track-sub">${library.liked.length} yêu thích · ${artists.length} nghệ sĩ · ${library.playlists.length} danh sách phát</div>
+          <div class="track-sub">${library.liked.length} yêu thích · ${fullHistory.length} lịch sử · ${autoTopMix.length} Top 50 · ${library.playlists.length} danh sách phát</div>
         </div>
         <div class="row">
           <label class="pill-btn">${ico('plus', 15)}<span>Mở nhạc máy</span><input type="file" id="pick-local" accept="audio/*" multiple hidden /></label>
@@ -2340,8 +2610,10 @@ function render() {
       </div>
       <div class="bento-grid">
         <div class="card bento ${ui.libFilter === 'liked' ? 'active' : ''}" data-lf="liked"><div class="track-sub">Yêu thích</div><div class="num">${library.liked.length}</div></div>
-        <div class="card bento ${ui.libFilter === 'artists' ? 'active' : ''}" data-lf="artists"><div class="track-sub">Nghệ sĩ</div><div class="num">${artists.length}</div></div>
+        <div class="card bento ${ui.libFilter === 'recent' ? 'active' : ''}" data-lf="recent"><div class="track-sub">Lịch sử nghe</div><div class="num">${fullHistory.length}</div></div>
+        <div class="card bento ${ui.libFilter === 'auto50' ? 'active' : ''}" data-lf="auto50"><div class="track-sub">Top 50 tự động</div><div class="num">${autoTopMix.length}</div></div>
         <div class="card bento ${ui.libFilter === 'playlists' ? 'active' : ''}" data-lf="playlists"><div class="track-sub">Danh sách phát</div><div class="num">${library.playlists.length}</div></div>
+        <div class="card bento ${ui.libFilter === 'artists' ? 'active' : ''}" data-lf="artists"><div class="track-sub">Nghệ sĩ</div><div class="num">${artists.length}</div></div>
         <div class="card bento ${ui.libFilter === 'local' ? 'active' : ''}" data-lf="local"><div class="track-sub">Nhạc trên máy</div><div class="num">${localList.length}</div></div>
       </div>
       ${bodyHtml}
@@ -2432,7 +2704,7 @@ function render() {
           <div class="brand-logo"><img src="./icon.png" alt="Tecymisut" /></div>
           <div>
             <div style="font-weight:800;font-size:15.5px;letter-spacing:0.04em">TECYMISUT</div>
-            <div style="font-size:11px;color:var(--accent);font-weight:700">v1.2.39 Desktop</div>
+            <div style="font-size:11px;color:var(--accent);font-weight:700">v1.2.40 Desktop</div>
           </div>
         </div>
         ${navItems.map(([k, ic, lb]) => `
@@ -2807,8 +3079,9 @@ function bindEvents(disSet) {
     if (src === 'search') return ui.searchResults.filter((t) => !disSet.has(t.id));
     if (src === 'artist') return collectArtists().find(([n]) => n === ui.selectedArtist)?.[1] || [];
     if (src === 'playlist') return library.playlists.find((p) => p.id === ui.selectedPlaylistId)?.tracks || [];
+    if (src === 'auto50') return buildAutoTopMix(library).map((e) => e.track);
     if (ui.libFilter === 'liked') return library.liked;
-    if (ui.libFilter === 'recent') return library.recent;
+    if (ui.libFilter === 'recent') return buildFullHistory(library);
     return [...localFilesMap.keys()].map((id) => library.recent.find((x) => x.id === id) || { id, title: id.replace('local:', ''), artist: 'Trên máy', source: 'LOCAL' });
   };
   const parseSrcIdx = (val) => { const pos = val.lastIndexOf(':'); return [val.slice(0, pos), Number(val.slice(pos + 1))]; };
@@ -2819,7 +3092,7 @@ function bindEvents(disSet) {
       const src = el.dataset.src;
       const list = srcList(src);
       const t = list[Number(el.dataset.idx)];
-      const locked = src === 'playlist' || src === 'artist' || (src === 'lib' && ui.libFilter === 'liked');
+      const locked = src === 'playlist' || src === 'artist' || src === 'auto50' || (src === 'lib' && (ui.libFilter === 'liked' || ui.libFilter === 'recent'));
       if (t) playTrack(t, list, '', { locked });
     };
   });
@@ -2827,7 +3100,28 @@ function bindEvents(disSet) {
   document.querySelectorAll('[data-dis]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const [s, i] = parseSrcIdx(b.dataset.dis); const t = srcList(s)[i]; if (t) dislikeTrack(t); }; });
   document.querySelectorAll('[data-addpl]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const [s, i] = parseSrcIdx(b.dataset.addpl); const t = srcList(s)[i]; if (t) addTrackToPlaylist(t); }; });
   document.querySelectorAll('[data-playsec]').forEach((b) => { b.onclick = () => { const list = srcList(`sec:${b.dataset.playsec}`); if (list.length) playTrack(list[0], list); }; });
-  document.querySelectorAll('[data-rec]').forEach((el) => { el.onclick = () => playTrack(library.recent[Number(el.dataset.rec)], library.recent); });
+  document.querySelectorAll('[data-rec]').forEach((el) => {
+    el.onclick = () => {
+      const hist = buildFullHistory(library);
+      const t = hist[Number(el.dataset.rec)];
+      if (t) playTrack(t, hist, '', { locked: true });
+    };
+  });
+  document.getElementById('home-open-history')?.addEventListener('click', () => { ui.tab = 'library'; ui.libFilter = 'recent'; render(); });
+  document.getElementById('home-open-top50')?.addEventListener('click', () => { ui.tab = 'library'; ui.libFilter = 'auto50'; render(); });
+  document.getElementById('home-top50-card')?.addEventListener('click', (e) => { if (!e.target.closest('button')) { ui.tab = 'library'; ui.libFilter = 'auto50'; render(); } });
+  const playAuto50 = (shuffled) => {
+    const list = buildAutoTopMix(library).map((e) => e.track);
+    if (!list.length) return;
+    const q = shuffled ? shuffleArrayInPlace([...list]) : list;
+    playTrack(q[0], q, '', { locked: true });
+  };
+  document.getElementById('home-top50-play')?.addEventListener('click', (e) => { e.stopPropagation(); playAuto50(false); });
+  document.getElementById('home-top50-shuf')?.addEventListener('click', (e) => { e.stopPropagation(); playAuto50(true); });
+  document.getElementById('lib-top50-play')?.addEventListener('click', () => playAuto50(false));
+  document.getElementById('lib-top50-shuf')?.addEventListener('click', () => playAuto50(true));
+  document.getElementById('lib-hist-play')?.addEventListener('click', () => { const h = buildFullHistory(library); if (h.length) playTrack(h[0], h, '', { locked: true }); });
+  document.getElementById('lib-hist-shuf')?.addEventListener('click', () => { const h = buildFullHistory(library); if (h.length) { const q = shuffleArrayInPlace([...h]); playTrack(q[0], q, '', { locked: true }); } });
   document.querySelectorAll('[data-top]').forEach((el) => {
     const allTop = buildRecap('all').top.map((s) => ({ id: s.trackId, title: s.title, artist: s.artist, thumbUrl: s.thumbUrl, source: 'YOUTUBE' }));
     const s = allTop[Number(el.dataset.top)];
@@ -3012,6 +3306,7 @@ function bindEvents(disSet) {
   };
   const cycleRepeat = () => {
     player.repeat = player.repeat === 'OFF' ? 'ALL' : player.repeat === 'ALL' ? 'ONE' : 'OFF';
+    savePlaybackState(true);
     showToast(player.repeat === 'ONE' ? 'Lặp lại 1 bài' : player.repeat === 'ALL' ? 'Lặp toàn bộ danh sách' : 'Tắt lặp lại');
     render();
   };
@@ -3779,6 +4074,7 @@ window.addEventListener('resize', () => {
 
 // ---- Khởi động ----
 async function boot() {
+  restorePlaybackState();
   if ('serviceWorker' in navigator && !IS_TAURI) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }

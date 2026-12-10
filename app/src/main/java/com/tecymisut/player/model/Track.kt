@@ -1558,6 +1558,15 @@ data class TrackStat(
 )
 
 @Immutable
+data class AutoMixEntry(
+    val track: Track,
+    val rank: Int,
+    val playCount: Int,
+    val totalListenSec: Int,
+    val score: Double,
+)
+
+@Immutable
 data class ArtistStat(
     val artist: String,
     val playCount: Int,

@@ -34,6 +34,8 @@ import com.tecymisut.player.model.NotifArtStyle
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.TrackSource
 import java.io.ByteArrayOutputStream
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -116,6 +118,8 @@ class PlayerController(
     private var handledEndForTrackId: String? = null
     private var plannedNextIndex: Int? = null
     private var retriedErrorTrackId: String? = null
+    private var retriedErrorCount: Int = 0
+    private var lastStatePersistMs: Long = 0L
     // Bộ bài trộn Fisher-Yates (mỗi bài phát đủ 1 lượt mới quay vòng, tuyệt đối không lặp quanh quẩn vài bài)
     private val shuffleBag = ArrayDeque<String>()
     private val shuffleHistory = ArrayDeque<String>()
@@ -141,6 +145,7 @@ class PlayerController(
                 _uiState.value.currentTrack?.let { cur ->
                     youTubeWatchSync?.onProgressTick(cur.id, _progress.value.positionMs, isPlaying = false, durationSec = cur.durationSec)
                 }
+                persistPlaybackStateNow()
             }
             _uiState.update { it.copy(isPlaying = isPlaying) }
         }
@@ -153,6 +158,7 @@ class PlayerController(
                     val curId = _uiState.value.currentTrack?.id
                     if (curId != null && controller?.currentMediaItem?.mediaId == curId) {
                         loadingTrackId = null
+                        retriedErrorCount = 0
                         val c = controller
                         val dur = c?.duration ?: 0L
                         val pos = c?.currentPosition ?: 0L
@@ -195,17 +201,21 @@ class PlayerController(
 
         override fun onPlayerError(error: PlaybackException) {
             val cur = _uiState.value.currentTrack
+            val resumePosMs = maxOf(controller?.currentPosition?.coerceAtLeast(0L) ?: 0L, _progress.value.positionMs)
             if (cur != null && cur.source == TrackSource.YOUTUBE) {
                 InnerTubeClient.invalidateCachedStream(cur.id)
                 PlaybackAudioCache.evict(context, cur.id)
-                // Tự thử lại 1 lần âm thầm với link mới nếu link cũ hết hạn / đổi mạng Wi-Fi ↔ 4G bị 403
-                if (retriedErrorTrackId != cur.id) {
+                // Tự phục hồi tối đa 2 lần tại ĐÚNG giây đang nghe (không reset về 0:00 khi link hết hạn hoặc đổi Wi-Fi ↔ 4G)
+                val nextAttempt = if (retriedErrorTrackId == cur.id) retriedErrorCount + 1 else 1
+                if (nextAttempt <= 2) {
                     retriedErrorTrackId = cur.id
+                    retriedErrorCount = nextAttempt
                     _uiState.update { it.copy(isBuffering = true, error = null) }
-                    startLoading(cur)
+                    startLoading(cur, startPositionMs = resumePosMs, delayBeforeMs = if (nextAttempt == 2) 700L else 0L)
                     return
                 }
             }
+            persistPlaybackStateNow()
             _uiState.update {
                 it.copy(
                     isBuffering = false,
@@ -218,7 +228,18 @@ class PlayerController(
 
     init {
         NotificationActionBridge.systemDynamicIslandEnabled = libraryStore.state.value.profile.dynamicIslandEnabled
-        scope.launch { ensureController() }
+        restoreSavedPlaybackState()
+        scope.launch {
+            val c = ensureController()
+            if (c != null) {
+                val cur = _uiState.value.currentTrack
+                if (cur != null && c.currentMediaItem?.mediaId == cur.id) {
+                    _uiState.update { it.copy(isPlaying = c.isPlaying, isBuffering = c.playbackState == Player.STATE_BUFFERING) }
+                    syncProgressOnce()
+                    if (c.isPlaying) startProgressLoop()
+                }
+            }
+        }
         NotificationActionBridge.onToggleLike = {
             scope.launch {
                 _uiState.value.currentTrack?.let { t ->
@@ -360,6 +381,7 @@ class PlayerController(
         handledEndForTrackId = null
         plannedNextIndex = null
         retriedErrorTrackId = null
+        retriedErrorCount = 0
         // Khoá fade cuối bài cho đến khi bài mới thực sự nạp vào ExoPlayer (tránh bài cũ kích chuyển bài 2-3 lần)
         endFadeTriggered = true
         trackedSong = track
@@ -386,15 +408,17 @@ class PlayerController(
         libraryStore.recordPlay(track)
         youTubeWatchSync?.onTrackStarted(track.id, track.title, track.durationSec)
         syncNotificationButtons()
+        persistPlaybackStateNow()
         startLoading(track)
     }
 
     fun togglePlayPause() {
         val c = controller
         val cur = _uiState.value.currentTrack ?: return
-        if (c == null || c.mediaItemCount == 0 || _uiState.value.error != null) {
+        val resumePosMs = _progress.value.positionMs.coerceAtLeast(0L)
+        if (c == null || c.mediaItemCount == 0 || c.currentMediaItem?.mediaId != cur.id || _uiState.value.error != null) {
             _uiState.update { it.copy(isBuffering = true, error = null) }
-            startLoading(cur)
+            startLoading(cur, startPositionMs = resumePosMs)
             return
         }
         if (c.isPlaying) c.pause() else c.play()
@@ -521,6 +545,7 @@ class PlayerController(
             shuffleBag.clear()
             shuffleHistory.clear()
         }
+        persistPlaybackStateNow()
         prefetchNextTrack()
     }
 
@@ -533,6 +558,7 @@ class PlayerController(
             }
             st.copy(repeatMode = next)
         }
+        persistPlaybackStateNow()
         syncNotificationButtons()
     }
 
@@ -659,10 +685,11 @@ class PlayerController(
         }
     }
 
-    private fun startLoading(track: Track) {
+    private fun startLoading(track: Track, startPositionMs: Long = 0L, delayBeforeMs: Long = 0L) {
         loadJob?.cancel()
         NotificationActionBridge.isTransitioningTrack = true
         loadJob = scope.launch {
+            if (delayBeforeMs > 0L) delay(delayBeforeMs)
             val c = ensureController() ?: run {
                 NotificationActionBridge.isTransitioningTrack = false
                 _uiState.update { it.copy(isBuffering = false, error = "Không kết nối được trình phát nền") }
@@ -714,7 +741,12 @@ class PlayerController(
                     itemBuilder.setCustomCacheKey(PlaybackAudioCache.cacheKeyFor(track.id))
                 }
 
-                c.setMediaItem(itemBuilder.build())
+                val safeStartMs = startPositionMs.coerceAtLeast(0L)
+                if (safeStartMs > 0L) {
+                    c.setMediaItem(itemBuilder.build(), safeStartMs)
+                } else {
+                    c.setMediaItem(itemBuilder.build())
+                }
                 c.volume = if (pendingFadeIn) 0.12f else 1f
                 applyAudioLab(libraryStore.state.value.profile.audioLab)
                 c.prepare()
@@ -730,6 +762,7 @@ class PlayerController(
                 if (track.source == TrackSource.YOUTUBE) {
                     InnerTubeClient.invalidateCachedStream(track.id)
                 }
+                persistPlaybackStateNow()
                 _uiState.update {
                     it.copy(
                         isBuffering = false,
@@ -1036,6 +1069,74 @@ class PlayerController(
             isPlaying = c.isPlaying,
             durationSec = (dur / 1000L).toInt().coerceAtLeast(cur.durationSec),
         )
+        val nowMs = SystemClock.elapsedRealtime()
+        if (nowMs - lastStatePersistMs >= 8_000L) {
+            lastStatePersistMs = nowMs
+            persistPlaybackStateNow()
+        }
+    }
+
+    /** Lưu nhanh hàng đợi, bài đang nghe và đúng vị trí giây hiện tại để mở lại app không bị mất/reset về 0. */
+    fun persistPlaybackStateNow() {
+        val st = _uiState.value
+        val cur = st.currentTrack ?: return
+        val posMs = maxOf(
+            if (loadingTrackId == null && controller?.currentMediaItem?.mediaId == cur.id) {
+                controller?.currentPosition?.coerceAtLeast(0L) ?: 0L
+            } else 0L,
+            _progress.value.positionMs.coerceAtLeast(0L),
+        )
+        val durMs = _progress.value.durationMs.takeIf { it > 0L } ?: (cur.durationSec * 1000L)
+        val raw = encodePlaybackStateJson(
+            currentTrack = cur,
+            queue = st.queue,
+            currentIndex = st.currentIndex,
+            positionMs = posMs,
+            durationMs = durMs,
+            shuffle = st.shuffle,
+            repeatMode = st.repeatMode,
+            queueOrigin = queueOrigin,
+            queueLabel = st.queueLabel,
+        )
+        runCatching {
+            context.getSharedPreferences(PLAYBACK_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_SAVED_STATE, raw)
+                .apply()
+        }
+    }
+
+    private fun restoreSavedPlaybackState() {
+        val raw = runCatching {
+            context.getSharedPreferences(PLAYBACK_PREFS, Context.MODE_PRIVATE)
+                .getString(KEY_SAVED_STATE, null)
+        }.getOrNull() ?: return
+        val saved = decodePlaybackStateJson(raw) ?: return
+        queueOrigin = saved.queueOrigin
+        _uiState.update {
+            it.copy(
+                queue = saved.queue,
+                currentIndex = saved.currentIndex,
+                currentTrack = saved.currentTrack,
+                shuffle = saved.shuffle,
+                repeatMode = saved.repeatMode,
+                queueOrigin = saved.queueOrigin,
+                queueLabel = saved.queueLabel,
+                isPlaying = false,
+                isBuffering = false,
+                error = null,
+            )
+        }
+        _progress.value = PlaybackProgress(
+            positionMs = saved.positionMs,
+            durationMs = saved.durationMs.takeIf { it > 0L } ?: (saved.currentTrack.durationSec * 1000L),
+        )
+        trackedSong = saved.currentTrack
+        trackedDurationMs = _progress.value.durationMs
+        if (saved.shuffle) {
+            resetShuffleBag(saved.queue, saved.currentTrack.id)
+        }
+        extractCoverTint(saved.currentTrack.highResThumb(256))
     }
 
     fun release() {
@@ -1061,6 +1162,114 @@ class PlayerController(
 
     companion object {
         const val END_FADE_WINDOW_MS: Long = 5_000L
+        private const val PLAYBACK_PREFS = "tecymisut_playback_v1"
+        private const val KEY_SAVED_STATE = "last_playback_state"
+        private const val MAX_PERSISTED_QUEUE = 100
+
+        internal data class SavedPlaybackState(
+            val currentTrack: Track,
+            val queue: List<Track>,
+            val currentIndex: Int,
+            val positionMs: Long,
+            val durationMs: Long,
+            val shuffle: Boolean,
+            val repeatMode: RepeatMode,
+            val queueOrigin: QueueOrigin,
+            val queueLabel: String?,
+        )
+
+        internal fun encodePlaybackStateJson(
+            currentTrack: Track,
+            queue: List<Track>,
+            currentIndex: Int,
+            positionMs: Long,
+            durationMs: Long,
+            shuffle: Boolean,
+            repeatMode: RepeatMode,
+            queueOrigin: QueueOrigin,
+            queueLabel: String?,
+        ): String {
+            // Cắt cửa sổ tối đa 100 bài quanh bài đang nghe để SharedPreferences gọn nhẹ & giữ nguyên vị trí
+            val safeQueue = if (queue.isEmpty()) listOf(currentTrack) else queue
+            val safeIdx = currentIndex.takeIf { it in safeQueue.indices }
+                ?: safeQueue.indexOfFirst { it.id == currentTrack.id }.coerceAtLeast(0)
+            val start = if (safeQueue.size > MAX_PERSISTED_QUEUE) {
+                (safeIdx - MAX_PERSISTED_QUEUE / 2).coerceIn(0, safeQueue.size - MAX_PERSISTED_QUEUE)
+            } else 0
+            val sliced = safeQueue.subList(start, (start + MAX_PERSISTED_QUEUE).coerceAtMost(safeQueue.size))
+            val adjustedIdx = (safeIdx - start).coerceIn(0, sliced.lastIndex)
+            val qArr = JSONArray()
+            sliced.forEach { qArr.put(trackToJson(it)) }
+            return JSONObject()
+                .put("currentTrack", trackToJson(currentTrack))
+                .put("queue", qArr)
+                .put("currentIndex", adjustedIdx)
+                .put("positionMs", positionMs.coerceAtLeast(0L))
+                .put("durationMs", durationMs.coerceAtLeast(0L))
+                .put("shuffle", shuffle)
+                .put("repeatMode", repeatMode.name)
+                .put("queueOrigin", queueOrigin.name)
+                .put("queueLabel", queueLabel ?: JSONObject.NULL)
+                .toString()
+        }
+
+        internal fun decodePlaybackStateJson(raw: String?): SavedPlaybackState? {
+            if (raw.isNullOrBlank()) return null
+            return runCatching {
+                val root = JSONObject(raw)
+                val cur = jsonToTrack(root.optJSONObject("currentTrack") ?: return@runCatching null) ?: return@runCatching null
+                val qArr = root.optJSONArray("queue")
+                val q = mutableListOf<Track>()
+                if (qArr != null) {
+                    for (i in 0 until qArr.length()) {
+                        jsonToTrack(qArr.optJSONObject(i) ?: continue)?.let { q.add(it) }
+                    }
+                }
+                val finalQueue = if (q.isEmpty()) listOf(cur) else q
+                val idx = root.optInt("currentIndex", -1).takeIf { it in finalQueue.indices }
+                    ?: finalQueue.indexOfFirst { it.id == cur.id }.coerceAtLeast(0)
+                val rep = runCatching { RepeatMode.valueOf(root.optString("repeatMode")) }.getOrDefault(RepeatMode.OFF)
+                val org = runCatching { QueueOrigin.valueOf(root.optString("queueOrigin")) }.getOrDefault(QueueOrigin.AUTO_RADIO)
+                val lbl = root.optString("queueLabel").takeIf { it.isNotBlank() && it != "null" }
+                SavedPlaybackState(
+                    currentTrack = cur,
+                    queue = finalQueue,
+                    currentIndex = idx,
+                    positionMs = root.optLong("positionMs", 0L).coerceAtLeast(0L),
+                    durationMs = root.optLong("durationMs", cur.durationSec * 1000L).coerceAtLeast(0L),
+                    shuffle = root.optBoolean("shuffle", false),
+                    repeatMode = rep,
+                    queueOrigin = org,
+                    queueLabel = lbl,
+                )
+            }.getOrNull()
+        }
+
+        private fun trackToJson(t: Track): JSONObject = JSONObject()
+            .put("id", t.id)
+            .put("title", t.title)
+            .put("artist", t.artist)
+            .put("album", t.album ?: JSONObject.NULL)
+            .put("durationSec", t.durationSec)
+            .put("thumbUrl", t.thumbUrl ?: JSONObject.NULL)
+            .put("source", t.source.name)
+            .put("localUri", t.localUri ?: JSONObject.NULL)
+
+        private fun jsonToTrack(o: JSONObject): Track? {
+            val id = o.optString("id")
+            if (id.isBlank()) return null
+            val src = runCatching { TrackSource.valueOf(o.optString("source")) }.getOrDefault(TrackSource.YOUTUBE)
+            return Track(
+                id = id,
+                title = o.optString("title").ifBlank { "Không rõ tên bài" },
+                artist = o.optString("artist").ifBlank { "Không rõ nghệ sĩ" },
+                album = o.optString("album").takeIf { it.isNotBlank() && it != "null" },
+                durationSec = o.optInt("durationSec", 0).coerceAtLeast(0),
+                thumbUrl = o.optString("thumbUrl").takeIf { it.isNotBlank() && it != "null" },
+                source = src,
+                localUri = o.optString("localUri").takeIf { it.isNotBlank() && it != "null" },
+            )
+        }
 
         /** Chỉ cho phép xử lý kết thúc bài khi đúng bài đang phát đã nạp xong và chưa được xử lý trước đó. */
         internal fun shouldHandleTrackEnd(
