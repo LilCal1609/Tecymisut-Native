@@ -1249,7 +1249,6 @@ class PlayerController(
             .put("id", t.id)
             .put("title", t.title)
             .put("artist", t.artist)
-            .put("album", t.album ?: JSONObject.NULL)
             .put("durationSec", t.durationSec)
             .put("thumbUrl", t.thumbUrl ?: JSONObject.NULL)
             .put("source", t.source.name)
@@ -1263,7 +1262,6 @@ class PlayerController(
                 id = id,
                 title = o.optString("title").ifBlank { "Không rõ tên bài" },
                 artist = o.optString("artist").ifBlank { "Không rõ nghệ sĩ" },
-                album = o.optString("album").takeIf { it.isNotBlank() && it != "null" },
                 durationSec = o.optInt("durationSec", 0).coerceAtLeast(0),
                 thumbUrl = o.optString("thumbUrl").takeIf { it.isNotBlank() && it != "null" },
                 source = src,
