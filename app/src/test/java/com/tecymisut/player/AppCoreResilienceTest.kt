@@ -69,7 +69,10 @@ class AppCoreResilienceTest {
         assertTrue(merged.liked.any { it.id == "t1" } && merged.liked.any { it.id == "t2" })
         assertEquals(2, merged.playlists.size)
         val chill = merged.playlists.first { it.id == "p1" }
-        assertEquals(2, chill.tracks.size)
+        // Danh sách cục bộ cùng ID được ưu tiên giữ nguyên để không làm sống lại bài người dùng vừa xoá khỏi playlist
+        assertEquals(1, chill.tracks.size)
+        assertEquals("t1", chill.tracks.first().id)
+        assertTrue("Playlist mới từ Cloud phải được gộp vào", merged.playlists.any { it.id == "p2" && it.name == "Jazz" })
         assertEquals(AvatarFrame.EMERALD_NEON, merged.profile.avatarFrame)
         assertEquals(900, merged.profile.economy.gems)
     }
