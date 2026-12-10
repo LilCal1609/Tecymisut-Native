@@ -3205,6 +3205,7 @@ fun ProfileNowPlayingCard(
     } else 0.5f
 
     val isCompact = LocalCompactPhone.current
+    val isClassic = LocalUiStyle.current == UiStyle.CLASSIC
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -3313,6 +3314,7 @@ fun ProfileScreen(
     val str = LocalStrings.current
     val profLang = LocalAppLanguage.current
     val isCompact = LocalCompactPhone.current
+    val isClassic = LocalUiStyle.current == UiStyle.CLASSIC
 
     val allRecap = remember(library.listenEvents) { LibraryStore.buildRecap(library.listenEvents, RecapPeriod.ALL) }
     val eligibleTitles = remember(allRecap, library.liked.size, library.playlists.size, library.linkedCollections.size, library.listenEvents.size, profile.economy) {
@@ -3529,7 +3531,7 @@ fun ProfileScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(OledColors.TextPrimary)
+                                .background(if (isClassic) OledColors.Accent else OledColors.TextPrimary)
                                 .clickable(onClick = onOpenStore)
                                 .padding(vertical = if (isCompact) 8.5.dp else 9.5.dp),
                             horizontalArrangement = Arrangement.Center,
@@ -3678,11 +3680,12 @@ private fun ProfileQuickTile(
     modifier: Modifier = Modifier,
 ) {
     val isCompact = LocalCompactPhone.current
+    val isClassic = LocalUiStyle.current == UiStyle.CLASSIC
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
-            .background(OledColors.Surface)
-            .border(1.dp, OledColors.Divider, RoundedCornerShape(14.dp))
+            .background(if (isClassic) Color(0xFF141722) else OledColors.Surface)
+            .border(1.dp, if (isClassic && badgeCount > 0) accent.copy(alpha = 0.55f) else OledColors.Divider, RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = if (isCompact) 10.dp else 12.dp, vertical = if (isCompact) 10.dp else 11.dp),
     ) {
@@ -3705,7 +3708,7 @@ private fun ProfileQuickTile(
                 modifier = Modifier
                     .size(if (isCompact) 32.dp else 36.dp)
                     .clip(RoundedCornerShape(9.dp))
-                    .background(Color.White.copy(alpha = 0.06f)),
+                    .background(if (isClassic) accent.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.06f)),
                 contentAlignment = Alignment.Center,
             ) {
                 TecyIcon(glyph = glyph, size = if (isCompact) 17.dp else 19.dp)
@@ -3728,6 +3731,7 @@ private fun ProfileCompactRow(
     onClick: () -> Unit,
 ) {
     val isCompact = LocalCompactPhone.current
+    val isClassic = LocalUiStyle.current == UiStyle.CLASSIC
     Row(
         modifier = Modifier
             .fillMaxWidth()

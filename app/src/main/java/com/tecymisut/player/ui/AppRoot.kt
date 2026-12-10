@@ -1616,7 +1616,9 @@ private fun BottomNavBar(
     accentTint: Color,
     onSelect: (NavTab) -> Unit,
 ) {
-    val isGlass = LocalUiStyle.current == UiStyle.LIQUID_GLASS
+    val uiStyle = LocalUiStyle.current
+    val isGlass = uiStyle == UiStyle.LIQUID_GLASS
+    val isClassic = uiStyle == UiStyle.CLASSIC
     val lowSpec = LocalLowSpecMode.current
     val str = LocalStrings.current
     val tabs = NavTab.entries
@@ -1636,12 +1638,12 @@ private fun BottomNavBar(
     } else {
         Modifier
             .fillMaxWidth()
-            .background(Color(0xFA09090B))
+            .background(if (isClassic) Color(0xF209090C) else Color(0xFA09090B))
             .navigationBarsPadding()
     }
 
     Column(modifier = containerMod) {
-        if (!isGlass) {
+        if (!isGlass && !isClassic) {
             Box(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(OledColors.Divider))
         }
         BoxWithConstraints(
@@ -1661,8 +1663,18 @@ private fun BottomNavBar(
                     .width(slotWidth)
                     .height(48.dp)
                     .padding(horizontal = 6.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color.White.copy(alpha = if (isGlass) 0.14f else 0.08f))
+                    .clip(RoundedCornerShape(if (isClassic) 18.dp else 14.dp))
+                    .background(
+                        when {
+                            isClassic -> OledColors.Accent.copy(alpha = 0.16f)
+                            isGlass -> Color.White.copy(alpha = 0.14f)
+                            else -> Color.White.copy(alpha = 0.08f)
+                        }
+                    )
+                    .let { m ->
+                        if (isClassic) m.border(0.8.dp, OledColors.Accent.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
+                        else m
+                    }
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1671,12 +1683,16 @@ private fun BottomNavBar(
                 tabs.forEach { tab ->
                     val selected = tab == current
                     val label = tabLabel(tab)
-                    val tint = if (selected) OledColors.TextPrimary else OledColors.TextSecondary
+                    val tint = when {
+                        selected && isClassic -> OledColors.Accent
+                        selected -> OledColors.TextPrimary
+                        else -> OledColors.TextSecondary
+                    }
                     Column(
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(if (isClassic) 18.dp else 14.dp))
                             .clickable { onSelect(tab) },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
@@ -1821,6 +1837,126 @@ private fun HomeScreen(
     ) {
         item(key = "hero_header") {
             val isCompactHome = LocalCompactPhone.current
+            val isClassicHome = LocalUiStyle.current == UiStyle.CLASSIC
+            if (isClassicHome) {
+                // Giao diện cũ (Classic): Banner Hero ảnh bìa mờ full-bleed
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(if (heroTrack != null) (if (isCompactHome) 246.dp else 276.dp) else 108.dp)
+                        .clickable(enabled = heroTrack != null) {
+                            if (heroIsCurrent) onOpenPlayer()
+                            else if (heroTrack != null) onPlay(heroTrack, sections.firstOrNull()?.tracks ?: listOf(heroTrack), QueueOrigin.AUTO_RADIO)
+                        },
+                ) {
+                    val heroArt = heroTrack?.highResThumb(600)
+                    if (!heroArt.isNullOrBlank()) {
+                        AsyncImage(
+                            model = ImageRequest.Builder(ctx).data(heroArt).crossfade(180).build(),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                                .drawWithContent {
+                                    drawContent()
+                                    drawRect(
+                                        brush = Brush.verticalGradient(
+                                            0.0f to Color(0x99000000),
+                                            0.16f to Color.Black,
+                                            0.56f to Color.Black,
+                                            0.84f to Color(0x55000000),
+                                            1.0f to Color.Transparent,
+                                        ),
+                                        blendMode = BlendMode.DstIn,
+                                    )
+                                },
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        0f to Color(0x78000000),
+                                        0.35f to Color(0x45000000),
+                                        0.80f to Color(0x88000000),
+                                        1f to Color.Transparent,
+                                    )
+                                )
+                        )
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
+                                Text(greeting, color = OledColors.TextPrimary, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${str.helloUser} $profileName", color = Color.White.copy(alpha = 0.72f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            val homeQuick = LocalQuickPlaylist.current
+                            val topBtnSize = if (isCompactHome) 36.dp else 42.dp
+                            IconButton(onClick = { homeQuick?.onOpenPicker?.invoke(null) }, modifier = Modifier.size(topBtnSize)) {
+                                Icon(
+                                    imageVector = if (homeQuick?.targetPlaylist != null) Icons.Rounded.PlaylistAddCheck else Icons.Rounded.PlaylistAdd,
+                                    contentDescription = "Thêm playlist nhanh",
+                                    tint = if (homeQuick?.targetPlaylist != null) OledColors.Accent else OledColors.TextPrimary,
+                                )
+                            }
+                            IconButton(onClick = onOpenCommunity, modifier = Modifier.size(topBtnSize)) {
+                                Icon(Icons.Rounded.CloudUpload, contentDescription = str.communityMusic, tint = OledColors.Accent)
+                            }
+                            IconButton(onClick = onRefresh, modifier = Modifier.size(topBtnSize)) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = "Refresh", tint = OledColors.TextPrimary)
+                            }
+                            Spacer(Modifier.width(4.dp))
+                            AvatarCircle(avatarPath = avatarPath, name = profileName, size = 35.dp, onClick = onOpenProfile)
+                        }
+                        if (heroTrack != null) {
+                            Column {
+                                Text(if (heroIsCurrent) str.nowPlaying else str.recommendedForYou, color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.height(2.dp))
+                                Text("${heroTrack.title} - ${heroTrack.artist}", color = Color.White, fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Spacer(Modifier.height(10.dp))
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(22.dp))
+                                        .background(Color.White.copy(alpha = 0.22f))
+                                        .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(22.dp))
+                                        .clickable {
+                                            if (heroIsCurrent) onTogglePlay()
+                                            else onPlay(heroTrack, sections.firstOrNull()?.tracks ?: listOf(heroTrack), QueueOrigin.AUTO_RADIO)
+                                        }
+                                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(if (heroIsCurrent && playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = when {
+                                            heroIsCurrent && playback.isPlaying -> str.pause
+                                            heroIsCurrent -> str.resume
+                                            else -> str.playNow
+                                        },
+                                        color = Color.White,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1929,6 +2065,7 @@ private fun HomeScreen(
                         }
                     }
                 }
+            }
             }
         }
 
@@ -2614,12 +2751,13 @@ private fun LibraryScreen(
         LibraryFilter.LOCAL -> str.onDevice
     }
 
+    val isClassicLib = LocalUiStyle.current == UiStyle.CLASSIC
     Column(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding(),
     ) {
-        // Header Thư viện tối giản 1 hàng + 1 thanh pill điều hướng duy nhất (không trùng Bento/Đồng hồ)
+        // Header Thư viện (Tối giản 1 hàng; hiện thêm Đồng hồ + Bento khi bật Theme Giao diện cũ)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -2649,10 +2787,27 @@ private fun LibraryScreen(
                         onClick = { val shuf = library.liked.shuffled(); onPlay(shuf.first(), shuf, QueueOrigin.LIKED, "Bài hát yêu thích") },
                         modifier = Modifier.size(38.dp),
                     ) {
-                        Icon(Icons.Rounded.Shuffle, contentDescription = "Shuffle", tint = OledColors.TextPrimary, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Rounded.Shuffle, contentDescription = "Shuffle", tint = if (isClassicLib) OledColors.Accent else OledColors.TextPrimary, modifier = Modifier.size(20.dp))
                     }
                 }
+                if (isClassicLib) {
+                    Spacer(Modifier.width(4.dp))
+                    MiniClockWidget(style = library.profile.clockStyle, onToggleStyle = onToggleClockStyle)
+                }
             }
+        }
+
+        if (isClassicLib) {
+            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ClassicLibBento(str.likedSongs, library.liked.size, filter == LibraryFilter.LIKED, { onChangeFilter(LibraryFilter.LIKED); selectedArtist = null }, Modifier.weight(1f))
+                ClassicLibBento("Lịch sử nghe", fullHistory.size, filter == LibraryFilter.HISTORY, { onChangeFilter(LibraryFilter.HISTORY); selectedArtist = null }, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ClassicLibBento("Top 50 tự động", autoTopMix.size, filter == LibraryFilter.COLLECTIONS, { onChangeFilter(LibraryFilter.COLLECTIONS); selectedPlaylistId = null }, Modifier.weight(1f))
+                ClassicLibBento(str.playlists, library.playlists.size, filter == LibraryFilter.PLAYLISTS, { onChangeFilter(LibraryFilter.PLAYLISTS); selectedPlaylistId = null }, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(8.dp))
         }
 
         LazyRow(
@@ -2674,7 +2829,7 @@ private fun LibraryScreen(
                         )
                     },
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = OledColors.TextPrimary,
+                        selectedContainerColor = if (isClassicLib) OledColors.Accent else OledColors.TextPrimary,
                         selectedLabelColor = Color.Black,
                         containerColor = OledColors.SurfaceElevated,
                         labelColor = OledColors.TextSecondary,
@@ -3302,6 +3457,7 @@ private fun MoodCardGrid(
     onPick: (MoodCard) -> Unit,
 ) {
     val cols = if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) 4 else 2
+    val isClassicMood = LocalUiStyle.current == UiStyle.CLASSIC
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -3314,38 +3470,87 @@ private fun MoodCardGrid(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 rowCards.forEach { card ->
-                    val accentBar = lerp(Color(card.colorHex), Color.White, 0.35f)
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(50.dp)
-                            .glassSurface(cornerRadius = 12.dp, elevated = false)
-                            .clickable { onPick(card) }
-                            .padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                    if (isClassicMood) {
+                        val base = Color(card.colorHex)
                         Box(
                             modifier = Modifier
-                                .width(3.dp)
-                                .height(22.dp)
-                                .clip(RoundedCornerShape(99.dp))
-                                .background(accentBar),
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            text = card.title,
-                            color = OledColors.TextPrimary,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
+                                .weight(1f)
+                                .height(68.dp)
+                                .clip(RoundedCornerShape(15.dp))
+                                .background(Brush.linearGradient(listOf(base, lerp(base, Color.Black, 0.35f))))
+                                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(15.dp))
+                                .clickable { onPick(card) }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .size(34.dp)
+                                    .rotate(14f)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(Color.White.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(moodIconFor(card.iconKey), contentDescription = null, tint = Color.White.copy(alpha = 0.88f), modifier = Modifier.size(18.dp))
+                            }
+                            Text(card.title, color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.CenterStart).padding(end = 36.dp))
+                        }
+                    } else {
+                        val accentBar = lerp(Color(card.colorHex), Color.White, 0.35f)
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(50.dp)
+                                .glassSurface(cornerRadius = 12.dp, elevated = false)
+                                .clickable { onPick(card) }
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(3.dp)
+                                    .height(22.dp)
+                                    .clip(RoundedCornerShape(99.dp))
+                                    .background(accentBar),
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = card.title,
+                                color = OledColors.TextPrimary,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
                 }
                 repeat(cols - rowCards.size) { Spacer(Modifier.weight(1f)) }
             }
         }
+    }
+}
+
+@Composable
+private fun ClassicLibBento(
+    label: String,
+    count: Int,
+    active: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (active) OledColors.SurfaceElevated else OledColors.Surface)
+            .border(if (active) 1.2.dp else 1.dp, if (active) OledColors.Accent.copy(alpha = 0.7f) else OledColors.Divider, RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 13.dp, vertical = 9.dp),
+    ) {
+        Text(label, color = OledColors.TextSecondary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Spacer(Modifier.height(2.dp))
+        Text(count.toString(), color = if (active) OledColors.Accent else OledColors.TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
     }
 }
 

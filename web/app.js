@@ -342,7 +342,7 @@ function defaultProfile() {
     avatarPath: null,
     selectedGenres: [],
     onboardingDone: true,
-    uiStyle: 'LIQUID_GLASS',
+    uiStyle: 'DEFAULT',
     language: 'VI',
     vinylMode: true,
     landscapePlayerStyle: 'STANDARD',
@@ -389,6 +389,7 @@ function loadLibrary(key) {
 function saveLibrary(triggerCloud = true) {
   localStorage.setItem(`tecymisut_lib_${safeKey(accountKey)}`, JSON.stringify(library));
   document.body.classList.toggle('glass', library.profile?.uiStyle === 'LIQUID_GLASS');
+  document.body.classList.toggle('classic', library.profile?.uiStyle === 'CLASSIC');
   applyAudioLabSettings();
   if (triggerCloud && authState.session && cloudPulled) {
     scheduleCloudUpload();
@@ -2280,7 +2281,9 @@ function renderMiniAndControls() {
 let lastRenderedTab = null;
 
 function render() {
+  const isClassicUi = library.profile?.uiStyle === 'CLASSIC';
   document.body.classList.toggle('glass', library.profile?.uiStyle === 'LIQUID_GLASS');
+  document.body.classList.toggle('classic', isClassicUi);
   const root = document.getElementById('app');
 
   // Lưu vị trí cuộn hiện tại để chọn bài / thích bài KHÔNG bao giờ bị giựt lên đầu trang
@@ -2357,7 +2360,36 @@ function render() {
   if (ui.tab === 'home') {
     const hero = player.track || homePool[0] || fullHistory[0];
     const top50Cover = autoTopMix[0]?.track?.thumbUrl || '';
-    mainHtml = `
+    const homeHeaderHtml = isClassicUi ? `
+      <div class="hero" id="hero-card">
+        ${hero?.thumbUrl ? `<img class="bg" src="${esc(hero.thumbUrl)}" alt="" />` : ''}
+        <div class="shade"></div>
+        <div class="row between">
+          <div>
+            <div style="font-size:23px;font-weight:800;letter-spacing:-0.02em">${greetingText()}</div>
+            <div class="track-sub">Xin chào, ${esc(library.profile.name)} · ${IS_TAURI ? 'Tecymisut Windows' : 'Tecymisut Web'}</div>
+          </div>
+          <div class="row">
+            <button class="icon-btn" id="btn-refresh-home" aria-label="Làm mới đề xuất" title="Làm mới đề xuất">${ico('refresh', 18)}</button>
+            <div id="open-prof" style="cursor:pointer" title="Hồ sơ">
+              ${renderFramedAvatar({ avatarUrl: library.profile.avatarPath, name: library.profile.name, frameId: library.profile.avatarFrame, size: 42 })}
+            </div>
+          </div>
+        </div>
+        ${hero ? `
+          <div class="hero-body">
+            ${hero.thumbUrl ? `<div class="hero-thumb"><img src="${esc(hero.thumbUrl)}" alt="${esc(hero.title)}" /></div>` : ''}
+            <div class="grow">
+              <div style="font-size:11.5px;font-weight:800;color:var(--accent);text-transform:uppercase;letter-spacing:0.08em">${player.track ? 'Đang phát' : 'Đề xuất cho bạn'}</div>
+              <div style="font-size:21px;font-weight:800;letter-spacing:-0.02em;margin:4px 0" class="trunc">${esc(hero.title)}</div>
+              <div class="track-sub trunc" style="margin-bottom:12px">${esc(hero.artist)}</div>
+              <div class="row wrap">
+                <button class="pill-btn primary" id="hero-play">${ico(player.track && player.playing ? 'pause' : 'play', 15)}<span>${player.track && player.playing ? 'Tạm dừng' : 'Phát ngay'}</span></button>
+                ${player.track ? `<button class="pill-btn" id="hero-split">${ico('disc', 16)}<span>Đĩa & Lyrics</span></button>` : ''}
+              </div>
+            </div>
+          </div>` : ''}
+      </div>` : `
       <div class="home-topbar">
         <div class="grow" style="min-width:0">
           <div style="font-size:21px;font-weight:700;letter-spacing:-0.02em">${greetingText()}</div>
@@ -2370,7 +2402,6 @@ function render() {
           </div>
         </div>
       </div>
-
       ${hero ? `
         <div class="hero-strip" id="hero-card">
           <div class="row grow" style="gap:12px;min-width:0">
@@ -2385,7 +2416,9 @@ function render() {
             ${player.track ? `<button class="pill-btn sm" id="hero-split">${ico('disc', 14)}<span>Lyrics</span></button>` : ''}
             <button class="play-circle" id="hero-play" aria-label="${player.track && player.playing ? 'Tạm dừng' : 'Phát ngay'}">${ico(player.track && player.playing ? 'pause' : 'play', 16)}</button>
           </div>
-        </div>` : ''}
+        </div>` : ''}`;
+    mainHtml = `
+      ${homeHeaderHtml}
 
       ${(library.liked.length || autoTopMix.length || fullHistory.length) ? `
         <div class="sec-title">
@@ -2559,19 +2592,34 @@ function render() {
         : `<div class="track-sub" style="padding:20px 0">Chưa có bài hát nào trong mục này.</div>`;
     }
 
+    const now = new Date();
+    const hm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const ss = `:${String(now.getSeconds()).padStart(2, '0')}`;
     mainHtml = `
       <div class="row between" style="margin-bottom:14px">
         <h2 class="page-title">Thư viện</h2>
-        <label class="pill-btn sm">${ico('plus', 14)}<span>Mở nhạc máy</span><input type="file" id="pick-local" accept="audio/*" multiple hidden /></label>
+        <div class="row">
+          <label class="pill-btn sm">${ico('plus', 14)}<span>Mở nhạc máy</span><input type="file" id="pick-local" accept="audio/*" multiple hidden /></label>
+          ${isClassicUi ? `<div class="clock-pill"><div id="lib-clock-hm" style="font-size:17px;font-weight:800;line-height:1.1">${hm}</div><div id="lib-clock-s" style="font-size:11px;color:var(--accent);font-weight:700">${ss}</div></div>` : ''}
+        </div>
       </div>
-      <div class="lib-tabs">
-        <button class="lib-tab ${ui.libFilter === 'liked' ? 'active' : ''}" data-lf="liked"><span>Yêu thích</span><span class="cnt">${library.liked.length}</span></button>
-        <button class="lib-tab ${ui.libFilter === 'recent' ? 'active' : ''}" data-lf="recent"><span>Lịch sử</span><span class="cnt">${fullHistory.length}</span></button>
-        <button class="lib-tab ${ui.libFilter === 'auto50' ? 'active' : ''}" data-lf="auto50"><span>Top 50</span><span class="cnt">${autoTopMix.length}</span></button>
-        <button class="lib-tab ${ui.libFilter === 'playlists' ? 'active' : ''}" data-lf="playlists"><span>Danh sách phát</span><span class="cnt">${library.playlists.length}</span></button>
-        <button class="lib-tab ${ui.libFilter === 'artists' ? 'active' : ''}" data-lf="artists"><span>Nghệ sĩ</span><span class="cnt">${artists.length}</span></button>
-        <button class="lib-tab ${ui.libFilter === 'local' ? 'active' : ''}" data-lf="local"><span>Trên máy</span><span class="cnt">${localList.length}</span></button>
-      </div>
+      ${isClassicUi ? `
+        <div class="bento-grid">
+          <div class="card bento ${ui.libFilter === 'liked' ? 'active' : ''}" data-lf="liked"><div class="track-sub">Yêu thích</div><div class="num">${library.liked.length}</div></div>
+          <div class="card bento ${ui.libFilter === 'recent' ? 'active' : ''}" data-lf="recent"><div class="track-sub">Lịch sử nghe</div><div class="num">${fullHistory.length}</div></div>
+          <div class="card bento ${ui.libFilter === 'auto50' ? 'active' : ''}" data-lf="auto50"><div class="track-sub">Top 50 tự động</div><div class="num">${autoTopMix.length}</div></div>
+          <div class="card bento ${ui.libFilter === 'playlists' ? 'active' : ''}" data-lf="playlists"><div class="track-sub">Danh sách phát</div><div class="num">${library.playlists.length}</div></div>
+          <div class="card bento ${ui.libFilter === 'artists' ? 'active' : ''}" data-lf="artists"><div class="track-sub">Nghệ sĩ</div><div class="num">${artists.length}</div></div>
+          <div class="card bento ${ui.libFilter === 'local' ? 'active' : ''}" data-lf="local"><div class="track-sub">Nhạc trên máy</div><div class="num">${localList.length}</div></div>
+        </div>` : `
+        <div class="lib-tabs">
+          <button class="lib-tab ${ui.libFilter === 'liked' ? 'active' : ''}" data-lf="liked"><span>Yêu thích</span><span class="cnt">${library.liked.length}</span></button>
+          <button class="lib-tab ${ui.libFilter === 'recent' ? 'active' : ''}" data-lf="recent"><span>Lịch sử</span><span class="cnt">${fullHistory.length}</span></button>
+          <button class="lib-tab ${ui.libFilter === 'auto50' ? 'active' : ''}" data-lf="auto50"><span>Top 50</span><span class="cnt">${autoTopMix.length}</span></button>
+          <button class="lib-tab ${ui.libFilter === 'playlists' ? 'active' : ''}" data-lf="playlists"><span>Danh sách phát</span><span class="cnt">${library.playlists.length}</span></button>
+          <button class="lib-tab ${ui.libFilter === 'artists' ? 'active' : ''}" data-lf="artists"><span>Nghệ sĩ</span><span class="cnt">${artists.length}</span></button>
+          <button class="lib-tab ${ui.libFilter === 'local' ? 'active' : ''}" data-lf="local"><span>Trên máy</span><span class="cnt">${localList.length}</span></button>
+        </div>`}
       ${bodyHtml}
     `;
   } else if (ui.tab === 'audiolab') {
@@ -3196,6 +3244,7 @@ function bindEvents(disSet) {
   // Settings & Updater
   document.getElementById('btn-rename')?.addEventListener('click', () => { const n = prompt('Nhập tên hiển thị mới:', library.profile.name); if (n?.trim()) { library.profile.name = n.trim(); saveLibrary(true); render(); } });
   document.getElementById('ui-oled')?.addEventListener('click', () => { library.profile.uiStyle = 'DEFAULT'; saveLibrary(true); render(); });
+  document.getElementById('ui-classic')?.addEventListener('click', () => { library.profile.uiStyle = 'CLASSIC'; saveLibrary(true); render(); });
   document.getElementById('ui-glass')?.addEventListener('click', () => { library.profile.uiStyle = 'LIQUID_GLASS'; saveLibrary(true); render(); });
   document.getElementById('set-vinyl')?.addEventListener('click', () => { library.profile.vinylMode = !library.profile.vinylMode; saveLibrary(true); render(); });
   document.getElementById('set-std')?.addEventListener('click', () => { library.profile.landscapePlayerStyle = 'STANDARD'; saveLibrary(true); render(); });

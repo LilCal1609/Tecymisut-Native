@@ -16,7 +16,8 @@ enum class SearchScope(val label: String, val labelEn: String = label) {
 }
 
 enum class UiStyle(val label: String, val desc: String, val labelEn: String = label, val descEn: String = desc) {
-    DEFAULT("Mặc định (OLED)", "Nền đen thuần OLED tối giản, tiết kiệm pin", "Default (OLED)", "Pure pitch-black OLED minimalist theme, battery friendly"),
+    DEFAULT("Tối giản", "Nền đen trung tính gọn gàng, tập trung nghe nhạc", "Minimal", "Clean neutral dark layout focused on music"),
+    CLASSIC("Giao diện cũ", "Banner Hero ảnh mờ, màu nhấn xanh & thẻ Bento", "Classic", "Blurred hero banner, green accent & bento cards"),
     LIQUID_GLASS("Liquid Glass", "Kính mờ dễ đọc, viền bắt sáng & nền loang màu", "Liquid Glass", "Crisp frosted glass, specular highlights & ambient glow");
     fun label(lang: AppLanguage): String = if (lang == AppLanguage.EN) labelEn else label
     fun desc(lang: AppLanguage): String = if (lang == AppLanguage.EN) descEn else desc

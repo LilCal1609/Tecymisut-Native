@@ -470,6 +470,17 @@ fun SettingsScreen(
         )
     }
 
+    val lang = LocalAppLanguage.current
+    val isClassicTheme = profile.uiStyle == UiStyle.CLASSIC
+    val activePillBg = if (isClassicTheme) OledColors.Accent else OledColors.TextPrimary
+    val switchColors = SwitchDefaults.colors(
+        checkedThumbColor = Color.Black,
+        checkedTrackColor = if (isClassicTheme) OledColors.Accent else OledColors.TextPrimary,
+        uncheckedThumbColor = OledColors.TextSecondary,
+        uncheckedTrackColor = OledColors.SurfaceElevated,
+        uncheckedBorderColor = OledColors.Divider,
+    )
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -478,874 +489,594 @@ fun SettingsScreen(
             .navigationBarsPadding(),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
+            // Header tối giản 1 hàng + đường kẻ mảnh
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onBack) {
                     Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = OledColors.TextPrimary)
                 }
-                Text(str.settings, color = OledColors.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                Text(str.settings, color = OledColors.TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             }
+            Box(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(OledColors.Divider))
 
             LazyColumn(
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 36.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 36.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                // 1. Ngôn ngữ (Tiếng Việt / English)
-                item(key = "set_lang") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .glassSurface(cornerRadius = 20.dp)
-                            .padding(16.dp),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Language, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(str.language, color = OledColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                            AppLanguage.entries.forEach { lang ->
-                                val active = profile.language == lang
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(if (active) OledColors.Accent else Color.White.copy(alpha = 0.08f))
-                                        .clickable { onChangeLanguage(lang) }
-                                        .padding(vertical = 11.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
+                // ---- NHÓM 1: GIAO DIỆN & THEME ----
+                item(key = "grp_appearance_h") {
+                    SettingsGroupHeader(tr("Giao diện & Theme", "Appearance & Theme"))
+                }
+                item(key = "set_appearance") {
+                    SettingsGroupCard {
+                        // 3 lựa chọn Theme: Tối giản · Giao diện cũ · Liquid Glass
+                        UiStyle.entries.forEachIndexed { idx, style ->
+                            val selected = profile.uiStyle == style
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onChangeUiStyle(style) }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = lang.label,
-                                        color = if (active) Color.Black else OledColors.TextPrimary,
+                                        text = style.label(lang),
+                                        color = OledColors.TextPrimary,
                                         fontSize = 14.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    )
+                                    Text(
+                                        text = style.desc(lang),
+                                        color = OledColors.TextSecondary,
+                                        fontSize = 11.5.sp,
+                                        lineHeight = 15.sp,
                                     )
                                 }
-                            }
-                        }
-                    }
-                }
-
-                // 2. Chế độ giao diện (OLED vs Liquid Glass) + Hiệu năng máy yếu + Đồng hồ Thư viện
-                item(key = "set_appearance") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .glassSurface(cornerRadius = 20.dp)
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Text(str.uiMode, color = OledColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                            UiStyle.entries.forEach { style ->
-                                val selected = profile.uiStyle == style
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .background(
-                                            if (style == UiStyle.LIQUID_GLASS) {
-                                                Brush.linearGradient(listOf(Color(0x55204238), Color(0xCC0D131D)))
-                                            } else {
-                                                Brush.linearGradient(listOf(Color(0xFF0A0A0D), Color(0xFF15151C)))
-                                            }
-                                        )
-                                        .border(
-                                            width = if (selected) 1.5.dp else 1.dp,
-                                            color = if (selected) OledColors.Accent else Color.White.copy(alpha = 0.14f),
-                                            shape = RoundedCornerShape(16.dp),
-                                        )
-                                        .clickable { onChangeUiStyle(style) }
-                                        .padding(12.dp),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            text = style.label(LocalAppLanguage.current),
-                                            color = if (selected) OledColors.Accent else OledColors.TextPrimary,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                        )
-                                        if (selected) {
-                                            Icon(Icons.Rounded.Check, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(16.dp))
-                                        }
-                                    }
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(style.desc, color = OledColors.TextSecondary, fontSize = 11.sp, lineHeight = 15.sp)
-                                }
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.Speed, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(20.dp))
                                 Spacer(Modifier.width(10.dp))
-                                Column {
-                                    Text(str.lowSpecMode, color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                                    Text(str.lowSpecDesc, color = OledColors.TextSecondary, fontSize = 11.sp)
+                                Box(
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .clip(CircleShape)
+                                        .background(if (selected) activePillBg else Color.Transparent)
+                                        .border(1.2.dp, if (selected) activePillBg else OledColors.TextSecondary.copy(alpha = 0.45f), CircleShape),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (selected) {
+                                        Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.Black, modifier = Modifier.size(13.dp))
+                                    }
                                 }
                             }
-                            Spacer(Modifier.width(8.dp))
-                            Switch(
-                                checked = profile.lowSpecMode,
-                                onCheckedChange = onToggleLowSpec,
-                                colors = SwitchDefaults.colors(checkedTrackColor = OledColors.Accent),
+                            if (idx < UiStyle.entries.lastIndex) SettingsInnerDivider()
+                        }
+
+                        SettingsInnerDivider()
+
+                        // Ngôn ngữ
+                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(str.language, color = OledColors.TextPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                            SettingsSegmentBar(
+                                labels = AppLanguage.entries.map { it.label },
+                                selectedIndex = AppLanguage.entries.indexOf(profile.language).coerceAtLeast(0),
+                                activeColor = activePillBg,
+                                onSelect = { onChangeLanguage(AppLanguage.entries[it]) },
                             )
                         }
 
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Schedule, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(str.clockWidget, color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        SettingsInnerDivider()
+
+                        // Chế độ máy yếu
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onToggleLowSpec(!profile.lowSpecMode) }
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(str.lowSpecMode, color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                Text(str.lowSpecDesc, color = OledColors.TextSecondary, fontSize = 11.5.sp)
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Switch(checked = profile.lowSpecMode, onCheckedChange = onToggleLowSpec, colors = switchColors)
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                            ClockStyle.entries.forEach { cs ->
-                                val active = profile.clockStyle == cs
-                                val label = if (cs == ClockStyle.ANALOG) str.clockAnalog else str.clockDigital
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(if (active) OledColors.Accent else Color.White.copy(alpha = 0.08f))
-                                        .clickable { onChangeClockStyle(cs) }
-                                        .padding(vertical = 9.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(label, color = if (active) Color.Black else OledColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                }
+
+                        if (isClassicTheme) {
+                            SettingsInnerDivider()
+                            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(str.clockWidget, color = OledColors.TextPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                                SettingsSegmentBar(
+                                    labels = ClockStyle.entries.map { if (it == ClockStyle.ANALOG) str.clockAnalog else str.clockDigital },
+                                    selectedIndex = ClockStyle.entries.indexOf(profile.clockStyle).coerceAtLeast(0),
+                                    activeColor = activePillBg,
+                                    onSelect = { onChangeClockStyle(ClockStyle.entries[it]) },
+                                )
                             }
                         }
                     }
                 }
 
-                // 2b. Thanh thông báo phát nhạc & Dynamic Island + Audio Lab
+                // ---- NHÓM 2: PHÁT NHẠC & ÂM THANH ----
+                item(key = "grp_playback_h") {
+                    SettingsGroupHeader(tr("Phát nhạc & Âm thanh", "Playback & Audio"))
+                }
                 item(key = "set_notif_island") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .glassSurface(cornerRadius = 20.dp)
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("Thanh thông báo & Dynamic Island", color = OledColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    val settingsCtx = LocalContext.current
+                    SettingsGroupCard {
+                        // Audio Lab
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onOpenAudioLab)
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Audio Lab", color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                Text(
+                                    if (profile.audioLab.enabled) "${profile.audioLab.preset} · Bass ${profile.audioLab.bassBoost}%" else tr("EQ, Bass, 3D & Tốc độ phát", "EQ, Bass, 3D & Speed"),
+                                    color = if (profile.audioLab.enabled) OledColors.Accent else OledColors.TextSecondary,
+                                    fontSize = 11.5.sp,
+                                )
+                            }
+                            Text(if (profile.audioLab.enabled) tr("Bật", "On") else tr("Tắt", "Off"), color = OledColors.TextSecondary, fontSize = 12.sp)
                         }
+
+                        SettingsInnerDivider()
+
+                        // Chuyển bài mượt
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onToggleSmoothEndFade(!profile.smoothEndFade) }
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(tr("Chuyển bài mượt", "Smooth track fade"), color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                Text(tr("Tự nhỏ dần 5 giây cuối bài", "Fade out smoothly in the last 5s"), color = OledColors.TextSecondary, fontSize = 11.5.sp)
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Switch(checked = profile.smoothEndFade, onCheckedChange = onToggleSmoothEndFade, colors = switchColors)
+                        }
+
+                        SettingsInnerDivider()
+
+                        // Thông báo & Dynamic Island
                         if (!hasNotifPermission) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(Color(0x33FFB74D))
-                                    .border(1.dp, Color(0x88FFB74D), RoundedCornerShape(14.dp))
-                                    .padding(12.dp),
+                                    .clickable(onClick = onRequestNotifPermission)
+                                    .padding(horizontal = 14.dp, vertical = 11.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("Chưa bật quyền Thông báo", color = Color(0xFFFFCC80), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                    Text("Cấp quyền để hiện trình phát nhạc khi kéo thanh thông báo.", color = OledColors.TextSecondary, fontSize = 11.sp)
+                                    Text(tr("Chưa bật quyền Thông báo", "Notification permission off"), color = Color(0xFFFFCC80), fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                                    Text(tr("Cấp quyền để điều khiển nhạc ngoài màn hình", "Allow media controls in shade"), color = OledColors.TextSecondary, fontSize = 11.5.sp)
                                 }
-                                TextButton(onClick = onRequestNotifPermission) {
-                                    Text("Bật ngay", color = OledColors.Accent, fontWeight = FontWeight.ExtraBold)
-                                }
+                                Text(tr("Bật", "Enable"), color = OledColors.TextPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                             }
+                            SettingsInnerDivider()
                         }
 
-                        Text(tr("Kiểu ảnh trên thanh thông báo & đảo động", "Notification & Dynamic Island artwork style"), color = OledColors.TextSecondary, fontSize = 12.sp)
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                            NotifArtStyle.entries.forEach { st ->
-                                val active = profile.notifArtStyle == st
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(if (active) OledColors.Accent else Color.White.copy(alpha = 0.08f))
-                                        .clickable { onChangeNotifArtStyle(st) }
-                                        .padding(vertical = 10.dp, horizontal = 8.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(st.label(LocalAppLanguage.current), color = if (active) Color.Black else OledColors.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                                }
-                            }
-                        }
-
-                        val settingsCtx = LocalContext.current
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Dynamic Island hệ thống (Đảo Origin / Live Alerts)", color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                                Text("Gửi tín hiệu đảo động hệ thống (Android 16+, HyperOS, ColorOS, One UI). Lưu ý: trên OriginOS 6, Đảo Origin chỉ hỗ trợ danh sách app đối tác sẵn của Vivo (Music, Spotify); thanh thông báo 5 nút vẫn chạy đầy đủ.", color = OledColors.TextSecondary, fontSize = 11.sp)
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            Switch(
-                                checked = profile.dynamicIslandEnabled,
-                                onCheckedChange = onToggleDynamicIsland,
-                                colors = SwitchDefaults.colors(checkedTrackColor = OledColors.Accent),
+                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(tr("Ảnh trên thanh thông báo", "Notification artwork"), color = OledColors.TextPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                            SettingsSegmentBar(
+                                labels = NotifArtStyle.entries.map { it.label(lang) },
+                                selectedIndex = NotifArtStyle.entries.indexOf(profile.notifArtStyle).coerceAtLeast(0),
+                                activeColor = activePillBg,
+                                onSelect = { onChangeNotifArtStyle(NotifArtStyle.entries[it]) },
                             )
                         }
-                        TextButton(
-                            onClick = {
-                                val candidates = listOf(
-                                    Intent("com.vivo.musicwidgetmix.WidgetAppEdit"),
-                                    Intent("com.vivo.systemui.statusbar.notification.settings.StatusbarSettingActivity"),
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                                            putExtra(Settings.EXTRA_APP_PACKAGE, settingsCtx.packageName)
-                                        }
-                                    } else {
-                                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${settingsCtx.packageName}"))
-                                    },
-                                )
-                                for (intent in candidates) {
-                                    if (runCatching { settingsCtx.startActivity(intent); true }.getOrDefault(false)) break
-                                }
-                            },
-                            contentPadding = PaddingValues(0.dp),
-                        ) {
-                            Text("Mở cài đặt Trình phát Origin / Đảo Origin của máy →", color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
+
+                        SettingsInnerDivider()
 
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Color.White.copy(alpha = 0.07f))
-                                .clickable(onClick = onOpenAudioLab)
-                                .padding(horizontal = 12.dp, vertical = 11.dp),
+                                .clickable { onToggleDynamicIsland(!profile.dynamicIslandEnabled) }
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(Icons.Rounded.Equalizer, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(20.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Dynamic Island / Live Alerts", color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                Text(tr("Gửi tín hiệu đảo động hệ thống (Android 16+, OriginOS, HyperOS)", "Send live activity signal to system island"), color = OledColors.TextSecondary, fontSize = 11.5.sp)
+                            }
                             Spacer(Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Audio Lab (EQ · Bass · 3D · Tốc độ)", color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                Text(
-                                    if (profile.audioLab.enabled) "Đang bật · ${profile.audioLab.preset} · Bass ${profile.audioLab.bassBoost}%" else "Đang tắt — chạm để tinh chỉnh âm thanh",
-                                    color = OledColors.TextSecondary,
-                                    fontSize = 11.sp,
-                                )
-                            }
+                            Switch(checked = profile.dynamicIslandEnabled, onCheckedChange = onToggleDynamicIsland, colors = switchColors)
                         }
 
-                        // Bật/tắt chuyển bài mượt (mờ dần 5s cuối rồi tự qua bài mới)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Color.White.copy(alpha = 0.06f))
-                                .clickable { onToggleSmoothEndFade(!profile.smoothEndFade) }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Chuyển bài mượt (mờ dần cuối bài)", color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                Text(
-                                    "Tự nhỏ dần 5 giây cuối rồi chuyển êm sang bài tiếp theo",
-                                    color = OledColors.TextSecondary,
-                                    fontSize = 11.sp,
-                                )
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            Switch(
-                                checked = profile.smoothEndFade,
-                                onCheckedChange = onToggleSmoothEndFade,
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.Black,
-                                    checkedTrackColor = OledColors.Accent,
-                                ),
-                            )
-                        }
-                    }
-                }
-
-                // 2c. Chế độ xoay ngang (Đĩa nhạc xoay & Lyrics)
-                item(key = "set_landscape") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .glassSurface(cornerRadius = 20.dp)
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.ScreenRotation, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(tr("Chế độ xoay ngang (Đĩa & Lyrics)", "Landscape Mode (Vinyl & Lyrics)"), color = OledColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        }
-
-                        Text(tr("Kiểu hiển thị khi xoay ngang", "Landscape display style"), color = OledColors.TextSecondary, fontSize = 12.sp)
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                            LandscapePlayerStyle.entries.forEach { st ->
-                                val active = profile.landscapeStyle == st
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(if (active) OledColors.Accent else Color.White.copy(alpha = 0.08f))
-                                        .clickable { onChangeLandscapeStyle(st) }
-                                        .padding(vertical = 10.dp, horizontal = 8.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(st.label(LocalAppLanguage.current), color = if (active) Color.Black else OledColors.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                                }
-                            }
-                        }
-                        Text(
-                            "Kiểu \"Chỉ Đĩa & Lyrics\" sẽ tự ẩn toàn bộ nút khi không chạm màn hình — chỉ còn đĩa nhạc xoay và lời bài hát (chạm vào đĩa để hiện lại nút).",
-                            color = OledColors.TextSecondary,
-                            fontSize = 11.sp,
-                        )
-
-                        Text("Vị trí Đĩa nhạc & Lyrics", color = OledColors.TextSecondary, fontSize = 12.sp)
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                            listOf(
-                                false to "Đĩa trái · Lyrics phải",
-                                true to "Lyrics trái · Đĩa phải",
-                            ).forEach { (lyricsLeft, label) ->
-                                val active = profile.landscapeLyricsOnLeft == lyricsLeft
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(if (active) OledColors.Accent else Color.White.copy(alpha = 0.08f))
-                                        .clickable { onChangeLandscapeLyricsOnLeft(lyricsLeft) }
-                                        .padding(vertical = 10.dp, horizontal = 8.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(label, color = if (active) Color.Black else OledColors.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // 2.5 Kết nối tài khoản YouTube Music (tính thời gian nghe thật) & Spotify (gọn đẹp, icon riêng dễ phân biệt)
-                item(key = "set_yt_watch_sync") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .glassSurface(cornerRadius = 20.dp)
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Text(
-                            text = "Kết nối dịch vụ nghe nhạc",
-                            color = OledColors.TextPrimary,
-                            fontSize = 15.5.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-
-                        // --- YouTube Music ---
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(Color.White.copy(alpha = 0.05f))
-                                .border(
-                                    1.dp,
-                                    if (ytSyncState.connected) Color(0x55FF0033) else Color.White.copy(alpha = 0.10f),
-                                    RoundedCornerShape(16.dp),
-                                )
-                                .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Row(
-                                    modifier = Modifier.weight(1f).padding(end = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    YouTubeMusicBrandIcon(size = 34.dp)
-                                    Spacer(Modifier.width(10.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "YouTube Music",
-                                            color = OledColors.TextPrimary,
-                                            fontSize = 14.5.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = if (ytSyncState.connected) {
-                                                val acc = ytSyncState.accountName?.let { "$it · " }.orEmpty()
-                                                "Đã kết nối · $acc${ytSyncState.syncedPlays} lượt nghe đã tính"
-                                            } else {
-                                                "Ghi lịch sử & thời gian nghe vào tài khoản YT"
-                                            },
-                                            color = if (ytSyncState.connected) OledColors.Accent else OledColors.TextSecondary,
-                                            fontSize = 11.5.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
+                                .clickable {
+                                    val candidates = listOf(
+                                        Intent("com.vivo.musicwidgetmix.WidgetAppEdit"),
+                                        Intent("com.vivo.systemui.statusbar.notification.settings.StatusbarSettingActivity"),
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                                putExtra(Settings.EXTRA_APP_PACKAGE, settingsCtx.packageName)
+                                            }
+                                        } else {
+                                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${settingsCtx.packageName}"))
+                                        },
+                                    )
+                                    for (intent in candidates) {
+                                        if (runCatching { settingsCtx.startActivity(intent); true }.getOrDefault(false)) break
                                     }
                                 }
-                                if (ytSyncState.connected) {
-                                    Switch(
-                                        checked = ytSyncState.enabled,
-                                        onCheckedChange = onToggleYouTubeSync,
-                                        colors = SwitchDefaults.colors(
-                                            checkedThumbColor = Color.Black,
-                                            checkedTrackColor = OledColors.Accent,
-                                        ),
+                                .padding(start = 14.dp, end = 14.dp, bottom = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(tr("Mở cài đặt thông báo hệ thống →", "Open system notification settings →"), color = OledColors.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        }
+
+                        SettingsInnerDivider()
+
+                        // Xoay ngang (Đĩa & Lyrics)
+                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(tr("Xoay ngang (Đĩa & Lyrics)", "Landscape player"), color = OledColors.TextPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                            SettingsSegmentBar(
+                                labels = LandscapePlayerStyle.entries.map { it.label(lang) },
+                                selectedIndex = LandscapePlayerStyle.entries.indexOf(profile.landscapeStyle).coerceAtLeast(0),
+                                activeColor = activePillBg,
+                                onSelect = { onChangeLandscapeStyle(LandscapePlayerStyle.entries[it]) },
+                            )
+                            SettingsSegmentBar(
+                                labels = listOf(tr("Đĩa trái · Lời phải", "Disc Left"), tr("Lời trái · Đĩa phải", "Lyrics Left")),
+                                selectedIndex = if (profile.landscapeLyricsOnLeft) 1 else 0,
+                                activeColor = activePillBg,
+                                onSelect = { onChangeLandscapeLyricsOnLeft(it == 1) },
+                            )
+                        }
+                    }
+                }
+
+                // ---- NHÓM 3: KẾT NỐI & NHẬP NHẠC ----
+                item(key = "grp_connect_h") {
+                    SettingsGroupHeader(tr("Kết nối & Nhập nhạc", "Connections & Import"))
+                }
+                item(key = "set_yt_watch_sync") {
+                    SettingsGroupCard {
+                        // YouTube Music
+                        Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                YouTubeMusicBrandIcon(size = 30.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("YouTube Music", color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        text = if (ytSyncState.connected) {
+                                            val acc = ytSyncState.accountName?.let { "$it · " }.orEmpty()
+                                            "$acc${ytSyncState.syncedPlays} lượt đã tính"
+                                        } else tr("Ghi lịch sử & thời gian nghe lên YT", "Sync watch history to YouTube"),
+                                        color = if (ytSyncState.connected) OledColors.Accent else OledColors.TextSecondary,
+                                        fontSize = 11.5.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
+                                }
+                                if (ytSyncState.connected) {
+                                    Switch(checked = ytSyncState.enabled, onCheckedChange = onToggleYouTubeSync, colors = switchColors)
                                 }
                             }
                             ytSyncState.lastSyncedTitle?.takeIf { ytSyncState.connected }?.let { last ->
-                                Text(
-                                    text = "Gần nhất: $last",
-                                    color = OledColors.TextSecondary,
-                                    fontSize = 11.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                Text("Gần nhất: $last", color = OledColors.TextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             ytSyncState.lastError?.let { err ->
-                                Text(text = err, color = Color(0xFFFF7A7A), fontSize = 11.5.sp)
+                                Text(err, color = Color(0xFFFF7A7A), fontSize = 11.5.sp)
                             }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Button(
-                                    onClick = onConnectYouTube,
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (ytSyncState.connected) Color.White.copy(alpha = 0.12f) else Color(0xFFFF0033),
-                                        contentColor = Color.White,
-                                    ),
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.weight(1f),
-                                ) {
-                                    Text(
-                                        text = if (ytSyncState.connected) "Đổi / Đăng nhập lại" else "Kết nối YouTube",
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontSize = 12.5.sp,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                    )
-                                }
-                                if (ytSyncState.connected) {
-                                    TextButton(onClick = onDisconnectYouTube) {
-                                        Text("Ngắt", color = Color(0xFFFF7A7A), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                                    }
-                                }
-                            }
-                            if (ytSyncState.connected) {
-                                Row(
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(Color.White.copy(alpha = 0.06f))
-                                        .clickable(enabled = !ytSyncState.checkingHistory) { onCheckYouTubeHistory() }
-                                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background(if (ytSyncState.connected) OledColors.SurfaceElevated else activePillBg)
+                                        .clickable(onClick = onConnectYouTube)
+                                        .padding(horizontal = 12.dp, vertical = 7.dp),
                                 ) {
                                     Text(
-                                        text = if (ytSyncState.checkingHistory) "Đang đọc Lịch sử xem YouTube..." else "Kiểm tra bài trong Lịch sử YouTube ngay",
-                                        color = OledColors.Accent,
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    if (ytSyncState.checkingHistory) {
-                                        CircularProgressIndicator(color = OledColors.Accent, strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
-                                    }
-                                }
-                                if (ytSyncState.recentHistoryTitles.isNotEmpty()) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(Color.Black.copy(alpha = 0.28f))
-                                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(3.dp),
-                                    ) {
-                                        Text(
-                                            text = "Lịch sử YouTube gần nhất (trực tiếp từ tài khoản YT):",
-                                            color = OledColors.Accent,
-                                            fontSize = 10.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                        )
-                                        ytSyncState.recentHistoryTitles.forEachIndexed { idx, t ->
-                                            Text(
-                                                text = "${idx + 1}. $t",
-                                                color = OledColors.TextPrimary,
-                                                fontSize = 11.sp,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // --- Spotify ---
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(Color.White.copy(alpha = 0.05f))
-                                .border(
-                                    1.dp,
-                                    if (ytSyncState.spotifyConnected) Color(0x661DB954) else Color.White.copy(alpha = 0.10f),
-                                    RoundedCornerShape(16.dp),
-                                )
-                                .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                SpotifyBrandIcon(size = 34.dp)
-                                Spacer(Modifier.width(10.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Spotify",
-                                        color = OledColors.TextPrimary,
-                                        fontSize = 14.5.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = if (ytSyncState.spotifyConnected) {
-                                            "Đã kết nối · Nhập tới 200 bài từ Playlist / Album Spotify"
-                                        } else {
-                                            "Kết nối để nhập nhanh tới 200 bài từ Spotify"
-                                        },
-                                        color = if (ytSyncState.spotifyConnected) Color(0xFF1DB954) else OledColors.TextSecondary,
-                                        fontSize = 11.5.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                            Text(
-                                text = "Lưu ý: Spotify chỉ tính giờ Wrapped khi phát trực tiếp trên app Spotify (quy định DRM bản quyền). Thời gian nghe bài Spotify trên Tecymisut vẫn được tính đủ 100% vào Recap Tháng/Năm & Bảng xếp hạng Tecymisut.",
-                                color = OledColors.TextSecondary,
-                                fontSize = 11.sp,
-                                lineHeight = 15.sp,
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Button(
-                                    onClick = onConnectSpotify,
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (ytSyncState.spotifyConnected) Color.White.copy(alpha = 0.12f) else Color(0xFF1DB954),
-                                        contentColor = if (ytSyncState.spotifyConnected) Color.White else Color.Black,
-                                    ),
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.weight(1f),
-                                ) {
-                                    Text(
-                                        text = if (ytSyncState.spotifyConnected) "Đổi tài khoản" else "Kết nối Spotify",
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontSize = 12.5.sp,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                    )
-                                }
-                                if (ytSyncState.spotifyConnected) {
-                                    TextButton(onClick = { onOpenLinkPlatform(MusicPlatform.SPOTIFY) }) {
-                                        Text("Nhập nhạc", color = Color(0xFF1DB954), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                                    }
-                                    TextButton(onClick = onDisconnectSpotify) {
-                                        Text("Ngắt", color = Color(0xFFFF7A7A), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // 3. Liên kết nền tảng nhạc THẬT (YouTube Music / Spotify / SoundCloud / Tidal) để nhập Tuyển tập
-                item(key = "set_platforms") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .glassSurface(cornerRadius = 20.dp)
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Link, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(str.linkedPlatforms, color = OledColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        }
-                        Text("Bấm vào từng nền tảng để thêm nhiều Album / Playlist cùng lúc mà không mất cái cũ.", color = OledColors.TextSecondary, fontSize = 12.sp)
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            MusicPlatform.entries.forEach { plat ->
-                                val cols = library.linkedCollections.filter { it.platform == plat.name }
-                                val linked = cols.isNotEmpty()
-                                Row(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(if (linked) OledColors.Accent.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.07f))
-                                        .border(
-                                            1.dp,
-                                            if (linked) OledColors.Accent else Color.White.copy(alpha = 0.14f),
-                                            RoundedCornerShape(14.dp),
-                                        )
-                                        .clickable { onOpenLinkPlatform(plat) }
-                                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    if (linked) {
-                                        Icon(Icons.Rounded.Check, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(15.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                    }
-                                    val label = if (linked) "${plat.label} (${cols.size} mục)" else plat.label
-                                    Text(
-                                        text = label,
-                                        color = if (linked) OledColors.Accent else OledColors.TextPrimary,
-                                        fontSize = 13.sp,
+                                        text = if (ytSyncState.connected) tr("Đổi tài khoản", "Switch") else tr("Kết nối", "Connect"),
+                                        color = if (ytSyncState.connected) OledColors.TextPrimary else Color.Black,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold,
                                     )
                                 }
+                                if (ytSyncState.connected) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(9.dp))
+                                            .background(OledColors.SurfaceElevated)
+                                            .clickable(enabled = !ytSyncState.checkingHistory) { onCheckYouTubeHistory() }
+                                            .padding(horizontal = 11.dp, vertical = 7.dp),
+                                    ) {
+                                        Text(
+                                            text = if (ytSyncState.checkingHistory) "Đang đọc..." else "Kiểm tra YT",
+                                            color = OledColors.TextPrimary,
+                                            fontSize = 12.sp,
+                                        )
+                                    }
+                                    TextButton(onClick = onDisconnectYouTube, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)) {
+                                        Text(tr("Ngắt", "Disconnect"), color = Color(0xFFFF7A7A), fontSize = 12.sp)
+                                    }
+                                }
+                            }
+                            if (ytSyncState.connected && ytSyncState.recentHistoryTitles.isNotEmpty()) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color.White.copy(alpha = 0.04f))
+                                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    ytSyncState.recentHistoryTitles.forEachIndexed { idx, t ->
+                                        Text("${idx + 1}. $t", color = OledColors.TextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
+                        }
+
+                        SettingsInnerDivider()
+
+                        // Spotify
+                        Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                SpotifyBrandIcon(size = 30.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Spotify", color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        text = if (ytSyncState.spotifyConnected) tr("Đã kết nối · Nhập tới 200 bài", "Connected · Import up to 200 songs") else tr("Nhập nhanh Playlist / Album từ Spotify", "Import Playlists & Albums"),
+                                        color = if (ytSyncState.spotifyConnected) OledColors.Accent else OledColors.TextSecondary,
+                                        fontSize = 11.5.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background(if (ytSyncState.spotifyConnected) OledColors.SurfaceElevated else activePillBg)
+                                        .clickable(onClick = onConnectSpotify)
+                                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                                ) {
+                                    Text(
+                                        text = if (ytSyncState.spotifyConnected) tr("Đổi tài khoản", "Switch") else tr("Kết nối", "Connect"),
+                                        color = if (ytSyncState.spotifyConnected) OledColors.TextPrimary else Color.Black,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                                if (ytSyncState.spotifyConnected) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(9.dp))
+                                            .background(OledColors.SurfaceElevated)
+                                            .clickable { onOpenLinkPlatform(MusicPlatform.SPOTIFY) }
+                                            .padding(horizontal = 11.dp, vertical = 7.dp),
+                                    ) {
+                                        Text(tr("Nhập nhạc", "Import"), color = OledColors.TextPrimary, fontSize = 12.sp)
+                                    }
+                                    TextButton(onClick = onDisconnectSpotify, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)) {
+                                        Text(tr("Ngắt", "Disconnect"), color = Color(0xFFFF7A7A), fontSize = 12.sp)
+                                    }
+                                }
+                            }
+                        }
+
+                        SettingsInnerDivider()
+
+                        // Liên kết nhập Tuyển tập
+                        Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(str.linkedPlatforms, color = OledColors.TextPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                verticalArrangement = Arrangement.spacedBy(7.dp),
+                            ) {
+                                MusicPlatform.entries.forEach { plat ->
+                                    val cols = library.linkedCollections.filter { it.platform == plat.name }
+                                    val linked = cols.isNotEmpty()
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(9.dp))
+                                            .background(if (linked) Color.White.copy(alpha = 0.12f) else OledColors.SurfaceElevated)
+                                            .border(1.dp, if (linked) Color.White.copy(alpha = 0.22f) else OledColors.Divider, RoundedCornerShape(9.dp))
+                                            .clickable { onOpenLinkPlatform(plat) }
+                                            .padding(horizontal = 10.dp, vertical = 6.5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        if (linked) {
+                                            Icon(Icons.Rounded.Check, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(13.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                        }
+                                        Text(
+                                            text = if (linked) "${plat.label} (${cols.size})" else plat.label,
+                                            color = OledColors.TextPrimary,
+                                            fontSize = 12.sp,
+                                            fontWeight = if (linked) FontWeight.SemiBold else FontWeight.Normal,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
 
-                // 4. Sao lưu & Quyền riêng tư / Bảo mật (ẩn toàn bộ chi tiết hệ thống & token mã hoá sau mã PIN)
+                // ---- NHÓM 4: BẢO MẬT & CẬP NHẬT ----
+                item(key = "grp_security_h") {
+                    SettingsGroupHeader(tr("Bảo mật & Cập nhật", "Security & Updates"))
+                }
                 item(key = "set_security") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .glassSurface(cornerRadius = 20.dp)
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Security, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(str.backupPrivacy, color = OledColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        }
-                        Text(
-                            "Dữ liệu thư viện được tách riêng theo từng tài khoản và bảo vệ an toàn trên đám mây.",
-                            color = OledColors.TextSecondary,
-                            fontSize = 12.sp,
-                        )
+                    SettingsGroupCard {
                         if (cloud.session != null) {
-                            val (icon, tint, label) = when (cloud.syncStatus) {
-                                SyncStatus.SYNCING -> Triple(Icons.Rounded.CloudSync, OledColors.Accent, "Đang đồng bộ đám mây...")
-                                SyncStatus.SYNCED -> Triple(Icons.Rounded.CloudDone, OledColors.Accent, "Đã sao lưu an toàn trên đám mây")
-                                SyncStatus.ERROR -> Triple(Icons.Rounded.CloudOff, Color(0xFFFFB74D), "Đồng bộ lỗi — chạm để thử lại")
-                                SyncStatus.IDLE -> Triple(Icons.Rounded.CloudDone, OledColors.TextSecondary, "Chạm để sao lưu ngay")
+                            val (syncTint, syncLabel) = when (cloud.syncStatus) {
+                                SyncStatus.SYNCING -> OledColors.Accent to tr("Đang đồng bộ...", "Syncing...")
+                                SyncStatus.SYNCED -> OledColors.Accent to tr("Đã sao lưu đám mây", "Cloud synced")
+                                SyncStatus.ERROR -> Color(0xFFFFB74D) to tr("Lỗi đồng bộ · Thử lại", "Sync error · Retry")
+                                SyncStatus.IDLE -> OledColors.TextSecondary to tr("Chạm để sao lưu ngay", "Tap to sync")
                             }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Color.White.copy(alpha = 0.06f))
                                     .clickable(onClick = onSyncNow)
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
-                                Spacer(Modifier.width(10.dp))
-                                Text(label, color = tint, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                Text(tr("Đồng bộ đám mây", "Cloud Sync"), color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                Text(syncLabel, color = syncTint, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                             }
+                            SettingsInnerDivider()
                         }
+
+                        // Khoá PIN
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showPinDialog = true }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.Lock, contentDescription = null, tint = OledColors.TextPrimary, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Column {
-                                    Text("Khoá ứng dụng bằng PIN", color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                                    Text(if (pinEnabled) "Đang bật" else "Chưa bật", color = OledColors.TextSecondary, fontSize = 11.sp)
-                                }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(tr("Khoá ứng dụng bằng PIN", "App PIN Lock"), color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                Text(if (pinEnabled) tr("Đang bật", "Enabled") else tr("Chưa bật", "Off"), color = OledColors.TextSecondary, fontSize = 11.5.sp)
                             }
-                            TextButton(onClick = { showPinDialog = true }) {
-                                Text(if (pinEnabled) "Tắt PIN" else "Bật PIN", color = OledColors.Accent, fontWeight = FontWeight.Bold)
-                            }
+                            Text(if (pinEnabled) tr("Tắt", "Disable") else tr("Bật", "Enable"), color = OledColors.TextPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                         }
+
                         if (pinEnabled) {
+                            SettingsInnerDivider()
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onToggleBiometric(!biometricEnabled) }
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Rounded.Fingerprint, contentDescription = null, tint = OledColors.TextPrimary, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text("Mở bằng vân tay / khoá máy", color = OledColors.TextPrimary, fontSize = 14.sp)
-                                }
-                                Switch(
-                                    checked = biometricEnabled,
-                                    onCheckedChange = onToggleBiometric,
-                                    colors = SwitchDefaults.colors(checkedTrackColor = OledColors.Accent),
-                                )
+                                Text(tr("Mở bằng vân tay / khoá máy", "Biometric unlock"), color = OledColors.TextPrimary, fontSize = 14.sp)
+                                Switch(checked = biometricEnabled, onCheckedChange = onToggleBiometric, colors = switchColors)
                             }
                         }
 
-                        // Khu vực Thông tin hệ thống & token mã hoá — ẩn mặc định, phải nhập PIN mới xem được
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Color.White.copy(alpha = 0.05f))
-                                .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
+                        SettingsInnerDivider()
+
+                        // Thông tin hệ thống (ẩn sau PIN)
+                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        if (sysInfoUnlocked) sysInfoUnlocked = false
+                                        else if (!pinEnabled) showPinDialog = true
+                                        else showSysInfoPinDialog = true
+                                    },
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(tr("Thông tin hệ thống & mã hoá", "System & encryption"), color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                Text(
+                                    text = when {
+                                        sysInfoUnlocked -> tr("Ẩn", "Hide")
+                                        !pinEnabled -> tr("Đặt PIN", "Set PIN")
+                                        else -> tr("Xem", "View")
+                                    },
+                                    color = OledColors.TextSecondary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                            }
+                            if (sysInfoUnlocked) {
+                                val maskedUid = cloud.session?.userId?.let { "${it.take(6)}••••${it.takeLast(4)}" } ?: "Khách"
+                                Text("AES-256-GCM · UID: $maskedUid", color = OledColors.TextSecondary, fontSize = 11.sp)
+                            }
+                        }
+
+                        SettingsInnerDivider()
+
+                        // Phiên bản & Cập nhật
+                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Rounded.Visibility, contentDescription = null, tint = OledColors.TextSecondary, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Thông tin hệ thống & mã hoá", color = OledColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Column {
+                                    Text(tr("Phiên bản", "Version"), color = OledColors.TextSecondary, fontSize = 11.5.sp)
+                                    Text(updateState.currentVersion, color = OledColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                                 }
-                                TextButton(onClick = {
-                                    if (sysInfoUnlocked) {
-                                        sysInfoUnlocked = false
-                                    } else if (!pinEnabled) {
-                                        showPinDialog = true
-                                    } else {
-                                        showSysInfoPinDialog = true
-                                    }
-                                }) {
+                                val avail = updateState.available
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background(if (avail != null) activePillBg else OledColors.SurfaceElevated)
+                                        .clickable(enabled = !updateState.checking && !updateState.downloading) {
+                                            if (avail != null) onInstallUpdate() else onCheckUpdate()
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 7.5.dp),
+                                ) {
                                     Text(
                                         text = when {
-                                            sysInfoUnlocked -> "Ẩn lại"
-                                            !pinEnabled -> "Đặt PIN để xem"
-                                            else -> "Nhập PIN xem"
+                                            updateState.downloading -> "${(updateState.progress * 100).toInt()}%"
+                                            updateState.checking -> tr("Đang kiểm tra...", "Checking...")
+                                            avail != null -> "Cập nhật v${avail.versionName}"
+                                            else -> tr("Kiểm tra mới", "Check update")
                                         },
-                                        color = OledColors.Accent,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        color = if (avail != null) Color.Black else OledColors.TextPrimary,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
                                     )
                                 }
                             }
-                            if (sysInfoUnlocked) {
-                                val maskedUid = cloud.session?.userId?.let { "${it.take(6)}••••${it.takeLast(4)}" } ?: "Chế độ khách"
-                                Text("• Mã hoá phiên cục bộ: AES-256-GCM (Keystore phần cứng)", color = OledColors.TextSecondary, fontSize = 11.sp)
-                                Text("• Định danh tài khoản: $maskedUid", color = OledColors.TextSecondary, fontSize = 11.sp)
-                                Text("• Phân vùng lưu trữ: Tách biệt độc lập theo từng tài khoản", color = OledColors.TextSecondary, fontSize = 11.sp)
-                            } else {
-                                Text("Đã ẩn thông tin người dùng & mã hoá token. Xác minh mã PIN để mở xem.", color = OledColors.TextSecondary, fontSize = 11.sp)
+                            if (updateState.downloading) {
+                                LinearProgressIndicator(
+                                    progress = { updateState.progress },
+                                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(4.dp)),
+                                    color = activePillBg,
+                                    trackColor = Color.White.copy(alpha = 0.10f),
+                                )
+                            }
+                            val note = updateState.error ?: updateState.statusMessage
+                            if (!note.isNullOrBlank()) {
+                                Text(note, color = if (updateState.error != null) Color(0xFFFF7A7A) else OledColors.TextSecondary, fontSize = 11.5.sp)
                             }
                         }
 
                         if (cloud.session != null) {
-                            TextButton(
-                                onClick = { showSignOutAllDialog = true },
-                                modifier = Modifier.fillMaxWidth(),
+                            SettingsInnerDivider()
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { showSignOutAllDialog = true }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text("Đăng xuất khỏi tất cả thiết bị", color = Color(0xFFFF7A7A), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Text(tr("Đăng xuất khỏi mọi thiết bị", "Sign out all devices"), color = Color(0xFFFF7A7A), fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
                             }
                         }
                     }
                 }
 
-                // 5. Phiên bản & Cập nhật trực tiếp
-                item(key = "set_update") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .glassSurface(cornerRadius = 20.dp)
-                            .padding(16.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column {
-                                Text("Phiên bản & Cập nhật", color = OledColors.TextSecondary, fontSize = 12.sp)
-                                Text(updateState.currentVersion, color = OledColors.TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-                            }
-                            val avail = updateState.available
-                            Button(
-                                onClick = { if (avail != null) onInstallUpdate() else onCheckUpdate() },
-                                enabled = !updateState.checking && !updateState.downloading,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (avail != null) OledColors.Accent else Color.White.copy(alpha = 0.14f),
-                                    contentColor = if (avail != null) Color.Black else OledColors.TextPrimary,
-                                ),
-                                shape = RoundedCornerShape(14.dp),
-                            ) {
-                                Text(
-                                    text = when {
-                                        updateState.downloading -> "${(updateState.progress * 100).toInt()}%"
-                                        updateState.checking -> "Đang kiểm tra..."
-                                        avail != null -> "Cập nhật v${avail.versionName}"
-                                        else -> "Kiểm tra mới"
-                                    },
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
-                        }
-                        if (updateState.downloading) {
-                            Spacer(Modifier.height(10.dp))
-                            LinearProgressIndicator(
-                                progress = { updateState.progress },
-                                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(4.dp)),
-                                color = OledColors.Accent,
-                                trackColor = Color.White.copy(alpha = 0.12f),
-                            )
-                        }
-                        val note = updateState.error ?: updateState.statusMessage
-                        if (!note.isNullOrBlank()) {
-                            Spacer(Modifier.height(6.dp))
-                            Text(note, color = if (updateState.error != null) Color(0xFFFF7A7A) else OledColors.Accent, fontSize = 12.sp)
-                        }
-                    }
-                }
-
-                // 6. Nhạc đã ẩn / Không thích (đưa gọn vào Cài đặt để Hồ sơ đẹp & sạch sẽ)
+                // ---- NHÓM 5: NHẠC ĐÃ ẨN ----
                 item(key = "set_disliked_h") {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-                        Icon(Icons.Rounded.Block, contentDescription = null, tint = Color(0xFFFF7A7A), modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("${str.hiddenTracks} (${library.disliked.size})", color = OledColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    }
+                    SettingsGroupHeader("${str.hiddenTracks} (${library.disliked.size})")
                 }
                 if (library.disliked.isEmpty()) {
                     item(key = "set_disliked_empty") {
                         Text(
-                            "Chưa có bài nào bị ẩn. Các bài bạn đánh dấu không thích sẽ được quản lý tại đây.",
+                            tr("Chưa có bài hát nào bị ẩn.", "No hidden tracks."),
                             color = OledColors.TextSecondary,
-                            fontSize = 13.sp,
+                            fontSize = 12.5.sp,
+                            modifier = Modifier.padding(horizontal = 4.dp),
                         )
                     }
                 } else {
@@ -1353,24 +1084,98 @@ fun SettingsScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .glassSurface(cornerRadius = 14.dp, showBorderInDefault = false)
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(OledColors.Surface)
+                                .border(1.dp, OledColors.Divider, RoundedCornerShape(12.dp))
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            CoverArt(url = track.highResThumb(120), size = 42.dp, cornerRadius = 8.dp)
-                            Spacer(Modifier.width(12.dp))
+                            CoverArt(url = track.highResThumb(120), size = 40.dp, cornerRadius = 7.dp)
+                            Spacer(Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(track.title, color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(track.artist, color = OledColors.TextSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(track.title, color = OledColors.TextPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(track.artist, color = OledColors.TextSecondary, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            TextButton(onClick = { onRestoreDisliked(track) }) {
-                                Icon(Icons.Rounded.Restore, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Bỏ ẩn", color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            TextButton(onClick = { onRestoreDisliked(track) }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
+                                Text(tr("Bỏ ẩn", "Restore"), color = OledColors.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsGroupHeader(title: String) {
+    Text(
+        text = title.uppercase(),
+        color = OledColors.TextSecondary,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.8.sp,
+        modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 2.dp),
+    )
+}
+
+@Composable
+private fun SettingsGroupCard(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(OledColors.Surface)
+            .border(1.dp, OledColors.Divider, RoundedCornerShape(14.dp)),
+        content = content,
+    )
+}
+
+@Composable
+private fun SettingsInnerDivider() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp)
+            .height(0.5.dp)
+            .background(OledColors.Divider),
+    )
+}
+
+@Composable
+private fun SettingsSegmentBar(
+    labels: List<String>,
+    selectedIndex: Int,
+    activeColor: Color,
+    onSelect: (Int) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(OledColors.SurfaceElevated)
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        labels.forEachIndexed { idx, label ->
+            val active = idx == selectedIndex
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (active) activeColor else Color.Transparent)
+                    .clickable { onSelect(idx) }
+                    .padding(vertical = 8.dp, horizontal = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label,
+                    color = if (active) Color.Black else OledColors.TextSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

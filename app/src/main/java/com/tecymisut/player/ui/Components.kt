@@ -339,7 +339,14 @@ fun MiniPlayerBar(
     modifier: Modifier = Modifier,
 ) {
     val track = playback.currentTrack ?: return
-    val isGlass = LocalUiStyle.current == UiStyle.LIQUID_GLASS
+    val uiStyle = LocalUiStyle.current
+    val isGlass = uiStyle == UiStyle.LIQUID_GLASS
+    val isClassic = uiStyle == UiStyle.CLASSIC
+    val bgTint by animateColorAsState(
+        targetValue = playback.accentTint.copy(alpha = if (isClassic) 0.34f else 0f),
+        animationSpec = tween(360),
+        label = "miniTint",
+    )
     val frac = if (progress.durationMs > 0L) {
         (progress.positionMs.toFloat() / progress.durationMs.toFloat()).coerceIn(0f, 1f)
     } else 0f
@@ -348,7 +355,13 @@ fun MiniPlayerBar(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp)
-            .glassSurface(cornerRadius = 14.dp, elevated = true, tint = if (isGlass) playback.accentTint else Color.Transparent, showBorderInDefault = true)
+            .glassSurface(
+                cornerRadius = if (isClassic) 18.dp else 14.dp,
+                elevated = true,
+                tint = if (isGlass) playback.accentTint else Color.Transparent,
+                showBorderInDefault = !isClassic,
+            )
+            .let { m -> if (isClassic) m.background(bgTint) else m }
             .clickable(onClick = onOpenFull),
     ) {
         Row(

@@ -390,46 +390,81 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
         </div>` : ''}
 
       ${ui.settingsOpen ? `
-        <div class="settings-grid" style="margin-top:14px">
-          <div class="card">
-            <div style="font-weight:800;margin-bottom:10px">${t('Giao diện & Ngôn ngữ', 'Appearance & Language')}</div>
-            <div class="row wrap" style="margin-bottom:10px">
-              <button class="pill-btn sm ${lang !== 'EN' ? 'primary' : ''}" id="set-lang-vi">${tecyIcon('lang_vi', 16)} Tiếng Việt</button>
-              <button class="pill-btn sm ${lang === 'EN' ? 'primary' : ''}" id="set-lang-en">${tecyIcon('lang_en', 16)} English</button>
+        <div class="set-panel">
+          <div class="set-group-lbl">${t('Giao diện & Theme', 'Appearance & Theme')}</div>
+          <div class="set-group">
+            <div class="set-row">
+              <div class="set-row-head">
+                <span class="set-row-title">${t('Chủ đề giao diện', 'UI Theme')}</span>
+                <span class="set-row-sub">${p.uiStyle === 'CLASSIC' ? t('Giao diện cũ', 'Classic') : p.uiStyle === 'LIQUID_GLASS' ? 'Liquid Glass' : t('Tối giản', 'Minimal')}</span>
+              </div>
+              <div class="seg-bar">
+                <button class="seg-btn ${p.uiStyle !== 'LIQUID_GLASS' && p.uiStyle !== 'CLASSIC' ? 'active' : ''}" id="ui-oled">${t('Tối giản', 'Minimal')}</button>
+                <button class="seg-btn ${p.uiStyle === 'CLASSIC' ? 'active' : ''}" id="ui-classic">${t('Giao diện cũ', 'Classic')}</button>
+                <button class="seg-btn ${p.uiStyle === 'LIQUID_GLASS' ? 'active' : ''}" id="ui-glass">Liquid Glass</button>
+              </div>
             </div>
-            <div class="row wrap" style="margin-bottom:10px">
-              <button class="pill-btn sm ${p.uiStyle !== 'LIQUID_GLASS' ? 'primary' : ''}" id="ui-oled">OLED</button>
-              <button class="pill-btn sm ${p.uiStyle === 'LIQUID_GLASS' ? 'primary' : ''}" id="ui-glass">Liquid Glass</button>
-              <button class="pill-btn sm ${p.vinylMode ? 'primary' : ''}" id="set-vinyl">${t('Đĩa xoay', 'Vinyl')}: ${p.vinylMode ? 'ON' : 'OFF'}</button>
+            <div class="set-row inline">
+              <span class="set-row-title">${t('Ngôn ngữ', 'Language')}</span>
+              <div class="seg-bar compact">
+                <button class="seg-btn ${lang !== 'EN' ? 'active' : ''}" id="set-lang-vi">Tiếng Việt</button>
+                <button class="seg-btn ${lang === 'EN' ? 'active' : ''}" id="set-lang-en">English</button>
+              </div>
             </div>
-            <div class="row wrap">
-              <button class="pill-btn sm ${!p.landscapeLyricsOnLeft ? 'primary' : ''}" id="set-pos-r">${t('Đĩa Trái · Lời Phải', 'Disc Left')}</button>
-              <button class="pill-btn sm ${p.landscapeLyricsOnLeft ? 'primary' : ''}" id="set-pos-l">${t('Lời Trái · Đĩa Phải', 'Lyrics Left')}</button>
+            <div class="set-row inline">
+              <span class="set-row-title">${t('Đĩa nhạc xoay', 'Spinning Vinyl')}</span>
+              <button class="pill-btn sm ${p.vinylMode ? 'primary' : ''}" id="set-vinyl">${p.vinylMode ? t('Đang bật', 'On') : t('Đang tắt', 'Off')}</button>
+            </div>
+            <div class="set-row inline">
+              <span class="set-row-title">${t('Bố cục trình phát', 'Player Layout')}</span>
+              <div class="seg-bar compact">
+                <button class="seg-btn ${!p.landscapeLyricsOnLeft ? 'active' : ''}" id="set-pos-r">${t('Đĩa trái', 'Disc Left')}</button>
+                <button class="seg-btn ${p.landscapeLyricsOnLeft ? 'active' : ''}" id="set-pos-l">${t('Lời trái', 'Lyrics Left')}</button>
+              </div>
             </div>
           </div>
 
-          <div class="card">
-            <div class="row between" style="margin-bottom:8px">
-              <div style="font-weight:800">${t('Cập nhật Windows & Bảo mật', 'Windows Update & Backup')}</div>
-              <span class="badge">${ui.myBuildNum && ui.myBuildNum !== 999 ? `build-${ui.myBuildNum}` : 'v1.2.41'}</span>
+          <div class="set-group-lbl">${t('Hệ thống & Dữ liệu', 'System & Data')}</div>
+          <div class="set-group">
+            <div class="set-row inline">
+              <div>
+                <div class="set-row-title">${t('Phiên bản', 'Version')} · ${ui.myBuildNum && ui.myBuildNum !== 999 ? `build-${ui.myBuildNum}` : 'v1.2.42'}</div>
+                <div class="set-row-sub">${esc(ui.updateMsg || (ui.desktopUpdate ? `Có bản mới ${ui.desktopUpdate.tag} (${ui.desktopUpdate.sizeMb} MB)` : t('Đồng bộ Cloud chung với Android', 'Synced with Android')))}</div>
+              </div>
+              <div class="row">
+                <button class="pill-btn sm" id="btn-check-upd" ${ui.updateChecking ? 'disabled' : ''}>${ui.updateChecking ? '...' : t('Kiểm tra', 'Check')}</button>
+                ${ui.desktopUpdate ? `<button class="pill-btn primary sm" id="btn-install-upd">${t('Cập nhật', 'Update')} ${esc(ui.desktopUpdate.tag)}</button>` : ''}
+              </div>
             </div>
-            <div class="track-sub" style="margin-bottom:10px">${esc(ui.updateMsg || (ui.desktopUpdate ? `Có bản mới ${ui.desktopUpdate.tag} (${ui.desktopUpdate.sizeMb} MB)` : t('Chung dữ liệu Google & Supabase với Android.', 'Synced with Android via Google & Supabase.')))}</div>
-            <div class="row wrap">
-              <button class="pill-btn sm" id="btn-check-upd" ${ui.updateChecking ? 'disabled' : ''}>${ico('refresh', 14)}<span>${ui.updateChecking ? '...' : t('Kiểm tra cập nhật', 'Check Updates')}</span></button>
-              ${ui.desktopUpdate ? `<button class="pill-btn primary sm" id="btn-install-upd">${ico('download', 14)}<span>${t('Cập nhật', 'Install')} ${esc(ui.desktopUpdate.tag)}</span></button>` : ''}
-              <button class="pill-btn sm" id="btn-pin-toggle">${pinOn ? t('Tắt PIN', 'Disable PIN') : t('Bật PIN', 'Enable PIN')}</button>
-              <button class="pill-btn sm" id="btn-export">${ico('download', 14)}<span>JSON</span></button>
-              <label class="pill-btn sm">${ico('upload', 14)}<span>${t('Khôi phục', 'Restore')}</span><input type="file" id="inp-import" accept="application/json" hidden /></label>
-              <button class="pill-btn sm" id="btn-disliked">${t('Đã ẩn', 'Hidden')} (${(library.disliked || []).length})</button>
-              ${authState.session ? `<button class="pill-btn danger sm" id="btn-out-all">${t('Đăng xuất mọi máy', 'Sign out all')}</button>` : ''}
+            <div class="set-row inline">
+              <span class="set-row-title">${t('Khoá ứng dụng bằng PIN', 'App PIN Lock')}</span>
+              <button class="pill-btn sm" id="btn-pin-toggle">${pinOn ? t('Tắt PIN', 'Disable') : t('Bật PIN', 'Enable')}</button>
             </div>
-            ${ui.dislikedOpen ? `
-              <div style="margin-top:10px;max-height:150px;overflow-y:auto">
-                ${(library.disliked || []).length ? library.disliked.map((x, i) => `
-                  <div class="row between" style="padding:4px 0">
-                    <span class="trunc" style="font-size:12.5px">${esc(x.title)}</span>
-                    <button class="pill-btn sm" data-undis="${i}">${t('Bỏ ẩn', 'Unhide')}</button>
-                  </div>`).join('') : `<div class="track-sub">${t('Không có bài ẩn.', 'No hidden songs.')}</div>`}
+            <div class="set-row inline">
+              <span class="set-row-title">${t('Sao lưu & Khôi phục', 'Backup & Restore')}</span>
+              <div class="row">
+                <button class="pill-btn sm" id="btn-export">${t('Xuất JSON', 'Export')}</button>
+                <label class="pill-btn sm">${t('Khôi phục', 'Restore')}<input type="file" id="inp-import" accept="application/json" hidden /></label>
+              </div>
+            </div>
+            <div class="set-row">
+              <div class="set-row-head">
+                <span class="set-row-title">${t('Nhạc đã ẩn', 'Hidden Tracks')} (${(library.disliked || []).length})</span>
+                <button class="pill-btn sm" id="btn-disliked">${ui.dislikedOpen ? t('Thu gọn', 'Hide') : t('Xem', 'View')}</button>
+              </div>
+              ${ui.dislikedOpen ? `
+                <div style="margin-top:8px;max-height:150px;overflow-y:auto">
+                  ${(library.disliked || []).length ? library.disliked.map((x, i) => `
+                    <div class="row between" style="padding:5px 0;border-top:1px solid var(--border)">
+                      <span class="trunc" style="font-size:12.5px">${esc(x.title)}</span>
+                      <button class="pill-btn sm" data-undis="${i}">${t('Bỏ ẩn', 'Unhide')}</button>
+                    </div>`).join('') : `<div class="track-sub">${t('Không có bài ẩn.', 'No hidden songs.')}</div>`}
+                </div>` : ''}
+            </div>
+            ${authState.session ? `
+              <div class="set-row inline">
+                <span class="set-row-title" style="color:#ff7a7a">${t('Đăng xuất mọi thiết bị', 'Sign out all devices')}</span>
+                <button class="pill-btn danger sm" id="btn-out-all">${t('Đăng xuất', 'Sign out')}</button>
               </div>` : ''}
           </div>
         </div>` : ''}
