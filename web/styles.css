@@ -587,6 +587,98 @@ body.glass .bottom-nav {
 .lyric-line.past { filter: blur(2px); opacity: 0.16; }
 .lyric-word { transition: color 0.08s linear; }
 
+/* ---- Coding IDE Lyrics (VS Code TypeScript live-type aesthetic) ---- */
+.lyrics-pane.coding-ide {
+  background: #0a0c12;
+  border: 1px solid #1c2133;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.55);
+}
+.ide-tabs {
+  display: flex; align-items: stretch; gap: 0;
+  background: #0f121b; border-bottom: 1px solid #1c2133;
+  font-family: ui-monospace, 'Cascadia Code', 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+  font-size: 12px;
+}
+.ide-tab {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 8px 14px; max-width: 220px;
+  color: #6b7692; border-right: 1px solid #1a1f30;
+}
+.ide-tab.active {
+  background: #0a0c12; color: #e6ecf7;
+  border-top: 2px solid #61afef; padding-top: 6px;
+}
+.ide-ts {
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 1px 4px; border-radius: 3px;
+  background: #3178c6; color: #fff; font-size: 9.5px; font-weight: 800;
+}
+.ide-dot {
+  width: 6px; height: 6px; border-radius: 50%; background: #e5c07b; flex: 0 0 6px;
+}
+.ide-crumb {
+  display: flex; align-items: center; gap: 6px;
+  padding: 6px 14px; background: #0a0c12; border-bottom: 1px solid #161b2a;
+  font-family: ui-monospace, 'Cascadia Code', 'JetBrains Mono', Consolas, monospace;
+  font-size: 11px; color: #67728c;
+}
+.ide-sep { color: #39425a; }
+.lyrics-stage.coding-stage {
+  padding: 16px 0 32vh;
+  font-family: ui-monospace, 'Cascadia Code', 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+}
+.code-line {
+  display: flex; align-items: flex-start; gap: 0;
+  padding: 5px 14px 5px 0;
+  border-left: 2.5px solid transparent;
+  font-size: clamp(14px, 1.45vw, 17px);
+  line-height: 1.55; cursor: pointer;
+  transition: background-color 0.25s ease, opacity 0.28s ease;
+}
+.code-line.code-hdr { cursor: default; opacity: 0.78; padding-left: 2.5px; }
+.code-line.past { opacity: 0.56; }
+.code-line.future { opacity: 0.20; }
+.code-line.active {
+  opacity: 1;
+  background: rgba(21, 26, 40, 0.85);
+  border-left-color: #61afef;
+  padding-top: 8px; padding-bottom: 8px;
+  font-size: clamp(16px, 1.7vw, 20px);
+}
+.code-num {
+  width: 42px; flex: 0 0 42px; text-align: right; padding-right: 12px;
+  font-size: 12px; color: #3d465d; user-select: none;
+  font-variant-numeric: tabular-nums; padding-top: 3px;
+}
+.code-line.active .code-num { color: #b5c4e0; font-weight: 700; }
+.code-guides { display: inline-flex; flex-shrink: 0; align-self: stretch; }
+.code-guide {
+  width: 16px; border-left: 1px solid #1c2235; margin-left: 2px;
+}
+.code-body { flex: 1; min-width: 0; word-break: break-word; }
+.code-line.active .code-text { text-shadow: 0 0 14px currentColor; }
+.ck-kw { color: #c678dd; }
+.ck-fn { color: #61afef; font-weight: 600; }
+.ck-var { color: #e06c75; }
+.ck-str { color: #e5c07b; font-weight: 600; }
+.ck-cmt { color: #d87093; font-style: italic; }
+.ck-pnc { color: #8c97b2; }
+.ck-brk { color: #d9c08b; }
+.ck-warn { text-decoration: underline wavy #ff5370; text-underline-offset: 3px; }
+.code-caret {
+  display: inline-block; width: 2.5px; height: 1.15em; vertical-align: -0.18em; margin-left: 1px;
+  background: #fff4d6; border-radius: 1px;
+  box-shadow: 0 0 10px rgba(255, 226, 168, 0.92), 0 0 20px rgba(97, 175, 239, 0.55);
+  animation: codeCaretPulse 0.9s ease-in-out infinite;
+}
+@keyframes codeCaretPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+.code-hint {
+  display: inline-block; margin-left: 10px; padding: 1px 7px; border-radius: 4px;
+  background: rgba(255, 83, 112, 0.18); color: #ff7a85; font-size: 11px; vertical-align: middle;
+}
+
 /* ---- Audio Lab EQ Grid ---- */
 .eq-grid {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));

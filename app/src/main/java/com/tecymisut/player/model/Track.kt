@@ -59,6 +59,12 @@ enum class LandscapePlayerStyle(val label: String, val labelEn: String = label) 
     fun label(lang: AppLanguage): String = if (lang == AppLanguage.EN) labelEn else label
 }
 
+enum class LyricsStyle(val label: String, val labelEn: String = label) {
+    CLASSIC("Mặc định", "Default"),
+    CODING("Coding IDE", "Coding IDE");
+    fun label(lang: AppLanguage): String = if (lang == AppLanguage.EN) labelEn else label
+}
+
 @Immutable
 data class AudioLabSettings(
     val enabled: Boolean = false,
@@ -1506,6 +1512,7 @@ data class UserProfile(
     val dynamicIslandEnabled: Boolean = true,
     val landscapeStyle: LandscapePlayerStyle = LandscapePlayerStyle.STANDARD,
     val landscapeLyricsOnLeft: Boolean = false,
+    val lyricsStyle: LyricsStyle = LyricsStyle.CLASSIC,
     val smoothEndFade: Boolean = true,
     val profileCardColorHex: Long = 0xFF142E27,
     val avatarFrame: AvatarFrame = AvatarFrame.NONE,

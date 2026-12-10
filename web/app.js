@@ -22,7 +22,7 @@ import {
   renderCustomizeTab, renderQuestsTab, renderFriendsTab, renderLeaderboardTab,
   renderCommunityTab, renderPublicProfileModal, renderAdminModal, isAdminEmail, trOf,
 } from './cosmetics_ui.js';
-import { fetchSmartLyrics, activeLineIndex } from './lyrics.js';
+import { fetchSmartLyrics, activeLineIndex, formatCodingLyrics, renderCodingTokensHtml } from './lyrics.js';
 import { tecyIcon } from './icons.js';
 import { mountAaaVfxCanvases } from './vfx_aaa.js';
 
@@ -64,6 +64,7 @@ const SVG_PATHS = {
   edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
   music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
   lyrics: '<path d="M4 7h12M4 12h16M4 17h9"/>',
+  code: '<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>',
   video: '<rect x="2" y="6" width="14" height="12" rx="2"/><path d="m16 10 6-3v10l-6-3Z"/>',
   camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3Z"/><circle cx="12" cy="13" r="3.5"/>',
   store: '<path d="M3 9l2-5h14l2 5"/><path d="M5 9v11h14V9"/><path d="M9 20v-6h6v6"/>',
@@ -347,6 +348,7 @@ function defaultProfile() {
     vinylMode: true,
     landscapePlayerStyle: 'STANDARD',
     landscapeLyricsOnLeft: false,
+    lyricsStyle: 'CLASSIC',
     lyricOffsetMs: 0,
     eqEnabled: true,
     eqPreset: 'flat',
@@ -610,6 +612,7 @@ function mergeCloudBackup(root) {
       vinylMode: cp.vinylMode ?? lp.vinylMode,
       landscapePlayerStyle: cp.landscapePlayerStyle || lp.landscapePlayerStyle,
       landscapeLyricsOnLeft: cp.landscapeLyricsOnLeft ?? lp.landscapeLyricsOnLeft,
+      lyricsStyle: cp.lyricsStyle || lp.lyricsStyle || 'CLASSIC',
       profileCardColorHex: cloudNewer ? (cp.profileCardColorHex ?? lp.profileCardColorHex) : lp.profileCardColorHex,
       avatarFrame: cloudNewer ? (cp.avatarFrame || lp.avatarFrame) : lp.avatarFrame,
       nameEffect: cloudNewer ? (cp.nameEffect || lp.nameEffect) : lp.nameEffect,
@@ -1393,11 +1396,69 @@ setInterval(() => {
   }
 }, 1000);
 
+let cachedCodingKey = '';
+let cachedCodingDoc = null;
+let lastCodingTypedKey = '';
+
+function getCodingLyricsDoc(track, lines) {
+  const key = `${track?.id || ''}:${lines?.length || 0}:${lines?.[0]?.text || ''}:${lines?.[lines.length - 1]?.text || ''}`;
+  if (cachedCodingKey !== key || !cachedCodingDoc) {
+    cachedCodingKey = key;
+    cachedCodingDoc = formatCodingLyrics(track?.title || '', track?.artist || '', lines || []);
+    lastCodingTypedKey = '';
+  }
+  return cachedCodingDoc;
+}
+
 function updateKaraokeDom(posMs) {
   const lines = player.lyrics.lines;
   const active = activeLineIndex(lines, posMs);
   const stage = document.getElementById('lyrics-stage');
   if (!stage) return;
+
+  if (stage.dataset.mode === 'coding') {
+    const doc = getCodingLyricsDoc(player.track, lines);
+    const nodes = stage.querySelectorAll('.code-line[data-idx]');
+    if (active !== player.activeLine) {
+      const prev = player.activeLine;
+      player.activeLine = active;
+      lastCodingTypedKey = '';
+      nodes.forEach((el, idx) => {
+        el.classList.remove('active', 'past', 'future');
+        if (idx === active) el.classList.add('active');
+        else if (idx < active) el.classList.add('past');
+        else el.classList.add('future');
+        if (idx === prev && doc.rows[idx]) {
+          const textEl = el.querySelector('.code-text');
+          const row = doc.rows[idx];
+          if (textEl) textEl.innerHTML = renderCodingTokensHtml(row.tokens, Infinity, false, row.hasWarnSquiggle && idx < active);
+          const hintEl = el.querySelector('.code-hint');
+          if (hintEl) hintEl.style.display = 'none';
+        }
+      });
+      const target = nodes[active];
+      if (target) smoothScrollTo(stage, Math.max(0, target.offsetTop - stage.clientHeight * 0.34), 560);
+    }
+    if (active >= 0 && doc.rows[active]) {
+      const lineEl = nodes[active];
+      const row = doc.rows[active];
+      if (!lineEl) return;
+      const start = lines[active].timeMs;
+      const nextStart = lines[active + 1]?.timeMs ?? (start + 4200);
+      const dur = Math.max(1200, Math.min(7500, nextStart - start));
+      const prog = Math.max(0.05, Math.min(1, (posMs - start) / (dur * 0.84)));
+      const visChars = Math.max(1, Math.min(row.plainLength || 1, Math.ceil((row.plainLength || 1) * prog)));
+      const typedKey = `${cachedCodingKey}:${active}:${visChars}`;
+      if (typedKey !== lastCodingTypedKey) {
+        lastCodingTypedKey = typedKey;
+        const textEl = lineEl.querySelector('.code-text');
+        if (textEl) textEl.innerHTML = renderCodingTokensHtml(row.tokens, visChars, true, row.hasWarnSquiggle);
+      }
+      const hintEl = lineEl.querySelector('.code-hint');
+      if (hintEl) hintEl.style.display = (row.inlineHint && prog >= 0.80) ? 'inline-block' : 'none';
+    }
+    return;
+  }
 
   if (active !== player.activeLine) {
     player.activeLine = active;
@@ -3087,6 +3148,8 @@ function renderPlayerSheet(isLiked) {
   const showLyrics = isWide || ui.lyricsMode;
   const offset = getTrackLyricOffsetMs(t.id);
   const altCount = player.lyrics?.alternates?.length || 0;
+  const isCodingLyrics = p.lyricsStyle === 'CODING';
+  const codingDoc = (isCodingLyrics && lines.length) ? getCodingLyricsDoc(t, lines) : null;
   const sleepActive = player.sleepUntilMs > 0 || player.sleepEndOfTrack;
   const pct = player.durMs > 0 ? Math.min(100, (player.posMs / player.durMs) * 100) : 0;
 
@@ -3107,6 +3170,7 @@ function renderPlayerSheet(isLiked) {
         <div class="row wrap">
           ${!isWide ? `<button class="pill-btn sm" id="toggle-lyrics">${ico(ui.lyricsMode ? 'disc' : 'lyrics', 15)}<span>${ui.lyricsMode ? 'Đĩa nhạc' : 'Lời bài hát'}</span></button>` : ''}
           ${isWide ? `<button class="pill-btn sm" id="sheet-swap" title="Đổi vị trí Đĩa & Lyrics">${ico('swap', 14)}<span>Đổi vị trí</span></button>` : ''}
+          <button class="pill-btn sm ${isCodingLyrics ? 'primary' : ''}" id="sheet-lyrics-style" title="Chuyển kiểu lời Coding IDE / Mặc định">${ico('code', 14)}<span>Coding</span></button>
           <button class="pill-btn sm ${p.vinylMode ? 'primary' : ''}" id="sheet-vinyl">${ico('disc', 14)}<span>Đĩa xoay</span></button>
           <button class="pill-btn sm" id="sheet-zen" title="Ẩn nhanh thanh công cụ ngay">${ico('sparkles', 14)}<span>Ẩn công cụ</span></button>
           <button class="pill-btn sm" id="lyr-minus" title="Lùi lời 250ms">-0.25s</button>
@@ -3130,17 +3194,59 @@ function renderPlayerSheet(isLiked) {
           </div>` : ''}
 
         ${showLyrics ? `
-          <div class="lyrics-pane">
-            <div class="lyrics-stage" id="lyrics-stage">
-              ${player.lyricsLoading
-                ? '<div class="track-sub" style="text-align:center">Đang tải lời bài hát đồng bộ...</div>'
-                : !lines.length
-                  ? '<div class="track-sub" style="text-align:center">Chưa tìm thấy lời cho bài hát này</div>'
-                  : lines.map((l, idx) => `
-                    <div class="lyric-line ${idx === player.activeLine ? 'active' : idx < player.activeLine ? 'past' : 'near'}" data-seek="${l.timeMs}">
-                      ${l.text.split(' ').map((w) => `<span class="lyric-word">${esc(w)} </span>`).join('')}
-                    </div>`).join('')}
-            </div>
+          <div class="lyrics-pane ${isCodingLyrics ? 'coding-ide' : ''}">
+            ${isCodingLyrics && codingDoc ? `
+              <div class="ide-tabs">
+                <div class="ide-tab active">
+                  <span class="ide-ts">TS</span>
+                  <span class="trunc">${esc(codingDoc.fileName)}</span>
+                  <span class="ide-dot"></span>
+                </div>
+                <div class="ide-tab muted trunc">${esc(codingDoc.secondaryTab)}</div>
+              </div>
+              <div class="ide-crumb">
+                <span>${esc(codingDoc.folderName)}</span>
+                <span class="ide-sep">›</span>
+                <span>${esc(codingDoc.fileName)}</span>
+                <span class="ide-sep">›</span>
+                <span class="ck-kw">fn</span>
+                <span class="ck-fn trunc">${esc(codingDoc.fnName)}</span>
+              </div>
+              <div class="lyrics-stage coding-stage" id="lyrics-stage" data-mode="coding">
+                <div class="code-line code-hdr">
+                  <span class="code-num">01</span>
+                  <span class="code-text">${renderCodingTokensHtml(codingDoc.headerTokens)}</span>
+                </div>
+                ${codingDoc.rows.map((r, idx) => {
+                  const isAct = !player.lyrics?.synced || idx === player.activeLine;
+                  const isPast = player.lyrics?.synced && player.activeLine >= 0 && idx < player.activeLine;
+                  const cls = isAct ? 'active' : isPast ? 'past' : 'future';
+                  const guides = '<span class="code-guide"></span>'.repeat(r.indentLevel);
+                  return `
+                    <div class="code-line ${cls}" data-idx="${idx}" data-seek="${lines[idx].timeMs}">
+                      <span class="code-num">${String(r.lineNumber).padStart(2, '0')}</span>
+                      <span class="code-guides">${guides}</span>
+                      <span class="code-body">
+                        <span class="code-text">${renderCodingTokensHtml(r.tokens, Infinity, player.lyrics?.synced && isAct, r.hasWarnSquiggle && (isPast || isAct))}</span>
+                        ${r.inlineHint ? `<span class="code-hint" style="display:none">${esc(r.inlineHint)}</span>` : ''}
+                      </span>
+                    </div>`;
+                }).join('')}
+                <div class="code-line code-hdr">
+                  <span class="code-num">${String(codingDoc.closingLineNumber).padStart(2, '0')}</span>
+                  <span class="code-text"><span class="ck-brk">}</span></span>
+                </div>
+              </div>` : `
+              <div class="lyrics-stage" id="lyrics-stage" data-mode="classic">
+                ${player.lyricsLoading
+                  ? '<div class="track-sub" style="text-align:center">Đang tải lời bài hát đồng bộ...</div>'
+                  : !lines.length
+                    ? '<div class="track-sub" style="text-align:center">Chưa tìm thấy lời cho bài hát này</div>'
+                    : lines.map((l, idx) => `
+                      <div class="lyric-line ${idx === player.activeLine ? 'active' : idx < player.activeLine ? 'past' : 'near'}" data-seek="${l.timeMs}">
+                        ${l.text.split(' ').map((w) => `<span class="lyric-word">${esc(w)} </span>`).join('')}
+                      </div>`).join('')}
+              </div>`}
           </div>` : ''}
       </div>
 
@@ -3380,6 +3486,8 @@ function bindEvents(disSet) {
   document.getElementById('set-zen')?.addEventListener('click', () => { library.profile.landscapePlayerStyle = 'MINIMAL_ZEN'; saveLibrary(true); render(); });
   document.getElementById('set-pos-r')?.addEventListener('click', () => { library.profile.landscapeLyricsOnLeft = false; saveLibrary(true); render(); });
   document.getElementById('set-pos-l')?.addEventListener('click', () => { library.profile.landscapeLyricsOnLeft = true; saveLibrary(true); render(); });
+  document.getElementById('set-lyr-classic')?.addEventListener('click', () => { library.profile.lyricsStyle = 'CLASSIC'; saveLibrary(true); render(); });
+  document.getElementById('set-lyr-coding')?.addEventListener('click', () => { library.profile.lyricsStyle = 'CODING'; saveLibrary(true); render(); });
   document.getElementById('btn-check-upd')?.addEventListener('click', () => checkWindowsUpdate(true));
   document.getElementById('btn-install-upd')?.addEventListener('click', runWindowsUpdateInstall);
   document.getElementById('btn-toggle-genres')?.addEventListener('click', () => { ui.genrePickerOpen = !ui.genrePickerOpen; render(); });
@@ -3485,6 +3593,13 @@ function bindEvents(disSet) {
   document.getElementById('sheet-close')?.addEventListener('click', closeSheetSmooth);
   document.getElementById('toggle-lyrics')?.addEventListener('click', () => { ui.lyricsMode = !ui.lyricsMode; render(); });
   document.getElementById('sheet-swap')?.addEventListener('click', () => { library.profile.landscapeLyricsOnLeft = !library.profile.landscapeLyricsOnLeft; saveLibrary(true); render(); });
+  document.getElementById('sheet-lyrics-style')?.addEventListener('click', () => {
+    library.profile.lyricsStyle = library.profile.lyricsStyle === 'CODING' ? 'CLASSIC' : 'CODING';
+    lastCodingTypedKey = '';
+    if (window.innerWidth < 820) ui.lyricsMode = true;
+    saveLibrary(true);
+    render();
+  });
   document.getElementById('sheet-vinyl')?.addEventListener('click', () => { library.profile.vinylMode = !library.profile.vinylMode; saveLibrary(true); render(); });
   document.getElementById('sheet-zen')?.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -3574,7 +3689,7 @@ function bindEvents(disSet) {
   document.getElementById('full-dis')?.addEventListener('click', () => player.track && dislikeTrack(player.track));
   document.getElementById('full-addpl')?.addEventListener('click', () => player.track && addTrackToPlaylist(player.track));
   document.getElementById('full-seek')?.addEventListener('change', (e) => seekToMs(Number(e.target.value)));
-  document.querySelectorAll('.lyric-line[data-seek]').forEach((el) => { el.onclick = () => { const ms = Number(el.dataset.seek); if (ms >= 0) seekToMs(ms); }; });
+  document.querySelectorAll('.lyric-line[data-seek], .code-line[data-seek]').forEach((el) => { el.onclick = () => { const ms = Number(el.dataset.seek); if (ms >= 0) seekToMs(ms); }; });
 
   // Queue drawer
   document.getElementById('q-backdrop')?.addEventListener('click', (e) => { if (e.target.id === 'q-backdrop') closeQueueSmooth(); });

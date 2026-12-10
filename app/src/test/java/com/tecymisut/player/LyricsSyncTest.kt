@@ -1,6 +1,9 @@
 package com.tecymisut.player
 
+import com.tecymisut.player.data.CodeTokenKind
+import com.tecymisut.player.data.CodingLyricsFormatter
 import com.tecymisut.player.data.LyricsClient
+import com.tecymisut.player.model.LyricLine
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -106,5 +109,41 @@ class LyricsSyncTest {
         assertNotNull(best)
         assertEquals(14_200L, best!!.lines.first().timeMs)
         assertEquals("Full song synced", best.lines.last().text)
+    }
+
+    @Test
+    fun codingLyricsFormatter_formatsEnglishVietnameseAndAdlibsCleanly() {
+        val docEn = CodingLyricsFormatter.format(
+            trackTitle = "In Another Life | Official MV",
+            trackArtist = "Katy Perry - Topic",
+            lines = listOf(
+                LyricLine(1_000L, "I should've told you what you meant to me"),
+                LyricLine(4_000L, "whoa..."),
+                LyricLine(6_000L, "In another life"),
+                LyricLine(9_000L, "I would be your girl"),
+            ),
+        )
+        assertEquals("inAnotherLife.ts", docEn.fileName)
+        assertEquals("katyPerry.ts", docEn.secondaryTab)
+        assertEquals(4, docEn.rows.size)
+        assertEquals(CodeTokenKind.COMMENT, docEn.rows[1].tokens.first().kind)
+        assertTrue(docEn.rows[1].tokens.first().text.startsWith("// whoa"))
+        // Dòng 2 mở khối if (...) { nên dòng 3 được thụt lề cấp 2
+        assertEquals(2, docEn.rows[3].indentLevel)
+
+        val docVi = CodingLyricsFormatter.format(
+            trackTitle = "Chúng Ta Của Hiện Tại",
+            trackArtist = "Sơn Tùng M-TP",
+            lines = listOf(
+                LyricLine(1_000L, "Em của ngày hôm qua"),
+                LyricLine(5_000L, "Nếu mai này chúng ta cách xa"),
+                LyricLine(9_000L, "君の名は"),
+            ),
+        )
+        assertEquals("chungTaCuaHienTai.ts", docVi.fileName)
+        val joinedVi = docVi.rows[0].tokens.joinToString("") { it.text }
+        assertTrue("Phải giữ nguyên dấu tiếng Việt để hát theo", joinedVi.contains("hôm qua"))
+        val joinedJp = docVi.rows[2].tokens.joinToString("") { it.text }
+        assertTrue("Phải giữ nguyên chữ Nhật/CJK trong chuỗi", joinedJp.contains("君の名は"))
     }
 }

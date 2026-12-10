@@ -11,6 +11,7 @@ import com.tecymisut.player.model.CosmeticCombo
 import com.tecymisut.player.model.LandscapePlayerStyle
 import com.tecymisut.player.model.LinkedCollection
 import com.tecymisut.player.model.ListenEvent
+import com.tecymisut.player.model.LyricsStyle
 import com.tecymisut.player.model.NameEffect
 import com.tecymisut.player.model.NameFont
 import com.tecymisut.player.model.NotifArtStyle
@@ -220,6 +221,17 @@ class LibraryStore(private val context: Context) {
         val cur = _state.value
         if (cur.profile.landscapeLyricsOnLeft == onLeft) return
         commit(cur.copy(profile = cur.profile.copy(landscapeLyricsOnLeft = onLeft)))
+    }
+
+    fun updateLyricsStyle(style: LyricsStyle) {
+        val cur = _state.value
+        if (cur.profile.lyricsStyle == style) return
+        commit(cur.copy(profile = cur.profile.copy(lyricsStyle = style)))
+    }
+
+    fun toggleLyricsStyle() {
+        val next = if (_state.value.profile.lyricsStyle == LyricsStyle.CODING) LyricsStyle.CLASSIC else LyricsStyle.CODING
+        updateLyricsStyle(next)
     }
 
     fun updateSmoothEndFade(enabled: Boolean) {
@@ -1101,6 +1113,7 @@ class LibraryStore(private val context: Context) {
                     dynamicIslandEnabled = lp.dynamicIslandEnabled,
                     landscapeStyle = lp.landscapeStyle,
                     landscapeLyricsOnLeft = lp.landscapeLyricsOnLeft,
+                    lyricsStyle = lp.lyricsStyle,
                     smoothEndFade = lp.smoothEndFade,
                     profileCardColorHex = mergedCardColor,
                     avatarFrame = mergedFrame,
@@ -1256,6 +1269,7 @@ class LibraryStore(private val context: Context) {
                 .put("dynamicIslandEnabled", snapshot.profile.dynamicIslandEnabled)
                 .put("landscapeStyle", snapshot.profile.landscapeStyle.name)
                 .put("landscapeLyricsOnLeft", snapshot.profile.landscapeLyricsOnLeft)
+                .put("lyricsStyle", snapshot.profile.lyricsStyle.name)
                 .put("smoothEndFade", snapshot.profile.smoothEndFade)
                 .put("profileCardColorHex", snapshot.profile.profileCardColorHex)
                 .put("avatarFrame", snapshot.profile.avatarFrame.name)
@@ -1310,6 +1324,7 @@ class LibraryStore(private val context: Context) {
                 val clock = runCatching { ClockStyle.valueOf(profObj.optString("clockStyle")) }.getOrDefault(ClockStyle.DIGITAL)
                 val notifStyle = runCatching { NotifArtStyle.valueOf(profObj.optString("notifArtStyle")) }.getOrDefault(NotifArtStyle.NORMAL)
                 val landStyle = runCatching { LandscapePlayerStyle.valueOf(profObj.optString("landscapeStyle")) }.getOrDefault(LandscapePlayerStyle.STANDARD)
+                val lyricsStyle = runCatching { LyricsStyle.valueOf(profObj.optString("lyricsStyle")) }.getOrDefault(LyricsStyle.CLASSIC)
                 val avatarFrame = runCatching { AvatarFrame.valueOf(profObj.optString("avatarFrame")) }.getOrDefault(AvatarFrame.NONE)
                 val nameEffect = runCatching { NameEffect.valueOf(profObj.optString("nameEffect")) }.getOrDefault(NameEffect.DEFAULT)
                 val nameFont = runCatching { NameFont.valueOf(profObj.optString("nameFont")) }.getOrDefault(NameFont.DEFAULT)
@@ -1349,6 +1364,7 @@ class LibraryStore(private val context: Context) {
                     dynamicIslandEnabled = profObj.optBoolean("dynamicIslandEnabled", true),
                     landscapeStyle = landStyle,
                     landscapeLyricsOnLeft = profObj.optBoolean("landscapeLyricsOnLeft", false),
+                    lyricsStyle = lyricsStyle,
                     smoothEndFade = profObj.optBoolean("smoothEndFade", true),
                     profileCardColorHex = profObj.optLong("profileCardColorHex", 0xFF142E27),
                     avatarFrame = avatarFrame,

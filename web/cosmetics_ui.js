@@ -416,6 +416,13 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
               <button class="pill-btn sm ${p.vinylMode ? 'primary' : ''}" id="set-vinyl">${p.vinylMode ? t('Đang bật', 'On') : t('Đang tắt', 'Off')}</button>
             </div>
             <div class="set-row inline">
+              <span class="set-row-title">${t('Kiểu lời bài hát', 'Lyrics Style')}</span>
+              <div class="seg-bar compact">
+                <button class="seg-btn ${p.lyricsStyle !== 'CODING' ? 'active' : ''}" id="set-lyr-classic">${t('Mặc định', 'Default')}</button>
+                <button class="seg-btn ${p.lyricsStyle === 'CODING' ? 'active' : ''}" id="set-lyr-coding">Coding IDE</button>
+              </div>
+            </div>
+            <div class="set-row inline">
               <span class="set-row-title">${t('Bố cục trình phát', 'Player Layout')}</span>
               <div class="seg-bar compact">
                 <button class="seg-btn ${!p.landscapeLyricsOnLeft ? 'active' : ''}" id="set-pos-r">${t('Đĩa trái', 'Disc Left')}</button>

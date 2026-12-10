@@ -133,6 +133,7 @@ import com.tecymisut.player.model.CommunityKind
 import com.tecymisut.player.model.CommunityUpload
 import com.tecymisut.player.model.FriendEntry
 import com.tecymisut.player.model.LandscapePlayerStyle
+import com.tecymisut.player.model.LyricsStyle
 import com.tecymisut.player.model.LeaderboardEntry
 import com.tecymisut.player.model.LeaderboardTab
 import com.tecymisut.player.model.MUSIC_CHAT_VIBES
@@ -286,6 +287,7 @@ fun SettingsScreen(
     onToggleDynamicIsland: (Boolean) -> Unit,
     onChangeLandscapeStyle: (LandscapePlayerStyle) -> Unit,
     onChangeLandscapeLyricsOnLeft: (Boolean) -> Unit,
+    onChangeLyricsStyle: (LyricsStyle) -> Unit,
     onToggleSmoothEndFade: (Boolean) -> Unit,
     onOpenLinkPlatform: (MusicPlatform) -> Unit,
     onOpenAudioLab: () -> Unit,
@@ -715,6 +717,19 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(tr("Mở cài đặt thông báo hệ thống →", "Open system notification settings →"), color = OledColors.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        }
+
+                        SettingsInnerDivider()
+
+                        // Kiểu hiển thị lời bài hát (Mặc định / Coding IDE)
+                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(tr("Kiểu lời bài hát", "Lyrics style"), color = OledColors.TextPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                            SettingsSegmentBar(
+                                labels = LyricsStyle.entries.map { it.label(lang) },
+                                selectedIndex = LyricsStyle.entries.indexOf(profile.lyricsStyle).coerceAtLeast(0),
+                                activeColor = activePillBg,
+                                onSelect = { onChangeLyricsStyle(LyricsStyle.entries[it]) },
+                            )
                         }
 
                         SettingsInnerDivider()

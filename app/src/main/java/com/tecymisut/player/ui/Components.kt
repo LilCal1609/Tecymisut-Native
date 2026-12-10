@@ -70,6 +70,7 @@ import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Favorite
@@ -122,11 +123,13 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -134,8 +137,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
@@ -144,10 +150,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.tecymisut.player.data.CodeToken
+import com.tecymisut.player.data.CodeTokenKind
+import com.tecymisut.player.data.CodingLyricsFormatter
 import com.tecymisut.player.data.LyricsClient
 import com.tecymisut.player.data.ExportAspect
 import com.tecymisut.player.data.VinylLyricsExporter
 import com.tecymisut.player.model.LandscapePlayerStyle
+import com.tecymisut.player.model.LyricsStyle
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.TrackSource
 import com.tecymisut.player.model.UiStyle
@@ -160,6 +170,7 @@ import com.tecymisut.player.player.RepeatMode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 @Composable
@@ -440,6 +451,7 @@ fun FullPlayerSheet(
     playbackSpeed: Float = 1.0f,
     landscapeStyle: LandscapePlayerStyle = LandscapePlayerStyle.STANDARD,
     landscapeLyricsOnLeft: Boolean = false,
+    lyricsStyle: LyricsStyle = LyricsStyle.CLASSIC,
     playCountOf: (String) -> Int,
     onDismiss: () -> Unit,
     onTogglePlay: () -> Unit,
@@ -453,6 +465,7 @@ fun FullPlayerSheet(
     onSelectQueueIndex: (Int) -> Unit,
     onSetSleepTimer: (Int?) -> Unit,
     onToggleVinylMode: () -> Unit,
+    onToggleLyricsStyle: () -> Unit = {},
     onChangeLyricsOffset: (Long) -> Unit,
     onCycleLyricsVersion: () -> Unit = {},
     onOpenReview: (Track) -> Unit,
@@ -1018,9 +1031,10 @@ fun FullPlayerSheet(
         label = "coverScale",
     )
 
-    val lyricsTopBg = remember(tint) { lerp(Color(0xFF0A1613), tint, 0.72f) }
-    val lyricsMidBg = remember(tint) { lerp(Color(0xFF091411), tint, 0.54f) }
-    val lyricsBotBg = remember(tint) { lerp(Color(0xFF060E0C), tint, 0.34f) }
+    val isCodingLyrics = lyricsStyle == LyricsStyle.CODING
+    val lyricsTopBg = remember(tint, isCodingLyrics) { if (isCodingLyrics) Color(0xFF0A0C12) else lerp(Color(0xFF0A1613), tint, 0.72f) }
+    val lyricsMidBg = remember(tint, isCodingLyrics) { if (isCodingLyrics) Color(0xFF090B10) else lerp(Color(0xFF091411), tint, 0.54f) }
+    val lyricsBotBg = remember(tint, isCodingLyrics) { if (isCodingLyrics) Color(0xFF07090E) else lerp(Color(0xFF060E0C), tint, 0.34f) }
 
     val bgBrush = when {
         mode == PlayerMode.LYRICS -> Brush.verticalGradient(0f to lyricsTopBg, 0.52f to lyricsMidBg, 1f to lyricsBotBg)
@@ -1287,19 +1301,23 @@ fun FullPlayerSheet(
                     modifier = mod
                         .fillMaxHeight()
                         .let { m ->
-                            if (showChrome) {
-                                m.clip(RoundedCornerShape(24.dp))
-                                    .background(Color.Black.copy(alpha = 0.22f))
-                                    .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(24.dp))
+                            if (showChrome || isCodingLyrics) {
+                                m.clip(RoundedCornerShape(if (isCodingLyrics) 16.dp else 24.dp))
+                                    .background(if (isCodingLyrics) Color(0xFF0A0C12) else Color.Black.copy(alpha = 0.22f))
+                                    .border(1.dp, if (isCodingLyrics) Color(0xFF1E2436) else Color.White.copy(alpha = 0.12f), RoundedCornerShape(if (isCodingLyrics) 16.dp else 24.dp))
                             } else m
                         },
                 ) {
                     SyncedLyricsPanel(
+                        trackTitle = track.title,
+                        trackArtist = track.artist,
                         lyricsState = if (lyricsState.trackId == track.id) lyricsState else LyricsUiState(trackId = track.id, loading = true, data = null),
                         positionMs = progress.positionMs,
                         lyricsOffsetMs = lyricsOffsetMs,
                         playbackSpeed = playbackSpeed,
                         isPlaying = playback.isPlaying,
+                        lyricsStyle = lyricsStyle,
+                        onToggleLyricsStyle = onToggleLyricsStyle,
                         onSeek = onSeek,
                         onChangeLyricsOffset = onChangeLyricsOffset,
                         onCycleLyricsVersion = onCycleLyricsVersion,
@@ -1373,6 +1391,14 @@ fun FullPlayerSheet(
                                 Spacer(Modifier.height(2.dp))
                                 Text(track.artist, color = Color.White.copy(alpha = 0.72f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
+                            IconButton(onClick = onToggleLyricsStyle, modifier = Modifier.size(36.dp)) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Code,
+                                    contentDescription = "Coding Lyrics",
+                                    tint = if (isCodingLyrics) Color(0xFF61AFEF) else Color.White.copy(alpha = 0.72f),
+                                    modifier = Modifier.size(21.dp),
+                                )
+                            }
                             IconButton(onClick = onTogglePlay, modifier = Modifier.size(36.dp)) {
                                 Icon(
                                     imageVector = if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
@@ -1393,26 +1419,32 @@ fun FullPlayerSheet(
                             .fillMaxWidth(),
                     ) {
                         SyncedLyricsPanel(
+                            trackTitle = track.title,
+                            trackArtist = track.artist,
                             lyricsState = if (lyricsState.trackId == track.id) lyricsState else LyricsUiState(trackId = track.id, loading = true, data = null),
                             positionMs = progress.positionMs,
                             lyricsOffsetMs = lyricsOffsetMs,
                             playbackSpeed = playbackSpeed,
                             isPlaying = playback.isPlaying,
+                            lyricsStyle = lyricsStyle,
+                            onToggleLyricsStyle = onToggleLyricsStyle,
                             onSeek = onSeek,
                             onChangeLyricsOffset = onChangeLyricsOffset,
                             onCycleLyricsVersion = onCycleLyricsVersion,
                         )
+                        if (!isCodingLyrics) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(32.dp)
+                                    .align(Alignment.TopCenter)
+                                    .background(Brush.verticalGradient(listOf(lyricsTopBg, Color.Transparent)))
+                            )
+                        }
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(32.dp)
-                                .align(Alignment.TopCenter)
-                                .background(Brush.verticalGradient(listOf(lyricsTopBg, Color.Transparent)))
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(72.dp)
+                                .height(if (isCodingLyrics) 44.dp else 72.dp)
                                 .align(Alignment.BottomCenter)
                                 .background(Brush.verticalGradient(listOf(Color.Transparent, lyricsBotBg)))
                         )
@@ -1815,6 +1847,15 @@ fun FullPlayerSheet(
                     toolsOpen = false
                 }
                 LiquidToolItem(
+                    icon = Icons.Rounded.Code,
+                    label = if (isCodingLyrics) "Lyrics: Coding IDE" else "Lyrics: Mặc định",
+                    active = isCodingLyrics,
+                ) {
+                    onToggleLyricsStyle()
+                    if (!isLandscape) mode = PlayerMode.LYRICS
+                    toolsOpen = false
+                }
+                LiquidToolItem(
                     icon = Icons.Rounded.Bedtime,
                     label = if (playback.sleepTimerEndMs != null) "${str.sleepTimer}: Đang bật" else str.sleepTimer,
                     active = playback.sleepTimerEndMs != null,
@@ -2041,11 +2082,15 @@ private fun VinylDiscStage(
 
 @Composable
 private fun SyncedLyricsPanel(
+    trackTitle: String = "",
+    trackArtist: String = "",
     lyricsState: LyricsUiState,
     positionMs: Long,
     lyricsOffsetMs: Long,
     playbackSpeed: Float = 1.0f,
     isPlaying: Boolean,
+    lyricsStyle: LyricsStyle = LyricsStyle.CLASSIC,
+    onToggleLyricsStyle: () -> Unit = {},
     onSeek: (Long) -> Unit,
     onChangeLyricsOffset: (Long) -> Unit,
     onCycleLyricsVersion: () -> Unit = {},
@@ -2089,6 +2134,27 @@ private fun SyncedLyricsPanel(
     val activeIdx = remember(data, adjustedPosMs) {
         if (data.synced) LyricsClient.activeLineIndex(data.lines, adjustedPosMs) else -1
     }
+
+    if (lyricsStyle == LyricsStyle.CODING) {
+        CodingLyricsPanel(
+            trackTitle = trackTitle,
+            trackArtist = trackArtist,
+            trackId = lyricsState.trackId,
+            data = data,
+            versionIndex = lyricsState.versionIndex,
+            adjustedPosMs = adjustedPosMs,
+            activeIdx = activeIdx,
+            lyricsOffsetMs = lyricsOffsetMs,
+            lowSpec = lowSpec,
+            showOffsetBar = showOffsetBar,
+            onToggleLyricsStyle = onToggleLyricsStyle,
+            onSeek = onSeek,
+            onChangeLyricsOffset = onChangeLyricsOffset,
+            onCycleLyricsVersion = onCycleLyricsVersion,
+        )
+        return
+    }
+
     val listState = rememberLazyListState()
     LaunchedEffect(lyricsState.trackId) {
         listState.scrollToItem(0)
@@ -2263,6 +2329,444 @@ private fun SyncedLyricsPanel(
                         modifier = Modifier
                             .clip(RoundedCornerShape(99.dp))
                             .background(OledColors.Accent.copy(alpha = 0.14f))
+                            .clickable(onClick = onCycleLyricsVersion)
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun codeTokenColor(kind: CodeTokenKind): Color = when (kind) {
+    CodeTokenKind.KEYWORD -> Color(0xFFC678DD)
+    CodeTokenKind.FUNCTION -> Color(0xFF61AFEF)
+    CodeTokenKind.VARIABLE -> Color(0xFFE06C75)
+    CodeTokenKind.STRING -> Color(0xFFE5C07B)
+    CodeTokenKind.COMMENT -> Color(0xFFD87093)
+    CodeTokenKind.PUNCT -> Color(0xFF8C97B2)
+    CodeTokenKind.BRACKET -> Color(0xFFD9C08B)
+}
+
+private fun buildCodingAnnotatedString(
+    tokens: List<CodeToken>,
+    visibleChars: Int,
+    alpha: Float,
+    glow: Boolean,
+    showCaret: Boolean,
+    warnSquiggle: Boolean = false,
+): AnnotatedString = buildAnnotatedString {
+    var remaining = visibleChars
+    for (tok in tokens) {
+        if (remaining <= 0) break
+        val slice = if (tok.text.length <= remaining) tok.text else tok.text.substring(0, remaining)
+        remaining -= slice.length
+        val baseColor = codeTokenColor(tok.kind).copy(alpha = alpha)
+        val isItalic = tok.kind == CodeTokenKind.COMMENT
+        val isWarnTok = warnSquiggle && tok.kind == CodeTokenKind.FUNCTION
+        withStyle(
+            SpanStyle(
+                color = baseColor,
+                fontFamily = FontFamily.Monospace,
+                fontStyle = if (isItalic) FontStyle.Italic else FontStyle.Normal,
+                fontWeight = if (glow && (tok.kind == CodeTokenKind.FUNCTION || tok.kind == CodeTokenKind.STRING)) FontWeight.SemiBold else FontWeight.Medium,
+                textDecoration = if (isWarnTok) TextDecoration.Underline else TextDecoration.None,
+                shadow = if (glow) Shadow(color = baseColor.copy(alpha = 0.52f), offset = Offset.Zero, blurRadius = 12f) else null,
+            )
+        ) {
+            append(slice)
+        }
+    }
+    if (showCaret) {
+        withStyle(
+            SpanStyle(
+                color = Color(0xFFFFF4D6),
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Black,
+                shadow = if (glow) Shadow(color = Color(0xDDFFE1A8), offset = Offset.Zero, blurRadius = 14f) else null,
+            )
+        ) {
+            append("▎")
+        }
+    }
+}
+
+@Composable
+private fun CodingLyricsPanel(
+    trackTitle: String,
+    trackArtist: String,
+    trackId: String,
+    data: com.tecymisut.player.model.LyricsData,
+    versionIndex: Int,
+    adjustedPosMs: Long,
+    activeIdx: Int,
+    lyricsOffsetMs: Long,
+    lowSpec: Boolean,
+    showOffsetBar: Boolean,
+    onToggleLyricsStyle: () -> Unit,
+    onSeek: (Long) -> Unit,
+    onChangeLyricsOffset: (Long) -> Unit,
+    onCycleLyricsVersion: () -> Unit,
+) {
+    val doc = remember(trackId, trackTitle, trackArtist, data.lines) {
+        CodingLyricsFormatter.format(trackTitle, trackArtist, data.lines)
+    }
+    val listState = rememberLazyListState()
+    LaunchedEffect(trackId) {
+        listState.scrollToItem(0)
+    }
+    val ideEase = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
+    LaunchedEffect(activeIdx) {
+        if (activeIdx < 0) return@LaunchedEffect
+        val itemIdx = activeIdx + 1 // +1 vì item 0 là dòng header `async function ...`
+        val visible = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == itemIdx }
+        if (visible != null) {
+            val desiredTop = (listState.layoutInfo.viewportSize.height * 0.30f).roundToInt()
+            val delta = (visible.offset - desiredTop).toFloat()
+            if (abs(delta) > 3f) {
+                listState.animateScrollBy(
+                    value = delta,
+                    animationSpec = tween(durationMillis = if (lowSpec) 300 else 580, easing = ideEase),
+                )
+            }
+        } else {
+            listState.animateScrollToItem(index = (itemIdx - 2).coerceAtLeast(0))
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF0A0C12)),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // VS Code Tab Bar: [TS] songTitle.ts ●  |  artist.ts  |  [Mặc định]
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF0F121B))
+                    .border(0.5.dp, Color(0xFF1C2133)),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .background(Color(0xFF0A0C12))
+                        .padding(bottom = 6.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(142.dp)
+                            .height(2.dp)
+                            .background(Color(0xFF61AFEF))
+                    )
+                    Row(
+                        modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(Color(0xFF3178C6))
+                                .padding(horizontal = 4.dp, vertical = 1.dp),
+                        ) {
+                            Text("TS", color = Color.White, fontSize = 8.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+                        }
+                        Text(
+                            text = doc.fileName,
+                            color = Color(0xFFE6ECF7),
+                            fontSize = 11.5.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.width(92.dp),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFE5C07B))
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Text(
+                        text = doc.secondaryTab,
+                        color = Color(0xFF566077),
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(
+                    text = "Mặc định",
+                    color = Color(0xFF8AA2C9),
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .padding(end = 8.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0xFF171C2B))
+                        .border(0.5.dp, Color(0xFF28324A), RoundedCornerShape(6.dp))
+                        .clickable(onClick = onToggleLyricsStyle)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+            }
+
+            // Breadcrumb: src › inAnotherLife.ts › fn inAnotherLife
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF0A0C12))
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Text(doc.folderName, color = Color(0xFF5C667E), fontSize = 10.5.sp, fontFamily = FontFamily.Monospace)
+                Text("›", color = Color(0xFF3E465B), fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                Text(doc.fileName, color = Color(0xFF7B87A3), fontSize = 10.5.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("›", color = Color(0xFF3E465B), fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                Text("fn", color = Color(0xFFC678DD), fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                Text(doc.fnName, color = Color(0xFF61AFEF), fontSize = 10.5.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Box(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(Color(0xFF1A1F30)))
+
+            // Code editor viewport
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(top = 14.dp, bottom = 220.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                // Dòng 01: async function <song>(<artist>) {
+                item(key = "code_hdr") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Text(
+                            text = "01",
+                            color = Color(0xFF424B61),
+                            fontSize = 11.5.sp,
+                            fontFamily = FontFamily.Monospace,
+                            textAlign = TextAlign.End,
+                            modifier = Modifier.width(28.dp).padding(end = 10.dp, top = 2.dp),
+                        )
+                        Text(
+                            text = buildCodingAnnotatedString(
+                                tokens = doc.headerTokens,
+                                visibleChars = Int.MAX_VALUE,
+                                alpha = 0.78f,
+                                glow = false,
+                                showCaret = false,
+                            ),
+                            fontSize = 14.5.sp,
+                            lineHeight = 22.sp,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+
+                itemsIndexed(doc.rows, key = { i, r -> "${r.lineNumber}:$i" }) { index, row ->
+                    val line = data.lines[index]
+                    val isActive = !data.synced || index == activeIdx
+                    val isPast = data.synced && activeIdx >= 0 && index < activeIdx
+
+                    val lineProgress = if (data.synced && isActive) {
+                        val nextStart = data.lines.getOrNull(index + 1)?.timeMs ?: (line.timeMs + 4200L)
+                        val lineDurMs = (nextStart - line.timeMs).coerceIn(1200L, 7500L)
+                        ((adjustedPosMs - line.timeMs).toFloat() / (lineDurMs * 0.84f)).coerceIn(0.05f, 1f)
+                    } else 1f
+
+                    val visibleChars = if (data.synced && isActive) {
+                        ceil(row.plainLength * lineProgress).toInt().coerceIn(1, row.plainLength.coerceAtLeast(1))
+                    } else {
+                        row.plainLength
+                    }
+
+                    val codeAlpha = when {
+                        !data.synced -> 0.90f
+                        isActive -> 1f
+                        isPast -> 0.56f
+                        else -> 0.20f
+                    }
+                    val lineNumColor = when {
+                        isActive && data.synced -> Color(0xFFB5C4E0)
+                        isPast -> Color(0xFF4B556E)
+                        else -> Color(0xFF2D3447)
+                    }
+                    val rowBg = if (isActive && data.synced) Color(0xFF151A28).copy(alpha = 0.82f) else Color.Transparent
+
+                    val annotated = buildCodingAnnotatedString(
+                        tokens = row.tokens,
+                        visibleChars = visibleChars,
+                        alpha = codeAlpha,
+                        glow = isActive && !lowSpec,
+                        showCaret = data.synced && isActive,
+                        warnSquiggle = row.hasWarnSquiggle && (isPast || isActive),
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(rowBg)
+                            .let { m ->
+                                if (data.synced && line.timeMs >= 0L) m.clickable { onSeek(line.timeMs) } else m
+                            }
+                            .padding(vertical = if (isActive && data.synced) 7.dp else 5.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        // Active left indicator stripe
+                        Box(
+                            modifier = Modifier
+                                .width(2.5.dp)
+                                .height(if (isActive && data.synced) 24.dp else 18.dp)
+                                .background(if (isActive && data.synced) Color(0xFF61AFEF) else Color.Transparent)
+                        )
+                        Text(
+                            text = row.lineNumber.toString().padStart(2, '0'),
+                            color = lineNumColor,
+                            fontSize = 11.5.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = if (isActive && data.synced) FontWeight.Bold else FontWeight.Normal,
+                            textAlign = TextAlign.End,
+                            modifier = Modifier.width(34.dp).padding(end = 10.dp, top = 2.dp),
+                        )
+                        // Indent guides (1 hoặc 2 mức)
+                        repeat(row.indentLevel) {
+                            Box(
+                                modifier = Modifier
+                                    .padding(end = 13.dp, top = 2.dp)
+                                    .width(1.dp)
+                                    .height(20.dp)
+                                    .background(Color(0xFF1D2335))
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text(
+                                text = annotated,
+                                fontSize = if (isActive && data.synced) 16.5.sp else 14.5.sp,
+                                lineHeight = if (isActive && data.synced) 25.sp else 22.sp,
+                            )
+                            if (row.inlineHint != null && data.synced && isActive && lineProgress >= 0.80f) {
+                                Text(
+                                    text = row.inlineHint,
+                                    color = Color(0xFFFF7A85),
+                                    fontSize = 10.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    modifier = Modifier
+                                        .padding(top = 3.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(Color(0x2EFF5370))
+                                        .padding(horizontal = 6.dp, vertical = 1.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Dòng cuối: }
+                item(key = "code_end") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = doc.closingLineNumber.toString().padStart(2, '0'),
+                            color = Color(0xFF3A4257),
+                            fontSize = 11.5.sp,
+                            fontFamily = FontFamily.Monospace,
+                            textAlign = TextAlign.End,
+                            modifier = Modifier.width(28.dp).padding(end = 10.dp),
+                        )
+                        Text(
+                            text = "}",
+                            color = Color(0xFFD9C08B).copy(alpha = 0.65f),
+                            fontSize = 14.5.sp,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                    }
+                }
+            }
+        }
+
+        if (data.synced && showOffsetBar) {
+            val offsetSecLabel = remember(lyricsOffsetMs) {
+                if (lyricsOffsetMs == 0L) "Nhịp chuẩn"
+                else String.format("%+.1fs", lyricsOffsetMs / 1000f)
+            }
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 14.dp, bottom = 14.dp)
+                    .clip(RoundedCornerShape(99.dp))
+                    .background(Color(0xCC0F1420))
+                    .border(1.dp, Color(0xFF28324A), RoundedCornerShape(99.dp))
+                    .padding(horizontal = 6.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = "-0.5s",
+                    color = Color.White.copy(alpha = 0.85f),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(99.dp))
+                        .clickable { onChangeLyricsOffset(lyricsOffsetMs - 500L) }
+                        .padding(horizontal = 7.dp, vertical = 4.dp),
+                )
+                Text(
+                    text = offsetSecLabel,
+                    color = if (lyricsOffsetMs != 0L) Color(0xFF61AFEF) else Color.White.copy(alpha = 0.65f),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(99.dp))
+                        .clickable { if (lyricsOffsetMs != 0L) onChangeLyricsOffset(0L) }
+                        .padding(horizontal = 5.dp, vertical = 4.dp),
+                )
+                Text(
+                    text = "+0.5s",
+                    color = Color.White.copy(alpha = 0.85f),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(99.dp))
+                        .clickable { onChangeLyricsOffset(lyricsOffsetMs + 500L) }
+                        .padding(horizontal = 7.dp, vertical = 4.dp),
+                )
+                if (data.alternates.size > 1) {
+                    Text(
+                        text = "Bản ${versionIndex + 1}/${data.alternates.size}",
+                        color = Color(0xFF61AFEF),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(99.dp))
+                            .background(Color(0x2661AFEF))
                             .clickable(onClick = onCycleLyricsVersion)
                             .padding(horizontal = 8.dp, vertical = 4.dp),
                     )

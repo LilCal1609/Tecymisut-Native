@@ -304,3 +304,227 @@ export async function fetchSmartLyrics(track, overrideDurationSec = 0) {
   if (best) lyricsCache.set(cacheKey, best);
   return best;
 }
+
+// ---- Coding IDE Lyrics Formatter (1:1 parity với Android CodingLyricsFormatter.kt) ----
+const ADLIB_PREFIXES = new Set([
+  'oh', 'ooh', 'oooh', 'ah', 'aah', 'uh', 'uhh', 'woah', 'whoa', 'yeah', 'yea',
+  'hey', 'la', 'na', 'da', 'hmm', 'mm', 'mmm', 'o', 'a', 'ơ', 'à', 'ừ', 'ồ', 'ô',
+]);
+const NON_LATIN_RE = /[^\p{Script=Latin}\p{Nd}\s\p{P}]/u;
+const IDENT_STRIP_RE = /[^\p{L}\p{N}]/gu;
+
+function escCodeHtml(s) {
+  return String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function escapeCodeStr(s) {
+  return String(s || '').replace(/\\/g, '').replace(/"/g, "'");
+}
+
+function toAsciiCamel(input, fallback, maxLen = 20) {
+  const parts = foldAscii(input).split(' ').filter(Boolean);
+  if (!parts.length) return fallback;
+  let joined = parts.map((p, i) => (i === 0 ? p : p[0].toUpperCase() + p.slice(1))).join('');
+  if (/^\d/.test(joined)) joined = 't' + joined;
+  return joined.slice(0, maxLen) || fallback;
+}
+
+function toReadableCamel(words) {
+  const cleaned = words.map((w) => String(w || '').replace(IDENT_STRIP_RE, '')).filter(Boolean);
+  if (!cleaned.length) return 'line';
+  return cleaned.map((part, idx) => {
+    const low = part.toLowerCase();
+    return idx === 0 ? low : low.charAt(0).toUpperCase() + low.slice(1);
+  }).join('');
+}
+
+function isAdlibOrComment(raw, words) {
+  if (!raw) return true;
+  if ((raw.startsWith('(') && raw.endsWith(')')) || (raw.startsWith('[') && raw.endsWith(']'))) return true;
+  if (raw.includes('♪') || raw.includes('♫')) return true;
+  const firstClean = (words[0] || '').toLowerCase().replace(/[^\p{L}]/gu, '');
+  if (words.length <= 2 && (ADLIB_PREFIXES.has(firstClean) || raw.endsWith('...'))) return true;
+  return false;
+}
+
+export function formatCodingLyrics(trackTitle, trackArtist, lines) {
+  const cleanTitle = String(trackTitle || '').split('|')[0].split('｜')[0].trim() || 'lyrics';
+  const cleanArtist = String(trackArtist || '')
+    .replace(/ - Topic/gi, '')
+    .split(/[,&·•]/)[0]
+    .trim() || 'tecymisut';
+
+  const fnName = toAsciiCamel(cleanTitle, 'playTrack', 20);
+  const fileName = `${fnName}.ts`;
+  const artistIdent = toAsciiCamel(cleanArtist, 'you', 14);
+  const secondaryTab = `${artistIdent}.ts`;
+
+  const headerTokens = [
+    { text: 'async function ', kind: 'kw' },
+    { text: fnName, kind: 'fn' },
+    { text: '(', kind: 'brk' },
+    { text: artistIdent, kind: 'var' },
+    { text: ') ', kind: 'brk' },
+    { text: '{', kind: 'brk' },
+  ];
+
+  let inBlock = false;
+  let blockLines = 0;
+  const rows = (lines || []).map((line, idx) => {
+    const raw = String(line?.text || '').replace(/\s+/g, ' ').trim();
+    const words = raw.split(' ').filter(Boolean);
+    const lineNumber = idx + 2;
+    const isComment = isAdlibOrComment(raw, words);
+    const isNonLatin = NON_LATIN_RE.test(raw);
+
+    let tokens;
+    let indentLevel;
+    let hasWarnSquiggle = false;
+    let inlineHint = null;
+
+    if (isComment) {
+      indentLevel = inBlock ? 2 : 1;
+      tokens = [{ text: `// ${raw}`, kind: 'cmt' }];
+    } else if (isNonLatin || words.length < 3) {
+      const pattern = idx % 4;
+      if (pattern === 0 && !inBlock) {
+        indentLevel = 1;
+        tokens = [
+          { text: 'if ', kind: 'kw' },
+          { text: '(', kind: 'brk' },
+          { text: 'feel', kind: 'fn' },
+          { text: '(', kind: 'brk' },
+          { text: `"${escapeCodeStr(raw)}"`, kind: 'str' },
+          { text: ')) ', kind: 'brk' },
+          { text: '{', kind: 'brk' },
+        ];
+        inBlock = true;
+        blockLines = 0;
+      } else if (inBlock && (blockLines >= 2 || pattern === 3)) {
+        indentLevel = 2;
+        tokens = [
+          { text: 'return ', kind: 'kw' },
+          { text: 'play', kind: 'fn' },
+          { text: '(', kind: 'brk' },
+          { text: `"${escapeCodeStr(raw)}"`, kind: 'str' },
+          { text: ');', kind: 'brk' },
+        ];
+        inBlock = false;
+        blockLines = 0;
+      } else {
+        indentLevel = inBlock ? 2 : 1;
+        tokens = [];
+        if (pattern === 1) tokens.push({ text: 'await ', kind: 'kw' });
+        tokens.push(
+          { text: pattern === 1 ? 'sing' : 'echo', kind: 'fn' },
+          { text: '(', kind: 'brk' },
+          { text: `"${escapeCodeStr(raw)}"`, kind: 'str' },
+          { text: ');', kind: 'brk' },
+        );
+        if (inBlock) blockLines++;
+      }
+    } else {
+      const pattern = idx % 6;
+      const splitAt = words.length <= 3 ? 1 : words.length <= 5 ? 2 : 3;
+      const headWords = words.slice(0, splitAt);
+      const tailText = words.slice(splitAt).join(' ');
+      const lowRaw = raw.toLowerCase();
+
+      if (!inBlock && (pattern === 2 || lowRaw.startsWith('if ') || lowRaw.startsWith('nếu '))) {
+        indentLevel = 1;
+        tokens = [
+          { text: 'if ', kind: 'kw' },
+          { text: '(', kind: 'brk' },
+          { text: toReadableCamel(headWords), kind: 'fn' },
+          { text: '(', kind: 'brk' },
+          { text: `"${escapeCodeStr(tailText)}"`, kind: 'str' },
+          { text: ')) ', kind: 'brk' },
+          { text: '{', kind: 'brk' },
+        ];
+        inBlock = true;
+        blockLines = 0;
+      } else if (inBlock && (blockLines >= 2 || pattern === 5)) {
+        indentLevel = 2;
+        tokens = [
+          { text: 'return ', kind: 'kw' },
+          { text: toReadableCamel(headWords), kind: 'var' },
+          { text: '(', kind: 'brk' },
+          { text: `"${escapeCodeStr(tailText)}"`, kind: 'str' },
+          { text: ');', kind: 'brk' },
+        ];
+        inBlock = false;
+        blockLines = 0;
+      } else if (headWords.length >= 2 && pattern % 2 === 0) {
+        indentLevel = inBlock ? 2 : 1;
+        hasWarnSquiggle = idx % 7 === 3;
+        inlineHint = hasWarnSquiggle ? '! feels' : null;
+        tokens = [
+          { text: toReadableCamel(headWords.slice(0, 1)), kind: 'var' },
+          { text: '.', kind: 'pnc' },
+          { text: toReadableCamel(headWords.slice(1)), kind: 'fn' },
+          { text: '(', kind: 'brk' },
+          { text: `"${escapeCodeStr(tailText)}"`, kind: 'str' },
+          { text: ');', kind: 'brk' },
+        ];
+        if (inBlock) blockLines++;
+      } else if (headWords.length >= 2 && pattern === 3) {
+        indentLevel = inBlock ? 2 : 1;
+        tokens = [
+          { text: toReadableCamel(headWords.slice(0, 1)), kind: 'fn' },
+          { text: '(', kind: 'brk' },
+          { text: toReadableCamel(headWords.slice(1)), kind: 'var' },
+          { text: '(', kind: 'brk' },
+          { text: `"${escapeCodeStr(tailText)}"`, kind: 'str' },
+          { text: '));', kind: 'brk' },
+        ];
+        if (inBlock) blockLines++;
+      } else {
+        indentLevel = inBlock ? 2 : 1;
+        const ident = toReadableCamel(headWords);
+        tokens = pattern === 1
+          ? [
+              { text: 'await ', kind: 'kw' },
+              { text: ident, kind: 'fn' },
+              { text: '(', kind: 'brk' },
+              { text: `"${escapeCodeStr(tailText)}"`, kind: 'str' },
+              { text: ');', kind: 'brk' },
+            ]
+          : [
+              { text: 'const ', kind: 'kw' },
+              { text: ident, kind: 'var' },
+              { text: ' = ', kind: 'pnc' },
+              { text: `"${escapeCodeStr(tailText)}"`, kind: 'str' },
+              { text: ';', kind: 'pnc' },
+            ];
+        if (inBlock) blockLines++;
+      }
+    }
+
+    const plainLength = tokens.reduce((sum, t) => sum + t.text.length, 0);
+    return { lineNumber, indentLevel, tokens, plainLength, hasWarnSquiggle, inlineHint };
+  });
+
+  return {
+    fileName,
+    secondaryTab,
+    folderName: 'src',
+    fnName,
+    headerTokens,
+    rows,
+    closingLineNumber: rows.length + 2,
+  };
+}
+
+export function renderCodingTokensHtml(tokens, visibleChars = Infinity, showCaret = false, warnSquiggle = false) {
+  let rem = visibleChars;
+  let out = '';
+  for (const tok of tokens) {
+    if (rem <= 0) break;
+    const slice = tok.text.length <= rem ? tok.text : tok.text.slice(0, rem);
+    rem -= slice.length;
+    const cls = `ck-${tok.kind}${warnSquiggle && tok.kind === 'fn' ? ' ck-warn' : ''}`;
+    out += `<span class="${cls}">${escCodeHtml(slice)}</span>`;
+  }
+  if (showCaret) out += '<span class="code-caret" aria-hidden="true"></span>';
+  return out;
+}
