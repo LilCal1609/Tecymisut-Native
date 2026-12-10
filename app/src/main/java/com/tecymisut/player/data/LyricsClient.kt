@@ -12,16 +12,26 @@ import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.Normalizer
-import java.util.concurrent.ConcurrentHashMap
+import java.util.Collections
 import kotlin.math.abs
 
 /**
- * Lấy lời bài hát đồng bộ (LRC) từ LRCLIB (miễn phí, không cần API key).
- * Chuẩn hoá tên bài/nghệ sĩ kiểu YouTube Việt Nam (bỏ | Official MV, ft., Prod., Lofi Ver...)
- * và chấm điểm ứng viên theo độ khớp tên + nghệ sĩ + thời lượng để lời chạy đúng nhịp nhất.
+ * Lấy lời bài hát đồng bộ (LRC) từ đa nguồn (LRCLIB + Apple TTML + NetEase + YouTube Music + New Wave).
  */
 object LyricsClient {
-    private val cache = ConcurrentHashMap<String, LyricsData?>()
+    internal const val MAX_CACHE_ENTRIES = 120
+    private val cache: MutableMap<String, LyricsData?> = Collections.synchronizedMap(
+        object : LinkedHashMap<String, LyricsData?>(64, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, LyricsData?>?): Boolean =
+                size > MAX_CACHE_ENTRIES
+        }
+    )
+
+    internal fun putCache(key: String, data: LyricsData?) {
+        cache[key] = data
+    }
+
+    internal fun cacheSize(): Int = cache.size
     private val LRC_TAG = Regex("\\[(\\d{1,2}):(\\d{2})(?:\\.(\\d{1,3}))?]")
     private val LRC_OFFSET_TAG = Regex("\\[offset:\\s*([+-]?\\d+)\\s*]", RegexOption.IGNORE_CASE)
     private val BRACKET_NOISE = Regex(

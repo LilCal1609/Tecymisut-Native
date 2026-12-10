@@ -1,5 +1,5 @@
-const CACHE = 'tecymisut-pwa-v20';
-const ASSETS = ['./', './index.html', './styles.css', './app.js', './lyrics.js', './icons.js', './vfx_aaa.js', './vfx_aaa_expanded.js', './cosmetics.js', './social.js', './cosmetics_ui.js', './assets/card_vfx_sakura_tree.webp', './manifest.json', './icon.png'];
+const CACHE = 'tecymisut-pwa-v21';
+const ASSETS = ['./', './index.html', './styles.css', './app.js', './lyrics.js', './data/curated_newwave_lyrics.json', './icons.js', './vfx_aaa.js', './vfx_aaa_expanded.js', './cosmetics.js', './social.js', './cosmetics_ui.js', './assets/card_vfx_sakura_tree.webp', './manifest.json', './icon.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));

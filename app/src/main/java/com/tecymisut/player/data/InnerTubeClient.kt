@@ -97,6 +97,18 @@ object InnerTubeClient {
 
     private val streamCache = ConcurrentHashMap<String, CachedStream>()
     private val inFlightResolves = ConcurrentHashMap<String, CompletableDeferred<ResolvedStream>>()
+    private const val MAX_STREAM_CACHE_ENTRIES = 100
+
+    private fun putStreamCache(videoId: String, stream: ResolvedStream, nowMs: Long = System.currentTimeMillis()) {
+        if (streamCache.size >= MAX_STREAM_CACHE_ENTRIES) {
+            // Dọn các link hết hạn trước, nếu vẫn đầy thì đẩy bớt các mục cũ nhất để RAM luôn ổn định
+            streamCache.entries.removeIf { nowMs - it.value.atMs >= STREAM_TTL_MS }
+            if (streamCache.size >= MAX_STREAM_CACHE_ENTRIES) {
+                streamCache.entries.sortedBy { it.value.atMs }.take(20).forEach { streamCache.remove(it.key) }
+            }
+        }
+        streamCache[videoId] = CachedStream(stream, nowMs)
+    }
 
     @Volatile
     private var newPipeInitialized = false
@@ -761,7 +773,7 @@ object InnerTubeClient {
 
         return try {
             val resolved = withContext(Dispatchers.IO) { resolveStreamUncached(videoId) }
-            streamCache[videoId] = CachedStream(resolved, System.currentTimeMillis())
+            putStreamCache(videoId, resolved)
             newDeferred.complete(resolved)
             resolved
         } catch (t: Throwable) {
@@ -857,7 +869,7 @@ object InnerTubeClient {
         // 2. InnerTube ANDROID (itag 18 MP4 progressive: AAC 44.1kHz stereo, tải trọn tệp HTTP 200 ~0.3s)
         if (candidates.isEmpty()) {
             fetchAndroidProgressiveMp4(videoId)?.let {
-                streamCache[videoId] = CachedStream(it, now)
+                putStreamCache(videoId, it, now)
                 candidates += it
             }
         }

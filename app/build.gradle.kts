@@ -68,6 +68,13 @@ android {
         buildConfig = true
     }
 
+    // Dùng chung kho lời New Wave JSON duy nhất với Web/Windows tại web/data (không lặp dữ liệu 2 nơi)
+    sourceSets {
+        getByName("main") {
+            resources.srcDir("../web/data")
+        }
+    }
+
     packaging {
         resources {
             excludes += setOf(

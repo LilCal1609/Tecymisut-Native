@@ -1385,7 +1385,7 @@ function toggleShuffleMode() {
     player.shuffleHistory = [];
   }
   savePlaybackState(true);
-  render();
+  renderMiniAndControls();
 }
 
 function playTrack(track, list = [track], slideDir = '', opts = null) {
@@ -1860,6 +1860,27 @@ function bumpDailyWeeklyCounter(fieldD, fieldW) {
   eco.updatedAtMs = Date.now();
 }
 
+function syncLikeButtonsDom(trackId, liked) {
+  if (player.track?.id === trackId) {
+    for (const [id, sz] of [['desk-like', 17], ['full-like', 18]]) {
+      const btn = document.getElementById(id);
+      if (btn) {
+        btn.classList.toggle('liked', liked);
+        btn.innerHTML = ico(liked ? 'heartFill' : 'heart', sz);
+      }
+    }
+  }
+  document.querySelectorAll('[data-like]').forEach((btn) => {
+    const [s, idx] = parseSrcIdx(btn.dataset.like);
+    const tr = srcList(s)?.[idx];
+    if (tr?.id === trackId) {
+      btn.classList.toggle('liked', liked);
+      btn.classList.toggle('on', liked);
+      btn.innerHTML = ico(liked ? 'heartFill' : 'heart', 16);
+    }
+  });
+}
+
 function toggleLike(t) {
   const has = library.liked.some((x) => x.id === t.id);
   library.liked = has ? library.liked.filter((x) => x.id !== t.id) : [t, ...library.liked];
@@ -1867,7 +1888,13 @@ function toggleLike(t) {
     library.disliked = library.disliked.filter((x) => x.id !== t.id);
     bumpDailyWeeklyCounter('dailyLikes', 'weeklyLikes');
   }
-  saveLibrary(true); render();
+  saveLibrary(true);
+  // Chỉ vẽ lại toàn bộ DOM nếu đang mở danh sách Yêu thích / Hồ sơ; ngược lại cập nhật trực tiếp nút Tim không mất cuộn
+  if (ui.tab === 'library' && ui.libFilter === 'liked') {
+    render();
+  } else {
+    syncLikeButtonsDom(t.id, !has);
+  }
 }
 function dislikeTrack(t) {
   if (!library.disliked.some((x) => x.id === t.id)) library.disliked.unshift(t);
@@ -2767,6 +2794,16 @@ function renderMiniAndControls() {
   for (const [id, html] of [['mini-play', iconHtml], ['desk-play', iconHtml], ['full-play', bigHtml]]) {
     const btn = document.getElementById(id);
     if (btn) btn.innerHTML = html;
+  }
+  for (const id of ['desk-shuf', 'full-shuf']) {
+    document.getElementById(id)?.classList.toggle('on', Boolean(player.shuffle));
+  }
+  for (const [id, sz] of [['desk-rep', 16], ['full-rep', 18]]) {
+    const repBtn = document.getElementById(id);
+    if (repBtn) {
+      repBtn.classList.toggle('on', player.repeat !== 'OFF');
+      repBtn.innerHTML = ico(player.repeat === 'ONE' ? 'repeat1' : 'repeat', sz);
+    }
   }
   document.querySelectorAll('.vinyl-wrap, .mini-vinyl').forEach((el) => el.classList.toggle('spinning', player.playing));
 }
@@ -3900,7 +3937,7 @@ function bindEvents(disSet) {
     player.repeat = player.repeat === 'OFF' ? 'ALL' : player.repeat === 'ALL' ? 'ONE' : 'OFF';
     savePlaybackState(true);
     showToast(player.repeat === 'ONE' ? 'Lặp lại 1 bài' : player.repeat === 'ALL' ? 'Lặp toàn bộ danh sách' : 'Tắt lặp lại');
-    render();
+    renderMiniAndControls();
   };
   document.getElementById('desk-open')?.addEventListener('click', openSheet);
   document.getElementById('desk-open-txt')?.addEventListener('click', openSheet);

@@ -49,6 +49,15 @@ const IMG_CACHE = new Map();
 const SPLIT_CACHE = new Map();
 const FLEX_STARTED = new Map(); // key "theme:nonce" -> startMs
 
+function setBounded(map, key, val, maxEntries) {
+  if (map.has(key)) map.delete(key);
+  map.set(key, val);
+  while (map.size > maxEntries) {
+    const firstKey = map.keys().next().value;
+    if (firstKey !== undefined) map.delete(firstKey); else break;
+  }
+}
+
 function smoothstep(e0, e1, x) {
   const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
   return t * t * (3 - 2 * t);
@@ -68,7 +77,7 @@ function getAssetImage(key) {
       }
     };
     img.src = src;
-    IMG_CACHE.set(key, entry);
+    setBounded(IMG_CACHE, key, entry, 64);
   }
   return entry.ready ? entry.img : null;
 }
@@ -142,7 +151,7 @@ function buildSplitFireLayers(frameId, img) {
   stCtx.putImageData(stData, 0, 0);
   fiCtx.putImageData(fiData, 0, 0);
   const res = { rigid: cStatic, fire: cFire };
-  SPLIT_CACHE.set(frameId, res);
+  setBounded(SPLIT_CACHE, frameId, res, 48);
   return res;
 }
 
@@ -1030,7 +1039,7 @@ export function mountAaaVfxCanvases() {
   for (const c of activeFlexes) {
     const key = `${c.dataset.aaaFlex}:${c.dataset.nonce || '0'}`;
     if (!FLEX_STARTED.has(key)) {
-      FLEX_STARTED.set(key, now);
+      setBounded(FLEX_STARTED, key, now, 48);
       const card = c.closest('.vip-hero-card');
       if (card) {
         card.classList.remove('shaking');
