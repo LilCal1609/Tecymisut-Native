@@ -300,25 +300,172 @@ export async function fetchSmartLyrics(track, overrideDurationSec = 0) {
     }
   }
 
-  const best = pickBestCandidate(pooled, q.title, q.artist, durSec, q.allArtists);
-  let resolved = (best && best.synced && isUsableSyncedLrc(best.lines, durSec)) ? best : null;
+  // Chạy song song Apple Music TTML + NetEase/YouTube Music (Tauri) cùng LRCLIB rồi chấm điểm chọn bản khớp chuẩn nhất!
+  const [appleCand, extraDesktop] = await Promise.all([
+    fetchAppleTtmlCandidate(q.title, q.artist, durSec),
+    fetchExtraDesktopSources(track, q, durSec),
+  ]);
+
+  const lrcPair = pickBestCandidateWithScore(pooled, q.title, q.artist, durSec, q.allArtists);
+  const syncedPool = [];
+  if (lrcPair && lrcPair.data.synced && isUsableSyncedLrc(lrcPair.data.lines, durSec)) {
+    syncedPool.push({ lines: lrcPair.data.lines, score: lrcPair.score });
+    (lrcPair.data.alternates || []).slice(1).forEach((alt, idx) => {
+      if (isUsableSyncedLrc(alt, durSec)) syncedPool.push({ lines: alt, score: lrcPair.score - 6 - idx * 3 });
+    });
+  }
+  if (appleCand) syncedPool.push(appleCand);
+  for (const ne of extraDesktop.neteaseCands) syncedPool.push(ne);
+
+  let resolved = null;
+  if (syncedPool.length) {
+    syncedPool.sort((a, b) => b.score - a.score);
+    const distinctAlts = [];
+    const seenTiming = new Set();
+    for (const c of syncedPool) {
+      const fB = Math.floor((c.lines[0]?.timeMs || 0) / 2000);
+      const lB = Math.floor((c.lines[c.lines.length - 1]?.timeMs || 0) / 2000);
+      const key = `${fB}:${lB}:${Math.floor(c.lines.length / 4)}`;
+      if (!seenTiming.has(key)) {
+        seenTiming.add(key);
+        distinctAlts.push(c.lines);
+        if (distinctAlts.length >= 6) break;
+      }
+    }
+    resolved = { synced: true, lines: distinctAlts[0], alternates: distinctAlts };
+  }
+
   if (!resolved) {
     const curated = lookupCuratedNewWaveLyrics(track, durSec);
     if (curated) {
       resolved = curated;
-    } else {
+    } else if (extraDesktop.ytMusicText) {
+      resolved = buildTimedLyricsFromRawText(extraDesktop.ytMusicText, durSec || track.durationSec || 0);
+    }
+    if (!resolved) {
       const fromYt = await fetchYouTubeCommentLyrics(track, durSec);
       if (fromYt) {
         resolved = fromYt;
-      } else if (best?.lines?.length) {
-        // Nếu LRCLIB chỉ có plainLyrics hoặc LRC lỗi toàn mốc [00:00], tự canh nhịp để lời luôn chạy mượt thay vì đứng im
-        const rawText = best.lines.map((l) => l.text).join('\n');
-        resolved = buildTimedLyricsFromRawText(rawText, durSec || track.durationSec || 0) || best;
+      } else if (lrcPair?.data?.lines?.length) {
+        const rawText = lrcPair.data.lines.map((l) => l.text).join('\n');
+        resolved = buildTimedLyricsFromRawText(rawText, durSec || track.durationSec || 0) || lrcPair.data;
       }
     }
   }
   if (resolved) lyricsCache.set(cacheKey, resolved);
   return resolved;
+}
+
+const NETEASE_CREDIT_RE = /^(?:作词|作曲|编曲|制作人|混音|母带|Lyricist|Composer|Arranger|Producer)\s*[:：]/i;
+
+export function parseTtmlTimestampMs(raw) {
+  const s = String(raw || '').trim().replace(/s$/i, '');
+  if (!s) return null;
+  const parts = s.split(':');
+  if (parts.length === 1) {
+    const v = Number(parts[0]);
+    return Number.isFinite(v) ? Math.max(0, Math.round(v * 1000)) : null;
+  }
+  if (parts.length === 2) {
+    const v = Number(parts[0]) * 60 + Number(parts[1]);
+    return Number.isFinite(v) ? Math.max(0, Math.round(v * 1000)) : null;
+  }
+  if (parts.length === 3) {
+    const v = Number(parts[0]) * 3600 + Number(parts[1]) * 60 + Number(parts[2]);
+    return Number.isFinite(v) ? Math.max(0, Math.round(v * 1000)) : null;
+  }
+  return null;
+}
+
+export function parseTtml(ttml) {
+  if (!ttml) return [];
+  const out = [];
+  const re = /<p\b[^>]*\bbegin="([^"]+)"[^>]*>([\s\S]*?)<\/p>/gi;
+  for (const m of String(ttml).matchAll(re)) {
+    const ms = parseTtmlTimestampMs(m[1]);
+    if (ms === null) continue;
+    const text = m[2]
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"').replace(/&apos;|&#39;|&#x27;/g, "'")
+      .replace(/\s+/g, ' ').trim();
+    if (text) out.push({ timeMs: ms, text });
+  }
+  return out.sort((a, b) => a.timeMs - b.timeMs);
+}
+
+function scoreExternalSynced(source, lines, targetDurSec, candDurSec, baseBonus) {
+  let score = baseBonus;
+  const refDur = targetDurSec > 0 ? targetDurSec : candDurSec;
+  if (refDur >= 30 && lines.length) {
+    const firstSec = Math.floor(lines[0].timeMs / 1000);
+    const lastSec = Math.floor(lines[lines.length - 1].timeMs / 1000);
+    if (lastSec > refDur + 8) score -= 80;
+    else if (refDur - lastSec >= 0 && refDur - lastSec <= 18) score += 34;
+    else if (refDur - lastSec <= 28) score += 10;
+    else score -= 28;
+    if (refDur >= 60 && (lastSec - firstSec) < Math.floor(refDur * 0.25)) score -= 40;
+  }
+  if (source === 'Apple' && lines.length >= 8) score += 10;
+  return score;
+}
+
+async function fetchAppleTtmlCandidate(title, artist, durSec) {
+  if (!title) return null;
+  try {
+    const sp = new URLSearchParams({ s: title });
+    if (artist) sp.set('a', artist);
+    if (durSec > 0) sp.set('d', String(durSec));
+    const r = await fetch(`https://lyrics-api.boidu.dev/getLyrics?${sp}`, { signal: AbortSignal.timeout?.(4500) });
+    if (!r.ok) return null;
+    const j = await r.json();
+    const lines = parseTtml(j?.ttml || '');
+    if (!isUsableSyncedLrc(lines, durSec)) return null;
+    return { lines, score: scoreExternalSynced('Apple', lines, durSec, durSec, 228) };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchExtraDesktopSources(track, q, durSec) {
+  const empty = { neteaseCands: [], ytMusicText: '' };
+  try {
+    const inv = typeof window !== 'undefined' ? window.__TAURI__?.core?.invoke : null;
+    if (!inv) return empty;
+    const res = await inv('fetch_extra_lyrics_sources', {
+      videoId: String(track?.id || ''),
+      title: String(q.title || ''),
+      artist: String(q.artist || ''),
+    });
+    if (!res) return empty;
+    const wantTitle = foldAscii(q.title);
+    const wantArtists = [...new Set([q.artist, ...(q.allArtists || [])].map(foldAscii).filter(Boolean))];
+    const neteaseCands = [];
+    for (const s of res.netease || []) {
+      const candName = foldAscii(s.name);
+      if (!candName) continue;
+      const titleOk = candName === wantTitle ||
+        ((candName.includes(wantTitle) || wantTitle.includes(candName)) &&
+          Math.min(candName.length, wantTitle.length) / Math.max(candName.length, wantTitle.length) >= 0.62);
+      if (!titleOk) continue;
+      const candArts = (s.artists || []).map(foldAscii).filter(Boolean);
+      const artOk = !wantArtists.length || wantArtists.some((wa) => candArts.some((ca) => ca === wa || ca.includes(wa) || wa.includes(ca)));
+      if (!artOk) continue;
+      const candDur = Number(s.durationSec || 0);
+      if (durSec > 0 && candDur > 0 && Math.abs(candDur - durSec) > 32) continue;
+      const lines = parseLrc(s.lrc || '').filter((l) => !NETEASE_CREDIT_RE.test(l.text));
+      if (!isUsableSyncedLrc(lines, durSec)) continue;
+      let ms = candName === wantTitle ? 110 : 80;
+      if (durSec > 0 && candDur > 0) {
+        const diff = Math.abs(candDur - durSec);
+        ms += diff <= 2 ? 75 : diff <= 5 ? 55 : diff <= 12 ? 25 : -15;
+      }
+      neteaseCands.push({ lines, score: scoreExternalSynced('NetEase', lines, durSec, candDur, ms + 48) });
+    }
+    return { neteaseCands, ytMusicText: String(res.ytMusicText || '') };
+  } catch {
+    return empty;
+  }
 }
 
 export function isUsableSyncedLrc(lines, durationSec = 0) {

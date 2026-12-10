@@ -4,6 +4,8 @@ import com.tecymisut.player.model.LyricLine
 import com.tecymisut.player.model.LyricsData
 import com.tecymisut.player.model.Track
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
@@ -160,15 +162,49 @@ object LyricsClient {
             }
         }
 
-        val best = pickBestCandidate(pooled, q.title, q.artist, track.durationSec, q.allArtists)
-        val usableSynced = best != null && best.synced && isUsableSyncedLrc(best.lines, track.durationSec)
-        val resolved = if (usableSynced) {
-            best
+        // Chạy song song 3 nguồn lời đồng bộ chuẩn (LRCLIB Spotify/Tidal + Apple Music TTML + NetEase LRC) rồi chấm điểm chọn bản khớp nhất!
+        val (appleCand, netEaseCands) = coroutineScope {
+            val appleDef = async { MultiSourceLyricsClient.fetchAppleTtmlCandidate(q.title, q.artist, track.durationSec) }
+            val netEaseDef = async { MultiSourceLyricsClient.fetchNetEaseCandidates(q.title, q.artist, track.durationSec, q.allArtists) }
+            appleDef.await() to netEaseDef.await()
+        }
+
+        val lrcPair = pickBestCandidateWithScore(pooled, q.title, q.artist, track.durationSec, q.allArtists)
+        val syncedPool = mutableListOf<Pair<List<LyricLine>, Int>>()
+        if (lrcPair != null && lrcPair.first.synced && isUsableSyncedLrc(lrcPair.first.lines, track.durationSec)) {
+            syncedPool += (lrcPair.first.lines to lrcPair.second)
+            lrcPair.first.alternates.drop(1).forEachIndexed { idx, alt ->
+                if (isUsableSyncedLrc(alt, track.durationSec)) {
+                    syncedPool += (alt to (lrcPair.second - 6 - idx * 3))
+                }
+            }
+        }
+        if (appleCand != null) {
+            syncedPool += (appleCand.lines to appleCand.score)
+        }
+        for (ne in netEaseCands) {
+            syncedPool += (ne.lines to ne.score)
+        }
+
+        val resolved: LyricsData? = if (syncedPool.isNotEmpty()) {
+            val sorted = syncedPool.sortedByDescending { it.second }
+            val distinctAlts = mutableListOf<List<LyricLine>>()
+            val seenTiming = HashSet<String>()
+            for ((candLines, _) in sorted) {
+                val fBucket = (candLines.firstOrNull()?.timeMs ?: 0L) / 2000L
+                val lBucket = (candLines.lastOrNull()?.timeMs ?: 0L) / 2000L
+                val key = "$fBucket:$lBucket:${candLines.size / 4}"
+                if (seenTiming.add(key)) {
+                    distinctAlts += candLines
+                    if (distinctAlts.size >= 6) break
+                }
+            }
+            LyricsData(synced = true, lines = distinctAlts.first(), alternates = distinctAlts)
         } else {
             NewWaveLyricsEngine.lookupCurated(track)
+                ?: MultiSourceLyricsClient.fetchYouTubeMusicLyrics(track)
                 ?: NewWaveLyricsEngine.fetchFromYouTube(track)
-                ?: best?.let { fallback ->
-                    // Chặn đứng lỗi lời đứng im: nếu LRCLIB chỉ có plainLyrics hoặc LRC lỗi mốc [00:00], tự canh nhịp chạy mượt!
+                ?: lrcPair?.first?.let { fallback ->
                     val rawText = fallback.lines.joinToString("\n") { it.text }
                     NewWaveLyricsEngine.buildTimedLyricsFromRawText(rawText, track.durationSec) ?: fallback
                 }

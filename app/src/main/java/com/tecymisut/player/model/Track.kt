@@ -60,7 +60,8 @@ enum class LandscapePlayerStyle(val label: String, val labelEn: String = label) 
 }
 
 enum class LyricsStyle(val label: String, val labelEn: String = label) {
-    CLASSIC("Mặc định", "Default"),
+    CLASSIC("Từng chữ", "Word Sweep"),
+    FULL_LINE("Cả dòng", "Full Line"),
     CODING("Coding IDE", "Coding IDE");
     fun label(lang: AppLanguage): String = if (lang == AppLanguage.EN) labelEn else label
 }
@@ -1635,6 +1636,7 @@ val GENRE_QUERIES: Map<String, List<String>> = mapOf(
     "Bolero & Trữ Tình" to listOf("Bolero trữ tình hay nhất", "Lệ Quyên Quang Lê Mạnh Quỳnh Như Quỳnh", "nhạc vàng nhạc xưa trữ tình"),
     "Remix / Vinahouse" to listOf("nhạc remix TikTok hot nhất Việt Nam", "Vinahouse cực căng remix hay nhất", "nhạc trẻ remix sôi động"),
     "Acoustic" to listOf("Acoustic Việt cover hay nhất", "nhạc mộc guitar chill Việt Nam", "acoustic phòng trà nhẹ nhàng"),
+    "Jazz" to listOf("Laufey Norah Jones smooth jazz vocal", "jazz chill cafe saxophone piano night", "Frank Sinatra Chet Baker Bill Evans jazz"),
     "Lo-Fi / Tập Trung" to listOf("Lo-Fi Việt chill beats", "lofi chill nhạc Việt học bài làm việc", "lofi hip hop study beats"),
     "Nhạc Phim (OST)" to listOf("nhạc phim Việt Nam OST hay nhất", "OST phim Hàn Quốc hay nhất", "anime OST emotional hits"),
     "K-Pop" to listOf("K-Pop top songs", "K-Pop hits mới nhất", "NewJeans aespa BLACKPINK BTS BIGBANG"),

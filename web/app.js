@@ -89,6 +89,7 @@ const GENRE_QUERIES = {
   'K-Pop': ['K-Pop top songs', 'K-Pop hits mới nhất', 'NewJeans aespa BLACKPINK BTS'],
   'US-UK': ['US UK Pop hits', 'The Weeknd Billie Eilish SZA', 'Billboard top pop songs'],
   'Lo-Fi': ['Lo-Fi Việt chill beats', 'lofi chill nhạc Việt nhẹ nhàng', 'lofi hip hop study beats'],
+  'Jazz': ['Laufey Norah Jones smooth jazz vocal', 'jazz chill cafe saxophone piano night', 'Frank Sinatra Chet Baker Bill Evans jazz'],
   'Ballad': ['Ballad Việt buồn', 'nhạc ballad Việt Nam hay nhất', 'Quân AP Hà Anh Tuấn Phan Mạnh Quỳnh'],
   'EDM': ['EDM Vinahouse remix', 'Alan Walker Martin Garrix Avicii', 'nhạc EDM remix hay nhất'],
   'J-Pop': ['J-Pop anime hits', 'YOASOBI Kenshi Yonezu Fujii Kaze', 'Japanese city pop hits'],
@@ -1781,6 +1782,7 @@ function updateKaraokeDom(posMs) {
     return;
   }
 
+  const fullLineMode = stage.dataset.mode === 'full-line';
   const domNeedsInit = active >= 0 && !stage.querySelector('.lyric-line.active');
   if (active !== player.activeLine || domNeedsInit) {
     player.activeLine = active;
@@ -1790,6 +1792,7 @@ function updateKaraokeDom(posMs) {
       const d = Math.abs(idx - active);
       if (idx === active) {
         el.classList.add('active');
+        if (fullLineMode) el.querySelectorAll('.lyric-word').forEach((w) => { w.style.color = '#fff'; });
       } else if (idx < active) {
         el.classList.add('past');
         // Giữ chữ vừa hát sáng đầy đủ để opacity của .past mờ dịu xuống tự nhiên, không chớp nháy
@@ -1802,7 +1805,7 @@ function updateKaraokeDom(posMs) {
     const target = nodes[active];
     if (target) smoothScrollTo(stage, Math.max(0, target.offsetTop - stage.clientHeight * 0.34), 680);
   }
-  if (active >= 0) {
+  if (active >= 0 && !fullLineMode) {
     const lineEl = stage.querySelectorAll('.lyric-line')[active];
     if (!lineEl) return;
     const start = lines[active].timeMs;
@@ -3477,7 +3480,9 @@ function renderPlayerSheet(isLiked) {
   const showLyrics = isWide || ui.lyricsMode;
   const offset = getTrackLyricOffsetMs(t.id);
   const altCount = player.lyrics?.alternates?.length || 0;
-  const isCodingLyrics = p.lyricsStyle === 'CODING';
+  const lyricsStyle = p.lyricsStyle || 'CLASSIC';
+  const isCodingLyrics = lyricsStyle === 'CODING';
+  const isFullLineLyrics = lyricsStyle === 'FULL_LINE';
   const codingDoc = (isCodingLyrics && lines.length) ? getCodingLyricsDoc(t, lines) : null;
   const sleepActive = player.sleepUntilMs > 0 || player.sleepEndOfTrack;
   const pct = player.durMs > 0 ? Math.min(100, (player.posMs / player.durMs) * 100) : 0;
@@ -3499,7 +3504,7 @@ function renderPlayerSheet(isLiked) {
         <div class="row wrap">
           ${!isWide ? `<button class="pill-btn sm" id="toggle-lyrics">${ico(ui.lyricsMode ? 'disc' : 'lyrics', 15)}<span>${ui.lyricsMode ? 'Đĩa nhạc' : 'Lời bài hát'}</span></button>` : ''}
           ${isWide ? `<button class="pill-btn sm" id="sheet-swap" title="Đổi vị trí Đĩa & Lyrics">${ico('swap', 14)}<span>Đổi vị trí</span></button>` : ''}
-          <button class="pill-btn sm ${isCodingLyrics ? 'primary' : ''}" id="sheet-lyrics-style" title="Chuyển kiểu lời Coding IDE / Mặc định">${ico('code', 14)}<span>Coding</span></button>
+          <button class="pill-btn sm ${lyricsStyle !== 'CLASSIC' ? 'primary' : ''}" id="sheet-lyrics-style" title="Chuyển kiểu lời: Từng chữ → Cả dòng → Coding IDE">${ico(isCodingLyrics ? 'code' : 'lyrics', 14)}<span>${isCodingLyrics ? 'Coding' : isFullLineLyrics ? 'Cả dòng' : 'Từng chữ'}</span></button>
           <button class="pill-btn sm ${p.vinylMode ? 'primary' : ''}" id="sheet-vinyl">${ico('disc', 14)}<span>Đĩa xoay</span></button>
           <button class="pill-btn sm" id="sheet-zen" title="Ẩn nhanh thanh công cụ ngay">${ico('sparkles', 14)}<span>Ẩn công cụ</span></button>
           <button class="pill-btn sm" id="lyr-minus" title="Lùi lời 250ms">-0.25s</button>
@@ -3566,7 +3571,7 @@ function renderPlayerSheet(isLiked) {
                   <span class="code-text"><span class="ck-brk">}</span></span>
                 </div>
               </div>` : `
-              <div class="lyrics-stage" id="lyrics-stage" data-mode="classic">
+              <div class="lyrics-stage" id="lyrics-stage" data-mode="${isFullLineLyrics ? 'full-line' : 'classic'}">
                 ${player.lyricsLoading
                   ? '<div class="track-sub" style="text-align:center">Đang tải lời bài hát đồng bộ...</div>'
                   : !lines.length
@@ -3816,6 +3821,7 @@ function bindEvents(disSet) {
   document.getElementById('set-pos-r')?.addEventListener('click', () => { library.profile.landscapeLyricsOnLeft = false; saveLibrary(true); render(); });
   document.getElementById('set-pos-l')?.addEventListener('click', () => { library.profile.landscapeLyricsOnLeft = true; saveLibrary(true); render(); });
   document.getElementById('set-lyr-classic')?.addEventListener('click', () => { library.profile.lyricsStyle = 'CLASSIC'; saveLibrary(true); render(); });
+  document.getElementById('set-lyr-fullline')?.addEventListener('click', () => { library.profile.lyricsStyle = 'FULL_LINE'; saveLibrary(true); render(); });
   document.getElementById('set-lyr-coding')?.addEventListener('click', () => { library.profile.lyricsStyle = 'CODING'; saveLibrary(true); render(); });
   document.querySelectorAll('[data-cf]').forEach((b) => {
     b.onclick = () => {
@@ -3932,8 +3938,11 @@ function bindEvents(disSet) {
   document.getElementById('toggle-lyrics')?.addEventListener('click', () => { ui.lyricsMode = !ui.lyricsMode; render(); });
   document.getElementById('sheet-swap')?.addEventListener('click', () => { library.profile.landscapeLyricsOnLeft = !library.profile.landscapeLyricsOnLeft; saveLibrary(true); render(); });
   document.getElementById('sheet-lyrics-style')?.addEventListener('click', () => {
-    library.profile.lyricsStyle = library.profile.lyricsStyle === 'CODING' ? 'CLASSIC' : 'CODING';
+    const order = ['CLASSIC', 'FULL_LINE', 'CODING'];
+    const nextIdx = (order.indexOf(library.profile.lyricsStyle || 'CLASSIC') + 1) % order.length;
+    library.profile.lyricsStyle = order[nextIdx];
     lastCodingTypedKey = '';
+    player.activeLine = -1;
     if (window.innerWidth < 820) ui.lyricsMode = true;
     saveLibrary(true);
     render();

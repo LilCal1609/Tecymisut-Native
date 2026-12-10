@@ -415,10 +415,14 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
               <span class="set-row-title">${t('Đĩa nhạc xoay', 'Spinning Vinyl')}</span>
               <button class="pill-btn sm ${p.vinylMode ? 'primary' : ''}" id="set-vinyl">${p.vinylMode ? t('Đang bật', 'On') : t('Đang tắt', 'Off')}</button>
             </div>
-            <div class="set-row inline">
-              <span class="set-row-title">${t('Kiểu lời bài hát', 'Lyrics Style')}</span>
-              <div class="seg-bar compact">
-                <button class="seg-btn ${p.lyricsStyle !== 'CODING' ? 'active' : ''}" id="set-lyr-classic">${t('Mặc định', 'Default')}</button>
+            <div class="set-row">
+              <div class="set-row-head">
+                <span class="set-row-title">${t('Kiểu lời bài hát', 'Lyrics Style')}</span>
+                <span class="set-row-sub">${p.lyricsStyle === 'CODING' ? 'Coding IDE' : p.lyricsStyle === 'FULL_LINE' ? t('Cả dòng', 'Full Line') : t('Từng chữ', 'Word Sweep')}</span>
+              </div>
+              <div class="seg-bar">
+                <button class="seg-btn ${p.lyricsStyle !== 'CODING' && p.lyricsStyle !== 'FULL_LINE' ? 'active' : ''}" id="set-lyr-classic">${t('Từng chữ', 'Sweep')}</button>
+                <button class="seg-btn ${p.lyricsStyle === 'FULL_LINE' ? 'active' : ''}" id="set-lyr-fullline">${t('Cả dòng', 'Full Line')}</button>
                 <button class="seg-btn ${p.lyricsStyle === 'CODING' ? 'active' : ''}" id="set-lyr-coding">Coding IDE</button>
               </div>
             </div>

@@ -2583,6 +2583,7 @@ private fun SearchScreen(
                             MoodCard("New Wave", GENRE_QUERIES["New Wave"]?.firstOrNull() ?: "Kiddi Lil Liem", 0xFF1F3B36, "wave"),
                             MoodCard("Cloud Rap", GENRE_QUERIES["Cloud Rap"]?.firstOrNull() ?: "Lil Liem Kiddi", 0xFF2B2848, "cloud"),
                             MoodCard("Lo-Fi / Tập Trung", GENRE_QUERIES["Lo-Fi / Tập Trung"]?.firstOrNull() ?: "Lo-Fi Việt chill", 0xFF243934, "focus"),
+                            MoodCard("Jazz", GENRE_QUERIES["Jazz"]?.firstOrNull() ?: "Laufey Norah Jones smooth jazz vocal", 0xFF3A2D1F, "night"),
                             MoodCard("K-Pop", GENRE_QUERIES["K-Pop"]?.firstOrNull() ?: "K-Pop top songs", 0xFF1F334B, "kpop"),
                             MoodCard("US-UK Pop", GENRE_QUERIES["US-UK Pop"]?.firstOrNull() ?: "US UK Pop hits", 0xFF3D2434, "vpop"),
                         )

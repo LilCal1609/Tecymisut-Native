@@ -3,8 +3,11 @@ package com.tecymisut.player
 import com.tecymisut.player.data.CodeTokenKind
 import com.tecymisut.player.data.CodingLyricsFormatter
 import com.tecymisut.player.data.LyricsClient
+import com.tecymisut.player.data.MultiSourceLyricsClient
 import com.tecymisut.player.data.NewWaveLyricsEngine
+import com.tecymisut.player.model.GENRE_QUERIES
 import com.tecymisut.player.model.LyricLine
+import com.tecymisut.player.model.LyricsStyle
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.TrackSource
 import com.tecymisut.player.player.CrossfadeBridge
@@ -200,5 +203,24 @@ class LyricsSyncTest {
             val power = outGain * outGain + inGain * inGain
             assertEquals("Equal-power crossfade không được hụt âm lượng giữa 2 bài", 1f, power, 0.01f)
         }
+    }
+
+    @Test
+    fun multiSourceTtmlParser_parsesAppleMusicMillisecondsAndJazzGenreExists() {
+        val sampleTtml = """
+            <tt xmlns="http://www.w3.org/ns/ttml"><body><div>
+              <p begin="8.348" end="12.100"><span>Fly</span> <span>me</span> to the moon &amp; back</p>
+              <p begin="01:02.500" end="01:06.000">Let me play among the stars</p>
+              <p begin="00:01:45.250" end="00:01:49.000">In other words, hold my hand</p>
+            </div></body></tt>
+        """.trimIndent()
+        val parsed = MultiSourceLyricsClient.parseTtml(sampleTtml)
+        assertEquals(3, parsed.size)
+        assertEquals(8_348L, parsed[0].timeMs)
+        assertEquals("Fly me to the moon & back", parsed[0].text)
+        assertEquals(62_500L, parsed[1].timeMs)
+        assertEquals(105_250L, parsed[2].timeMs)
+        assertTrue("Gu âm nhạc phải có Jazz", GENRE_QUERIES.containsKey("Jazz"))
+        assertTrue("Phải có kiểu lời FULL_LINE", LyricsStyle.entries.contains(LyricsStyle.FULL_LINE))
     }
 }

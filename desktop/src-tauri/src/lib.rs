@@ -816,6 +816,163 @@ async fn yt_fetch_lyrics_sources(video_id: String) -> Result<YtLyricsSourcesDto,
     Ok(YtLyricsSourcesDto { description, comments })
 }
 
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct NetEaseLrcDto {
+    name: String,
+    artists: Vec<String>,
+    duration_sec: i32,
+    lrc: String,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct ExtraLyricsSourcesDto {
+    netease: Vec<NetEaseLrcDto>,
+    yt_music_text: String,
+}
+
+fn find_ytm_lyrics_browse_id(node: &Value) -> Option<String> {
+    match node {
+        Value::Object(map) => {
+            if let Some(bid) = map.get("browseId").and_then(|v| v.as_str()) {
+                if bid.starts_with("MPLYt_") { return Some(bid.to_string()); }
+            }
+            for v in map.values() {
+                if let Some(found) = find_ytm_lyrics_browse_id(v) { return Some(found); }
+            }
+            None
+        }
+        Value::Array(arr) => {
+            for v in arr {
+                if let Some(found) = find_ytm_lyrics_browse_id(v) { return Some(found); }
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+fn find_ytm_desc_text(node: &Value) -> Option<String> {
+    match node {
+        Value::Object(map) => {
+            if let Some(runs) = map.get("musicDescriptionShelfRenderer")
+                .and_then(|v| v.get("description"))
+                .and_then(|v| v.get("runs"))
+                .and_then(|v| v.as_array())
+            {
+                let txt: String = runs.iter().filter_map(|r| r.get("text").and_then(|t| t.as_str())).collect();
+                if txt.lines().filter(|l| !l.trim().is_empty()).count() >= 5 {
+                    return Some(txt.trim().to_string());
+                }
+            }
+            for v in map.values() {
+                if let Some(found) = find_ytm_desc_text(v) { return Some(found); }
+            }
+            None
+        }
+        Value::Array(arr) => {
+            for v in arr {
+                if let Some(found) = find_ytm_desc_text(v) { return Some(found); }
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+#[tauri::command]
+async fn fetch_extra_lyrics_sources(video_id: String, title: String, artist: String) -> Result<ExtraLyricsSourcesDto, String> {
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(7))
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    // 1. NetEase Cloud Music LRC (mạnh cho V-Pop, Ballad, Indie, nhạc châu Á)
+    let mut netease = Vec::new();
+    let q = if artist.trim().is_empty() { title.trim().to_string() } else { format!("{} {}", title.trim(), artist.trim()) };
+    if !q.is_empty() {
+        if let Ok(resp) = client
+            .get("https://music.163.com/api/search/get")
+            .query(&[("s", q.as_str()), ("type", "1"), ("limit", "5")])
+            .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+            .header("Referer", "https://music.163.com/")
+            .send()
+            .await
+        {
+            if let Ok(sj) = resp.json::<Value>().await {
+                if let Some(songs) = sj.get("result").and_then(|v| v.get("songs")).and_then(|v| v.as_array()) {
+                    for song in songs.iter().take(3) {
+                        let id = song.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
+                        if id <= 0 { continue; }
+                        let name = song.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                        let duration_sec = (song.get("duration").and_then(|v| v.as_i64()).unwrap_or(0) / 1000) as i32;
+                        let artists: Vec<String> = song.get("artists")
+                            .and_then(|v| v.as_array())
+                            .map(|arr| arr.iter().filter_map(|a| a.get("name").and_then(|n| n.as_str()).map(|s| s.to_string())).collect())
+                            .unwrap_or_default();
+                        let lrc_url = format!("https://music.163.com/api/song/lyric?os=pc&id={id}&lv=-1&tv=-1");
+                        if let Ok(lr) = client
+                            .get(&lrc_url)
+                            .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+                            .header("Referer", "https://music.163.com/")
+                            .send()
+                            .await
+                        {
+                            if let Ok(lj) = lr.json::<Value>().await {
+                                let lrc = lj.get("lrc").and_then(|v| v.get("lyric")).and_then(|v| v.as_str()).unwrap_or("").to_string();
+                                if !lrc.trim().is_empty() {
+                                    netease.push(NetEaseLrcDto { name, artists, duration_sec, lrc });
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. YouTube Music chính chủ (khớp tuyệt đối theo videoId qua MPLYt_)
+    let mut yt_music_text = String::new();
+    if video_id.len() == 11 {
+        let ctx = json!({
+            "client": {
+                "clientName": "WEB_REMIX",
+                "clientVersion": "1.20250101.01.00",
+                "hl": "vi",
+                "gl": "VN"
+            }
+        });
+        if let Ok(r1) = client
+            .post("https://music.youtube.com/youtubei/v1/next?prettyPrint=false")
+            .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+            .json(&json!({ "context": ctx, "videoId": video_id }))
+            .send()
+            .await
+        {
+            if let Ok(j1) = r1.json::<Value>().await {
+                if let Some(bid) = find_ytm_lyrics_browse_id(&j1) {
+                    if let Ok(r2) = client
+                        .post("https://music.youtube.com/youtubei/v1/browse?prettyPrint=false")
+                        .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+                        .json(&json!({ "context": ctx, "browseId": bid }))
+                        .send()
+                        .await
+                    {
+                        if let Ok(j2) = r2.json::<Value>().await {
+                            if let Some(txt) = find_ytm_desc_text(&j2) {
+                                yt_music_text = txt;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Ok(ExtraLyricsSourcesDto { netease, yt_music_text })
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -829,6 +986,7 @@ pub fn run() {
             fetch_image_data_url,
             yt_fetch_audio_b64,
             yt_fetch_lyrics_sources,
+            fetch_extra_lyrics_sources,
             write_export_chunk
         ])
         .run(tauri::generate_context!())

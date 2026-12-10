@@ -230,8 +230,9 @@ class LibraryStore(private val context: Context) {
     }
 
     fun toggleLyricsStyle() {
-        val next = if (_state.value.profile.lyricsStyle == LyricsStyle.CODING) LyricsStyle.CLASSIC else LyricsStyle.CODING
-        updateLyricsStyle(next)
+        val all = LyricsStyle.entries
+        val curIdx = all.indexOf(_state.value.profile.lyricsStyle).coerceAtLeast(0)
+        updateLyricsStyle(all[(curIdx + 1) % all.size])
     }
 
     fun updateSmoothEndFade(enabled: Boolean) {

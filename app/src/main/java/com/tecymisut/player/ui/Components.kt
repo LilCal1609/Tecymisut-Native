@@ -1393,9 +1393,13 @@ fun FullPlayerSheet(
                             }
                             IconButton(onClick = onToggleLyricsStyle, modifier = Modifier.size(36.dp)) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Code,
-                                    contentDescription = "Coding Lyrics",
-                                    tint = if (isCodingLyrics) Color(0xFF61AFEF) else Color.White.copy(alpha = 0.72f),
+                                    imageVector = if (lyricsStyle == LyricsStyle.CODING) Icons.Rounded.Code else Icons.Rounded.Lyrics,
+                                    contentDescription = "Đổi kiểu lời bài hát",
+                                    tint = when (lyricsStyle) {
+                                        LyricsStyle.CODING -> Color(0xFF61AFEF)
+                                        LyricsStyle.FULL_LINE -> OledColors.Accent
+                                        LyricsStyle.CLASSIC -> Color.White.copy(alpha = 0.72f)
+                                    },
                                     modifier = Modifier.size(21.dp),
                                 )
                             }
@@ -1847,9 +1851,13 @@ fun FullPlayerSheet(
                     toolsOpen = false
                 }
                 LiquidToolItem(
-                    icon = Icons.Rounded.Code,
-                    label = if (isCodingLyrics) "Lyrics: Coding IDE" else "Lyrics: Mặc định",
-                    active = isCodingLyrics,
+                    icon = if (isCodingLyrics) Icons.Rounded.Code else Icons.Rounded.Lyrics,
+                    label = when (lyricsStyle) {
+                        LyricsStyle.CLASSIC -> "Lyrics: Từng chữ"
+                        LyricsStyle.FULL_LINE -> "Lyrics: Hiện cả dòng"
+                        LyricsStyle.CODING -> "Lyrics: Coding IDE"
+                    },
+                    active = lyricsStyle != LyricsStyle.CLASSIC,
                 ) {
                     onToggleLyricsStyle()
                     if (!isLandscape) mode = PlayerMode.LYRICS
@@ -2252,8 +2260,8 @@ private fun SyncedLyricsPanel(
                 label = "lyricLift",
             )
 
-            // Ánh sáng lướt ngang liên tục từng ký tự, cross-fade mềm mượt giữa 2 dòng (không bật/tắt đột ngột)
-            val displayAnnotated = if (data.synced && (isActive || activeBlend > 0.02f)) {
+            // Kiểu FULL_LINE sáng trọn 1 hàng luôn; kiểu CLASSIC lướt sáng ngang mềm từng ký tự
+            val displayAnnotated = if (lyricsStyle == LyricsStyle.CLASSIC && data.synced && (isActive || activeBlend > 0.02f)) {
                 val nextStart = data.lines.getOrNull(index + 1)?.timeMs ?: (line.timeMs + 4200L)
                 val lineDurMs = (nextStart - line.timeMs).coerceIn(1400L, 7500L)
                 val rawProgress = if (isActive) {
