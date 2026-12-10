@@ -1466,14 +1466,19 @@ function updateKaraokeDom(posMs) {
     nodes.forEach((el, idx) => {
       el.classList.remove('active', 'near', 'far', 'past');
       const d = Math.abs(idx - active);
-      if (idx === active) el.classList.add('active');
-      else if (idx < active) el.classList.add('past');
-      else if (d === 1) el.classList.add('near');
-      else el.classList.add('far');
-      if (idx !== active) el.querySelectorAll('.lyric-word').forEach((w) => { w.style.color = ''; });
+      if (idx === active) {
+        el.classList.add('active');
+      } else if (idx < active) {
+        el.classList.add('past');
+        // Giữ chữ vừa hát sáng đầy đủ để opacity của .past mờ dịu xuống tự nhiên, không chớp nháy
+        el.querySelectorAll('.lyric-word').forEach((w) => { w.style.color = 'rgba(255,255,255,1)'; });
+      } else {
+        el.classList.add(d === 1 ? 'near' : 'far');
+        el.querySelectorAll('.lyric-word').forEach((w) => { w.style.color = ''; });
+      }
     });
     const target = nodes[active];
-    if (target) smoothScrollTo(stage, Math.max(0, target.offsetTop - stage.clientHeight * 0.36), 620);
+    if (target) smoothScrollTo(stage, Math.max(0, target.offsetTop - stage.clientHeight * 0.34), 680);
   }
   if (active >= 0) {
     const lineEl = stage.querySelectorAll('.lyric-line')[active];
@@ -1485,8 +1490,8 @@ function updateKaraokeDom(posMs) {
     const words = lineEl.querySelectorAll('.lyric-word');
     const total = Math.max(1, words.length);
     words.forEach((w, idx) => {
-      const lit = Math.max(0, Math.min(1, (prog - idx / total) / Math.max(0.08, 1 / total)));
-      w.style.color = `rgba(255,255,255,${(0.30 + 0.70 * lit).toFixed(2)})`;
+      const lit = Math.max(0, Math.min(1, (prog - idx / total) / Math.max(0.14, 1.35 / total)));
+      w.style.color = `rgba(255,255,255,${(0.36 + 0.64 * lit).toFixed(2)})`;
     });
   }
 }
@@ -1496,8 +1501,10 @@ function smoothScrollTo(el, targetTop, durationMs) {
   cancelAnimationFrame(scrollAnimId);
   const startTop = el.scrollTop;
   const diff = targetTop - startTop;
+  if (Math.abs(diff) < 2) return;
   const t0 = performance.now();
-  const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
+  // Ease-out quartic (giống Apple Music: khởi đầu nhạy ngay lập tức, giảm tốc mượt như lụa)
+  const ease = (t) => 1 - Math.pow(1 - t, 4);
   const step = (now) => {
     const p = Math.min(1, (now - t0) / durationMs);
     el.scrollTop = startTop + diff * ease(p);
@@ -1770,7 +1777,7 @@ function buildRadioMixes(pool, autoTopMix = [], limit = 7) {
   return out;
 }
 
-const SP_BRAND_SVG = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#0d0d0f"/><path d="M6.5 9.2c3.5-1 7.6-.8 10.8.7M7.4 12.6c2.9-.8 6.4-.6 9 .6M8.3 15.8c2.2-.5 4.8-.4 7 .5" fill="none" stroke="var(--sp-bg)" stroke-width="1.9" stroke-linecap="round"/></svg>`;
+const SP_BRAND_SVG = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="11.2" fill="#0d0d0f"/><g fill="none" stroke="var(--sp-bg)" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.6v14.8M5.6 8.3l12.8 7.4M18.4 8.3L5.6 15.7"/><path d="M10.1 6.7L12 8.5l1.9-1.8M10.1 17.3L12 15.5l1.9 1.8M6.6 10.9l2.4-.7-.6-2.4M17.4 13.1l-2.4.7.6 2.4M17.4 10.9l-2.4-.7.6-2.4M6.6 13.1l2.4.7-.6 2.4"/></g></svg>`;
 
 function renderSpotifyPosterHtml({ title, badge = 'RADIO', pastel, centerThumb, leftThumb, rightThumb }) {
   const imgTag = (u) => (u ? `<img src="${esc(u)}" alt="" loading="lazy"/>` : '');

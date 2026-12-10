@@ -653,6 +653,169 @@ fn write_export_chunk(filename: String, chunk_b64: String, reset: bool, reveal: 
     Ok(path.to_string_lossy().to_string())
 }
 
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct YtCommentDto {
+    pinned: bool,
+    text: String,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct YtLyricsSourcesDto {
+    description: String,
+    comments: Vec<YtCommentDto>,
+}
+
+fn find_yt_desc(node: &Value) -> Option<String> {
+    match node {
+        Value::Object(map) => {
+            if let Some(s) = map.get("attributedDescription").and_then(|v| v.get("content")).and_then(|v| v.as_str()) {
+                if !s.trim().is_empty() { return Some(s.to_string()); }
+            }
+            if let Some(runs) = map.get("description").and_then(|v| v.get("runs")).and_then(|v| v.as_array()) {
+                let s: String = runs.iter().filter_map(|r| r.get("text").and_then(|t| t.as_str())).collect();
+                if !s.trim().is_empty() { return Some(s); }
+            }
+            for v in map.values() {
+                if let Some(found) = find_yt_desc(v) { return Some(found); }
+            }
+            None
+        }
+        Value::Array(arr) => {
+            for v in arr {
+                if let Some(found) = find_yt_desc(v) { return Some(found); }
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+fn find_first_cont_token(node: &Value) -> Option<String> {
+    match node {
+        Value::Object(map) => {
+            if let Some(tok) = map.get("continuationCommand").and_then(|v| v.get("token")).and_then(|v| v.as_str()) {
+                if !tok.trim().is_empty() { return Some(tok.to_string()); }
+            }
+            for v in map.values() {
+                if let Some(found) = find_first_cont_token(v) { return Some(found); }
+            }
+            None
+        }
+        Value::Array(arr) => {
+            for v in arr {
+                if let Some(found) = find_first_cont_token(v) { return Some(found); }
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+fn find_comment_sec_token(node: &Value) -> Option<String> {
+    match node {
+        Value::Object(map) => {
+            if let Some(sec) = map.get("itemSectionRenderer") {
+                if sec.get("sectionIdentifier").and_then(|v| v.as_str()) == Some("comment-item-section") {
+                    if let Some(tok) = find_first_cont_token(sec) { return Some(tok); }
+                }
+            }
+            for v in map.values() {
+                if let Some(found) = find_comment_sec_token(v) { return Some(found); }
+            }
+            None
+        }
+        Value::Array(arr) => {
+            for v in arr {
+                if let Some(found) = find_comment_sec_token(v) { return Some(found); }
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+fn collect_yt_comments(node: &Value, out: &mut Vec<YtCommentDto>) {
+    if out.len() >= 24 { return; }
+    match node {
+        Value::Object(map) => {
+            if let Some(p) = map.get("commentEntityPayload") {
+                if let Some(txt) = p.get("properties").and_then(|v| v.get("content")).and_then(|v| v.get("content")).and_then(|v| v.as_str()) {
+                    let pinned = p.get("author").and_then(|v| v.get("isCreator")).and_then(|v| v.as_bool()).unwrap_or(false);
+                    if !txt.trim().is_empty() {
+                        out.push(YtCommentDto { pinned, text: txt.to_string() });
+                    }
+                }
+            }
+            if let Some(r) = map.get("commentRenderer") {
+                if let Some(runs) = r.get("contentText").and_then(|v| v.get("runs")).and_then(|v| v.as_array()) {
+                    let txt: String = runs.iter().filter_map(|x| x.get("text").and_then(|t| t.as_str())).collect();
+                    let pinned = r.get("pinnedCommentBadge").is_some();
+                    if !txt.trim().is_empty() {
+                        out.push(YtCommentDto { pinned, text: txt });
+                    }
+                }
+            }
+            for v in map.values() {
+                collect_yt_comments(v, out);
+            }
+        }
+        Value::Array(arr) => {
+            for v in arr {
+                collect_yt_comments(v, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+#[tauri::command]
+async fn yt_fetch_lyrics_sources(video_id: String) -> Result<YtLyricsSourcesDto, String> {
+    if video_id.len() != 11 {
+        return Ok(YtLyricsSourcesDto { description: String::new(), comments: vec![] });
+    }
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let ctx = json!({
+        "client": {
+            "clientName": "WEB",
+            "clientVersion": "2.20250101.00.00",
+            "hl": "vi",
+            "gl": "VN"
+        }
+    });
+    let j1: Value = client
+        .post("https://www.youtube.com/youtubei/v1/next?prettyPrint=false")
+        .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+        .json(&json!({ "context": ctx, "videoId": video_id }))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?
+        .json()
+        .await
+        .map_err(|e| e.to_string())?;
+
+    let description = find_yt_desc(&j1).unwrap_or_default();
+    let mut comments = Vec::new();
+    if let Some(tok) = find_comment_sec_token(&j1) {
+        if let Ok(resp) = client
+            .post("https://www.youtube.com/youtubei/v1/next?prettyPrint=false")
+            .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+            .json(&json!({ "context": ctx, "continuation": tok }))
+            .send()
+            .await
+        {
+            if let Ok(j2) = resp.json::<Value>().await {
+                collect_yt_comments(&j2, &mut comments);
+            }
+        }
+    }
+    Ok(YtLyricsSourcesDto { description, comments })
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -665,6 +828,7 @@ pub fn run() {
             download_and_install_update,
             fetch_image_data_url,
             yt_fetch_audio_b64,
+            yt_fetch_lyrics_sources,
             write_export_chunk
         ])
         .run(tauri::generate_context!())

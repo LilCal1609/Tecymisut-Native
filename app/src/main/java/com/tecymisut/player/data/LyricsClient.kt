@@ -161,8 +161,15 @@ object LyricsClient {
         }
 
         val best = pickBestCandidate(pooled, q.title, q.artist, track.durationSec, q.allArtists)
-        if (best != null) cache[cacheKey] = best
-        best
+        val resolved = if (best != null && best.synced) {
+            best
+        } else {
+            NewWaveLyricsEngine.lookupCurated(track)
+                ?: NewWaveLyricsEngine.fetchFromYouTube(track)
+                ?: best
+        }
+        if (resolved != null) cache[cacheKey] = resolved
+        resolved
     }
 
     private fun fetchGetItem(title: String, artist: String, durationSec: Int): JSONObject? {

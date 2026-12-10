@@ -2166,12 +2166,16 @@ private fun SyncedLyricsPanel(
         if (activeIdx < 0) return@LaunchedEffect
         val visible = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == activeIdx }
         if (visible != null) {
-            val desiredTop = (listState.layoutInfo.viewportSize.height * 0.22f).roundToInt()
+            val desiredTop = (listState.layoutInfo.viewportSize.height * 0.27f).roundToInt()
             val delta = (visible.offset - desiredTop).toFloat()
-            if (abs(delta) > 3f) {
+            if (abs(delta) > 2f) {
                 listState.animateScrollBy(
                     value = delta,
-                    animationSpec = tween(durationMillis = if (lowSpec) 360 else 720, easing = appleEase),
+                    animationSpec = if (lowSpec) {
+                        tween(durationMillis = 320, easing = appleEase)
+                    } else {
+                        spring(dampingRatio = 0.90f, stiffness = 175f)
+                    },
                 )
             }
         } else {
@@ -2184,8 +2188,8 @@ private fun SyncedLyricsPanel(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 40.dp, bottom = 220.dp),
-            verticalArrangement = Arrangement.spacedBy(26.dp),
+            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 48.dp, bottom = 240.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
         itemsIndexed(data.lines, key = { i, l -> "${l.timeMs}:$i" }) { index, line ->
             val isActive = !data.synced || index == activeIdx
@@ -2195,62 +2199,87 @@ private fun SyncedLyricsPanel(
             val targetAlpha = when {
                 !data.synced -> 0.90f
                 isActive -> 1f
-                isPast && dist == 1 -> 0.16f
-                isPast -> 0.09f
-                dist == 1 -> 0.34f
-                dist == 2 -> 0.22f
+                isPast && dist == 1 -> 0.20f
+                isPast -> 0.11f
+                dist == 1 -> 0.36f
+                dist == 2 -> 0.23f
                 dist == 3 -> 0.16f
                 else -> 0.11f
             }
             val targetBlur = when {
                 !data.synced || !supportsHardwareBlur -> 0.dp
                 isActive -> 0.dp
-                isPast && dist == 1 -> 2.4.dp
-                isPast -> 4.0.dp
-                dist == 1 -> 1.9.dp
-                dist == 2 -> 3.2.dp
-                dist == 3 -> 4.4.dp
-                else -> 5.4.dp
+                isPast && dist == 1 -> 1.8.dp
+                isPast -> 3.4.dp
+                dist == 1 -> 1.4.dp
+                dist == 2 -> 2.6.dp
+                dist == 3 -> 3.6.dp
+                else -> 4.6.dp
             }
 
-            val textColor by animateColorAsState(
-                targetValue = Color.White.copy(alpha = targetAlpha),
-                animationSpec = tween(if (lowSpec) 180 else 480, easing = appleEase),
+            // Giữ kích thước chữ & chiều cao dòng cố định, chỉ chuyển mượt bằng GPU scale/alpha/blur -> 0 giật layout khi đổi câu
+            val smoothAlpha by animateFloatAsState(
+                targetValue = targetAlpha,
+                animationSpec = tween(if (lowSpec) 180 else 520, easing = appleEase),
                 label = "lyricAlpha",
+            )
+            val activeBlend by animateFloatAsState(
+                targetValue = if (data.synced && isActive) 1f else 0f,
+                animationSpec = tween(if (lowSpec) 160 else 440, easing = appleEase),
+                label = "lyricActiveBlend",
             )
             val blurDp by animateDpAsState(
                 targetValue = targetBlur,
-                animationSpec = tween(if (lowSpec) 0 else 500, easing = appleEase),
+                animationSpec = tween(if (lowSpec) 0 else 520, easing = appleEase),
                 label = "lyricBlur",
             )
             val scale by animateFloatAsState(
-                targetValue = if (data.synced && isActive) 1.04f else 0.97f,
-                animationSpec = tween(if (lowSpec) 180 else 520, easing = appleEase),
+                targetValue = if (data.synced && isActive) 1.04f else 0.91f,
+                animationSpec = if (lowSpec) {
+                    tween(180, easing = appleEase)
+                } else {
+                    spring(dampingRatio = 0.86f, stiffness = 215f)
+                },
                 label = "lyricScale",
             )
+            val liftY by animateFloatAsState(
+                targetValue = when {
+                    !data.synced || isActive -> 0f
+                    isPast -> -6f
+                    else -> 6f
+                },
+                animationSpec = tween(if (lowSpec) 180 else 520, easing = appleEase),
+                label = "lyricLift",
+            )
 
-            // Ánh sáng lướt ngang liên tục từng ký tự (không nhảy giật từng chữ)
-            val displayAnnotated = if (data.synced && isActive) {
+            // Ánh sáng lướt ngang liên tục từng ký tự, cross-fade mềm mượt giữa 2 dòng (không bật/tắt đột ngột)
+            val displayAnnotated = if (data.synced && (isActive || activeBlend > 0.02f)) {
                 val nextStart = data.lines.getOrNull(index + 1)?.timeMs ?: (line.timeMs + 4200L)
                 val lineDurMs = (nextStart - line.timeMs).coerceIn(1400L, 7500L)
-                val progress = ((adjustedPosMs - line.timeMs).toFloat() / (lineDurMs * 0.90f)).coerceIn(0f, 1f)
-                buildContinuousSweepLine(line.text, progress)
+                val rawProgress = if (isActive) {
+                    ((adjustedPosMs - line.timeMs).toFloat() / (lineDurMs * 0.90f)).coerceIn(0f, 1f)
+                } else {
+                    if (isPast) 1f else 0f
+                }
+                buildContinuousSweepLine(line.text, rawProgress, activeBlend)
             } else {
                 AnnotatedString(line.text)
             }
 
             Text(
                 text = displayAnnotated,
-                color = if (data.synced && isActive) Color.White else textColor,
-                fontSize = if (data.synced && isActive) 26.sp else 23.sp,
-                lineHeight = if (data.synced && isActive) 36.sp else 32.sp,
-                fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Bold,
+                color = Color.White,
+                fontSize = 25.sp,
+                lineHeight = 34.sp,
+                fontWeight = FontWeight.ExtraBold,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
                     .graphicsLayer {
                         scaleX = scale
                         scaleY = scale
+                        translationY = liftY
+                        alpha = smoothAlpha
                     }
                     .let { m ->
                         if (supportsHardwareBlur && blurDp > 0.dp) {
@@ -2260,7 +2289,7 @@ private fun SyncedLyricsPanel(
                     .let { m ->
                         if (data.synced && line.timeMs >= 0L) m.clickable { onSeek(line.timeMs) } else m
                     }
-                    .padding(vertical = 2.dp),
+                    .padding(vertical = 3.dp),
             )
         }
         }
@@ -2884,13 +2913,44 @@ fun SpotifyRadioCover(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Canvas(modifier = Modifier.size(16.dp)) {
-                    drawCircle(color = ink, radius = this.size.minDimension / 2f)
-                    val w = this.size.width
-                    val h = this.size.height
-                    drawLine(color = pastelColor, start = androidx.compose.ui.geometry.Offset(w * 0.24f, h * 0.36f), end = androidx.compose.ui.geometry.Offset(w * 0.76f, h * 0.32f), strokeWidth = w * 0.11f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                    drawLine(color = pastelColor, start = androidx.compose.ui.geometry.Offset(w * 0.28f, h * 0.54f), end = androidx.compose.ui.geometry.Offset(w * 0.72f, h * 0.50f), strokeWidth = w * 0.095f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                    drawLine(color = pastelColor, start = androidx.compose.ui.geometry.Offset(w * 0.33f, h * 0.70f), end = androidx.compose.ui.geometry.Offset(w * 0.67f, h * 0.67f), strokeWidth = w * 0.085f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                Canvas(modifier = Modifier.size(18.dp)) {
+                    val cx = this.size.width / 2f
+                    val cy = this.size.height / 2f
+                    val r = this.size.minDimension / 2f
+                    drawCircle(color = ink, radius = r)
+                    val armLen = r * 0.68f
+                    val sw = r * 0.17f
+                    val bsw = r * 0.14f
+                    val branchBase = armLen * 0.56f
+                    val branchLen = armLen * 0.30f
+                    for (i in 0 until 6) {
+                        val deg = i * 60.0 - 90.0
+                        val rad = Math.toRadians(deg)
+                        val cosA = kotlin.math.cos(rad).toFloat()
+                        val sinA = kotlin.math.sin(rad).toFloat()
+                        drawLine(
+                            color = pastelColor,
+                            start = Offset(cx, cy),
+                            end = Offset(cx + cosA * armLen, cy + sinA * armLen),
+                            strokeWidth = sw,
+                            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                        )
+                        val bx = cx + cosA * branchBase
+                        val by = cy + sinA * branchBase
+                        for (side in intArrayOf(-1, 1)) {
+                            val bRad = Math.toRadians(deg + side * 48.0)
+                            drawLine(
+                                color = pastelColor,
+                                start = Offset(bx, by),
+                                end = Offset(
+                                    bx + kotlin.math.cos(bRad).toFloat() * branchLen,
+                                    by + kotlin.math.sin(bRad).toFloat() * branchLen,
+                                ),
+                                strokeWidth = bsw,
+                                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                            )
+                        }
+                    }
                 }
                 Text(
                     text = badge.uppercase(),
@@ -2962,13 +3022,14 @@ fun SpotifyRadioCard(
     }
 }
 
-/** Lướt sáng ngang liên tục từng ký tự (dải chuyển mềm 6 ký tự) thay vì nhảy giật theo từng từ. */
-private fun buildContinuousSweepLine(text: String, progress: Float): AnnotatedString {
+/** Lướt sáng ngang liên tục từng ký tự (dải chuyển mềm 7.5 ký tự) & hoà trộn mềm khi chuyển giữa 2 dòng. */
+private fun buildContinuousSweepLine(text: String, progress: Float, activeBlend: Float = 1f): AnnotatedString {
     if (text.isEmpty()) return AnnotatedString("")
-    val dim = Color.White.copy(alpha = 0.36f)
+    val dimAlpha = 0.40f + 0.60f * (1f - activeBlend)
+    val dim = Color.White.copy(alpha = dimAlpha.coerceIn(0.40f, 1f))
     val bright = Color.White
     val len = text.length.toFloat()
-    val feather = (5.5f / len.coerceAtLeast(6f))
+    val feather = (7.5f / len.coerceAtLeast(8f))
     val sweepHead = progress * (1f + feather)
     return buildAnnotatedString {
         for (i in text.indices) {

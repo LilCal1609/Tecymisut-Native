@@ -1,4 +1,4 @@
-const CACHE = 'tecymisut-pwa-v17';
+const CACHE = 'tecymisut-pwa-v18';
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './lyrics.js', './icons.js', './vfx_aaa.js', './vfx_aaa_expanded.js', './cosmetics.js', './social.js', './cosmetics_ui.js', './assets/card_vfx_sakura_tree.webp', './manifest.json', './icon.png'];
 
 self.addEventListener('install', (e) => {

@@ -3,7 +3,10 @@ package com.tecymisut.player
 import com.tecymisut.player.data.CodeTokenKind
 import com.tecymisut.player.data.CodingLyricsFormatter
 import com.tecymisut.player.data.LyricsClient
+import com.tecymisut.player.data.NewWaveLyricsEngine
 import com.tecymisut.player.model.LyricLine
+import com.tecymisut.player.model.Track
+import com.tecymisut.player.model.TrackSource
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -145,5 +148,30 @@ class LyricsSyncTest {
         assertTrue("Phải giữ nguyên dấu tiếng Việt để hát theo", joinedVi.contains("hôm qua"))
         val joinedJp = docVi.rows[2].tokens.joinToString("") { it.text }
         assertTrue("Phải giữ nguyên chữ Nhật/CJK trong chuỗi", joinedJp.contains("君の名は"))
+    }
+
+    @Test
+    fun newWaveLyricsEngine_resolvesCuratedAndExtractsCommentLyricsWithAutoTiming() {
+        val curated = NewWaveLyricsEngine.lookupCurated(
+            Track(id = "v_RyiN3nEC0", title = "EREN - ANH SẼ (OFFICIAL VIDEO)", artist = "EREN", durationSec = 164, thumbUrl = null, source = TrackSource.YOUTUBE)
+        )
+        assertNotNull("Phải khớp lời New Wave tuyển chọn cho ANH SẼ", curated)
+        assertTrue(curated!!.synced)
+        assertTrue(curated.lines.size >= 25)
+        assertTrue("Mốc câu cuối phải nằm gọn trong độ dài bài", curated.lines.last().timeMs < 164_000L)
+        assertTrue("Mốc thời gian phải tăng dần", curated.lines.zipWithNext().all { (a, b) -> b.timeMs > a.timeMs })
+
+        val sampleComments = listOf(
+            false to "Nhạc cuốn quá anh ơi!!!",
+            false to "LYRIC:\nNhững hạt mưa chôn giấu\nTiếng nói của em tưởng chừng đâu đâу\nĐưa vội taу nắm lấу\nƝụ cười của em từng làm anh saу\nAnh đã mất em\nϹhợt nhận ra mọi thứ\nĐã qua lâu rồi",
+        )
+        val extracted = NewWaveLyricsEngine.extractLyricsFromComments(sampleComments)
+        assertNotNull(extracted)
+        assertTrue("Phải chuẩn hoá ký tự giả chữ cái trong bình luận", extracted!!.contains("Nụ cười") && extracted.contains("Chợt nhận ra"))
+
+        val timed = NewWaveLyricsEngine.buildTimedLyricsFromRawText(extracted, durationSec = 180)
+        assertNotNull(timed)
+        assertTrue(timed!!.synced)
+        assertEquals(7, timed.lines.size)
     }
 }
