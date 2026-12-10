@@ -6,17 +6,50 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tecymisut.player.model.UiStyle
 
 val LocalUiStyle = staticCompositionLocalOf { UiStyle.DEFAULT }
 val LocalLowSpecMode = staticCompositionLocalOf { false }
+val LocalCompactPhone = staticCompositionLocalOf { false }
+
+/**
+ * Chuẩn hoá mật độ & cỡ chữ cho đa dòng máy Android:
+ * - Máy màn lớn chuẩn như Vivo X300 Pro (~412–430dp rộng, ~915dp cao, fontScale 1.0): giữ nguyên 100% không đổi.
+ * - Máy màn nhỏ/hẹp (< 395dp rộng hoặc < 825dp cao) hoặc bật cỡ chữ hệ thống quá to (> 1.12x): bật chế độ gọn
+ *   và giới hạn fontScale để thẻ Hồ sơ, Trang chủ & Trình phát không bị kéo dài / tràn chữ.
+ */
+object ResponsiveUiMetrics {
+    data class Result(
+        val isCompact: Boolean,
+        val effectiveFontScale: Float,
+        val densityMultiplier: Float,
+    )
+
+    fun compute(screenWidthDp: Int, screenHeightDp: Int, rawFontScale: Float): Result {
+        val isCompact = screenWidthDp < 395 || screenHeightDp < 825
+        val clampedFont = rawFontScale.coerceIn(0.85f, if (screenWidthDp < 370) 1.06f else 1.12f)
+        // Chỉ thu nhẹ tỉ lệ dp trên máy rất hẹp (< 365dp) để giao diện đồng đều mà không làm mờ trên máy lớn
+        val densityMult = if (screenWidthDp in 260 until 365) {
+            (screenWidthDp / 375f).coerceIn(0.88f, 1.0f)
+        } else 1.0f
+        return Result(
+            isCompact = isCompact,
+            effectiveFontScale = clampedFont,
+            densityMultiplier = densityMult,
+        )
+    }
+}
 
 object OledColors {
     val Bg = Color(0xFF000000)
@@ -83,8 +116,24 @@ private val OledScheme = darkColorScheme(
 
 @Composable
 fun TecymisutTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = OledScheme,
-        content = content,
+    val cfg = LocalConfiguration.current
+    val baseDensity = LocalDensity.current
+    val metrics = ResponsiveUiMetrics.compute(
+        screenWidthDp = cfg.screenWidthDp,
+        screenHeightDp = cfg.screenHeightDp,
+        rawFontScale = baseDensity.fontScale,
     )
+    val adaptedDensity = Density(
+        density = baseDensity.density * metrics.densityMultiplier,
+        fontScale = metrics.effectiveFontScale,
+    )
+    CompositionLocalProvider(
+        LocalDensity provides adaptedDensity,
+        LocalCompactPhone provides metrics.isCompact,
+    ) {
+        MaterialTheme(
+            colorScheme = OledScheme,
+            content = content,
+        )
+    }
 }

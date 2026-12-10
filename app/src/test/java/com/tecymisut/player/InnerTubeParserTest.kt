@@ -1010,4 +1010,22 @@ class InnerTubeParserTest {
         assertTrue("Bài dislike không được lọt vào Top 50", topMix.none { it.track.id == "dis_1" })
         assertEquals(50, topMix.map { it.track.id }.toSet().size)
     }
+
+    @Test
+    fun responsiveUiMetricsPreservesLargeFlagshipAndCompactsSmallerPhones() {
+        val x300p = com.tecymisut.player.ui.ResponsiveUiMetrics.compute(420, 933, 1.0f)
+        assertEquals(false, x300p.isCompact)
+        assertEquals(1.0f, x300p.effectiveFontScale)
+        assertEquals(1.0f, x300p.densityMultiplier)
+
+        val narrowHighFont = com.tecymisut.player.ui.ResponsiveUiMetrics.compute(360, 780, 1.30f)
+        assertEquals(true, narrowHighFont.isCompact)
+        assertEquals(1.06f, narrowHighFont.effectiveFontScale)
+        assertTrue(narrowHighFont.densityMultiplier < 1.0f && narrowHighFont.densityMultiplier >= 0.88f)
+
+        val midShort = com.tecymisut.player.ui.ResponsiveUiMetrics.compute(384, 800, 1.25f)
+        assertEquals(true, midShort.isCompact)
+        assertEquals(1.12f, midShort.effectiveFontScale)
+        assertEquals(1.0f, midShort.densityMultiplier)
+    }
 }

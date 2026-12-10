@@ -1,3 +1,9 @@
+### Có gì mới ở bản v1.2.43 (Android)
+- **Tối ưu đa màn hình Android — Hồ sơ siêu gọn trên mọi dòng máy**:
+  - Thêm bộ chuẩn hoá mật độ & giới hạn `fontScale` trong `Theme.kt` (`ResponsiveUiMetrics`): giữ nguyên 100% độ sắc nét trên màn lớn như Vivo X300 Pro, đồng thời tự kích chế độ gọn và chặn tràn chữ/kéo dài thẻ trên máy màn nhỏ/hẹp (360–390dp) hoặc bật cỡ chữ hệ thống to.
+  - Tinh gọn toàn bộ màn **Hồ sơ (`ProfileScreen`)**: đổi lưới 2×2 tính năng sang dạng thẻ ngang gọn gàng (giảm ~200dp chiều cao tổng, không còn bị dài ngoằng trên máy màn ngắn), ép 1 dòng chống vỡ layout cho toàn bộ dòng phụ trong Hero Card.
+  - Cộng chuẩn chiều cao thanh điều hướng 3 nút (`WindowInsets.navigationBars`) vào `contentBottomInset`, thu gọn banner đầu Trang chủ và giới hạn khung ảnh bìa Trình phát nhạc dọc theo cả chiều rộng lẫn chiều cao (`minOf(maxWidth, maxHeight)`) để không bao giờ bị cắt.
+
 ### Có gì mới ở bản v1.2.40
 - **Chống tắt nhạc nền & không reset về 0:00 (Android & Windows/Web)**:
   - Bật `WAKE_MODE_NETWORK` cho ExoPlayer, bảo vệ `PlaybackService` lúc chuyển bài, và giữ `PlayerController` sống xuyên suốt tiến trình (không còn bị `MainActivity.onDestroy()` ngắt kết nối làm tắt nhạc hoặc reset hàng đợi khi chạy nền).

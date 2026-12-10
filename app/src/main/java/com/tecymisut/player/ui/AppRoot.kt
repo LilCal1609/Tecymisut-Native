@@ -31,12 +31,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
@@ -781,7 +783,8 @@ fun AppRoot(
         )
     }
 
-    val contentBottomInset = (if (playback.currentTrack != null) 168.dp else 104.dp) + (if (quickTargetPlaylist != null) 56.dp else 0.dp)
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val contentBottomInset = (if (playback.currentTrack != null) 144.dp else 82.dp) + navBarBottom + (if (quickTargetPlaylist != null) 56.dp else 0.dp)
 
     CompositionLocalProvider(
         LocalUiStyle provides uiStyle,
@@ -1995,10 +1998,11 @@ private fun HomeScreen(
                     }
                 }
             } else {
+            val isCompactHome = LocalCompactPhone.current
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(if (heroTrack != null) 288.dp else 116.dp)
+                    .height(if (heroTrack != null) (if (isCompactHome) 252.dp else 284.dp) else 112.dp)
                     .clickable(enabled = heroTrack != null) {
                         if (heroIsCurrent) onOpenPlayer()
                         else if (heroTrack != null) onPlay(heroTrack, sections.firstOrNull()?.tracks ?: listOf(heroTrack), QueueOrigin.AUTO_RADIO)
@@ -2071,24 +2075,25 @@ private fun HomeScreen(
                             )
                         }
                         val homeQuick = LocalQuickPlaylist.current
-                        IconButton(onClick = { homeQuick?.onOpenPicker?.invoke(null) }) {
+                        val topBtnSize = if (isCompactHome) 36.dp else 44.dp
+                        IconButton(onClick = { homeQuick?.onOpenPicker?.invoke(null) }, modifier = Modifier.size(topBtnSize)) {
                             Icon(
                                 imageVector = if (homeQuick?.targetPlaylist != null) Icons.Rounded.PlaylistAddCheck else Icons.Rounded.PlaylistAdd,
                                 contentDescription = "Thêm playlist nhanh",
                                 tint = if (homeQuick?.targetPlaylist != null) OledColors.Accent else OledColors.TextPrimary,
                             )
                         }
-                        IconButton(onClick = onOpenCommunity) {
+                        IconButton(onClick = onOpenCommunity, modifier = Modifier.size(topBtnSize)) {
                             Icon(Icons.Rounded.CloudUpload, contentDescription = str.communityMusic, tint = OledColors.Accent)
                         }
-                        IconButton(onClick = onRefresh) {
+                        IconButton(onClick = onRefresh, modifier = Modifier.size(topBtnSize)) {
                             Icon(Icons.Rounded.Refresh, contentDescription = "Refresh", tint = OledColors.TextPrimary)
                         }
-                        Spacer(Modifier.width(2.dp))
+                        Spacer(Modifier.width(4.dp))
                         AvatarCircle(
                             avatarPath = avatarPath,
                             name = profileName,
-                            size = 36.dp,
+                            size = if (isCompactHome) 34.dp else 36.dp,
                             onClick = onOpenProfile,
                         )
                     }

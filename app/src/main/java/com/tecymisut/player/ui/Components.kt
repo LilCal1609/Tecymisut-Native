@@ -1412,10 +1412,11 @@ fun FullPlayerSheet(
                     }
                 }
             } else {
+                val isCompactPlayer = LocalCompactPhone.current
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 22.dp),
+                        .padding(horizontal = if (isCompactPlayer) 18.dp else 22.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     // Thanh trên cùng: Thu xuống | Lời bài hát | 1 ổ Công cụ Liquid Glass duy nhất
@@ -1551,21 +1552,23 @@ fun FullPlayerSheet(
                                 }
                             }
                         } else {
-                            Box(
-                                modifier = Modifier.fillMaxSize(),
+                            BoxWithConstraints(
+                                modifier = Modifier.fillMaxSize().padding(vertical = 4.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
+                                val stageSide = minOf(maxWidth * 0.86f, maxHeight * 0.94f).coerceAtLeast(140.dp)
                                 if (vinylMode) {
-                                    VinylDiscStage(
-                                        artUrl = track.highResThumb(600),
-                                        isPlaying = playback.isPlaying,
-                                        accent = tint,
-                                    )
+                                    Box(modifier = Modifier.size(stageSide), contentAlignment = Alignment.Center) {
+                                        VinylDiscStage(
+                                            artUrl = track.highResThumb(600),
+                                            isPlaying = playback.isPlaying,
+                                            accent = tint,
+                                        )
+                                    }
                                 } else {
                                     Box(
                                         modifier = Modifier
-                                            .fillMaxWidth(0.86f)
-                                            .aspectRatio(1f)
+                                            .size(stageSide)
                                             .graphicsLayer {
                                                 scaleX = coverScale
                                                 scaleY = coverScale
