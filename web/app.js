@@ -3577,19 +3577,18 @@ function renderPlayerSheet(isLiked) {
 
       <div class="player-split ${isWide ? 'split-on' : ''} ${p.landscapeLyricsOnLeft ? 'lyrics-left' : ''}">
         ${showVinyl ? (() => {
-          const morphActive = !!(prevTrackThumbUrl && prevTrackThumbUrl !== t.thumbUrl && (Date.now() - prevTrackSwapAt) < 700);
+          const morphActive = !!(prevTrackThumbUrl && prevTrackThumbUrl !== t.thumbUrl && (Date.now() - prevTrackSwapAt) < 750);
           const dirTag = prevTrackSwapDir === 'prev' ? 'prev' : 'next';
-          const artLayers = `
-            ${morphActive ? `<img class="cover-ghost-out ${dirTag}" src="${esc(prevTrackThumbUrl)}" alt="" aria-hidden="true" />` : ''}
-            ${t.thumbUrl ? `<img class="${morphActive ? `cover-morph-in ${dirTag}` : ''}" src="${esc(t.thumbUrl)}" alt="${esc(t.title)}"/>` : ''}
-          `;
-          return `
-          <div class="vinyl-pane ${trackCls}">
-            ${p.vinylMode ? `
-              <div class="vinyl-wrap ${player.playing ? 'spinning' : ''}">
-                <div class="vinyl-art">${artLayers}</div>
+          const renderStageVisual = (thumb, altTitle, isGhost) => p.vinylMode
+            ? `<div class="vinyl-wrap ${!isGhost && player.playing ? 'spinning' : ''}">
+                <div class="vinyl-art">${thumb ? `<img src="${esc(thumb)}" alt="${esc(altTitle)}"/>` : ''}</div>
                 <div class="vinyl-hole"></div>
-              </div>` : `<div class="cover-big">${artLayers}</div>`}
+              </div>`
+            : `<div class="cover-big">${thumb ? `<img src="${esc(thumb)}" alt="${esc(altTitle)}"/>` : ''}</div>`;
+          return `
+          <div class="vinyl-pane ${morphActive ? '' : trackCls}">
+            ${morphActive ? `<div class="stage-ghost-out ${dirTag}" aria-hidden="true">${renderStageVisual(prevTrackThumbUrl, '', true)}</div>` : ''}
+            <div class="${morphActive ? `stage-slide-in ${dirTag}` : 'stage-idle'}">${renderStageVisual(t.thumbUrl, t.title, false)}</div>
           </div>`;
         })() : ''}
 

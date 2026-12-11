@@ -126,6 +126,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
@@ -1178,17 +1179,19 @@ fun FullPlayerSheet(
                         AnimatedContent(
                             targetState = track,
                             contentKey = { it.id },
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.fillMaxSize().clipToBounds(),
                             transitionSpec = {
                                 if (lowSpec) {
                                     fadeIn(tween(180)) togetherWith fadeOut(tween(150))
                                 } else {
-                                    (fadeIn(tween(460, easing = smoothCoverEase)) +
-                                        scaleIn(initialScale = 0.88f, animationSpec = tween(460, easing = smoothCoverEase)) +
-                                        slideInHorizontally(tween(460, easing = smoothCoverEase)) { (it * 0.14f * trackAnimDir).toInt() }) togetherWith
-                                        (fadeOut(tween(320, easing = smoothCoverEase)) +
-                                            scaleOut(targetScale = 0.90f, animationSpec = tween(320, easing = smoothCoverEase)) +
-                                            slideOutHorizontally(tween(320, easing = smoothCoverEase)) { (-it * 0.12f * trackAnimDir).toInt() })
-                                }.using(SizeTransform(clip = false))
+                                    (slideInHorizontally(tween(540, easing = smoothCoverEase)) { (it * 1.05f * trackAnimDir).toInt() } +
+                                        scaleIn(initialScale = 0.86f, animationSpec = tween(540, easing = smoothCoverEase)) +
+                                        fadeIn(tween(340))) togetherWith
+                                        (slideOutHorizontally(tween(480, easing = smoothCoverEase)) { (-it * 1.05f * trackAnimDir).toInt() } +
+                                            scaleOut(targetScale = 0.86f, animationSpec = tween(480, easing = smoothCoverEase)) +
+                                            fadeOut(tween(340)))
+                                }.using(SizeTransform(clip = true))
                             },
                             label = "landscapeCoverMorph",
                         ) { animTrack ->
@@ -1635,17 +1638,19 @@ fun FullPlayerSheet(
                                 AnimatedContent(
                                     targetState = track,
                                     contentKey = { it.id },
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.fillMaxSize().clipToBounds(),
                                     transitionSpec = {
                                         if (lowSpec) {
                                             fadeIn(tween(180)) togetherWith fadeOut(tween(150))
                                         } else {
-                                            (fadeIn(tween(460, easing = smoothCoverEase)) +
-                                                scaleIn(initialScale = 0.90f, animationSpec = tween(460, easing = smoothCoverEase)) +
-                                                slideInHorizontally(tween(460, easing = smoothCoverEase)) { (it * 0.16f * trackAnimDir).toInt() }) togetherWith
-                                                (fadeOut(tween(340, easing = smoothCoverEase)) +
-                                                    scaleOut(targetScale = 0.92f, animationSpec = tween(340, easing = smoothCoverEase)) +
-                                                    slideOutHorizontally(tween(340, easing = smoothCoverEase)) { (-it * 0.12f * trackAnimDir).toInt() })
-                                        }.using(SizeTransform(clip = false))
+                                            (slideInHorizontally(tween(540, easing = smoothCoverEase)) { (it * 1.05f * trackAnimDir).toInt() } +
+                                                scaleIn(initialScale = 0.86f, animationSpec = tween(540, easing = smoothCoverEase)) +
+                                                fadeIn(tween(340))) togetherWith
+                                                (slideOutHorizontally(tween(480, easing = smoothCoverEase)) { (-it * 1.05f * trackAnimDir).toInt() } +
+                                                    scaleOut(targetScale = 0.86f, animationSpec = tween(480, easing = smoothCoverEase)) +
+                                                    fadeOut(tween(340)))
+                                        }.using(SizeTransform(clip = true))
                                     },
                                     label = "portraitCoverMorph",
                                 ) { animTrack ->

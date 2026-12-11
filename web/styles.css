@@ -115,37 +115,38 @@ body.glass #ambient-bg {
 .track-anim-next { animation: trackSlideNext 0.38s var(--ease) both; }
 .track-anim-prev { animation: trackSlidePrev 0.38s var(--ease) both; }
 
-/* Hiệu ứng chuyển ảnh bìa chồng mờ + trượt nhẹ đồng bộ lúc đổi bài / Crossfade (100% GPU transform+opacity) */
-@keyframes coverMorphInNext {
-  from { opacity: 0; transform: translate3d(14%, 0, 0) scale(0.91); }
+/* Hiệu ứng chuyển đĩa nhạc / ảnh bìa đi ngang qua và cái mới trượt vào thế chỗ (100% GPU transform+opacity) */
+@keyframes stageSlideInNext {
+  from { opacity: 0.15; transform: translate3d(110%, 0, 0) scale(0.86); }
   to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
-@keyframes coverMorphOutNext {
+@keyframes stageSlideOutNext {
   from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
-  to { opacity: 0; transform: translate3d(-12%, 0, 0) scale(0.92); }
+  to { opacity: 0; transform: translate3d(-110%, 0, 0) scale(0.86); }
 }
-@keyframes coverMorphInPrev {
-  from { opacity: 0; transform: translate3d(-14%, 0, 0) scale(0.91); }
+@keyframes stageSlideInPrev {
+  from { opacity: 0.15; transform: translate3d(-110%, 0, 0) scale(0.86); }
   to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
-@keyframes coverMorphOutPrev {
+@keyframes stageSlideOutPrev {
   from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
-  to { opacity: 0; transform: translate3d(12%, 0, 0) scale(0.92); }
+  to { opacity: 0; transform: translate3d(110%, 0, 0) scale(0.86); }
 }
-.cover-big, .vinyl-art { position: relative; overflow: hidden; }
-.cover-big > img.cover-ghost-out,
-.vinyl-art > img.cover-ghost-out {
-  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
-  pointer-events: none; z-index: 1; will-change: transform, opacity;
+.vinyl-pane { position: relative; overflow: hidden; }
+.stage-idle, .stage-slide-in {
+  position: relative; z-index: 2; width: 100%; height: 100%;
+  display: flex; align-items: center; justify-content: center;
+  will-change: transform, opacity;
 }
-.cover-ghost-out.next { animation: coverMorphOutNext 0.46s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
-.cover-ghost-out.prev { animation: coverMorphOutPrev 0.46s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
-.cover-big > img.cover-morph-in,
-.vinyl-art > img.cover-morph-in {
-  position: relative; z-index: 2; will-change: transform, opacity;
+.stage-ghost-out {
+  position: absolute; inset: 0; z-index: 1;
+  display: flex; align-items: center; justify-content: center;
+  pointer-events: none; will-change: transform, opacity;
 }
-.cover-morph-in.next { animation: coverMorphInNext 0.52s cubic-bezier(0.22, 1, 0.36, 1) both; }
-.cover-morph-in.prev { animation: coverMorphInPrev 0.52s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.stage-ghost-out.next { animation: stageSlideOutNext 0.50s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.stage-ghost-out.prev { animation: stageSlideOutPrev 0.50s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.stage-slide-in.next { animation: stageSlideInNext 0.56s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.stage-slide-in.prev { animation: stageSlideInPrev 0.56s cubic-bezier(0.22, 1, 0.36, 1) both; }
 
 .card {
   background: var(--surface);
