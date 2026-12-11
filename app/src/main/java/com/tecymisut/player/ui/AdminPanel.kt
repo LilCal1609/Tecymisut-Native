@@ -110,7 +110,7 @@ fun AdminPanelDialog(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Rounded.Shield, contentDescription = null, tint = Color(0xFFFFD54F), modifier = Modifier.size(22.dp))
+                Icon(Icons.Rounded.Shield, contentDescription = null, tint = OledColors.TextPrimary, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text("TECYMISUT ADMIN PANEL", color = Color(0xFFFFE57F), fontSize = 15.5.sp, fontWeight = FontWeight.Black, letterSpacing = 0.8.sp)

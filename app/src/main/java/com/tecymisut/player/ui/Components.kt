@@ -1716,7 +1716,7 @@ fun FullPlayerSheet(
                             .padding(top = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        SmallPlayerPill(icon = Icons.Rounded.Star, label = str.reviews, tint = Color(0xFFFFD54F)) {
+                        SmallPlayerPill(icon = Icons.Rounded.Star, label = str.reviews, tint = OledColors.TextPrimary) {
                             onOpenReview(track)
                         }
                         SmallPlayerPill(icon = Icons.Rounded.Share, label = "Chia sẻ", tint = OledColors.Accent) {

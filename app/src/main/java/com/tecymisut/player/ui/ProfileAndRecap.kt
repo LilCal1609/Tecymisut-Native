@@ -4099,7 +4099,7 @@ fun RecapScreen(
                                             .padding(12.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Icon(Icons.Rounded.LocalFireDepartment, contentDescription = null, tint = Color(0xFFFFB74D), modifier = Modifier.size(22.dp))
+                                        Icon(Icons.Rounded.LocalFireDepartment, contentDescription = null, tint = OledColors.TextPrimary, modifier = Modifier.size(22.dp))
                                         Spacer(Modifier.width(10.dp))
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
