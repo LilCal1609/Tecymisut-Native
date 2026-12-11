@@ -36,6 +36,7 @@ import com.tecymisut.player.model.TrackSource
 import java.io.ByteArrayOutputStream
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -126,6 +127,10 @@ class PlayerController(
     private var lastGoodTrackId: String? = null
     private var lastGoodPositionMs: Long = 0L
     private var lastStatePersistMs: Long = 0L
+    @Volatile
+    private var userPaused: Boolean = false
+    private var consecutiveAutoSkips: Int = 0
+    private var lastNetworkRecoveryMs: Long = 0L
     // Bộ bài trộn Fisher-Yates (mỗi bài phát đủ 1 lượt mới quay vòng, tuyệt đối không lặp quanh quẩn vài bài)
     private val shuffleBag = ArrayDeque<String>()
     private val shuffleHistory = ArrayDeque<String>()
@@ -141,8 +146,22 @@ class PlayerController(
     private var completedCurrentRun: Boolean = false
 
     private val listener = object : Player.Listener {
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (playWhenReady) {
+                userPaused = false
+            } else if (
+                reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST ||
+                reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY ||
+                reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS
+            ) {
+                userPaused = true
+                NotificationActionBridge.isTransitioningTrack = false
+            }
+        }
+
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (isPlaying) {
+                userPaused = false
                 playingSinceMs = SystemClock.elapsedRealtime()
                 startProgressLoop()
             } else {
@@ -170,6 +189,11 @@ class PlayerController(
                     if (curId != null && controller?.currentMediaItem?.mediaId == curId) {
                         loadingTrackId = null
                         retriedErrorCount = 0
+                        consecutiveAutoSkips = 0
+                        NotificationActionBridge.isTransitioningTrack = false
+                        if (controller?.playWhenReady == true) {
+                            NotificationActionBridge.onKeepAliveRequested?.invoke(true)
+                        }
                         val c = controller
                         val dur = c?.duration ?: 0L
                         val pos = c?.currentPosition ?: 0L
@@ -204,6 +228,8 @@ class PlayerController(
                     }
                     handledEndForTrackId = curId
                     endFadeTriggered = true
+                    NotificationActionBridge.isTransitioningTrack = true
+                    NotificationActionBridge.onKeepAliveRequested?.invoke(true)
                     flushListenSession(endedNaturally = true)
                     _uiState.update { it.copy(isBuffering = false) }
                     handleTrackEnded()
@@ -224,25 +250,27 @@ class PlayerController(
                 _progress.value.positionMs.coerceAtLeast(0L),
                 bestSavedPos,
             )
-            if (cur != null && cur.source == TrackSource.YOUTUBE) {
+            if (cur != null && cur.source == TrackSource.YOUTUBE && !userPaused) {
                 InnerTubeClient.invalidateCachedStream(cur.id)
                 PlaybackAudioCache.evict(context, cur.id)
-                // Phục hồi tối đa 4 lần với backoff thông minh (450ms -> 1.2s -> 2.5s -> 4.5s) tại ĐÚNG giây đang nghe, không reset về 0:00!
+                // Phục hồi tối đa 4 lần với backoff thông minh tại ĐÚNG giây đang nghe, không reset về 0:00!
                 val nextAttempt = if (retriedErrorTrackId == cur.id) retriedErrorCount + 1 else 1
-                if (nextAttempt <= 4) {
+                val retryDelay = computeRetryBackoffMs(nextAttempt)
+                if (retryDelay != null) {
                     retriedErrorTrackId = cur.id
                     retriedErrorCount = nextAttempt
-                    val delayMs = when (nextAttempt) {
-                        1 -> 450L
-                        2 -> 1_200L
-                        3 -> 2_500L
-                        else -> 4_500L
-                    }
                     _uiState.update { it.copy(isBuffering = true, error = null) }
-                    startLoading(cur, startPositionMs = resumePosMs, delayBeforeMs = delayMs)
+                    startLoading(cur, startPositionMs = resumePosMs, delayBeforeMs = retryDelay)
                     return
                 }
             }
+            if (shouldAutoSkipAfterExhaustedError(userPaused, _uiState.value.queue.size, consecutiveAutoSkips)) {
+                consecutiveAutoSkips += 1
+                next()
+                return
+            }
+            NotificationActionBridge.isTransitioningTrack = false
+            NotificationActionBridge.onKeepAliveRequested?.invoke(false)
             persistPlaybackStateNow()
             _uiState.update {
                 it.copy(
@@ -316,6 +344,40 @@ class PlayerController(
         NotificationActionBridge.onPrev = {
             scope.launch { previous() }
         }
+        NotificationActionBridge.onNetworkAvailable = {
+            scope.launch { tryRecoverPlaybackOnNetworkAvailable() }
+        }
+    }
+
+    /** Tự phục hồi nhạc tại đúng mốc giây cũ nếu mạng vừa hồi lại / đổi Wi-Fi ↔ 4G lúc tối màn hình. */
+    private fun tryRecoverPlaybackOnNetworkAvailable() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastNetworkRecoveryMs < 2_000L) return
+        val st = _uiState.value
+        val cur = st.currentTrack ?: return
+        if (cur.source != TrackSource.YOUTUBE || loadJob?.isActive == true) return
+        val c = controller
+        val state = c?.playbackState ?: Player.STATE_IDLE
+        if (!shouldAutoRecoverOnNetworkBack(
+                userPaused = userPaused,
+                hasTrack = true,
+                isPlaying = c?.isPlaying == true,
+                hasError = st.error != null,
+                playbackState = state,
+            )
+        ) return
+        lastNetworkRecoveryMs = now
+        retriedErrorTrackId = cur.id
+        retriedErrorCount = 0
+        InnerTubeClient.invalidateCachedStream(cur.id)
+        val bestSaved = if (lastGoodTrackId == cur.id) lastGoodPositionMs else 0L
+        val resumePosMs = maxOf(
+            c?.currentPosition?.coerceAtLeast(0L) ?: 0L,
+            _progress.value.positionMs.coerceAtLeast(0L),
+            bestSaved,
+        )
+        _uiState.update { it.copy(isBuffering = true, error = null) }
+        startLoading(cur, startPositionMs = resumePosMs, delayBeforeMs = 350L)
     }
 
     fun syncNotificationButtons() {
@@ -405,6 +467,9 @@ class PlayerController(
         if (st.currentTrack?.id == trackId) {
             flushListenSession()
             if (newQueue.isEmpty()) {
+                userPaused = true
+                NotificationActionBridge.isTransitioningTrack = false
+                NotificationActionBridge.onKeepAliveRequested?.invoke(false)
                 controller?.stop()
                 loadingTrackId = null
                 _uiState.update {
@@ -451,6 +516,7 @@ class PlayerController(
         CrossfadeBridge.onCancelCrossfade?.invoke()
         standbyPreparedTrackId = null
         standbyPreparedIndex = null
+        userPaused = false
         loadingTrackId = track.id
         handledEndForTrackId = null
         plannedNextIndex = null
@@ -496,11 +562,19 @@ class PlayerController(
         if (c == null || c.mediaItemCount == 0 || c.currentMediaItem?.mediaId != cur.id ||
             c.playbackState == Player.STATE_IDLE || _uiState.value.error != null
         ) {
+            userPaused = false
             _uiState.update { it.copy(isBuffering = true, error = null) }
             startLoading(cur, startPositionMs = resumePosMs)
             return
         }
-        if (c.isPlaying) c.pause() else c.play()
+        if (c.isPlaying) {
+            userPaused = true
+            NotificationActionBridge.isTransitioningTrack = false
+            c.pause()
+        } else {
+            userPaused = false
+            c.play()
+        }
     }
 
     fun dislikeTrack(track: Track) {
@@ -512,6 +586,9 @@ class PlayerController(
         if (st.currentTrack?.id == track.id) {
             flushListenSession()
             if (newQueue.isEmpty()) {
+                userPaused = true
+                NotificationActionBridge.isTransitioningTrack = false
+                NotificationActionBridge.onKeepAliveRequested?.invoke(false)
                 controller?.stop()
                 _uiState.update {
                     it.copy(
@@ -661,6 +738,9 @@ class PlayerController(
         _uiState.update { it.copy(sleepTimerEndMs = endAt) }
         sleepJob = scope.launch {
             delay(durationMs)
+            userPaused = true
+            NotificationActionBridge.isTransitioningTrack = false
+            NotificationActionBridge.onKeepAliveRequested?.invoke(false)
             controller?.pause()
             _uiState.update { it.copy(sleepTimerEndMs = null) }
         }
@@ -716,10 +796,13 @@ class PlayerController(
                 } else {
                     // Tự động tìm & phát bài tiếp theo cùng gu (nhạc Việt → nhạc Việt) thay vì đứng im tạm dừng!
                     NotificationActionBridge.isTransitioningTrack = true
+                    NotificationActionBridge.onKeepAliveRequested?.invoke(true)
                     autoplayJob?.cancel()
                     autoplayJob = scope.launch {
                         val recentIds = libraryStore.state.value.recent.take(15).mapTo(HashSet()) { it.id }
-                        val more = InnerTubeClient.findAutoplayNext(cur, recentIds, disliked)
+                        val more = runCatching {
+                            InnerTubeClient.findAutoplayNext(cur, recentIds, disliked)
+                        }.getOrDefault(emptyList())
                         // Nếu người dùng đã chuyển sang Playlist / Tuyển tập trong lúc đang tải gợi ý thì huỷ bỏ ngay
                         if (queueOrigin != QueueOrigin.AUTO_RADIO || _uiState.value.currentTrack?.id != cur.id) {
                             NotificationActionBridge.isTransitioningTrack = false
@@ -734,6 +817,7 @@ class PlayerController(
                             playAtIndex(remaining.first())
                         } else {
                             NotificationActionBridge.isTransitioningTrack = false
+                            NotificationActionBridge.onKeepAliveRequested?.invoke(false)
                         }
                     }
                 }
@@ -774,10 +858,12 @@ class PlayerController(
     private fun startLoading(track: Track, startPositionMs: Long = 0L, delayBeforeMs: Long = 0L) {
         loadJob?.cancel()
         NotificationActionBridge.isTransitioningTrack = true
+        NotificationActionBridge.onKeepAliveRequested?.invoke(true)
         loadJob = scope.launch {
             if (delayBeforeMs > 0L) delay(delayBeforeMs)
             val c = ensureController() ?: run {
                 NotificationActionBridge.isTransitioningTrack = false
+                NotificationActionBridge.onKeepAliveRequested?.invoke(false)
                 _uiState.update { it.copy(isBuffering = false, error = "Không kết nối được trình phát nền") }
                 return@launch
             }
@@ -841,13 +927,36 @@ class PlayerController(
                     loadingTrackId = null
                     endFadeTriggered = false
                 }
+                // Giữ isTransitioningTrack = true cho tới khi ExoPlayer thực sự STATE_READY để Android/OriginOS không hạ foreground lúc đang đệm!
                 // Nâng cấp ảnh nhúng PNG cho thanh thông báo / Atomic Island chạy nền song song
                 refreshNotificationArtwork()
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (e: Exception) {
                 if (loadingTrackId == track.id) loadingTrackId = null
                 if (track.source == TrackSource.YOUTUBE) {
                     InnerTubeClient.invalidateCachedStream(track.id)
+                    PlaybackAudioCache.evict(context, track.id)
                 }
+                // Tự thử lại tối đa 4 lần khi mạng rớt/chập chờn lúc tối màn hình thay vì dừng nhạc im lặng!
+                val nextAttempt = if (retriedErrorTrackId == track.id) retriedErrorCount + 1 else 1
+                val retryDelay = computeRetryBackoffMs(nextAttempt)
+                if (track.source == TrackSource.YOUTUBE && !userPaused && retryDelay != null &&
+                    _uiState.value.currentTrack?.id == track.id
+                ) {
+                    retriedErrorTrackId = track.id
+                    retriedErrorCount = nextAttempt
+                    _uiState.update { it.copy(isBuffering = true, error = null) }
+                    startLoading(track, startPositionMs = startPositionMs, delayBeforeMs = retryDelay)
+                    return@launch
+                }
+                if (shouldAutoSkipAfterExhaustedError(userPaused, _uiState.value.queue.size, consecutiveAutoSkips)) {
+                    consecutiveAutoSkips += 1
+                    next()
+                    return@launch
+                }
+                NotificationActionBridge.isTransitioningTrack = false
+                NotificationActionBridge.onKeepAliveRequested?.invoke(false)
                 persistPlaybackStateNow()
                 _uiState.update {
                     it.copy(
@@ -856,8 +965,6 @@ class PlayerController(
                         error = e.message ?: "Lỗi tải bài hát",
                     )
                 }
-            } finally {
-                NotificationActionBridge.isTransitioningTrack = false
             }
         }
     }
@@ -1378,6 +1485,7 @@ class PlayerController(
                 .getString(KEY_SAVED_STATE, null)
         }.getOrNull() ?: return
         val saved = decodePlaybackStateJson(raw) ?: return
+        userPaused = true
         queueOrigin = saved.queueOrigin
         _uiState.update {
             it.copy(
@@ -1423,6 +1531,9 @@ class PlayerController(
         NotificationActionBridge.onCycleRepeat = null
         NotificationActionBridge.onNext = null
         NotificationActionBridge.onPrev = null
+        NotificationActionBridge.onNetworkAvailable = null
+        NotificationActionBridge.isTransitioningTrack = false
+        NotificationActionBridge.onKeepAliveRequested?.invoke(false)
         tintJob?.cancel()
         lyricsJob?.cancel()
         prefetchJob?.cancel()
@@ -1675,5 +1786,36 @@ class PlayerController(
             val t = ((remainingMs - 450L).toFloat() / (fadeWindowMs - 450L).toFloat()).coerceIn(0f, 1f)
             return (0.04f + 0.96f * t * kotlin.math.sqrt(t)).coerceIn(0.04f, 1f)
         }
+
+        private const val MAX_RECOVERY_ATTEMPTS = 4
+        private const val MAX_CONSECUTIVE_AUTO_SKIPS = 3
+
+        /** Backoff tự phục hồi (ms) khi rớt mạng / lỗi giải mã stream ở nền; trả null khi hết lượt thử. */
+        internal fun computeRetryBackoffMs(attempt: Int): Long? = when (attempt) {
+            1 -> 500L
+            2 -> 1_400L
+            3 -> 2_800L
+            MAX_RECOVERY_ATTEMPTS -> 4_800L
+            else -> null
+        }
+
+        /** Chỉ tự nạp lại bài khi mạng hồi lại nếu người dùng KHÔNG chủ động tạm dừng và trình phát đang kẹt/lỗi. */
+        internal fun shouldAutoRecoverOnNetworkBack(
+            userPaused: Boolean,
+            hasTrack: Boolean,
+            isPlaying: Boolean,
+            hasError: Boolean,
+            playbackState: Int,
+        ): Boolean {
+            if (userPaused || !hasTrack || isPlaying) return false
+            return hasError || playbackState == Player.STATE_IDLE || playbackState == Player.STATE_BUFFERING
+        }
+
+        /** Tự chuyển bài kế tiếp khi một bài hỏng hoàn toàn ở nền (tối đa 3 lần liên tiếp để tránh vòng lặp vô tận khi mất mạng hẳn). */
+        internal fun shouldAutoSkipAfterExhaustedError(
+            userPaused: Boolean,
+            queueSize: Int,
+            consecutiveAutoSkips: Int,
+        ): Boolean = !userPaused && queueSize > 1 && consecutiveAutoSkips < MAX_CONSECUTIVE_AUTO_SKIPS
     }
 }

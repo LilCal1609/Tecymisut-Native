@@ -1,5 +1,6 @@
 package com.tecymisut.player
 
+import androidx.media3.common.Player
 import com.tecymisut.player.data.LibrarySnapshot
 import com.tecymisut.player.data.LibraryStore
 import com.tecymisut.player.data.LyricsClient
@@ -21,6 +22,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -137,5 +139,28 @@ class AppCoreResilienceTest {
         assertTrue("Hàng đợi lưu đĩa phải cắt gọn <= 100 bài", restored.queue.size <= 100)
         assertEquals("q120", restored.queue[restored.currentIndex].id)
         assertEquals(QueueOrigin.PLAYLIST, restored.queueOrigin)
+    }
+
+    @Test
+    fun backgroundRecoveryPolicy_retriesThenSkipsWithoutFightingUserPause() {
+        assertEquals(500L, PlayerController.computeRetryBackoffMs(1))
+        assertEquals(1_400L, PlayerController.computeRetryBackoffMs(2))
+        assertEquals(2_800L, PlayerController.computeRetryBackoffMs(3))
+        assertEquals(4_800L, PlayerController.computeRetryBackoffMs(4))
+        assertNull(PlayerController.computeRetryBackoffMs(5))
+
+        // Không bao giờ tự phát nhạc khi người dùng đã chủ động tạm dừng hoặc nhạc đang chạy bình thường
+        assertFalse(PlayerController.shouldAutoRecoverOnNetworkBack(userPaused = true, hasTrack = true, isPlaying = false, hasError = true, playbackState = Player.STATE_IDLE))
+        assertFalse(PlayerController.shouldAutoRecoverOnNetworkBack(userPaused = false, hasTrack = true, isPlaying = true, hasError = false, playbackState = Player.STATE_READY))
+        // Phải tự hồi phục khi mạng quay lại trong lúc kẹt buffering / idle / lỗi
+        assertTrue(PlayerController.shouldAutoRecoverOnNetworkBack(userPaused = false, hasTrack = true, isPlaying = false, hasError = true, playbackState = Player.STATE_IDLE))
+        assertTrue(PlayerController.shouldAutoRecoverOnNetworkBack(userPaused = false, hasTrack = true, isPlaying = false, hasError = false, playbackState = Player.STATE_BUFFERING))
+
+        // Tự chuyển bài kế tiếp khi một bài hỏng hoàn toàn ở nền, nhưng dừng sau 3 lần liên tiếp để tránh lặp vô tận
+        assertTrue(PlayerController.shouldAutoSkipAfterExhaustedError(userPaused = false, queueSize = 5, consecutiveAutoSkips = 0))
+        assertTrue(PlayerController.shouldAutoSkipAfterExhaustedError(userPaused = false, queueSize = 5, consecutiveAutoSkips = 2))
+        assertFalse(PlayerController.shouldAutoSkipAfterExhaustedError(userPaused = false, queueSize = 5, consecutiveAutoSkips = 3))
+        assertFalse(PlayerController.shouldAutoSkipAfterExhaustedError(userPaused = true, queueSize = 5, consecutiveAutoSkips = 0))
+        assertFalse(PlayerController.shouldAutoSkipAfterExhaustedError(userPaused = false, queueSize = 1, consecutiveAutoSkips = 0))
     }
 }

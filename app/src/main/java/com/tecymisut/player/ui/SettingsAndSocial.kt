@@ -1,8 +1,10 @@
 package com.tecymisut.player.ui
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.OpenableColumns
 import android.provider.Settings
 import androidx.compose.foundation.Canvas
@@ -87,6 +89,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -106,6 +109,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -736,6 +742,67 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(tr("Mở cài đặt thông báo hệ thống →", "Open system notification settings →"), color = OledColors.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        }
+
+                        SettingsInnerDivider()
+
+                        // Chống tắt nhạc khi tối màn hình / thoát app (bỏ tối ưu pin trên OriginOS, HyperOS, ColorOS, OneUI)
+                        val lifecycleOwner = LocalLifecycleOwner.current
+                        fun readBatteryExempt(): Boolean = runCatching {
+                            val pm = settingsCtx.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                            pm?.isIgnoringBatteryOptimizations(settingsCtx.packageName) == true
+                        }.getOrDefault(false)
+                        var isBatteryExempt by remember { mutableStateOf(readBatteryExempt()) }
+                        DisposableEffect(lifecycleOwner) {
+                            val obs = LifecycleEventObserver { _, event ->
+                                if (event == Lifecycle.Event.ON_RESUME) {
+                                    isBatteryExempt = readBatteryExempt()
+                                }
+                            }
+                            lifecycleOwner.lifecycle.addObserver(obs)
+                            onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    val pkgUri = Uri.parse("package:${settingsCtx.packageName}")
+                                    val intents = listOf(
+                                        Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkgUri),
+                                        Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+                                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri),
+                                    )
+                                    for (intent in intents) {
+                                        if (runCatching { settingsCtx.startActivity(intent); true }.getOrDefault(false)) break
+                                    }
+                                }
+                                .padding(horizontal = 14.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    tr("Chống tắt nhạc khi tối màn hình", "Keep playing with screen off"),
+                                    color = OledColors.TextPrimary,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Text(
+                                    if (isBatteryExempt) {
+                                        tr("Đã bỏ tối ưu pin · Nhạc chạy nền ổn định", "Battery unrestricted · Stable background playback")
+                                    } else {
+                                        tr("Bấm để tắt tối ưu pin (OriginOS / HyperOS / Android)", "Tap to disable battery optimization for background play")
+                                    },
+                                    color = if (isBatteryExempt) OledColors.Accent else Color(0xFFF59E0B),
+                                    fontSize = 11.5.sp,
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = if (isBatteryExempt) tr("Ổn định", "Active") else tr("Bật ngay →", "Enable →"),
+                                color = if (isBatteryExempt) OledColors.Accent else Color(0xFFF59E0B),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
                         }
 
                         SettingsInnerDivider()

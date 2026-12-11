@@ -7,11 +7,16 @@ import android.content.Intent
 import android.media.AudioAttributes as AndroidAudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -158,6 +163,8 @@ object NotificationActionBridge {
     @Volatile var liveArtworkTrackId: String? = null
     @Volatile var liveArtworkBytes: ByteArray? = null
     @Volatile var onRefreshNotification: (() -> Unit)? = null
+    @Volatile var onKeepAliveRequested: ((Boolean) -> Unit)? = null
+    @Volatile var onNetworkAvailable: (() -> Unit)? = null
 
     fun setLiveArtwork(trackId: String, bytes: ByteArray?) {
         liveArtworkTrackId = trackId
@@ -203,6 +210,48 @@ class PlaybackService : MediaSessionService() {
     private var resumeOnFocusGain: Boolean = false
     private var duckMultiplier: Float = 1f
 
+    // Giữ CPU & Wi-Fi tỉnh táo xuyên suốt lúc phát nhạc và lúc chuyển bài / giải mã link ở nền (chống Doze ngủ giữa chừng)
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
+    private var connectivityManager: ConnectivityManager? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private val releaseLocksRunnable = Runnable { releaseSessionLocksNow() }
+
+    @Suppress("DEPRECATION")
+    private fun syncSessionLocks(active: Boolean) {
+        mainHandler.removeCallbacks(releaseLocksRunnable)
+        if (active) {
+            runCatching {
+                val wl = wakeLock ?: (getSystemService(Context.POWER_SERVICE) as? PowerManager)
+                    ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Tecymisut::PlaybackWakeLock")
+                    ?.apply { setReferenceCounted(false) }
+                    ?.also { wakeLock = it }
+                // Gia hạn mỗi lần chuyển bài/phát để chống rò rỉ vĩnh viễn nhưng đủ dài cho bài dài + đệm nền
+                wl?.acquire(15L * 60L * 1000L)
+            }
+            runCatching {
+                val wfl = wifiLock ?: (applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager)?.let { wm ->
+                    val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                    } else {
+                        WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                    }
+                    wm.createWifiLock(mode, "Tecymisut::PlaybackWifiLock").apply { setReferenceCounted(false) }
+                }?.also { wifiLock = it }
+                if (wfl != null && !wfl.isHeld) wfl.acquire()
+            }
+        } else {
+            // Đợi 30s rồi mới thả lock để nếu người dùng bấm phát lại ngay hoặc chuyển bài tự động thì không bị Doze cắt ngang
+            mainHandler.postDelayed(releaseLocksRunnable, 30_000L)
+        }
+    }
+
+    private fun releaseSessionLocksNow() {
+        mainHandler.removeCallbacks(releaseLocksRunnable)
+        runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
+        runCatching { if (wifiLock?.isHeld == true) wifiLock?.release() }
+    }
+
     private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { change ->
         when (change) {
             AudioManager.AUDIOFOCUS_GAIN -> {
@@ -229,6 +278,7 @@ class PlaybackService : MediaSessionService() {
                 resumeOnFocusGain = false
                 cancelCrossfadeInternal(keepActiveVolume = false)
                 activeDeck?.pause()
+                syncSessionLocks(false)
             }
         }
     }
@@ -294,8 +344,28 @@ class PlaybackService : MediaSessionService() {
                 if (exo === activeDeck) AudioLabEngine.attachToSession(audioSessionId)
             }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                if (exo === activeDeck && playWhenReady) {
-                    requestAudioFocusIfNeeded()
+                if (exo === activeDeck) {
+                    if (playWhenReady) {
+                        requestAudioFocusIfNeeded()
+                        syncSessionLocks(true)
+                    } else if (!NotificationActionBridge.isTransitioningTrack && !crossfadeActive) {
+                        syncSessionLocks(false)
+                    }
+                }
+            }
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (exo !== activeDeck) return
+                val needAlive = exo.playWhenReady ||
+                    playbackState == Player.STATE_BUFFERING ||
+                    NotificationActionBridge.isTransitioningTrack ||
+                    crossfadeActive
+                if (needAlive) {
+                    if (playbackState == Player.STATE_READY && exo.playWhenReady) {
+                        requestAudioFocusIfNeeded()
+                    }
+                    syncSessionLocks(true)
+                } else if (playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED) {
+                    syncSessionLocks(false)
                 }
             }
         })
@@ -303,6 +373,12 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun wrapSessionPlayer(exo: ExoPlayer): ForwardingPlayer = object : ForwardingPlayer(exo) {
+        override fun play() {
+            requestAudioFocusIfNeeded()
+            syncSessionLocks(true)
+            super.play()
+        }
+
         override fun getMediaMetadata(): MediaMetadata {
             val base = super.getMediaMetadata()
             val curId = currentMediaItem?.mediaId
@@ -488,6 +564,31 @@ class PlaybackService : MediaSessionService() {
                 }
             }
         }
+        NotificationActionBridge.onKeepAliveRequested = { alive ->
+            mainHandler.post {
+                syncSessionLocks(alive)
+                if (alive) {
+                    mediaSession?.let { s -> runCatching { onUpdateNotification(s, true) } }
+                }
+            }
+        }
+        // Tự động báo PlayerController khi mạng hồi lại hoặc đổi Wi-Fi ↔ 4G lúc tối màn hình
+        runCatching {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            connectivityManager = cm
+            if (cm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                val cb = object : ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: Network) {
+                        val caps = cm.getNetworkCapabilities(network)
+                        if (caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true) {
+                            mainHandler.post { NotificationActionBridge.onNetworkAvailable?.invoke() }
+                        }
+                    }
+                }
+                networkCallback = cb
+                cm.registerDefaultNetworkCallback(cb)
+            }
+        }
 
         CrossfadeBridge.onPrepareStandby = { trackId, item, speed ->
             mainHandler.post {
@@ -504,9 +605,10 @@ class PlaybackService : MediaSessionService() {
         }
         CrossfadeBridge.onIsStandbyReady = { trackId ->
             val sd = standbyDeck
+            // Chỉ cho phép hoán đổi crossfade khi deck phụ đã thực sự STATE_READY (tránh nhảy sang bài đang kẹt mạng ở nền)
             standbyTrackId == trackId && sd != null &&
                 sd.currentMediaItem?.mediaId == trackId &&
-                (sd.playbackState == Player.STATE_READY || sd.playbackState == Player.STATE_BUFFERING)
+                sd.playbackState == Player.STATE_READY
         }
         CrossfadeBridge.onIsCrossfading = { crossfadeActive }
         CrossfadeBridge.onCancelCrossfade = {
@@ -523,6 +625,7 @@ class PlaybackService : MediaSessionService() {
                 crossfadeActive = true
                 standbyTrackId = null
                 requestAudioFocusIfNeeded()
+                syncSessionLocks(true)
 
                 // Khởi phát ngay bài mới trên deck B với âm lượng ~0 trong khi deck A vẫn đang hát!
                 incoming.volume = 0.01f
@@ -590,8 +693,15 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
-        // Giữ foreground liên tục lúc chuyển bài ở nền để Android 14–16 không báo ForegroundServiceStartNotAllowedException
-        val keepForeground = startInForegroundRequired || NotificationActionBridge.isTransitioningTrack
+        // Giữ foreground liên tục suốt lúc đang phát, đang đệm, đang crossfade hoặc chuyển bài ở nền
+        // để Android 14–16 / OriginOS / HyperOS không bao giờ hạ ưu tiên tiến trình rồi giết nhạc giữa chừng.
+        val deck = activeDeck
+        val keepForeground = startInForegroundRequired ||
+            NotificationActionBridge.isTransitioningTrack ||
+            crossfadeActive ||
+            deck?.isPlaying == true ||
+            deck?.playWhenReady == true ||
+            deck?.playbackState == Player.STATE_BUFFERING
         try {
             super.onUpdateNotification(session, keepForeground)
         } catch (_: Exception) {
@@ -604,7 +714,8 @@ class PlaybackService : MediaSessionService() {
     override fun onTaskRemoved(rootIntent: Intent?) {
         val player = mediaSession?.player
         val keepAlive = NotificationActionBridge.isTransitioningTrack ||
-            (player != null && (player.playWhenReady || player.isPlaying) && player.mediaItemCount > 0)
+            crossfadeActive ||
+            (player != null && (player.playWhenReady || player.isPlaying || player.playbackState == Player.STATE_BUFFERING) && player.mediaItemCount > 0)
         if (!keepAlive) {
             stopSelf()
         }
@@ -613,11 +724,18 @@ class PlaybackService : MediaSessionService() {
     override fun onDestroy() {
         NotificationActionBridge.onUpdateCustomLayout = null
         NotificationActionBridge.onRefreshNotification = null
+        NotificationActionBridge.onKeepAliveRequested = null
         CrossfadeBridge.onPrepareStandby = null
         CrossfadeBridge.onIsStandbyReady = null
         CrossfadeBridge.onExecuteCrossfade = null
         CrossfadeBridge.onCancelCrossfade = null
         CrossfadeBridge.onIsCrossfading = null
+        runCatching {
+            networkCallback?.let { connectivityManager?.unregisterNetworkCallback(it) }
+        }
+        networkCallback = null
+        connectivityManager = null
+        releaseSessionLocksNow()
         cancelCrossfadeInternal(keepActiveVolume = false)
         abandonAudioFocus()
         AudioLabEngine.release()
