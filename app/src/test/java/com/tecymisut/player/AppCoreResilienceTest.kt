@@ -199,6 +199,12 @@ class AppCoreResilienceTest {
             StreamRouteProbe(StreamSourceMode.HLS_ADAPTIVE, "HLS", 128, null, false),
         )
         assertEquals(StreamSourceMode.OPUS_HQ, InnerTubeClient.pickBestLowPingRoute(probes))
+        // Khi không có luồng nào phản hồi, phải rơi về tuyến an toàn ANDROID_DIRECT (không dùng adaptive 403)
+        assertEquals(StreamSourceMode.ANDROID_DIRECT, InnerTubeClient.pickBestLowPingRoute(emptyList()))
+        assertTrue(InnerTubeClient.isPlayableHttpStatus(200))
+        assertTrue(InnerTubeClient.isPlayableHttpStatus(206))
+        assertFalse(InnerTubeClient.isPlayableHttpStatus(403))
+        assertFalse(InnerTubeClient.isPlayableHttpStatus(404))
 
         val snap = LibrarySnapshot(profile = UserProfile(streamMode = StreamSourceMode.OPUS_HQ))
         val restored = LibraryStore.decodeSnapshot(LibraryStore.encodeSnapshot(snap))

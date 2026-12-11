@@ -1117,15 +1117,15 @@ fn pick_best_probe_mode(probes: &[StreamProbeDto]) -> String {
 
 async fn measure_cdn_ping_ms(client: &reqwest::Client, url: &str, ua: &str) -> Option<u64> {
     let t0 = Instant::now();
+    // Dùng HTTP HEAD (không dùng Range: bytes=0-0 giả) để phát hiện chính xác link bị chặn HTTP 403
     let resp = client
-        .get(url)
+        .head(url)
         .header("User-Agent", ua)
-        .header("Range", "bytes=0-0")
         .send()
         .await
         .ok()?;
     let ms = t0.elapsed().as_millis().max(1) as u64;
-    if resp.status().as_u16() < 400 {
+    if resp.status().is_success() {
         Some(ms)
     } else {
         None
@@ -1134,12 +1134,6 @@ async fn measure_cdn_ping_ms(client: &reqwest::Client, url: &str, ua: &str) -> O
 
 async fn probe_single_route(client: &reqwest::Client, vid: &str, mode: &str) -> StreamProbeDto {
     let (client_name, client_ver, client_id, ua) = match mode {
-        "OPUS_HQ" => (
-            "ANDROID_VR",
-            "1.61.48",
-            "28",
-            "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12L; Quest 3 Build/SQ3A.220605.009.A1) gzip",
-        ),
         "AAC_STUDIO" | "HLS_ADAPTIVE" => (
             "IOS",
             "20.10.4",
@@ -1286,7 +1280,7 @@ async fn yt_probe_streams(video_id: Option<String>) -> Result<Vec<StreamProbeDto
         .as_deref()
         .map(str::trim)
         .filter(|s| s.len() == 11 && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'))
-        .unwrap_or("jfKfPfyJRdk");
+        .unwrap_or("dQw4w9WgXcQ");
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(4))
         .build()

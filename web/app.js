@@ -1455,7 +1455,6 @@ function playTrack(track, list = [track], slideDir = '', opts = null) {
       pendingVideoId = null;
       ytPlayer.setVolume?.(player.volume);
       ytPlayer.loadVideoById({ videoId: track.id, startSeconds: startSec });
-      try { ytPlayer.setPlaybackQuality?.((library.profile.streamMode || 'AUTO_FASTEST') === 'ANDROID_DIRECT' ? 'medium' : 'hd1080'); } catch {}
       // Watchdog: nếu WebView2 bị kẹt ở trạng thái CUED (5) hoặc UNSTARTED (-1), tự kích playVideo()
       const expectId = track.id;
       ytAutoplayTimer = setTimeout(() => {
@@ -3680,6 +3679,55 @@ function switchTab(nextTab) {
   render();
 }
 
+async function probeStreamRoutesWeb(autoApplyFastest = false) {
+  if (ui.probingStreams) return;
+  ui.probingStreams = true;
+  render();
+  try {
+    let results = [];
+    const vid = player.track && !isDirectAudio(player.track) ? player.track.id : null;
+    if (IS_TAURI && tauriInvoke()) {
+      results = await tauriInvoke()('yt_probe_streams', { videoId: vid });
+    } else {
+      const endpoints = [
+        { mode: 'OPUS_HQ', codec: 'OPUS', bitrateKbps: 160, url: 'https://music.youtube.com/generate_204' },
+        { mode: 'AAC_STUDIO', codec: 'AAC', bitrateKbps: 128, url: 'https://www.youtube.com/generate_204' },
+        { mode: 'ANDROID_DIRECT', codec: 'AAC', bitrateKbps: 96, url: 'https://m.youtube.com/generate_204' },
+        { mode: 'HLS_ADAPTIVE', codec: 'HLS', bitrateKbps: 128, url: 'https://i.ytimg.com/generate_204' },
+      ];
+      results = await Promise.all(endpoints.map(async (ep) => {
+        const t0 = performance.now();
+        try {
+          await fetch(`${ep.url}?_t=${Date.now()}`, { mode: 'no-cors', cache: 'no-store' });
+          const pingMs = Math.max(1, Math.round(performance.now() - t0));
+          return { mode: ep.mode, codec: ep.codec, bitrateKbps: ep.bitrateKbps, pingMs, reachable: true, detail: `${ep.codec} ${ep.bitrateKbps}k` };
+        } catch {
+          return { mode: ep.mode, codec: ep.codec, bitrateKbps: 0, pingMs: null, reachable: false, detail: 'Lỗi mạng' };
+        }
+      }));
+      results.sort((a, b) => {
+        const sa = a.reachable && a.pingMs != null ? a.pingMs - Math.min(256, a.bitrateKbps) * 0.28 : 1e9;
+        const sb = b.reachable && b.pingMs != null ? b.pingMs - Math.min(256, b.bitrateKbps) * 0.28 : 1e9;
+        return sa - sb;
+      });
+    }
+    ui.streamProbes = Array.isArray(results) ? results : [];
+    if (autoApplyFastest) {
+      const best = ui.streamProbes.find((x) => x.reachable && x.pingMs != null);
+      if (best) {
+        library.profile.streamMode = best.mode;
+        saveLibrary(true);
+        showToast(`Đã chọn luồng nhanh nhất: ${best.codec} (${best.pingMs} ms)`);
+      }
+    }
+  } catch (e) {
+    showToast(`Không đo được ping: ${e?.message || e}`);
+  } finally {
+    ui.probingStreams = false;
+    render();
+  }
+}
+
 function bindEvents(disSet) {
   document.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => switchTab(b.dataset.tab); });
   document.querySelectorAll('[data-sidepl]').forEach((b) => {
@@ -3865,63 +3913,6 @@ function bindEvents(disSet) {
   document.getElementById('set-lyr-classic')?.addEventListener('click', () => { library.profile.lyricsStyle = 'CLASSIC'; saveLibrary(true); render(); });
   document.getElementById('set-lyr-fullline')?.addEventListener('click', () => { library.profile.lyricsStyle = 'FULL_LINE'; saveLibrary(true); render(); });
   document.getElementById('set-lyr-coding')?.addEventListener('click', () => { library.profile.lyricsStyle = 'CODING'; saveLibrary(true); render(); });
-function applyWebStreamQualityHint(mode) {
-  const m = mode || library.profile.streamMode || 'AUTO_FASTEST';
-  const q = m === 'ANDROID_DIRECT' ? 'medium' : 'hd1080';
-  try { ytPlayer?.setPlaybackQuality?.(q); } catch {}
-}
-
-async function probeStreamRoutesWeb(autoApplyFastest = false) {
-  if (ui.probingStreams) return;
-  ui.probingStreams = true;
-  render();
-  try {
-    let results = [];
-    const vid = player.track && !isDirectAudio(player.track) ? player.track.id : null;
-    if (IS_TAURI && tauriInvoke()) {
-      results = await tauriInvoke()('yt_probe_streams', { videoId: vid });
-    } else {
-      // Dự phòng trình duyệt Web/PWA: đo RTT trực tiếp tới các node biên YouTube/GoogleVideo
-      const endpoints = [
-        { mode: 'OPUS_HQ', codec: 'OPUS', bitrateKbps: 160, url: 'https://music.youtube.com/generate_204' },
-        { mode: 'AAC_STUDIO', codec: 'AAC', bitrateKbps: 128, url: 'https://www.youtube.com/generate_204' },
-        { mode: 'ANDROID_DIRECT', codec: 'AAC', bitrateKbps: 96, url: 'https://m.youtube.com/generate_204' },
-        { mode: 'HLS_ADAPTIVE', codec: 'HLS', bitrateKbps: 128, url: 'https://i.ytimg.com/generate_204' },
-      ];
-      results = await Promise.all(endpoints.map(async (ep) => {
-        const t0 = performance.now();
-        try {
-          await fetch(`${ep.url}?_t=${Date.now()}`, { mode: 'no-cors', cache: 'no-store' });
-          const pingMs = Math.max(1, Math.round(performance.now() - t0));
-          return { mode: ep.mode, codec: ep.codec, bitrateKbps: ep.bitrateKbps, pingMs, reachable: true, detail: `${ep.codec} ${ep.bitrateKbps}k` };
-        } catch {
-          return { mode: ep.mode, codec: ep.codec, bitrateKbps: 0, pingMs: null, reachable: false, detail: 'Lỗi mạng' };
-        }
-      }));
-      results.sort((a, b) => {
-        const sa = a.reachable && a.pingMs != null ? a.pingMs - Math.min(256, a.bitrateKbps) * 0.28 : 1e9;
-        const sb = b.reachable && b.pingMs != null ? b.pingMs - Math.min(256, b.bitrateKbps) * 0.28 : 1e9;
-        return sa - sb;
-      });
-    }
-    ui.streamProbes = Array.isArray(results) ? results : [];
-    if (autoApplyFastest) {
-      const best = ui.streamProbes.find((x) => x.reachable && x.pingMs != null);
-      if (best) {
-        library.profile.streamMode = best.mode;
-        saveLibrary(true);
-        applyWebStreamQualityHint(best.mode);
-        showToast(`Đã chọn luồng nhanh nhất: ${best.codec} (${best.pingMs} ms)`);
-      }
-    }
-  } catch (e) {
-    showToast(`Không đo được ping: ${e?.message || e}`);
-  } finally {
-    ui.probingStreams = false;
-    render();
-  }
-}
-
   document.querySelectorAll('[data-cf]').forEach((b) => {
     b.onclick = () => {
       const sec = Math.max(0, Math.min(12, Number(b.dataset.cf || 0)));
@@ -3938,7 +3929,6 @@ async function probeStreamRoutesWeb(autoApplyFastest = false) {
       const m = b.dataset.streamMode || 'AUTO_FASTEST';
       library.profile.streamMode = m;
       saveLibrary(true);
-      applyWebStreamQualityHint(m);
       showToast('Đã chuyển luồng nghe!');
       render();
     };

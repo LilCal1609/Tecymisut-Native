@@ -270,7 +270,8 @@ class PlayerController(
                     retriedErrorTrackId = cur.id
                     retriedErrorCount = nextAttempt
                     _uiState.update { it.copy(isBuffering = true, error = null) }
-                    startLoading(cur, startPositionMs = resumePosMs, delayBeforeMs = retryDelay)
+                    // Khi ExoPlayer gặp lỗi nguồn (vd HTTP 403), bỏ qua tuyến nhanh và ép giải mã chuẩn qua NewPipe!
+                    startLoading(cur, startPositionMs = resumePosMs, delayBeforeMs = retryDelay, forceExtractor = true)
                     return
                 }
             }
@@ -327,10 +328,6 @@ class PlayerController(
         NotificationActionBridge.systemDynamicIslandEnabled = libraryStore.state.value.profile.dynamicIslandEnabled
         InnerTubeClient.preferredStreamMode = libraryStore.state.value.profile.streamMode
         restoreSavedPlaybackState()
-        // Đo ngầm ping CDN 1 lần khi mở app để chế độ Tự động chọn đúng luồng xịn ping thấp nhất
-        if (libraryStore.state.value.profile.streamMode == StreamSourceMode.AUTO_FASTEST) {
-            probeStreamRoutes()
-        }
         scope.launch {
             val c = ensureController()
             if (c != null) {
@@ -913,7 +910,12 @@ class PlayerController(
         }
     }
 
-    private fun startLoading(track: Track, startPositionMs: Long = 0L, delayBeforeMs: Long = 0L) {
+    private fun startLoading(
+        track: Track,
+        startPositionMs: Long = 0L,
+        delayBeforeMs: Long = 0L,
+        forceExtractor: Boolean = false,
+    ) {
         loadJob?.cancel()
         NotificationActionBridge.isTransitioningTrack = true
         NotificationActionBridge.onKeepAliveRequested?.invoke(true)
@@ -935,7 +937,7 @@ class PlayerController(
                         Uri.parse(track.localUri ?: error("Thiếu liên kết phát nhạc cộng đồng"))
                     }
                     TrackSource.YOUTUBE -> {
-                        val stream = InnerTubeClient.resolveStream(track.id)
+                        val stream = InnerTubeClient.resolveStream(track.id, forceExtractor = forceExtractor)
                         isHls = stream.isHls
                         val codecTag = when {
                             stream.isHls -> "HLS"

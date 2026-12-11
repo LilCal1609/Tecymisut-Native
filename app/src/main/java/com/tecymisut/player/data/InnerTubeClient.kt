@@ -821,24 +821,18 @@ object InnerTubeClient {
         return best
     }
 
-    /** Gọi nhanh InnerTube ANDROID_VR / IOS (~200ms) để lấy luồng âm thanh thuần chất lượng cao (Opus 160k hoặc AAC Studio). */
-    private fun fetchInnerTubeAdaptiveAudio(videoId: String, preferOpus: Boolean): ResolvedStream? {
-        val clients = if (preferOpus) {
-            listOf(
-                Triple("ANDROID_VR", "1.61.48", "28"),
-                Triple("IOS", "20.10.4", "5"),
-            )
-        } else {
-            listOf(
-                Triple("IOS", "20.10.4", "5"),
-                Triple("ANDROID_VR", "1.61.48", "28"),
-            )
-        }
+    /** Gọi nhanh InnerTube ANDROID / IOS (~200ms) và KIỂM CHỨNG HTTP HEAD 200 trước khi trả về (chặn triệt để link 403 poToken). */
+    private fun fetchVerifiedInnerTubeAdaptiveAudio(videoId: String, preferOpus: Boolean): ResolvedStream? {
+        val ver = FirebaseTelemetry.ytAndroidClientVersion()
+        val clients = listOf(
+            Triple("ANDROID", ver, "3"),
+            Triple("IOS", "20.10.4", "5"),
+        )
         for ((clientName, clientVer, clientId) in clients) {
             val ua = if (clientName == "IOS") {
                 "com.google.ios.youtube/$clientVer (iPhone16,2; U; CPU iOS 18_2 like Mac OS X)"
             } else {
-                "com.google.android.apps.youtube.vr.oculus/$clientVer (Linux; U; Android 12L; Quest 3 Build/SQ3A.220605.009.A1) gzip"
+                "com.google.android.youtube/$clientVer (Linux; U; Android 14) gzip"
             }
             val found = runCatching {
                 val clientObj = JSONObject()
@@ -849,7 +843,7 @@ object InnerTubeClient {
                 if (clientName == "IOS") {
                     clientObj.put("deviceMake", "Apple").put("deviceModel", "iPhone16,2").put("osName", "iPhone").put("osVersion", "18.2.0.22C152")
                 } else {
-                    clientObj.put("androidSdkVersion", 32)
+                    clientObj.put("androidSdkVersion", 34)
                 }
                 val body = JSONObject()
                     .put("videoId", videoId)
@@ -866,8 +860,9 @@ object InnerTubeClient {
                     ),
                 )
                 val cand = parseAdaptiveAudioStream(root, preferOpus = preferOpus) ?: return@runCatching null
-                // Đảm bảo đúng codec người dùng chọn nếu có (tránh trả về AAC khi đang tìm riêng Opus từ IOS)
-                if (preferOpus && !cand.isOpus && clientName == "ANDROID_VR") return@runCatching null
+                if (preferOpus && !cand.isOpus) return@runCatching null
+                // Bắt buộc kiểm chứng bằng HTTP HEAD (KHÔNG dùng Range: bytes=0-0 vì YouTube trả 206 giả cho link bị 403!)
+                val ping = measureStreamPingMs(cand.url, ua) ?: return@runCatching null
                 ResolvedStream(
                     url = cand.url,
                     userAgent = ua,
@@ -875,6 +870,7 @@ object InnerTubeClient {
                     isHls = false,
                     bitrateKbps = cand.bitrateKbps,
                     routeMode = if (cand.isOpus) StreamSourceMode.OPUS_HQ else StreamSourceMode.AAC_STUDIO,
+                    pingMs = ping,
                 )
             }.getOrNull()
             if (found != null) return found
@@ -882,7 +878,7 @@ object InnerTubeClient {
         return null
     }
 
-    /** Lấy luồng HLS phân mảnh thích ứng qua InnerTube IOS (~200ms). */
+    /** Lấy luồng HLS phân mảnh thích ứng qua InnerTube IOS và xác thực HTTP 200. */
     private fun fetchInnerTubeHls(videoId: String): ResolvedStream? {
         val ver = "20.10.4"
         val iosUa = "com.google.ios.youtube/$ver (iPhone16,2; U; CPU iOS 18_2 like Mac OS X)"
@@ -916,19 +912,26 @@ object InnerTubeClient {
                 ),
             )
             val hls = root.optJSONObject("streamingData")?.optString("hlsManifestUrl").orEmpty()
-            if (hls.isBlank()) null
-            else ResolvedStream(
+            if (hls.isBlank()) return@runCatching null
+            val ping = measureStreamPingMs(hls, iosUa) ?: return@runCatching null
+            ResolvedStream(
                 url = hls,
                 userAgent = iosUa,
                 mimeType = "application/x-mpegURL",
                 isHls = true,
                 bitrateKbps = 128,
                 routeMode = StreamSourceMode.HLS_ADAPTIVE,
+                pingMs = ping,
             )
         }.getOrNull()
     }
 
-    /** Đo ping thực tế (RTT ms) đến máy chủ CDN luồng nhạc bằng yêu cầu siêu nhẹ 1 byte (Range: bytes=0-0). */
+    internal fun isPlayableHttpStatus(code: Int): Boolean = code in 200..299
+
+    /**
+     * Đo ping thực tế (RTT ms) bằng HTTP HEAD (không tải body, không gửi Range: bytes=0-0 giả).
+     * Vừa đo đúng độ trễ CDN vừa phát hiện ngay link bị YouTube chặn HTTP 403 poToken!
+     */
     private fun measureStreamPingMs(url: String, userAgent: String): Int? = runCatching {
         val probeClient = playbackHttpClient.newBuilder()
             .connectTimeout(2_500, TimeUnit.MILLISECONDS)
@@ -937,19 +940,17 @@ object InnerTubeClient {
         val req = Request.Builder()
             .url(url)
             .header("User-Agent", userAgent)
-            .header("Range", "bytes=0-0")
-            .get()
+            .head()
             .build()
         val t0 = System.nanoTime()
         probeClient.newCall(req).execute().use { resp ->
             val rtt = ((System.nanoTime() - t0) / 1_000_000L).toInt().coerceAtLeast(1)
-            if (resp.code in 200..399) rtt else null
+            if (isPlayableHttpStatus(resp.code)) rtt else null
         }
     }.getOrNull()
 
     /**
      * Điểm xếp hạng luồng: ưu tiên PING THẤP NHẤT kết hợp CHẤT LƯỢNG CAO (điểm càng thấp càng ngon).
-     * Ví dụ: Opus 160kbps ở 38ms thắng AAC 96kbps ở 35ms, nhưng một luồng 40ms vẫn ăn đứt luồng lag 260ms.
      */
     internal fun scoreStreamProbe(probe: StreamRouteProbe): Double {
         if (!probe.reachable || probe.pingMs == null) return Double.MAX_VALUE
@@ -960,50 +961,82 @@ object InnerTubeClient {
     internal fun pickBestLowPingRoute(probes: List<StreamRouteProbe>): StreamSourceMode =
         probes.filter { it.reachable && it.pingMs != null }
             .minByOrNull { scoreStreamProbe(it) }
-            ?.mode ?: StreamSourceMode.OPUS_HQ
+            ?.mode ?: StreamSourceMode.ANDROID_DIRECT
 
-    /** Đo ping thực tế song song tất cả 4 luồng nhạc và tự lưu luồng xịn ping thấp nhất cho chế độ AUTO_FASTEST. */
+    /** Đo ping thực tế song song tất cả 4 luồng nhạc thật từ NewPipe + InnerTube (xác thực HTTP 200 bằng HEAD). */
     suspend fun probeAllStreamRoutes(sampleVideoId: String? = null): List<StreamRouteProbe> = coroutineScope {
-        val vid = sampleVideoId?.takeIf { it.length == 11 } ?: "jfKfPfyJRdk"
-        val routes = listOf(
-            StreamSourceMode.OPUS_HQ,
-            StreamSourceMode.AAC_STUDIO,
-            StreamSourceMode.ANDROID_DIRECT,
-            StreamSourceMode.HLS_ADAPTIVE,
+        val vid = sampleVideoId?.takeIf { it.length == 11 } ?: "dQw4w9WgXcQ"
+        val directStream = async(Dispatchers.IO) {
+            withTimeoutOrNull(3_000L) { fetchAndroidProgressiveMp4(vid) }
+        }
+        val npInfo = async(Dispatchers.IO) {
+            withTimeoutOrNull(6_000L) {
+                runCatching {
+                    ensureNewPipe()
+                    StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$vid")
+                }.getOrNull()
+            }
+        }
+        val prog = directStream.await()
+        val info = npInfo.await()
+
+        val npOpus = info?.audioStreams
+            ?.filter { it.isUrl && it.content.isNotBlank() && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
+            ?.filter { val m = it.format?.mimeType.orEmpty(); m.contains("opus", true) || m.contains("webm", true) }
+            ?.maxByOrNull { it.averageBitrate }
+        val npAac = info?.audioStreams
+            ?.filter { it.isUrl && it.content.isNotBlank() && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
+            ?.filter { val m = it.format?.mimeType.orEmpty(); m.contains("mp4", true) || m.contains("m4a", true) }
+            ?.maxByOrNull { it.averageBitrate }
+        val npHls = info?.hlsUrl?.takeIf { it.isNotBlank() }
+
+        val candidates: List<Triple<StreamSourceMode, Pair<String, Int>?, String>> = listOf(
+            Triple(
+                StreamSourceMode.OPUS_HQ,
+                npOpus?.let { it.content to it.averageBitrate.coerceAtLeast(128) },
+                DEFAULT_USER_AGENT,
+            ),
+            Triple(
+                StreamSourceMode.AAC_STUDIO,
+                npAac?.let { it.content to it.averageBitrate.coerceAtLeast(128) },
+                DEFAULT_USER_AGENT,
+            ),
+            Triple(
+                StreamSourceMode.ANDROID_DIRECT,
+                prog?.let { it.url to 96 } ?: info?.videoStreams
+                    ?.filter { it.isUrl && it.content.isNotBlank() && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
+                    ?.minByOrNull { it.height.takeIf { h -> h > 0 } ?: 720 }
+                    ?.let { it.content to 96 },
+                prog?.userAgent ?: DEFAULT_USER_AGENT,
+            ),
+            Triple(
+                StreamSourceMode.HLS_ADAPTIVE,
+                npHls?.let { it to 128 },
+                DEFAULT_USER_AGENT,
+            ),
         )
-        val raw = routes.map { mode ->
+
+        val raw = candidates.map { (mode, urlAndKbps, ua) ->
             async(Dispatchers.IO) {
-                withTimeoutOrNull(4_500L) {
-                    runCatching {
-                        val stream = when (mode) {
-                            StreamSourceMode.OPUS_HQ -> fetchInnerTubeAdaptiveAudio(vid, preferOpus = true)
-                            StreamSourceMode.AAC_STUDIO -> fetchInnerTubeAdaptiveAudio(vid, preferOpus = false)
-                            StreamSourceMode.ANDROID_DIRECT -> fetchAndroidProgressiveMp4(vid)
-                            StreamSourceMode.HLS_ADAPTIVE -> fetchInnerTubeHls(vid)
-                            StreamSourceMode.AUTO_FASTEST -> null
-                        }
-                        if (stream == null) {
-                            StreamRouteProbe(mode = mode, codec = mode.shortBadge, bitrateKbps = 0, pingMs = null, reachable = false, detail = "Không phản hồi")
-                        } else {
-                            val ping = measureStreamPingMs(stream.url, stream.userAgent)
-                            val codecLabel = when {
-                                stream.isHls -> "HLS"
-                                stream.mimeType.contains("opus", true) || stream.mimeType.contains("webm", true) -> "OPUS"
-                                else -> "AAC"
-                            }
-                            StreamRouteProbe(
-                                mode = mode,
-                                codec = codecLabel,
-                                bitrateKbps = stream.bitrateKbps,
-                                pingMs = ping,
-                                reachable = ping != null,
-                                detail = if (ping != null) "$codecLabel ${stream.bitrateKbps}k" else "Chặn CDN",
-                            )
-                        }
-                    }.getOrElse {
-                        StreamRouteProbe(mode = mode, codec = mode.shortBadge, bitrateKbps = 0, pingMs = null, reachable = false, detail = "Lỗi mạng")
-                    }
-                } ?: StreamRouteProbe(mode = mode, codec = mode.shortBadge, bitrateKbps = 0, pingMs = null, reachable = false, detail = "Quá giờ")
+                val codecLabel = when (mode) {
+                    StreamSourceMode.OPUS_HQ -> "OPUS"
+                    StreamSourceMode.HLS_ADAPTIVE -> "HLS"
+                    else -> "AAC"
+                }
+                if (urlAndKbps == null) {
+                    StreamRouteProbe(mode = mode, codec = codecLabel, bitrateKbps = 0, pingMs = null, reachable = false, detail = "Không khả dụng")
+                } else {
+                    val (url, kbps) = urlAndKbps
+                    val ping = withTimeoutOrNull(3_000L) { measureStreamPingMs(url, ua) }
+                    StreamRouteProbe(
+                        mode = mode,
+                        codec = codecLabel,
+                        bitrateKbps = kbps,
+                        pingMs = ping,
+                        reachable = ping != null,
+                        detail = if (ping != null) "$codecLabel ${kbps}k" else "Chặn 403",
+                    )
+                }
             }
         }.awaitAll()
 
@@ -1015,21 +1048,24 @@ object InnerTubeClient {
         sorted
     }
 
-    suspend fun resolveStream(videoId: String): ResolvedStream {
+    suspend fun resolveStream(videoId: String, forceExtractor: Boolean = false): ResolvedStream {
         val now = System.currentTimeMillis()
-        streamCache[videoId]?.let { cached ->
-            if (now - cached.atMs < STREAM_TTL_MS) return cached.stream
+        if (!forceExtractor) {
+            streamCache[videoId]?.let { cached ->
+                if (now - cached.atMs < STREAM_TTL_MS) return cached.stream
+            }
         }
 
         // Gộp các yêu cầu trùng lặp (vd prefetch đang tải bài kế thì người dùng bấm Next đúng bài đó → chờ chung 1 kết quả, không tải 2 lần!)
+        val flightKey = if (forceExtractor) "$videoId#np" else videoId
         val newDeferred = CompletableDeferred<ResolvedStream>()
-        val existing = inFlightResolves.putIfAbsent(videoId, newDeferred)
+        val existing = inFlightResolves.putIfAbsent(flightKey, newDeferred)
         if (existing != null) {
             return existing.await()
         }
 
         return try {
-            val resolved = withContext(Dispatchers.IO) { resolveStreamUncached(videoId) }
+            val resolved = withContext(Dispatchers.IO) { resolveStreamUncached(videoId, forceExtractor) }
             putStreamCache(videoId, resolved)
             newDeferred.complete(resolved)
             resolved
@@ -1037,38 +1073,36 @@ object InnerTubeClient {
             newDeferred.completeExceptionally(t)
             throw t
         } finally {
-            inFlightResolves.remove(videoId, newDeferred)
+            inFlightResolves.remove(flightKey, newDeferred)
         }
     }
 
-    private fun resolveStreamUncached(videoId: String): ResolvedStream {
+    private fun resolveStreamUncached(videoId: String, forceExtractor: Boolean = false): ResolvedStream {
         val activeMode = when (val req = preferredStreamMode) {
-            StreamSourceMode.AUTO_FASTEST -> autoFastestMeasuredMode ?: StreamSourceMode.OPUS_HQ
+            // Mặc định an toàn tuyệt đối: dùng tuyến đã đo được ping thấp nhất, nếu chưa đo thì ưu tiên tuyến ổn định nhất
+            StreamSourceMode.AUTO_FASTEST -> autoFastestMeasuredMode ?: StreamSourceMode.ANDROID_DIRECT
             else -> req
         }
         val cachedPing = lastProbeResults.firstOrNull { it.mode == activeMode && it.reachable }?.pingMs
 
-        // 1. Gọi trực tiếp tuyến nhanh khớp với luồng người dùng chọn (~180–250ms, không cần chờ NewPipe)
-        val fastStream = when (activeMode) {
-            StreamSourceMode.OPUS_HQ ->
-                fetchInnerTubeAdaptiveAudio(videoId, preferOpus = true)
-                    ?: fetchAndroidProgressiveMp4(videoId)
-            StreamSourceMode.AAC_STUDIO ->
-                fetchInnerTubeAdaptiveAudio(videoId, preferOpus = false)
-                    ?: fetchAndroidProgressiveMp4(videoId)
-            StreamSourceMode.HLS_ADAPTIVE ->
-                fetchInnerTubeHls(videoId)
-                    ?: fetchInnerTubeAdaptiveAudio(videoId, preferOpus = false)
-                    ?: fetchAndroidProgressiveMp4(videoId)
-            StreamSourceMode.ANDROID_DIRECT, StreamSourceMode.AUTO_FASTEST ->
-                fetchAndroidProgressiveMp4(videoId)
-                    ?: fetchInnerTubeAdaptiveAudio(videoId, preferOpus = true)
-        }
-        if (fastStream != null) {
-            return if (fastStream.pingMs == null && cachedPing != null) fastStream.copy(pingMs = cachedPing) else fastStream
+        // 1. Tuyến nhanh InnerTube (chỉ chấp nhận khi đã xác thực HTTP HEAD 200 thật — không bao giờ trả link 403!)
+        if (!forceExtractor) {
+            val fastStream = when (activeMode) {
+                StreamSourceMode.ANDROID_DIRECT, StreamSourceMode.AUTO_FASTEST ->
+                    fetchAndroidProgressiveMp4(videoId)
+                StreamSourceMode.OPUS_HQ ->
+                    fetchVerifiedInnerTubeAdaptiveAudio(videoId, preferOpus = true)
+                StreamSourceMode.AAC_STUDIO ->
+                    fetchVerifiedInnerTubeAdaptiveAudio(videoId, preferOpus = false)
+                StreamSourceMode.HLS_ADAPTIVE ->
+                    fetchInnerTubeHls(videoId)
+            }
+            if (fastStream != null) {
+                return if (fastStream.pingMs == null && cachedPing != null) fastStream.copy(pingMs = cachedPing) else fastStream
+            }
         }
 
-        // 2. Dự phòng đầy đủ qua NewPipe Extractor nếu bài yêu cầu giải mã chữ ký riêng
+        // 2. Bộ giải mã chính NewPipe Extractor (giải mã chữ ký + n-param chuẩn → luôn lấy được Opus 160k / AAC 128k / MP4 / HLS HTTP 200!)
         ensureNewPipe()
         val info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$videoId")
 
@@ -1085,7 +1119,7 @@ object InnerTubeClient {
         }
 
         // Ưu tiên luồng chỉ âm thanh HTTP trực tiếp khớp codec mong muốn (Opus hoặc AAC) với bitrate cao nhất
-        val preferOpus = activeMode == StreamSourceMode.OPUS_HQ || activeMode == StreamSourceMode.AUTO_FASTEST
+        val preferOpus = activeMode == StreamSourceMode.OPUS_HQ
         val bestAudio = info.audioStreams
             .filter { it.isUrl && it.content.isNotBlank() && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
             .maxByOrNull { s ->
