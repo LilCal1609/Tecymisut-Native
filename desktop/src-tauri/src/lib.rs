@@ -2,7 +2,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::sync::{Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;
@@ -1080,6 +1080,232 @@ async fn fetch_extra_lyrics_sources(video_id: String, title: String, artist: Str
     Ok(ExtraLyricsSourcesDto { netease, yt_music_text })
 }
 
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct StreamProbeDto {
+    mode: String,
+    codec: String,
+    bitrate_kbps: u32,
+    ping_ms: Option<u64>,
+    reachable: bool,
+    detail: String,
+}
+
+fn score_stream_probe(ping_ms: Option<u64>, bitrate_kbps: u32, reachable: bool) -> f64 {
+    if !reachable {
+        return f64::INFINITY;
+    }
+    let Some(ms) = ping_ms else {
+        return f64::INFINITY;
+    };
+    (ms as f64) - (bitrate_kbps.min(256) as f64) * 0.28
+}
+
+#[cfg(test)]
+fn pick_best_probe_mode(probes: &[StreamProbeDto]) -> String {
+    probes
+        .iter()
+        .filter(|p| p.reachable && p.ping_ms.is_some())
+        .min_by(|a, b| {
+            let sa = score_stream_probe(a.ping_ms, a.bitrate_kbps, a.reachable);
+            let sb = score_stream_probe(b.ping_ms, b.bitrate_kbps, b.reachable);
+            sa.total_cmp(&sb)
+        })
+        .map(|p| p.mode.clone())
+        .unwrap_or_else(|| "OPUS_HQ".to_string())
+}
+
+async fn measure_cdn_ping_ms(client: &reqwest::Client, url: &str, ua: &str) -> Option<u64> {
+    let t0 = Instant::now();
+    let resp = client
+        .get(url)
+        .header("User-Agent", ua)
+        .header("Range", "bytes=0-0")
+        .send()
+        .await
+        .ok()?;
+    let ms = t0.elapsed().as_millis().max(1) as u64;
+    if resp.status().as_u16() < 400 {
+        Some(ms)
+    } else {
+        None
+    }
+}
+
+async fn probe_single_route(client: &reqwest::Client, vid: &str, mode: &str) -> StreamProbeDto {
+    let (client_name, client_ver, client_id, ua) = match mode {
+        "OPUS_HQ" => (
+            "ANDROID_VR",
+            "1.61.48",
+            "28",
+            "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12L; Quest 3 Build/SQ3A.220605.009.A1) gzip",
+        ),
+        "AAC_STUDIO" | "HLS_ADAPTIVE" => (
+            "IOS",
+            "20.10.4",
+            "5",
+            "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_2 like Mac OS X)",
+        ),
+        _ => (
+            "ANDROID",
+            "20.10.38",
+            "3",
+            "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip",
+        ),
+    };
+    let body = json!({
+        "videoId": vid,
+        "context": {
+            "client": {
+                "clientName": client_name,
+                "clientVersion": client_ver,
+                "hl": "vi",
+                "gl": "VN"
+            }
+        },
+        "contentCheckOk": true,
+        "racyCheckOk": true
+    });
+    let resp = client
+        .post("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
+        .header("User-Agent", ua)
+        .header("X-YouTube-Client-Name", client_id)
+        .header("X-YouTube-Client-Version", client_ver)
+        .json(&body)
+        .send()
+        .await;
+    let Ok(r) = resp else {
+        return StreamProbeDto {
+            mode: mode.to_string(),
+            codec: mode.to_string(),
+            bitrate_kbps: 0,
+            ping_ms: None,
+            reachable: false,
+            detail: "Không phản hồi".to_string(),
+        };
+    };
+    let Ok(root) = r.json::<Value>().await else {
+        return StreamProbeDto {
+            mode: mode.to_string(),
+            codec: mode.to_string(),
+            bitrate_kbps: 0,
+            ping_ms: None,
+            reachable: false,
+            detail: "Lỗi dữ liệu".to_string(),
+        };
+    };
+
+    let picked: Option<(String, String, u32)> = if mode == "HLS_ADAPTIVE" {
+        root.pointer("/streamingData/hlsManifestUrl")
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.is_empty())
+            .map(|u| (u.to_string(), "HLS".to_string(), 128))
+    } else if mode == "ANDROID_DIRECT" {
+        root.pointer("/streamingData/formats")
+            .and_then(|v| v.as_array())
+            .and_then(|arr| {
+                arr.iter()
+                    .filter_map(|f| {
+                        let u = f.get("url")?.as_str()?;
+                        let m = f.get("mimeType")?.as_str()?;
+                        if u.is_empty() || !m.contains("mp4") {
+                            return None;
+                        }
+                        let itag = f.get("itag").and_then(|v| v.as_i64()).unwrap_or(0);
+                        Some((if itag == 18 { 0 } else { 1 }, u.to_string()))
+                    })
+                    .min_by_key(|x| x.0)
+                    .map(|(_, u)| (u, "AAC".to_string(), 96))
+            })
+    } else {
+        let prefer_opus = mode == "OPUS_HQ";
+        root.pointer("/streamingData/adaptiveFormats")
+            .and_then(|v| v.as_array())
+            .and_then(|arr| {
+                arr.iter()
+                    .filter_map(|f| {
+                        let u = f.get("url")?.as_str()?;
+                        let m = f.get("mimeType")?.as_str()?;
+                        if u.is_empty() || !m.to_ascii_lowercase().starts_with("audio/") {
+                            return None;
+                        }
+                        let ml = m.to_ascii_lowercase();
+                        let is_opus = ml.contains("opus") || ml.contains("webm");
+                        let is_aac = ml.contains("mp4") || ml.contains("mp4a");
+                        let kbps = (f
+                            .get("averageBitrate")
+                            .and_then(|v| v.as_u64())
+                            .or_else(|| f.get("bitrate").and_then(|v| v.as_u64()))
+                            .unwrap_or(128_000)
+                            / 1000) as u32;
+                        let bonus = if (prefer_opus && is_opus) || (!prefer_opus && is_aac) {
+                            100_000
+                        } else {
+                            0
+                        };
+                        Some((
+                            bonus + kbps,
+                            u.to_string(),
+                            if is_opus { "OPUS" } else { "AAC" }.to_string(),
+                            kbps.max(64),
+                        ))
+                    })
+                    .max_by_key(|x| x.0)
+                    .map(|(_, u, c, k)| (u, c, k))
+            })
+    };
+
+    let Some((url, codec, kbps)) = picked else {
+        return StreamProbeDto {
+            mode: mode.to_string(),
+            codec: mode.to_string(),
+            bitrate_kbps: 0,
+            ping_ms: None,
+            reachable: false,
+            detail: "Không có luồng".to_string(),
+        };
+    };
+    let ping = measure_cdn_ping_ms(client, &url, ua).await;
+    StreamProbeDto {
+        mode: mode.to_string(),
+        codec: codec.clone(),
+        bitrate_kbps: kbps,
+        ping_ms: ping,
+        reachable: ping.is_some(),
+        detail: if ping.is_some() {
+            format!("{codec} {kbps}k")
+        } else {
+            "Chặn CDN".to_string()
+        },
+    }
+}
+
+#[tauri::command]
+async fn yt_probe_streams(video_id: Option<String>) -> Result<Vec<StreamProbeDto>, String> {
+    let vid = video_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| s.len() == 11 && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'))
+        .unwrap_or("jfKfPfyJRdk");
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(4))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let (p1, p2, p3, p4) = tokio::join!(
+        probe_single_route(&client, vid, "OPUS_HQ"),
+        probe_single_route(&client, vid, "AAC_STUDIO"),
+        probe_single_route(&client, vid, "ANDROID_DIRECT"),
+        probe_single_route(&client, vid, "HLS_ADAPTIVE"),
+    );
+    let mut out = vec![p1, p2, p3, p4];
+    out.sort_by(|a, b| {
+        let sa = score_stream_probe(a.ping_ms, a.bitrate_kbps, a.reachable);
+        let sb = score_stream_probe(b.ping_ms, b.bitrate_kbps, b.reachable);
+        sa.total_cmp(&sb)
+    });
+    Ok(out)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -1094,6 +1320,7 @@ pub fn run() {
             yt_fetch_audio_b64,
             yt_fetch_lyrics_sources,
             fetch_extra_lyrics_sources,
+            yt_probe_streams,
             write_export_chunk
         ])
         .run(tauri::generate_context!())
@@ -1154,5 +1381,17 @@ mod tests {
         assert!(validate_image_meta("text/html", 512).is_err());
         assert!(validate_image_meta("image/png", MAX_IMAGE_BYTES + 1).is_err());
         assert!(validate_image_meta("image/webp", 0).is_err());
+    }
+
+    #[test]
+    fn stream_probe_ranking_prefers_low_ping_high_bitrate() {
+        let probes = vec![
+            StreamProbeDto { mode: "ANDROID_DIRECT".into(), codec: "AAC".into(), bitrate_kbps: 96, ping_ms: Some(36), reachable: true, detail: String::new() },
+            StreamProbeDto { mode: "OPUS_HQ".into(), codec: "OPUS".into(), bitrate_kbps: 160, ping_ms: Some(40), reachable: true, detail: String::new() },
+            StreamProbeDto { mode: "AAC_STUDIO".into(), codec: "AAC".into(), bitrate_kbps: 256, ping_ms: Some(260), reachable: true, detail: String::new() },
+            StreamProbeDto { mode: "HLS_ADAPTIVE".into(), codec: "HLS".into(), bitrate_kbps: 128, ping_ms: None, reachable: false, detail: String::new() },
+        ];
+        // Opus 160k at 40ms (score -4.8) beats AAC 96k at 36ms (score +9.12) and beats laggy 260ms
+        assert_eq!(pick_best_probe_mode(&probes), "OPUS_HQ");
     }
 }

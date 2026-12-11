@@ -473,6 +473,7 @@ fun FullPlayerSheet(
     onAddToPlaylist: (Track) -> Unit,
     onOpenArtist: (String) -> Unit,
     onOpenAudioLab: () -> Unit,
+    onOpenStreamSelector: () -> Unit = {},
 ) {
     val track = playback.currentTrack ?: return
     val isGlass = LocalUiStyle.current == UiStyle.LIQUID_GLASS
@@ -1659,13 +1660,14 @@ fun FullPlayerSheet(
                                     Spacer(Modifier.width(8.dp))
                                     Text(
                                         text = badge,
-                                        color = Color.White.copy(alpha = 0.86f),
+                                        color = Color.White.copy(alpha = 0.88f),
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(6.dp))
                                             .background(Color.White.copy(alpha = 0.14f))
                                             .border(0.8.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(6.dp))
+                                            .clickable(onClick = onOpenStreamSelector)
                                             .padding(horizontal = 6.dp, vertical = 2.dp),
                                     )
                                 }

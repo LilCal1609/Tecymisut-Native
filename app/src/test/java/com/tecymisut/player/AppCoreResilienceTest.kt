@@ -1,15 +1,18 @@
 package com.tecymisut.player
 
 import androidx.media3.common.Player
+import com.tecymisut.player.data.InnerTubeClient
 import com.tecymisut.player.data.LibrarySnapshot
 import com.tecymisut.player.data.LibraryStore
 import com.tecymisut.player.data.LyricsClient
+import com.tecymisut.player.data.StreamRouteProbe
 import com.tecymisut.player.data.SupabaseSync
 import com.tecymisut.player.model.AvatarFrame
 import com.tecymisut.player.model.LyricLine
 import com.tecymisut.player.model.LyricsData
 import com.tecymisut.player.model.LyricsStyle
 import com.tecymisut.player.model.ProfileEconomy
+import com.tecymisut.player.model.StreamSourceMode
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.TrackSource
 import com.tecymisut.player.model.UiStyle
@@ -162,5 +165,43 @@ class AppCoreResilienceTest {
         assertFalse(PlayerController.shouldAutoSkipAfterExhaustedError(userPaused = false, queueSize = 5, consecutiveAutoSkips = 3))
         assertFalse(PlayerController.shouldAutoSkipAfterExhaustedError(userPaused = true, queueSize = 5, consecutiveAutoSkips = 0))
         assertFalse(PlayerController.shouldAutoSkipAfterExhaustedError(userPaused = false, queueSize = 1, consecutiveAutoSkips = 0))
+    }
+
+    @Test
+    fun streamSelector_parsesAdaptiveOpusAacAndRanksLowestPingQuality() {
+        val sampleJson = org.json.JSONObject(
+            """
+            {
+              "streamingData": {
+                "adaptiveFormats": [
+                  { "itag": 140, "url": "https://cdn.example/aac128", "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"", "averageBitrate": 129000 },
+                  { "itag": 251, "url": "https://cdn.example/opus160", "mimeType": "audio/webm; codecs=\"opus\"", "averageBitrate": 162000 }
+                ]
+              }
+            }
+            """.trimIndent()
+        )
+        val opus = InnerTubeClient.parseAdaptiveAudioStream(sampleJson, preferOpus = true)
+        val aac = InnerTubeClient.parseAdaptiveAudioStream(sampleJson, preferOpus = false)
+        assertNotNull(opus)
+        assertNotNull(aac)
+        assertEquals("https://cdn.example/opus160", opus!!.url)
+        assertTrue(opus.isOpus)
+        assertEquals(162, opus.bitrateKbps)
+        assertEquals("https://cdn.example/aac128", aac!!.url)
+        assertFalse(aac.isOpus)
+
+        // Opus 160k ở 40ms thắng AAC 96k ở 36ms và ăn đứt luồng lag 260ms; bỏ qua luồng không kết nối được
+        val probes = listOf(
+            StreamRouteProbe(StreamSourceMode.ANDROID_DIRECT, "AAC", 96, 36, true),
+            StreamRouteProbe(StreamSourceMode.OPUS_HQ, "OPUS", 160, 40, true),
+            StreamRouteProbe(StreamSourceMode.AAC_STUDIO, "AAC", 256, 260, true),
+            StreamRouteProbe(StreamSourceMode.HLS_ADAPTIVE, "HLS", 128, null, false),
+        )
+        assertEquals(StreamSourceMode.OPUS_HQ, InnerTubeClient.pickBestLowPingRoute(probes))
+
+        val snap = LibrarySnapshot(profile = UserProfile(streamMode = StreamSourceMode.OPUS_HQ))
+        val restored = LibraryStore.decodeSnapshot(LibraryStore.encodeSnapshot(snap))
+        assertEquals(StreamSourceMode.OPUS_HQ, restored.profile.streamMode)
     }
 }

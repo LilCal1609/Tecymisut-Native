@@ -27,10 +27,12 @@ import com.tecymisut.player.data.InnerTubeClient
 import com.tecymisut.player.data.LibraryStore
 import com.tecymisut.player.data.LyricsClient
 import com.tecymisut.player.data.SocialClient
+import com.tecymisut.player.data.StreamRouteProbe
 import com.tecymisut.player.data.YouTubeWatchSync
 import com.tecymisut.player.model.AudioLabSettings
 import com.tecymisut.player.model.LyricsData
 import com.tecymisut.player.model.NotifArtStyle
+import com.tecymisut.player.model.StreamSourceMode
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.TrackSource
 import java.io.ByteArrayOutputStream
@@ -102,6 +104,14 @@ class PlayerController(
 
     private val _lyrics = MutableStateFlow(LyricsUiState())
     val lyrics: StateFlow<LyricsUiState> = _lyrics.asStateFlow()
+
+    private val _streamProbes = MutableStateFlow<List<StreamRouteProbe>>(emptyList())
+    val streamProbes: StateFlow<List<StreamRouteProbe>> = _streamProbes.asStateFlow()
+
+    private val _probingStreams = MutableStateFlow(false)
+    val probingStreams: StateFlow<Boolean> = _probingStreams.asStateFlow()
+
+    private var probeJob: Job? = null
 
     private var controller: MediaController? = null
     private var loadJob: Job? = null
@@ -315,7 +325,12 @@ class PlayerController(
 
     init {
         NotificationActionBridge.systemDynamicIslandEnabled = libraryStore.state.value.profile.dynamicIslandEnabled
+        InnerTubeClient.preferredStreamMode = libraryStore.state.value.profile.streamMode
         restoreSavedPlaybackState()
+        // Đo ngầm ping CDN 1 lần khi mở app để chế độ Tự động chọn đúng luồng xịn ping thấp nhất
+        if (libraryStore.state.value.profile.streamMode == StreamSourceMode.AUTO_FASTEST) {
+            probeStreamRoutes()
+        }
         scope.launch {
             val c = ensureController()
             if (c != null) {
@@ -346,6 +361,49 @@ class PlayerController(
         }
         NotificationActionBridge.onNetworkAvailable = {
             scope.launch { tryRecoverPlaybackOnNetworkAvailable() }
+        }
+    }
+
+    /** Đo ping thực tế song song tất cả các luồng nghe (Opus 160k, AAC Studio, Direct, HLS). */
+    fun probeStreamRoutes(autoApplyFastest: Boolean = false) {
+        if (probeJob?.isActive == true) return
+        _probingStreams.value = true
+        val sampleVid = _uiState.value.currentTrack?.takeIf { it.source == TrackSource.YOUTUBE }?.id
+        probeJob = scope.launch {
+            try {
+                val results = InnerTubeClient.probeAllStreamRoutes(sampleVid)
+                _streamProbes.value = results
+                if (autoApplyFastest && results.any { it.reachable }) {
+                    val best = InnerTubeClient.pickBestLowPingRoute(results)
+                    libraryStore.updateStreamMode(best)
+                    applyStreamSourceMode(best)
+                }
+            } finally {
+                _probingStreams.value = false
+            }
+        }
+    }
+
+    /** Đổi luồng nghe ngay lập tức tại đúng giây đang phát (không reset bài về 0:00). */
+    fun applyStreamSourceMode(mode: StreamSourceMode) {
+        val changed = InnerTubeClient.preferredStreamMode != mode
+        InnerTubeClient.preferredStreamMode = mode
+        if (!changed) return
+        InnerTubeClient.clearStreamCache()
+        standbyPreparedTrackId = null
+        standbyPreparedIndex = null
+        CrossfadeBridge.onCancelCrossfade?.invoke()
+        val cur = _uiState.value.currentTrack
+        if (cur != null && cur.source == TrackSource.YOUTUBE && (!userPaused || _uiState.value.isPlaying)) {
+            PlaybackAudioCache.evict(context, cur.id)
+            val bestSaved = if (lastGoodTrackId == cur.id) lastGoodPositionMs else 0L
+            val resumePosMs = maxOf(
+                controller?.currentPosition?.coerceAtLeast(0L) ?: 0L,
+                _progress.value.positionMs.coerceAtLeast(0L),
+                bestSaved,
+            )
+            _uiState.update { it.copy(isBuffering = true, error = null) }
+            startLoading(cur, startPositionMs = resumePosMs)
         }
     }
 
@@ -879,7 +937,7 @@ class PlayerController(
                     TrackSource.YOUTUBE -> {
                         val stream = InnerTubeClient.resolveStream(track.id)
                         isHls = stream.isHls
-                        badge = when {
+                        val codecTag = when {
                             stream.isHls -> "HLS"
                             stream.mimeType.contains("webm", ignoreCase = true) ||
                                 stream.mimeType.contains("opus", ignoreCase = true) -> "OPUS"
@@ -887,6 +945,9 @@ class PlayerController(
                                 stream.mimeType.contains("m4a", ignoreCase = true) -> "AAC"
                             else -> "HQ"
                         }
+                        val kbpsPart = if (stream.bitrateKbps > 0 && !stream.isHls) " ${stream.bitrateKbps}k" else ""
+                        val pingPart = stream.pingMs?.let { " · ${it}ms" } ?: ""
+                        badge = "$codecTag$kbpsPart$pingPart"
                         StreamHeaderRegistry.register(stream.url, stream.userAgent)
                         Uri.parse(stream.url)
                     }
@@ -1527,6 +1588,7 @@ class PlayerController(
         sleepJob?.cancel()
         autoplayJob?.cancel()
         loadJob?.cancel()
+        probeJob?.cancel()
         NotificationActionBridge.onToggleLike = null
         NotificationActionBridge.onCycleRepeat = null
         NotificationActionBridge.onNext = null

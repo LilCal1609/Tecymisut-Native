@@ -129,11 +129,13 @@ import com.tecymisut.player.data.LibraryStore
 import com.tecymisut.player.data.PinVerifyResult
 import com.tecymisut.player.data.SecurityManager
 import com.tecymisut.player.data.SocialClient
+import com.tecymisut.player.data.StreamRouteProbe
 import com.tecymisut.player.data.SyncStatus
 import com.tecymisut.player.data.UpdateUiState
 import com.tecymisut.player.data.YouTubeSyncState
 import com.tecymisut.player.model.AppLanguage
 import com.tecymisut.player.model.AvatarFrame
+import com.tecymisut.player.model.StreamSourceMode
 import com.tecymisut.player.model.ClockStyle
 import com.tecymisut.player.model.CommunityKind
 import com.tecymisut.player.model.CommunityUpload
@@ -298,6 +300,7 @@ fun SettingsScreen(
     onChangeCrossfadeSec: (Int) -> Unit = {},
     onOpenLinkPlatform: (MusicPlatform) -> Unit,
     onOpenAudioLab: () -> Unit,
+    onOpenStreamSelector: () -> Unit = {},
     onRestoreDisliked: (Track) -> Unit,
     onSyncNow: () -> Unit,
     onSignOutAllDevices: () -> Unit,
@@ -634,6 +637,41 @@ fun SettingsScreen(
                                 )
                             }
                             Text(if (profile.audioLab.enabled) tr("Bật", "On") else tr("Tắt", "Off"), color = OledColors.TextSecondary, fontSize = 12.sp)
+                        }
+
+                        SettingsInnerDivider()
+
+                        // Chọn luồng nghe chất lượng cao & đo ping thấp nhất
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onOpenStreamSelector)
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    tr("Luồng nghe & Đo ping CDN", "Audio Stream & Ping"),
+                                    color = OledColors.TextPrimary,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Text(
+                                    profile.streamMode.label(lang),
+                                    color = OledColors.Accent,
+                                    fontSize = 11.5.sp,
+                                )
+                            }
+                            Text(
+                                text = profile.streamMode.shortBadge,
+                                color = OledColors.TextPrimary,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color.White.copy(alpha = 0.08f))
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
                         }
 
                         SettingsInnerDivider()
@@ -3642,6 +3680,219 @@ private fun LeaderboardPodiumSlot(
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 1,
             )
+        }
+    }
+}
+
+/**
+ * Hộp thoại chọn luồng phát âm thanh chất lượng cao & đo ping CDN thực tế (ms).
+ * Tự đo ping khi mở, xếp luồng xịn ping thấp nhất lên đầu và hỗ trợ đổi nóng không reset bài.
+ */
+@Composable
+fun StreamSelectorDialog(
+    currentMode: StreamSourceMode,
+    probes: List<StreamRouteProbe>,
+    isProbing: Boolean,
+    onSelectMode: (StreamSourceMode) -> Unit,
+    onRunProbe: (autoApplyFastest: Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val lang = LocalAppLanguage.current
+    LaunchedEffect(Unit) {
+        if (probes.isEmpty() && !isProbing) onRunProbe(false)
+    }
+    val probeByMode = remember(probes) { probes.associateBy { it.mode } }
+    val fastestMode = remember(probes) {
+        probes.firstOrNull { it.reachable && it.pingMs != null }?.mode
+    }
+    val orderedConcrete = remember(probes) {
+        val base = listOf(
+            StreamSourceMode.OPUS_HQ,
+            StreamSourceMode.AAC_STUDIO,
+            StreamSourceMode.ANDROID_DIRECT,
+            StreamSourceMode.HLS_ADAPTIVE,
+        )
+        if (probes.isEmpty()) base
+        else base.sortedBy { m ->
+            val p = probeByMode[m]
+            if (p == null || !p.reachable || p.pingMs == null) Int.MAX_VALUE
+            else (p.pingMs - (p.bitrateKbps.coerceIn(0, 256) * 0.28)).toInt()
+        }
+    }
+    val displayList = listOf(StreamSourceMode.AUTO_FASTEST) + orderedConcrete
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color(0xFF101014))
+                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(20.dp))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TecyIcon(TecyGlyph.SIGNAL, size = 18.dp)
+                    Column {
+                        Text(
+                            tr("Chọn luồng nghe", "Audio Stream"),
+                            color = OledColors.TextPrimary,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            tr("Đo ping thực tế tới CDN & ưu tiên luồng xịn", "Live CDN ping & quality selector"),
+                            color = OledColors.TextSecondary,
+                            fontSize = 11.5.sp,
+                        )
+                    }
+                }
+                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Rounded.Close, contentDescription = tr("Đóng", "Close"), tint = OledColors.TextSecondary, modifier = Modifier.size(18.dp))
+                }
+            }
+
+            // Thanh hành động nhanh: Đo ping lại + Chọn nhanh luồng xịn ping thấp nhất
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .clickable(enabled = !isProbing) { onRunProbe(false) }
+                        .padding(vertical = 9.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (isProbing) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            CircularProgressIndicator(color = OledColors.TextPrimary, strokeWidth = 1.8.dp, modifier = Modifier.size(13.dp))
+                            Text(tr("Đang đo ping...", "Pinging..."), color = OledColors.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    } else {
+                        Text(tr("Đo ping lại", "Re-test Ping"), color = OledColors.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1.25f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(OledColors.TextPrimary)
+                        .clickable(enabled = !isProbing) { onRunProbe(true) }
+                        .padding(vertical = 9.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        tr("Chọn ping thấp nhất", "Pick Lowest Ping"),
+                        color = Color(0xFF0A0A0C),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                displayList.forEach { mode ->
+                    val selected = mode == currentMode
+                    val probe = if (mode == StreamSourceMode.AUTO_FASTEST) {
+                        fastestMode?.let { probeByMode[it] }
+                    } else {
+                        probeByMode[mode]
+                    }
+                    val isFastest = mode != StreamSourceMode.AUTO_FASTEST && mode == fastestMode
+                    val pingMs = probe?.pingMs
+                    val pingText = when {
+                        isProbing && probe == null -> "..."
+                        probe == null -> "—"
+                        !probe.reachable || pingMs == null -> tr("Chặn", "N/A")
+                        else -> "${pingMs} ms"
+                    }
+                    val pingColor = when {
+                        pingMs == null -> OledColors.TextSecondary
+                        pingMs <= 80 -> Color(0xFF4ADE80)
+                        pingMs <= 180 -> Color(0xFFFBBF24)
+                        else -> Color(0xFFF87171)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (selected) Color.White.copy(alpha = 0.11f) else Color.White.copy(alpha = 0.04f))
+                            .border(
+                                width = 1.dp,
+                                color = if (selected) Color.White.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.08f),
+                                shape = RoundedCornerShape(12.dp),
+                            )
+                            .clickable {
+                                onSelectMode(mode)
+                                onDismiss()
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = mode.label(lang),
+                                    color = OledColors.TextPrimary,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (isFastest) {
+                                    Text(
+                                        text = tr("Nhanh nhất", "Fastest"),
+                                        color = Color(0xFF0A0A0C),
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(5.dp))
+                                            .background(OledColors.TextPrimary)
+                                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                                    )
+                                }
+                            }
+                            Text(
+                                text = if (probe != null && probe.reachable && probe.bitrateKbps > 0) {
+                                    "${probe.codec} ${probe.bitrateKbps}kbps · ${mode.desc(lang)}"
+                                } else {
+                                    mode.desc(lang)
+                                },
+                                color = OledColors.TextSecondary,
+                                fontSize = 11.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                text = pingText,
+                                color = pingColor,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            if (selected) {
+                                Icon(Icons.Rounded.Check, contentDescription = null, tint = OledColors.TextPrimary, modifier = Modifier.size(15.dp))
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

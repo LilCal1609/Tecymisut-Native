@@ -232,12 +232,15 @@ fun AppRoot(
     val playback by playerController.uiState.collectAsStateWithLifecycle()
     val progress by playerController.progress.collectAsStateWithLifecycle()
     val lyricsState by playerController.lyrics.collectAsStateWithLifecycle()
+    val streamProbes by playerController.streamProbes.collectAsStateWithLifecycle()
+    val probingStreams by playerController.probingStreams.collectAsStateWithLifecycle()
     val library by libraryStore.state.collectAsStateWithLifecycle()
     val cloud by supabaseSync.state.collectAsStateWithLifecycle()
     val updateState by appUpdater.state.collectAsStateWithLifecycle()
     val ytSyncState by youTubeWatchSync.state.collectAsStateWithLifecycle()
     var showYouTubeLogin by remember { mutableStateOf(false) }
     var showSpotifyLogin by remember { mutableStateOf(false) }
+    var streamSelectorOpen by remember { mutableStateOf(false) }
 
     val accountKey = cloud.session?.userId ?: "guest"
     var pinEnabled by remember(accountKey) { mutableStateOf(securityManager.isPinEnabled(accountKey)) }
@@ -1326,6 +1329,7 @@ fun AppRoot(
                     onChangeCrossfadeSec = { libraryStore.updateCrossfadeSec(it) },
                     onOpenLinkPlatform = { plat -> linkingPlatform = plat },
                     onOpenAudioLab = { audioLabOpen = true },
+                    onOpenStreamSelector = { streamSelectorOpen = true },
                     onRestoreDisliked = { libraryStore.toggleDislike(it) },
                     onSyncNow = { supabaseSync.syncNow() },
                     onSignOutAllDevices = { supabaseSync.signOut(globalAllDevices = true) },
@@ -1570,6 +1574,24 @@ fun AppRoot(
                         artistPageName = artist
                     },
                     onOpenAudioLab = { audioLabOpen = true },
+                    onOpenStreamSelector = { streamSelectorOpen = true },
+                )
+            }
+
+            if (streamSelectorOpen) {
+                StreamSelectorDialog(
+                    currentMode = library.profile.streamMode,
+                    probes = streamProbes,
+                    isProbing = probingStreams,
+                    onSelectMode = { mode ->
+                        libraryStore.updateStreamMode(mode)
+                        playerController.applyStreamSourceMode(mode)
+                        Toast.makeText(appCtx, "Đã chọn luồng: ${mode.label(library.profile.language)}", Toast.LENGTH_SHORT).show()
+                    },
+                    onRunProbe = { autoApply ->
+                        playerController.probeStreamRoutes(autoApplyFastest = autoApply)
+                    },
+                    onDismiss = { streamSelectorOpen = false },
                 )
             }
 

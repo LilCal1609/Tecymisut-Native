@@ -66,6 +66,52 @@ enum class LyricsStyle(val label: String, val labelEn: String = label) {
     fun label(lang: AppLanguage): String = if (lang == AppLanguage.EN) labelEn else label
 }
 
+enum class StreamSourceMode(
+    val label: String,
+    val desc: String,
+    val labelEn: String = label,
+    val descEn: String = desc,
+    val shortBadge: String,
+) {
+    AUTO_FASTEST(
+        label = "Tự động · Ping thấp nhất",
+        desc = "Tự đo ping CDN & chọn luồng chất lượng cao phản hồi nhanh nhất",
+        labelEn = "Auto · Lowest Ping",
+        descEn = "Benchmarks CDN ping and picks the fastest high-quality audio stream",
+        shortBadge = "AUTO",
+    ),
+    OPUS_HQ(
+        label = "Opus 160k · Hi-Res",
+        desc = "Luồng âm thanh thuần WebM Opus 48kHz (chi tiết cao, nhẹ băng thông)",
+        labelEn = "Opus 160k · Hi-Res",
+        descEn = "Audio-only WebM Opus 48kHz (crisp detail, low bandwidth)",
+        shortBadge = "OPUS",
+    ),
+    AAC_STUDIO(
+        label = "AAC Studio · M4A",
+        desc = "Luồng âm thanh thuần AAC 128–256kbps (chuẩn tai nghe Bluetooth)",
+        labelEn = "AAC Studio · M4A",
+        descEn = "Audio-only AAC 128–256kbps (ideal for Bluetooth AAC)",
+        shortBadge = "AAC+",
+    ),
+    ANDROID_DIRECT(
+        label = "Direct · Siêu tốc",
+        desc = "Kết nối trực tiếp độ trễ cực thấp (~200ms), chuyển bài tức thì",
+        labelEn = "Direct · Ultra Fast",
+        descEn = "Ultra-low latency direct handshake for instant track switching",
+        shortBadge = "FAST",
+    ),
+    HLS_ADAPTIVE(
+        label = "HLS Adaptive · Ổn định",
+        desc = "Phân mảnh tự thích ứng tốc độ mạng, chống khựng trên 4G yếu",
+        labelEn = "HLS Adaptive · Stable",
+        descEn = "Adaptive segmented stream built for unstable mobile networks",
+        shortBadge = "HLS",
+    );
+    fun label(lang: AppLanguage): String = if (lang == AppLanguage.EN) labelEn else label
+    fun desc(lang: AppLanguage): String = if (lang == AppLanguage.EN) descEn else desc
+}
+
 @Immutable
 data class AudioLabSettings(
     val enabled: Boolean = false,
@@ -1516,6 +1562,7 @@ data class UserProfile(
     val lyricsStyle: LyricsStyle = LyricsStyle.CLASSIC,
     val smoothEndFade: Boolean = true,
     val crossfadeSec: Int = 5,
+    val streamMode: StreamSourceMode = StreamSourceMode.AUTO_FASTEST,
     val profileCardColorHex: Long = 0xFF142E27,
     val avatarFrame: AvatarFrame = AvatarFrame.NONE,
     val nameEffect: NameEffect = NameEffect.DEFAULT,

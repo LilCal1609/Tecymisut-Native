@@ -435,6 +435,44 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
                 ${[0, 3, 5, 8, 12].map((sec) => `<button class="seg-btn ${(p.crossfadeSec ?? 5) === sec ? 'active' : ''}" data-cf="${sec}">${sec === 0 ? t('Tắt', 'Off') : `${sec}s`}</button>`).join('')}
               </div>
             </div>
+            <div class="set-row">
+              <div class="set-row-head">
+                <span class="set-row-title">${tecyIcon('signal', 14)} ${t('Luồng nghe & Đo ping CDN', 'Audio Stream & CDN Ping')}</span>
+                <div class="row" style="gap:6px">
+                  <button class="pill-btn sm" id="btn-probe-streams" ${ui.probingStreams ? 'disabled' : ''}>${ui.probingStreams ? t('Đang đo...', 'Pinging...') : t('Đo ping lại', 'Re-test Ping')}</button>
+                  <button class="pill-btn primary sm" id="btn-pick-fastest-stream" ${ui.probingStreams ? 'disabled' : ''}>${t('Chọn ping thấp nhất', 'Lowest Ping')}</button>
+                </div>
+              </div>
+              ${(() => {
+                const curStream = p.streamMode || 'AUTO_FASTEST';
+                const probes = Array.isArray(ui.streamProbes) ? ui.streamProbes : [];
+                const pMap = new Map(probes.map((x) => [x.mode, x]));
+                const fastest = probes.find((x) => x.reachable && x.pingMs != null)?.mode || null;
+                const defs = [
+                  { id: 'AUTO_FASTEST', name: t('Tự động · Ping thấp nhất', 'Auto · Lowest Ping'), desc: t('Ưu tiên luồng chất lượng cao phản hồi nhanh nhất', 'Automatically picks best quality & lowest ping') },
+                  { id: 'OPUS_HQ', name: 'Opus 160k · Hi-Res', desc: t('Âm thanh thuần WebM Opus 48kHz chi tiết cao', 'Audio-only WebM Opus 48kHz') },
+                  { id: 'AAC_STUDIO', name: 'AAC Studio · M4A', desc: t('Âm thanh thuần AAC 128–256kbps chuẩn Bluetooth', 'Audio-only AAC 128–256kbps') },
+                  { id: 'ANDROID_DIRECT', name: t('Direct · Ping siêu thấp', 'Direct · Ultra Low Ping'), desc: t('Bắt tay trực tiếp độ trễ thấp, chuyển bài tức thì', 'Fastest handshake & instant switching') },
+                  { id: 'HLS_ADAPTIVE', name: t('HLS Adaptive · Ổn định', 'HLS Adaptive · Stable'), desc: t('Phân mảnh thích ứng chống giật khi mạng yếu', 'Adaptive segmented stream for weak networks') },
+                ];
+                return `<div style="display:flex;flex-direction:column;gap:6px;margin-top:6px">
+                  ${defs.map((d) => {
+                    const pr = d.id === 'AUTO_FASTEST' ? (fastest ? pMap.get(fastest) : null) : pMap.get(d.id);
+                    const isSel = curStream === d.id;
+                    const isBest = d.id !== 'AUTO_FASTEST' && d.id === fastest;
+                    const ms = pr?.reachable && pr?.pingMs != null ? `${pr.pingMs} ms` : (ui.probingStreams ? '...' : (pr ? t('Chặn', 'N/A') : '—'));
+                    const msColor = pr?.pingMs == null ? 'var(--muted)' : (pr.pingMs <= 80 ? '#4ade80' : pr.pingMs <= 180 ? '#fbbf24' : '#f87171');
+                    return `<button class="menu-row" data-stream-mode="${d.id}" style="padding:9px 11px;border-radius:10px;border:1px solid ${isSel ? 'rgba(244,244,245,0.45)' : 'rgba(255,255,255,0.08)'};background:${isSel ? 'rgba(255,255,255,0.10)' : 'rgba(255,255,255,0.03)'};text-align:left">
+                      <span class="grow" style="display:flex;flex-direction:column;gap:2px">
+                        <span style="display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:13px">${esc(d.name)} ${isBest ? `<span style="background:#f4f4f5;color:#0a0a0c;border-radius:5px;padding:1px 5px;font-size:9.5px;font-weight:800">${t('Nhanh nhất', 'Fastest')}</span>` : ''}</span>
+                        <span style="font-size:11px;color:var(--muted)">${pr?.reachable && pr?.bitrateKbps ? `${esc(pr.codec)} ${pr.bitrateKbps}kbps · ` : ''}${esc(d.desc)}</span>
+                      </span>
+                      <span style="font-weight:700;font-size:12px;color:${msColor};white-space:nowrap">${ms}</span>
+                    </button>`;
+                  }).join('')}
+                </div>`;
+              })()}
+            </div>
             <div class="set-row inline">
               <span class="set-row-title">${t('Bố cục trình phát', 'Player Layout')}</span>
               <div class="seg-bar compact">
