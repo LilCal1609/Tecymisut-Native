@@ -835,6 +835,9 @@ let ytRetriedTrackId = null;
 let lastPlaybackSaveAt = 0;
 let sheetJustOpened = false;
 let trackSlideDir = '';
+let prevTrackThumbUrl = '';
+let prevTrackSwapDir = 'next';
+let prevTrackSwapAt = 0;
 const PLAYBACK_STORAGE_KEY = 'tecymisut_playback_v1';
 const TAB_ORDER = ['home', 'search', 'library', 'audiolab', 'friends', 'leaderboard', 'shop', 'community', 'profile', 'customize', 'quests'];
 const isDirectAudio = (t) => Boolean(t && (t.source === 'LOCAL' || t.source === 'COMMUNITY'));
@@ -951,6 +954,10 @@ function prepareWebCrossfadeStandby() {
   const standbyIdx = 1 - activeDeckIdx;
   crossfadeState.preparedTrackId = cand.track.id;
   crossfadeState.preparedIndex = cand.idx;
+  // Tải ấm ảnh bìa bài kế tiếp trước để hiệu ứng chuyển ảnh chạy 0ms không chớp đen
+  if (cand.track.thumbUrl) {
+    try { const preImg = new Image(); preImg.src = cand.track.thumbUrl; } catch {}
+  }
   try {
     if (isDirectAudio(cand.track)) {
       const a = localAudios[standbyIdx];
@@ -1012,6 +1019,11 @@ function startWebOverlappingCrossfade(nextIdx, nextTrack, durationMs) {
   ytReady = ytDecksReady[activeDeckIdx];
   localAudio = localAudios[activeDeckIdx];
 
+  if (player.track?.id && player.track.id !== nextTrack.id && player.track.thumbUrl) {
+    prevTrackThumbUrl = player.track.thumbUrl;
+    prevTrackSwapDir = 'next';
+    prevTrackSwapAt = Date.now();
+  }
   player.index = nextIdx;
   player.track = nextTrack;
   player.posMs = 0;
@@ -1416,6 +1428,11 @@ function playTrack(track, list = [track], slideDir = '', opts = null) {
       }
     }
     player.shuffleBag = player.shuffleBag.filter((id) => id !== track.id);
+  }
+  if (player.track?.id && player.track.id !== track.id && player.track.thumbUrl) {
+    prevTrackThumbUrl = player.track.thumbUrl;
+    prevTrackSwapDir = slideDir === 'prev' ? 'prev' : 'next';
+    prevTrackSwapAt = Date.now();
   }
   player.queue = queue.length ? queue : [track];
   player.index = Math.max(0, player.queue.findIndex((x) => x.id === track.id));
@@ -3559,14 +3576,22 @@ function renderPlayerSheet(isLiked) {
       </div>
 
       <div class="player-split ${isWide ? 'split-on' : ''} ${p.landscapeLyricsOnLeft ? 'lyrics-left' : ''}">
-        ${showVinyl ? `
+        ${showVinyl ? (() => {
+          const morphActive = !!(prevTrackThumbUrl && prevTrackThumbUrl !== t.thumbUrl && (Date.now() - prevTrackSwapAt) < 700);
+          const dirTag = prevTrackSwapDir === 'prev' ? 'prev' : 'next';
+          const artLayers = `
+            ${morphActive ? `<img class="cover-ghost-out ${dirTag}" src="${esc(prevTrackThumbUrl)}" alt="" aria-hidden="true" />` : ''}
+            ${t.thumbUrl ? `<img class="${morphActive ? `cover-morph-in ${dirTag}` : ''}" src="${esc(t.thumbUrl)}" alt="${esc(t.title)}"/>` : ''}
+          `;
+          return `
           <div class="vinyl-pane ${trackCls}">
             ${p.vinylMode ? `
               <div class="vinyl-wrap ${player.playing ? 'spinning' : ''}">
-                <div class="vinyl-art">${t.thumbUrl ? `<img src="${esc(t.thumbUrl)}" alt="${esc(t.title)}"/>` : ''}</div>
+                <div class="vinyl-art">${artLayers}</div>
                 <div class="vinyl-hole"></div>
-              </div>` : `<div class="cover-big">${t.thumbUrl ? `<img src="${esc(t.thumbUrl)}" alt="${esc(t.title)}"/>` : ''}</div>`}
-          </div>` : ''}
+              </div>` : `<div class="cover-big">${artLayers}</div>`}
+          </div>`;
+        })() : ''}
 
         ${showLyrics ? `
           <div class="lyrics-pane ${isCodingLyrics ? 'coding-ide' : ''}">

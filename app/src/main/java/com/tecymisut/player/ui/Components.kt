@@ -8,6 +8,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
@@ -21,6 +22,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -488,6 +493,14 @@ fun FullPlayerSheet(
         mutableStateOf(landscapeStyle != LandscapePlayerStyle.MINIMAL_ZEN)
     }
     var zenTouchTick by remember { mutableIntStateOf(0) }
+    // Theo dõi hướng chuyển bài (+1 tới / -1 lùi) để ảnh bìa & tiêu đề lướt đúng chiều mượt như Apple Music / Mochy
+    var lastIndexForAnim by remember { mutableIntStateOf(playback.currentIndex) }
+    var trackAnimDir by remember { mutableIntStateOf(1) }
+    if (playback.currentIndex != lastIndexForAnim) {
+        trackAnimDir = if (playback.currentIndex < lastIndexForAnim) -1 else 1
+        lastIndexForAnim = playback.currentIndex
+    }
+    val smoothCoverEase = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
 
     DisposableEffect(hostActivity) {
         onDispose {
@@ -1162,18 +1175,36 @@ fun FullPlayerSheet(
                         contentAlignment = Alignment.Center,
                     ) {
                         val discSize = minOf(maxWidth, maxHeight) * if (showChrome) 0.92f else 0.94f
-                        VinylDiscStage(
-                            artUrl = track.highResThumb(600),
-                            isPlaying = playback.isPlaying,
-                            accent = tint,
-                            onSingleTap = if (landscapeStyle == LandscapePlayerStyle.MINIMAL_ZEN) {
-                                {
-                                    zenControlsVisible = !zenControlsVisible
-                                    if (zenControlsVisible) zenTouchTick += 1
-                                }
-                            } else null,
-                            modifier = Modifier.size(discSize),
-                        )
+                        AnimatedContent(
+                            targetState = track,
+                            contentKey = { it.id },
+                            transitionSpec = {
+                                if (lowSpec) {
+                                    fadeIn(tween(180)) togetherWith fadeOut(tween(150))
+                                } else {
+                                    (fadeIn(tween(460, easing = smoothCoverEase)) +
+                                        scaleIn(initialScale = 0.88f, animationSpec = tween(460, easing = smoothCoverEase)) +
+                                        slideInHorizontally(tween(460, easing = smoothCoverEase)) { (it * 0.14f * trackAnimDir).toInt() }) togetherWith
+                                        (fadeOut(tween(320, easing = smoothCoverEase)) +
+                                            scaleOut(targetScale = 0.90f, animationSpec = tween(320, easing = smoothCoverEase)) +
+                                            slideOutHorizontally(tween(320, easing = smoothCoverEase)) { (-it * 0.12f * trackAnimDir).toInt() })
+                                }.using(SizeTransform(clip = false))
+                            },
+                            label = "landscapeCoverMorph",
+                        ) { animTrack ->
+                            VinylDiscStage(
+                                artUrl = animTrack.highResThumb(600),
+                                isPlaying = playback.isPlaying,
+                                accent = tint,
+                                onSingleTap = if (landscapeStyle == LandscapePlayerStyle.MINIMAL_ZEN) {
+                                    {
+                                        zenControlsVisible = !zenControlsVisible
+                                        if (zenControlsVisible) zenTouchTick += 1
+                                    }
+                                } else null,
+                                modifier = Modifier.size(discSize),
+                            )
+                        }
                     }
 
                     AnimatedVisibility(
@@ -1601,38 +1632,56 @@ fun FullPlayerSheet(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 val stageSide = minOf(maxWidth * 0.86f, maxHeight * 0.94f).coerceAtLeast(140.dp)
-                                if (vinylMode) {
-                                    Box(modifier = Modifier.size(stageSide), contentAlignment = Alignment.Center) {
-                                        VinylDiscStage(
-                                            artUrl = track.highResThumb(600),
-                                            isPlaying = playback.isPlaying,
-                                            accent = tint,
-                                        )
-                                    }
-                                } else {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(stageSide)
-                                            .graphicsLayer {
-                                                scaleX = coverScale
-                                                scaleY = coverScale
-                                            }
-                                            .clip(RoundedCornerShape(22.dp))
-                                            .background(OledColors.SurfaceElevated)
-                                            .let { m ->
-                                                if (isGlass) m.border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(22.dp)) else m
-                                            },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        val artUrl = track.highResThumb(600)
-                                        Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = OledColors.TextSecondary.copy(alpha = 0.5f), modifier = Modifier.size(72.dp))
-                                        if (!artUrl.isNullOrBlank()) {
-                                            AsyncImage(
-                                                model = ImageRequest.Builder(LocalContext.current).data(artUrl).crossfade(160).build(),
-                                                contentDescription = track.title,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier.fillMaxSize(),
+                                AnimatedContent(
+                                    targetState = track,
+                                    contentKey = { it.id },
+                                    transitionSpec = {
+                                        if (lowSpec) {
+                                            fadeIn(tween(180)) togetherWith fadeOut(tween(150))
+                                        } else {
+                                            (fadeIn(tween(460, easing = smoothCoverEase)) +
+                                                scaleIn(initialScale = 0.90f, animationSpec = tween(460, easing = smoothCoverEase)) +
+                                                slideInHorizontally(tween(460, easing = smoothCoverEase)) { (it * 0.16f * trackAnimDir).toInt() }) togetherWith
+                                                (fadeOut(tween(340, easing = smoothCoverEase)) +
+                                                    scaleOut(targetScale = 0.92f, animationSpec = tween(340, easing = smoothCoverEase)) +
+                                                    slideOutHorizontally(tween(340, easing = smoothCoverEase)) { (-it * 0.12f * trackAnimDir).toInt() })
+                                        }.using(SizeTransform(clip = false))
+                                    },
+                                    label = "portraitCoverMorph",
+                                ) { animTrack ->
+                                    if (vinylMode) {
+                                        Box(modifier = Modifier.size(stageSide), contentAlignment = Alignment.Center) {
+                                            VinylDiscStage(
+                                                artUrl = animTrack.highResThumb(600),
+                                                isPlaying = playback.isPlaying,
+                                                accent = tint,
                                             )
+                                        }
+                                    } else {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(stageSide)
+                                                .graphicsLayer {
+                                                    scaleX = coverScale
+                                                    scaleY = coverScale
+                                                }
+                                                .clip(RoundedCornerShape(22.dp))
+                                                .background(OledColors.SurfaceElevated)
+                                                .let { m ->
+                                                    if (isGlass) m.border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(22.dp)) else m
+                                                },
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            val artUrl = animTrack.highResThumb(600)
+                                            Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = OledColors.TextSecondary.copy(alpha = 0.5f), modifier = Modifier.size(72.dp))
+                                            if (!artUrl.isNullOrBlank()) {
+                                                AsyncImage(
+                                                    model = ImageRequest.Builder(LocalContext.current).data(artUrl).crossfade(false).build(),
+                                                    contentDescription = animTrack.title,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier.fillMaxSize(),
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -1640,62 +1689,80 @@ fun FullPlayerSheet(
                         }
                     }
 
-                    // Tên bài + huy hiệu chất lượng + nghệ sĩ + số lần nghe
+                    // Tên bài + huy hiệu chất lượng + nghệ sĩ + số lần nghe (lướt đồng bộ cùng ảnh bìa)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = track.title,
-                                    color = OledColors.TextPrimary,
-                                    fontSize = 20.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false),
-                                )
-                                playback.audioBadge?.let { badge ->
-                                    Spacer(Modifier.width(8.dp))
+                        AnimatedContent(
+                            targetState = track,
+                            contentKey = { it.id },
+                            transitionSpec = {
+                                if (lowSpec) {
+                                    fadeIn(tween(140)) togetherWith fadeOut(tween(110))
+                                } else {
+                                    (fadeIn(tween(340, easing = smoothCoverEase)) +
+                                        slideInVertically(tween(340, easing = smoothCoverEase)) { (it * 0.22f * trackAnimDir).toInt() }) togetherWith
+                                        (fadeOut(tween(200, easing = smoothCoverEase)) +
+                                            slideOutVertically(tween(200, easing = smoothCoverEase)) { (-it * 0.16f * trackAnimDir).toInt() })
+                                }
+                            },
+                            label = "trackMetaMorph",
+                            modifier = Modifier.weight(1f),
+                        ) { animTrack ->
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
-                                        text = badge,
-                                        color = Color.White.copy(alpha = 0.88f),
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(Color.White.copy(alpha = 0.14f))
-                                            .border(0.8.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(6.dp))
-                                            .clickable(onClick = onOpenStreamSelector)
-                                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                                        text = animTrack.title,
+                                        color = OledColors.TextPrimary,
+                                        fontSize = 20.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    playback.audioBadge?.let { badge ->
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            text = badge,
+                                            color = Color.White.copy(alpha = 0.88f),
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(Color.White.copy(alpha = 0.14f))
+                                                .border(0.8.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(6.dp))
+                                                .clickable(onClick = onOpenStreamSelector)
+                                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(3.dp))
+                                val animCount = playCountOf(animTrack.id)
+                                val countPart = if (animCount > 0) " · $animCount ${str.playsUnit}" else ""
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { onOpenArtist(animTrack.artist) }
+                                        .padding(vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "${animTrack.artist}$countPart",
+                                        color = OledColors.Accent.copy(alpha = 0.92f),
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    Icon(
+                                        Icons.Rounded.ChevronRight,
+                                        contentDescription = "Xem nghệ sĩ",
+                                        tint = OledColors.Accent.copy(alpha = 0.8f),
+                                        modifier = Modifier.size(16.dp),
                                     )
                                 }
-                            }
-                            Spacer(Modifier.height(3.dp))
-                            val countPart = if (playCount > 0) " · $playCount ${str.playsUnit}" else ""
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { onOpenArtist(track.artist) }
-                                    .padding(vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = "${track.artist}$countPart",
-                                    color = OledColors.Accent.copy(alpha = 0.92f),
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false),
-                                )
-                                Icon(
-                                    Icons.Rounded.ChevronRight,
-                                    contentDescription = "Xem nghệ sĩ",
-                                    tint = OledColors.Accent.copy(alpha = 0.8f),
-                                    modifier = Modifier.size(16.dp),
-                                )
                             }
                         }
                         IconButton(onClick = { onDislike(track) }, modifier = Modifier.size(38.dp)) {

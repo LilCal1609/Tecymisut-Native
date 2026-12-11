@@ -20,6 +20,7 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.palette.graphics.Palette
+import coil.Coil
 import coil.ImageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
@@ -1211,8 +1212,14 @@ class PlayerController(
 
         prefetchJob?.cancel()
         prefetchJob = scope.launch(Dispatchers.IO) {
-            // Bài kế tiếp #1: giải mã link + tải sẵn 384 KB đầu vào SimpleCache để chuyển bài lên tiếng tức thì (< 50ms)
+            // Bài kế tiếp #1: làm ấm trước ảnh bìa 600px vào Coil RAM để hiệu ứng chuyển ảnh không bao giờ chớp đen
             val first = upcomingTracks.first()
+            first.highResThumb(600)?.let { artUrl ->
+                runCatching {
+                    Coil.imageLoader(context).enqueue(ImageRequest.Builder(context).data(artUrl).build())
+                }
+            }
+            // Giải mã link + tải sẵn 384 KB đầu vào SimpleCache để chuyển bài lên tiếng tức thì (< 50ms)
             val firstStream = runCatching { InnerTubeClient.resolveStream(first.id) }.getOrNull()
             if (firstStream != null) {
                 PlaybackAudioCache.prewarmTrack(context, first.id, firstStream)
