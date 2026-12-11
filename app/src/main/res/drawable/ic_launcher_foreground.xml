@@ -4,16 +4,15 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Minimalist vinyl + neon mint play mark -->
-    <path
-        android:fillColor="#18181F"
-        android:pathData="M54,24A30,30 0 1,0 54,84A30,30 0 1,0 54,24Z" />
+    <!-- Flat 2-tone monochrome Tecymisut snowflake -->
     <path
         android:fillColor="#00000000"
-        android:strokeColor="#2EE6A6"
-        android:strokeWidth="2.6"
-        android:pathData="M54,27A27,27 0 1,0 54,81A27,27 0 1,0 54,27Z" />
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.95"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M54.00,54.00L54.00,28.50 M54.00,42.78L48.14,37.86 M54.00,42.78L59.86,37.86 M54.00,35.39L50.09,32.11 M54.00,35.39L57.91,32.11 M54.00,54.00L76.08,41.25 M63.72,48.39L65.05,40.86 M63.72,48.39L70.91,51.01 M70.12,44.69L71.01,39.67 M70.12,44.69L74.91,46.44 M54.00,54.00L76.08,66.75 M63.72,59.61L70.91,56.99 M63.72,59.61L65.05,67.14 M70.12,63.31L74.91,61.56 M70.12,63.31L71.01,68.33 M54.00,54.00L54.00,79.50 M54.00,65.22L59.86,70.14 M54.00,65.22L48.14,70.14 M54.00,72.61L57.91,75.89 M54.00,72.61L50.09,75.89 M54.00,54.00L31.92,66.75 M44.28,59.61L42.95,67.14 M44.28,59.61L37.09,56.99 M37.88,63.31L36.99,68.33 M37.88,63.31L33.09,61.56 M54.00,54.00L31.92,41.25 M44.28,48.39L37.09,51.01 M44.28,48.39L42.95,40.86 M37.88,44.69L33.09,46.44 M37.88,44.69L36.99,39.67" />
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M48,41L48,67L68,54Z" />
+        android:pathData="M54,51.7A2.3,2.3 0 1,0 54,56.3A2.3,2.3 0 1,0 54,51.7Z" />
 </vector>
