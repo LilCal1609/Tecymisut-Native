@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Tecymisut" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./icon.png" type="image/png" />
+  <link rel="apple-touch-icon" href="./icon.png" />
+  <title>Tecymisut</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="ambient-bg"></div>
+  <div id="app"></div>
+  <!-- Hai bộ phát YouTube & Audio ẩn để trộn chuyển bài chồng âm Crossfade (Mochy style) -->
+  <div id="yt-host" aria-hidden="true"></div>
+  <div id="yt-host-b" aria-hidden="true"></div>
+  <audio id="local-audio" playsinline></audio>
+  <audio id="local-audio-b" playsinline></audio>
+  <script src="https://www.youtube.com/iframe_api" async></script>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
