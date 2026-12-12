@@ -4,11 +4,15 @@
 
 const LRC_TAG = /\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]/g;
 const LRC_OFFSET_TAG = /\[offset:\s*([+-]?\d+)\s*\]/i;
-const BRACKET_NOISE = /\s*[(\[【][^)\]】]*(official|m\/v|mv|music video|lyric|audio|live|visualizer|feat\.?|ft\.?|prod\.?|ver\.?|version|remix|lofi|lo-fi|4k|hd|vietsub|karaoke|speed up|slowed|color coded|full|teaser|video|acoustic|cover)[^)\]】]*[)\]】]/gi;
-const TRAILING_FEAT = /\s+(?:ft\.?|feat\.?|featuring|prod\.?\s*by|with)\s+.*$/i;
+const BRACKET_NOISE = /\s*[(\[【][^)\]】]*(official|m\/v|mv|music video|lyric|audio|live|visualizer|feat\.?|ft\.?|cùng với|cung voi|kết hợp|ket hop|hợp tác|hop tac|prod\.?|ver\.?|version|remix|lofi|lo-fi|4k|hd|vietsub|karaoke|speed up|sped up|slowed|nightcore|color coded|full|teaser|video|acoustic|cover|beat|instrumental)[^)\]】]*[)\]】]/gi;
+const TRAILING_FEAT = /\s+(?:ft\.?|feat\.?|featuring|cùng với|cung voi|kết hợp|ket hop|prod\.?\s*by|with)\s+.*$/i;
+const ARTIST_SPLIT_RE = /(?:,|&|;|\s+x\s+|\s+ft\.?\s+|\s+feat\.?\s+|\s+featuring\s+|\s+cùng với\s+|\s+cung voi\s+|\s+và\s+|\s+and\s+|·|•|\|)/i;
+const ARTIST_CREDIT_HINT_RE = /(?:\bft\.?\b|\bfeat\.?\b|\bfeaturing\b|cùng với|cung voi|\s+x\s+|@\w|\bprod\.?\b)/i;
+const BROKEN_VI_ACCENT_RE = /[\u0300-\u036f]'|\b(?:la|va|co|ma|vi|thi|nha|cho|do|nho|se)'(?:\s|$|[.,!?])/i;
 const GENERIC_ARTISTS = new Set([
   '', 'youtube music', 'various artists', 'unknown', 'unknown artist',
   'music', 'official', 'lyrics', 'lyric', 'audio', 'video', 'nhac', 'topic',
+  'va', 'and',
 ]);
 
 const MAX_LYRICS_CACHE = 120;
@@ -33,7 +37,35 @@ export function foldAscii(input) {
     .trim();
 }
 
+export function detectVariantTag(rawTitle) {
+  const f = foldAscii(rawTitle);
+  if (!f) return null;
+  if (/\b(speed up|sped up|nightcore)\b/.test(f)) return 'speed_up';
+  if (/\b(slowed|reverb)\b/.test(f)) return 'slowed';
+  if (/\b(remix|vinahouse|mashup|bootleg|club mix)\b/.test(f)) return 'remix';
+  if (/\b(lofi|lo fi)\b/.test(f)) return 'lofi';
+  if (/\b(karaoke|instrumental|beat)\b/.test(f)) return 'karaoke';
+  if (/\b(acoustic|unplugged|piano ver|guitar ver)\b/.test(f)) return 'acoustic';
+  if (/\b(live|concert|stage)\b/.test(f)) return 'live';
+  if (/\bcover\b/.test(f)) return 'cover';
+  return null;
+}
+
+function cleanArtistToken(raw) {
+  let s = String(raw || '').trim();
+  if (s.startsWith('@')) {
+    s = s.slice(1).replace(/[_.-]?official$/i, '').replace(/_/g, ' ').trim();
+  }
+  return s
+    .replace(/ - Topic/gi, '')
+    .replace(/\bofficial\b/gi, '')
+    .replace(/VEVO/gi, '')
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s\-_,&]+|[\s\-_,&]+$/g, '');
+}
+
 export function normalizeTitleAndArtist(rawTitle, rawArtist) {
+  const variant = detectVariantTag(rawTitle);
   let title = String(rawTitle || '').split('|')[0].split('｜')[0].trim();
   let artist = String(rawArtist || '')
     .replace(/ - Topic/gi, '')
@@ -41,11 +73,12 @@ export function normalizeTitleAndArtist(rawTitle, rawArtist) {
     .replace(/VEVO/gi, '')
     .trim();
 
+  const splitArts = (s) => String(s || '').split(ARTIST_SPLIT_RE).map(cleanArtistToken).filter(Boolean);
+
   const extracted = new Set();
-  for (const m of title.matchAll(/(?:ft\.?|feat\.?|featuring)\s+([^)\]】|]+)/gi)) {
-    for (const part of m[1].split(/,|&|\s+x\s+|;/i)) {
-      const clean = part.trim();
-      if (clean) extracted.add(clean);
+  for (const m of title.matchAll(/(?:ft\.?|feat\.?|featuring|cùng với|cung voi|kết hợp|ket hop)\s+([^)\]】|]+)/gi)) {
+    for (const part of splitArts(m[1])) {
+      extracted.add(part);
     }
   }
 
@@ -53,14 +86,19 @@ export function normalizeTitleAndArtist(rawTitle, rawArtist) {
   if (dashParts.length >= 2) {
     const leftNorm = foldAscii(dashParts[0]);
     const artNorm = foldAscii(artist);
+    const rightNorm = foldAscii(dashParts[dashParts.length - 1]);
     if (!artNorm || artNorm === 'youtube music' || leftNorm.includes(artNorm) || artNorm.includes(leftNorm)) {
       if (!artNorm || artNorm === 'youtube music') artist = dashParts[0];
-      extracted.add(dashParts[0]);
+      for (const a of splitArts(dashParts[0])) extracted.add(a);
       title = dashParts.slice(1).join(' - ');
-    } else {
-      const rightNorm = foldAscii(dashParts[dashParts.length - 1]);
-      if (rightNorm.includes(artNorm) || artNorm.includes(rightNorm)) {
-        extracted.add(dashParts[dashParts.length - 1]);
+    } else if (rightNorm.includes(artNorm) || artNorm.includes(rightNorm)) {
+      for (const a of splitArts(dashParts[dashParts.length - 1])) extracted.add(a);
+      title = dashParts.slice(0, -1).join(' - ');
+    } else if (ARTIST_CREDIT_HINT_RE.test(dashParts[dashParts.length - 1])) {
+      const rightArts = splitArts(dashParts[dashParts.length - 1]).filter((x) => !GENERIC_ARTISTS.has(foldAscii(x)));
+      if (rightArts.length) {
+        for (const a of rightArts) extracted.add(a);
+        artist = [...rightArts, artist].filter(Boolean).join(', ');
         title = dashParts.slice(0, -1).join(' - ');
       }
     }
@@ -69,8 +107,7 @@ export function normalizeTitleAndArtist(rawTitle, rawArtist) {
   title = title.replace(BRACKET_NOISE, ' ').replace(TRAILING_FEAT, '').replace(/\s+/g, ' ').replace(/^[\s\-–—"']+|[\s\-–—"']+$/g, '');
   if (!title) title = String(rawTitle || '').trim();
 
-  const splitArts = (s) => String(s || '').split(/,|&|;|\s+x\s+|\s+ft\.|\s+feat\.|·|•|\|/i).map((x) => x.trim()).filter(Boolean);
-  const artistParts = splitArts(artist).filter((x) => x.toLowerCase() !== 'youtube music');
+  const artistParts = splitArts(artist).filter((x) => !GENERIC_ARTISTS.has(foldAscii(x)));
   const primaryArtist = artistParts[0] || '';
   const seen = new Set();
   const allArtists = [];
@@ -81,7 +118,7 @@ export function normalizeTitleAndArtist(rawTitle, rawArtist) {
       allArtists.push(a);
     }
   }
-  return { title, artist: primaryArtist, allArtists };
+  return { title, artist: primaryArtist, allArtists, variant };
 }
 
 export function parseLrc(raw) {
@@ -146,14 +183,33 @@ function artistMatchScore(wantArtists, candArtists) {
   return best;
 }
 
-export function pickBestCandidateWithScore(arr, targetTitle, targetArtist, durationSec = 0, extraArtists = []) {
+export function lrcQualityPenalty(lines) {
+  if (!Array.isArray(lines) || lines.length < 4) return 0;
+  let burstCount = 0;
+  let garbledCount = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const cur = lines[i];
+    if (BROKEN_VI_ACCENT_RE.test(cur.text || '')) garbledCount++;
+    if (i > 0) {
+      const prev = lines[i - 1];
+      const dt = Number(cur.timeMs) - Number(prev.timeMs);
+      if ((prev.text || '').length >= 18 && dt >= 1 && dt <= 650) burstCount++;
+    }
+  }
+  let penalty = Math.min(48, burstCount * 8);
+  if (garbledCount >= 3 && (garbledCount * 100) / lines.length >= 15) penalty += 45;
+  return penalty;
+}
+
+export function pickBestCandidateWithScore(arr, targetTitle, targetArtist, durationSec = 0, extraArtists = [], targetVariant = null) {
   const wantTitle = foldAscii(targetTitle);
   if (!wantTitle) return null;
+  const wantVariant = targetVariant ?? detectVariantTag(targetTitle);
   const wantTokens = new Set(wantTitle.split(' ').filter(Boolean));
   const wantArtists = [...new Set(
     [targetArtist, ...extraArtists]
-      .flatMap((s) => String(s || '').split(/,|&|;|\s+x\s+|·|•/i))
-      .map(foldAscii)
+      .flatMap((s) => String(s || '').split(ARTIST_SPLIT_RE))
+      .map((s) => foldAscii(cleanArtistToken(s)))
       .filter((x) => !GENERIC_ARTISTS.has(x))
   )];
 
@@ -169,8 +225,8 @@ export function pickBestCandidateWithScore(arr, targetTitle, targetArtist, durat
     if (!candTitle) continue;
     const candArtists = [...new Set(
       [item.artistName, candClean.artist, ...candClean.allArtists]
-        .flatMap((s) => String(s || '').split(/,|&|;|\s+x\s+|·|•/i))
-        .map(foldAscii)
+        .flatMap((s) => String(s || '').split(ARTIST_SPLIT_RE))
+        .map((s) => foldAscii(cleanArtistToken(s)))
         .filter((x) => !GENERIC_ARTISTS.has(x))
     )];
 
@@ -193,10 +249,15 @@ export function pickBestCandidateWithScore(arr, targetTitle, targetArtist, durat
     if (wantArtists.length && artScore < 0) continue;
 
     let score = titleScore + artScore;
+    const variantMismatch = wantVariant !== candClean.variant;
+    if (!variantMismatch && wantVariant) score += 25;
+    else if (variantMismatch) score -= parsed.synced ? 90 : 10;
+
     const dur = Math.floor(Number(item.duration || 0));
     if (durationSec > 0 && dur > 0) {
       const diff = Math.abs(dur - durationSec);
-      if (diff > 35) continue;
+      const maxAllowedDiff = (parsed.synced && variantMismatch) ? 8 : 35;
+      if (diff > maxAllowedDiff) continue;
       score += diff <= 2 ? 70 : diff <= 5 ? 50 : diff <= 10 ? 20 : diff <= 18 ? -10 : -45;
     } else if (durationSec > 0 && dur <= 0) {
       score -= 10;
@@ -208,12 +269,16 @@ export function pickBestCandidateWithScore(arr, targetTitle, targetArtist, durat
       if (refDur >= 30 && parsed.lines.length) {
         const lastSec = Math.floor(parsed.lines[parsed.lines.length - 1].timeMs / 1000);
         const firstSec = Math.floor(parsed.lines[0].timeMs / 1000);
+        const outroGap = refDur - lastSec;
         if (lastSec > refDur + 8) score -= 75;
-        else if (refDur - lastSec <= 18) score += 32;
-        else if (refDur - lastSec <= 28) score += 8;
-        else score -= 30;
+        else if (outroGap <= 20) score += 34;
+        else if (outroGap <= 35) score += 16;
+        else if (outroGap <= 48) score += 0;
+        else if (outroGap <= 65) score -= 30;
+        else score -= 55;
         if (refDur >= 60 && (lastSec - firstSec) < Math.floor(refDur * 0.25)) score -= 40;
       }
+      score -= lrcQualityPenalty(parsed.lines);
     }
 
     if (score < 60) continue;
@@ -241,8 +306,8 @@ export function pickBestCandidateWithScore(arr, targetTitle, targetArtist, durat
   return bestPlain ? { data: { ...bestPlain, alternates: [] }, score: bestPlainScore } : null;
 }
 
-export function pickBestCandidate(arr, targetTitle, targetArtist, durationSec = 0, extraArtists = []) {
-  return pickBestCandidateWithScore(arr, targetTitle, targetArtist, durationSec, extraArtists)?.data || null;
+export function pickBestCandidate(arr, targetTitle, targetArtist, durationSec = 0, extraArtists = [], targetVariant = null) {
+  return pickBestCandidateWithScore(arr, targetTitle, targetArtist, durationSec, extraArtists, targetVariant)?.data || null;
 }
 
 export function activeLineIndex(lines, posMs) {
@@ -289,8 +354,8 @@ export async function fetchSmartLyrics(track, overrideDurationSec = 0) {
     } catch {}
   }
 
-  const early = pickBestCandidateWithScore(pooled, q.title, q.artist, durSec, q.allArtists);
-  if (!early || !early.data.synced || early.score < 200) {
+  const early = pickBestCandidateWithScore(pooled, q.title, q.artist, durSec, q.allArtists, q.variant);
+  if (!early || !early.data.synced || early.score < 235) {
     const asciiTitle = foldAscii(q.title);
     const asciiArtist = foldAscii(q.artist);
     const queries = [...new Set([
@@ -304,18 +369,18 @@ export async function fetchSmartLyrics(track, overrideDurationSec = 0) {
         const r = await fetch(`https://lrclib.net/api/search?q=${encodeURIComponent(qs)}`);
         if (r.ok) merge(await r.json());
       } catch {}
-      const chk = pickBestCandidateWithScore(pooled, q.title, q.artist, durSec, q.allArtists);
-      if (chk && chk.data.synced && chk.score >= 200) break;
+      const chk = pickBestCandidateWithScore(pooled, q.title, q.artist, durSec, q.allArtists, q.variant);
+      if (chk && chk.data.synced && chk.score >= 235) break;
     }
   }
 
   // Chạy song song Apple Music TTML + NetEase/YouTube Music (Tauri) cùng LRCLIB rồi chấm điểm chọn bản khớp chuẩn nhất!
   const [appleCand, extraDesktop] = await Promise.all([
-    fetchAppleTtmlCandidate(q.title, q.artist, durSec),
+    q.variant ? Promise.resolve(null) : fetchAppleTtmlCandidate(q.title, q.artist, durSec),
     fetchExtraDesktopSources(track, q, durSec),
   ]);
 
-  const lrcPair = pickBestCandidateWithScore(pooled, q.title, q.artist, durSec, q.allArtists);
+  const lrcPair = pickBestCandidateWithScore(pooled, q.title, q.artist, durSec, q.allArtists, q.variant);
   const syncedPool = [];
   if (lrcPair && lrcPair.data.synced && isUsableSyncedLrc(lrcPair.data.lines, durSec)) {
     syncedPool.push({ lines: lrcPair.data.lines, score: lrcPair.score });
@@ -410,11 +475,15 @@ function scoreExternalSynced(source, lines, targetDurSec, candDurSec, baseBonus)
   if (refDur >= 30 && lines.length) {
     const firstSec = Math.floor(lines[0].timeMs / 1000);
     const lastSec = Math.floor(lines[lines.length - 1].timeMs / 1000);
+    const outroGap = refDur - lastSec;
     if (lastSec > refDur + 8) score -= 80;
-    else if (refDur - lastSec >= 0 && refDur - lastSec <= 18) score += 34;
-    else if (refDur - lastSec <= 28) score += 10;
-    else score -= 28;
+    else if (outroGap >= 0 && outroGap <= 20) score += 34;
+    else if (outroGap <= 35) score += 16;
+    else if (outroGap <= 48) score += 0;
+    else if (outroGap <= 65) score -= 30;
+    else score -= 55;
     if (refDur >= 60 && (lastSec - firstSec) < Math.floor(refDur * 0.25)) score -= 40;
+    score -= lrcQualityPenalty(lines);
   }
   if (source === 'Apple' && lines.length >= 8) score += 10;
   return score;
@@ -431,7 +500,13 @@ async function fetchAppleTtmlCandidate(title, artist, durSec) {
     const j = await r.json();
     const lines = parseTtml(j?.ttml || '');
     if (!isUsableSyncedLrc(lines, durSec)) return null;
-    return { lines, score: scoreExternalSynced('Apple', lines, durSec, durSec, 228) };
+    const retTitle = j?.trackName || j?.title || '';
+    if (retTitle) {
+      const wantF = foldAscii(title);
+      const gotF = foldAscii(normalizeTitleAndArtist(retTitle, '').title);
+      if (gotF && wantF && !gotF.includes(wantF) && !wantF.includes(gotF)) return null;
+    }
+    return { lines, score: scoreExternalSynced('Apple', lines, durSec, durSec, 195) };
   } catch {
     return null;
   }
@@ -449,17 +524,21 @@ async function fetchExtraDesktopSources(track, q, durSec) {
     });
     if (!res) return empty;
     const wantTitle = foldAscii(q.title);
+    const wantVariant = q.variant ?? null;
     const wantArtists = [...new Set([q.artist, ...(q.allArtists || [])].map(foldAscii).filter(Boolean))];
     const neteaseCands = [];
     for (const s of res.netease || []) {
-      const candName = foldAscii(s.name);
+      const candVariant = detectVariantTag(s.name || '');
+      if (wantVariant !== candVariant) continue;
+      const candClean = normalizeTitleAndArtist(s.name || '', '');
+      const candName = foldAscii(candClean.title);
       if (!candName) continue;
       const titleOk = candName === wantTitle ||
         ((candName.includes(wantTitle) || wantTitle.includes(candName)) &&
           Math.min(candName.length, wantTitle.length) / Math.max(candName.length, wantTitle.length) >= 0.62);
       if (!titleOk) continue;
-      const candArts = (s.artists || []).map(foldAscii).filter(Boolean);
-      const artOk = !wantArtists.length || wantArtists.some((wa) => candArts.some((ca) => ca === wa || ca.includes(wa) || wa.includes(ca)));
+      const candArts = [...(s.artists || []), ...candClean.allArtists].map(foldAscii).filter(Boolean);
+      const artOk = !wantArtists.length || wantArtists.some((wa) => candArts.some((ca) => ca === wa || (wa.length >= 3 && ca.length >= 3 && (ca.includes(wa) || wa.includes(ca)))));
       if (!artOk) continue;
       const candDur = Number(s.durationSec || 0);
       if (durSec > 0 && candDur > 0 && Math.abs(candDur - durSec) > 32) continue;

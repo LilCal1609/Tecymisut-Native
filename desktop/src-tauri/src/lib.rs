@@ -20,13 +20,7 @@ struct TrackDto {
     source: &'static str,
 }
 
-#[tauri::command]
-async fn yt_search(query: String) -> Result<Vec<TrackDto>, String> {
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(12))
-        .build()
-        .map_err(|e| e.to_string())?;
-
+async fn fetch_yt_music_tracks(client: &reqwest::Client, query: &str) -> Result<Vec<TrackDto>, String> {
     let body = json!({
         "context": {
             "client": {
@@ -54,6 +48,86 @@ async fn yt_search(query: String) -> Result<Vec<TrackDto>, String> {
     let mut seen = HashSet::new();
     collect_tracks(&root, &mut out, &mut seen);
     Ok(out)
+}
+
+async fn fetch_yt_video_tracks(client: &reqwest::Client, query: &str) -> Result<Vec<TrackDto>, String> {
+    let body = json!({
+        "context": {
+            "client": {
+                "clientName": "WEB",
+                "clientVersion": "2.20250210.01.00",
+                "hl": "vi",
+                "gl": "VN"
+            }
+        },
+        "query": query
+    });
+
+    let resp = client
+        .post("https://www.youtube.com/youtubei/v1/search?prettyPrint=false")
+        .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+        .header("Origin", "https://www.youtube.com")
+        .header("Referer", "https://www.youtube.com/")
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+
+    let root: Value = resp.json().await.map_err(|e| e.to_string())?;
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    collect_yt_videos(&root, &mut out, &mut seen);
+    Ok(out)
+}
+
+fn merge_interleaved_tracks(ytm: Vec<TrackDto>, yt: Vec<TrackDto>, limit: usize) -> Vec<TrackDto> {
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    let max_len = ytm.len().max(yt.len());
+    for i in 0..max_len {
+        if out.len() >= limit {
+            break;
+        }
+        if let Some(t) = ytm.get(i) {
+            if seen.insert(t.id.clone()) {
+                out.push(t.clone());
+            }
+        }
+        if out.len() >= limit {
+            break;
+        }
+        if let Some(t) = yt.get(i) {
+            if seen.insert(t.id.clone()) {
+                out.push(t.clone());
+            }
+        }
+    }
+    out
+}
+
+#[tauri::command]
+async fn yt_search(query: String, scope: Option<String>) -> Result<Vec<TrackDto>, String> {
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(12))
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    match scope.as_deref().map(str::trim).unwrap_or("ALL") {
+        "YOUTUBE" => fetch_yt_video_tracks(&client, &query).await,
+        "YT_MUSIC" => fetch_yt_music_tracks(&client, &query).await,
+        _ => {
+            let (ytm_res, yt_res) = tokio::join!(
+                fetch_yt_music_tracks(&client, &query),
+                fetch_yt_video_tracks(&client, &query)
+            );
+            match (ytm_res, yt_res) {
+                (Ok(ytm), Ok(yt)) => Ok(merge_interleaved_tracks(ytm, yt, 60)),
+                (Ok(ytm), Err(_)) => Ok(ytm),
+                (Err(_), Ok(yt)) => Ok(yt),
+                (Err(e1), Err(_)) => Err(e1),
+            }
+        }
+    }
 }
 
 #[tauri::command]
@@ -229,7 +303,11 @@ fn parse_responsive_item(item: &Value) -> Option<TrackDto> {
         let mut artists = Vec::new();
         for r in runs {
             let txt = r.get("text").and_then(|t| t.as_str()).unwrap_or("").trim();
-            if txt.is_empty() || txt == "•" || txt == "·" || txt == "Bài hát" || txt == "Song" || txt == "Video" {
+            if txt.is_empty()
+                || matches!(txt, "•" | "·" | "," | "&" | "Bài hát" | "Song" | "Video")
+                || txt.eq_ignore_ascii_case("and")
+                || txt.to_lowercase() == "và"
+            {
                 continue;
             }
             if let Some(d) = parse_duration(txt) {
@@ -250,6 +328,85 @@ fn parse_responsive_item(item: &Value) -> Option<TrackDto> {
         .and_then(|t| t.get("url"))
         .and_then(|u| u.as_str())
         .map(|s| s.to_string());
+
+    Some(TrackDto {
+        id: vid.to_string(),
+        title,
+        artist,
+        duration_sec,
+        thumb_url,
+        source: "YOUTUBE",
+    })
+}
+
+fn collect_yt_videos(node: &Value, out: &mut Vec<TrackDto>, seen: &mut HashSet<String>) {
+    match node {
+        Value::Array(arr) => {
+            for item in arr {
+                collect_yt_videos(item, out, seen);
+            }
+        }
+        Value::Object(map) => {
+            if let Some(vr) = map.get("videoRenderer") {
+                if let Some(t) = parse_video_renderer(vr) {
+                    if seen.insert(t.id.clone()) {
+                        out.push(t);
+                    }
+                }
+            }
+            for (_, v) in map {
+                collect_yt_videos(v, out, seen);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn parse_video_renderer(vr: &Value) -> Option<TrackDto> {
+    let vid = vr.get("videoId").and_then(|v| v.as_str())?;
+    if vid.len() != 11 {
+        return None;
+    }
+    let title = vr
+        .pointer("/title/runs")
+        .and_then(|r| r.as_array())
+        .map(|runs| {
+            runs.iter()
+                .filter_map(|x| x.get("text").and_then(|t| t.as_str()))
+                .collect::<String>()
+        })
+        .or_else(|| vr.pointer("/title/simpleText").and_then(|v| v.as_str()).map(str::to_string))
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+    if title.is_empty() {
+        return None;
+    }
+    let artist = vr
+        .pointer("/ownerText/runs/0/text")
+        .or_else(|| vr.pointer("/longBylineText/runs/0/text"))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("YouTube")
+        .to_string();
+    let duration_sec = vr
+        .pointer("/lengthText/simpleText")
+        .and_then(|v| v.as_str())
+        .and_then(parse_duration)
+        .unwrap_or(0);
+    // Skip livestreams / shorts without duration
+    if duration_sec <= 0 {
+        return None;
+    }
+    let thumb_url = vr
+        .pointer("/thumbnail/thumbnails")
+        .and_then(|v| v.as_array())
+        .and_then(|arr| arr.last())
+        .and_then(|t| t.get("url"))
+        .and_then(|u| u.as_str())
+        .map(str::to_string)
+        .or_else(|| Some(format!("https://i.ytimg.com/vi/{vid}/hqdefault.jpg")));
 
     Some(TrackDto {
         id: vid.to_string(),
@@ -1387,5 +1544,50 @@ mod tests {
         ];
         // Opus 160k at 40ms (score -4.8) beats AAC 96k at 36ms (score +9.12) and beats laggy 260ms
         assert_eq!(pick_best_probe_mode(&probes), "OPUS_HQ");
+    }
+
+    #[test]
+    fn parses_yt_videos_and_interleaves_with_yt_music_deduped() {
+        let sample = json!({
+            "contents": [
+                {
+                    "videoRenderer": {
+                        "videoId": "aaaaaaaaaaa",
+                        "title": { "runs": [{ "text": "Song Remix" }] },
+                        "ownerText": { "runs": [{ "text": "DJ Channel" }] },
+                        "lengthText": { "simpleText": "3:45" }
+                    }
+                },
+                {
+                    "videoRenderer": {
+                        "videoId": "bbbbbbbbbbb",
+                        "title": { "runs": [{ "text": "Live Radio 24/7" }] },
+                        "ownerText": { "runs": [{ "text": "Live" }] }
+                    }
+                },
+                {
+                    "videoRenderer": {
+                        "videoId": "ccccccccccc",
+                        "title": { "runs": [{ "text": "Shared Track" }] },
+                        "ownerText": { "runs": [{ "text": "Official" }] },
+                        "lengthText": { "simpleText": "4:00" }
+                    }
+                }
+            ]
+        });
+        let mut yt = Vec::new();
+        let mut seen = HashSet::new();
+        collect_yt_videos(&sample, &mut yt, &mut seen);
+        assert_eq!(yt.len(), 2);
+        assert_eq!(yt[0].id, "aaaaaaaaaaa");
+        assert_eq!(yt[0].duration_sec, 225);
+
+        let ytm = vec![
+            TrackDto { id: "ccccccccccc".into(), title: "Shared Track".into(), artist: "Official".into(), duration_sec: 240, thumb_url: None, source: "YOUTUBE" },
+            TrackDto { id: "ddddddddddd".into(), title: "YTM Track".into(), artist: "Artist".into(), duration_sec: 180, thumb_url: None, source: "YOUTUBE" },
+        ];
+        let merged = merge_interleaved_tracks(ytm, yt, 10);
+        let ids: Vec<&str> = merged.iter().map(|t| t.id.as_str()).collect();
+        assert_eq!(ids, vec!["ccccccccccc", "aaaaaaaaaaa", "ddddddddddd"]);
     }
 }

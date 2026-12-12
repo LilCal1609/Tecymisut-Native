@@ -8,11 +8,32 @@ enum class TrackSource {
     COMMUNITY,
 }
 
-enum class SearchScope(val label: String, val labelEn: String = label) {
-    ALL("Tất cả", "All"),
-    YT_MUSIC("YT Music", "YT Music"),
-    YOUTUBE("YouTube", "YouTube");
+enum class SearchScope(
+    val label: String,
+    val labelEn: String = label,
+    val desc: String = "",
+    val descEn: String = desc,
+) {
+    ALL(
+        label = "Tất cả",
+        labelEn = "All",
+        desc = "Gộp cả YouTube Music & YouTube thường",
+        descEn = "Combine both YouTube Music & YouTube",
+    ),
+    YT_MUSIC(
+        label = "YT Music",
+        labelEn = "YT Music",
+        desc = "Chỉ lấy luồng nhạc chuẩn từ YouTube Music",
+        descEn = "YouTube Music stream only",
+    ),
+    YOUTUBE(
+        label = "YouTube",
+        labelEn = "YouTube",
+        desc = "Chỉ lấy luồng video từ YouTube (MV, remix, cover, slowed)",
+        descEn = "YouTube video stream only (MV, remix, cover, slowed)",
+    );
     fun label(lang: AppLanguage): String = if (lang == AppLanguage.EN) labelEn else label
+    fun desc(lang: AppLanguage): String = if (lang == AppLanguage.EN) descEn else desc
 }
 
 enum class UiStyle(val label: String, val desc: String, val labelEn: String = label, val descEn: String = desc) {
@@ -1563,6 +1584,7 @@ data class UserProfile(
     val smoothEndFade: Boolean = true,
     val crossfadeSec: Int = 5,
     val streamMode: StreamSourceMode = StreamSourceMode.AUTO_FASTEST,
+    val searchScope: SearchScope = SearchScope.ALL,
     val profileCardColorHex: Long = 0xFF142E27,
     val avatarFrame: AvatarFrame = AvatarFrame.NONE,
     val nameEffect: NameEffect = NameEffect.DEFAULT,

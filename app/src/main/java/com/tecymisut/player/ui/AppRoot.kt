@@ -413,7 +413,10 @@ fun AppRoot(
     var genreLoading by remember { mutableStateOf(false) }
 
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    var searchScope by rememberSaveable { mutableStateOf(SearchScope.ALL) }
+    var searchScope by rememberSaveable { mutableStateOf(library.profile.searchScope) }
+    LaunchedEffect(library.profile.searchScope) {
+        searchScope = library.profile.searchScope
+    }
     var searchJob by remember { mutableStateOf<Job?>(null) }
     var showSuggestions by remember { mutableStateOf(false) }
     var searchSuggestions by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -446,13 +449,13 @@ fun AppRoot(
         playerController.syncNotificationButtons()
     }
 
-    fun loadHome() {
+    fun loadHome(feedScope: SearchScope = library.profile.searchScope) {
         scope.launch {
             homeLoading = true
             homeError = null
             try {
                 coroutineScope {
-                    val feedJob = async { InnerTubeClient.loadHomeFeed() }
+                    val feedJob = async { InnerTubeClient.loadHomeFeed(feedScope) }
                     val commJob = async { SocialClient.fetchCommunityTracks(limit = 10) }
                     homeSections = feedJob.await()
                     communityTrending = commJob.await()
@@ -465,7 +468,7 @@ fun AppRoot(
         }
     }
 
-    fun loadGenreMix(genres: List<String>) {
+    fun loadGenreMix(genres: List<String>, feedScope: SearchScope = library.profile.searchScope) {
         if (genres.isEmpty()) {
             genreSections = emptyList()
             genreLoading = false
@@ -481,7 +484,7 @@ fun AppRoot(
                             val queries = (GENRE_QUERIES[pick] ?: listOf("$pick nhạc Việt", "$pick top songs", "$pick hits")).take(3)
                             val batches = queries.mapIndexed { idx, q ->
                                 async {
-                                    runCatching { InnerTubeClient.searchSongs(q, extended = idx == 0) }
+                                    runCatching { InnerTubeClient.searchSongs(q, extended = idx == 0, scope = feedScope) }
                                         .getOrDefault(emptyList())
                                 }
                             }.awaitAll()
@@ -541,9 +544,9 @@ fun AppRoot(
         }
     }
 
-    LaunchedEffect(Unit) { loadHome() }
-    LaunchedEffect(library.profile.selectedGenres) {
-        loadGenreMix(library.profile.selectedGenres)
+    LaunchedEffect(library.profile.searchScope) { loadHome(library.profile.searchScope) }
+    LaunchedEffect(library.profile.selectedGenres, library.profile.searchScope) {
+        loadGenreMix(library.profile.selectedGenres, library.profile.searchScope)
     }
 
     // Luôn hiển thị hộp thoại thông báo cập nhật mới ở mọi màn hình khi bản hiện tại cũ hơn (kèm nút ẩn trong hôm nay)
@@ -1106,6 +1109,7 @@ fun AppRoot(
                         },
                         onChangeScope = { nextScope ->
                             searchScope = nextScope
+                            libraryStore.updateSearchScope(nextScope)
                             if (searchQuery.isNotBlank()) runSearch(searchQuery, nextScope)
                         },
                         onSubmit = { runSearch(searchQuery) },
@@ -1330,6 +1334,11 @@ fun AppRoot(
                     onOpenLinkPlatform = { plat -> linkingPlatform = plat },
                     onOpenAudioLab = { audioLabOpen = true },
                     onOpenStreamSelector = { streamSelectorOpen = true },
+                    onChangeSearchScope = { nextScope ->
+                        libraryStore.updateSearchScope(nextScope)
+                        searchScope = nextScope
+                        if (searchQuery.isNotBlank()) runSearch(searchQuery, nextScope)
+                    },
                     onRestoreDisliked = { libraryStore.toggleDislike(it) },
                     onSyncNow = { supabaseSync.syncNow() },
                     onSignOutAllDevices = { supabaseSync.signOut(globalAllDevices = true) },
@@ -2491,37 +2500,35 @@ private fun SearchScreen(
 
         Spacer(Modifier.height(8.dp))
 
-        if (query.isNotBlank() || onlineResults.isNotEmpty()) {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(SearchScope.entries, key = { "scope:${it.name}" }) { sc ->
-                    val sel = sc == searchScope
-                    FilterChip(
-                        selected = sel,
-                        onClick = { onChangeScope(sc) },
-                        label = {
-                            Text(
-                                text = sc.label,
-                                fontSize = 12.sp,
-                                fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
-                                maxLines = 1,
-                                softWrap = false,
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = OledColors.TextPrimary,
-                            selectedLabelColor = Color.Black,
-                            containerColor = OledColors.SurfaceElevated,
-                            labelColor = OledColors.TextSecondary,
-                        ),
-                        border = null,
-                    )
-                }
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(SearchScope.entries, key = { "scope:${it.name}" }) { sc ->
+                val sel = sc == searchScope
+                FilterChip(
+                    selected = sel,
+                    onClick = { onChangeScope(sc) },
+                    label = {
+                        Text(
+                            text = sc.label(LocalAppLanguage.current),
+                            fontSize = 12.sp,
+                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = OledColors.TextPrimary,
+                        selectedLabelColor = Color.Black,
+                        containerColor = OledColors.SurfaceElevated,
+                        labelColor = OledColors.TextSecondary,
+                    ),
+                    border = null,
+                )
             }
-            Spacer(Modifier.height(4.dp))
         }
+        Spacer(Modifier.height(4.dp))
 
         LazyColumn(
             modifier = Modifier.weight(1f),

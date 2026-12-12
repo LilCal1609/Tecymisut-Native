@@ -91,13 +91,21 @@ object MultiSourceLyricsClient {
                 .header("User-Agent", "Tecymisut/1.2 (Android)")
                 .get()
                 .build()
-            val ttml = InnerTubeClient.httpClient.newCall(req).execute().use { resp ->
+            val json = InnerTubeClient.httpClient.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return null
-                JSONObject(resp.body?.string().orEmpty()).optString("ttml")
+                JSONObject(resp.body?.string().orEmpty())
             }
+            val ttml = json.optString("ttml")
             val lines = parseTtml(ttml)
             if (!LyricsClient.isUsableSyncedLrc(lines, durationSec)) return null
-            val score = scoreExternalSynced("Apple", lines, durationSec, candDurSec = durationSec, baseBonus = 228)
+            // Nếu API có trả kèm tên bài, xác minh không bị fuzzy-match nhầm bài khác
+            val retTitle = json.optString("trackName").ifBlank { json.optString("title") }
+            if (retTitle.isNotBlank()) {
+                val wantF = LyricsClient.foldAscii(title)
+                val gotF = LyricsClient.foldAscii(LyricsClient.normalizeTitleAndArtist(retTitle, "").title)
+                if (gotF.isNotBlank() && wantF.isNotBlank() && !gotF.contains(wantF) && !wantF.contains(gotF)) return null
+            }
+            val score = scoreExternalSynced("Apple", lines, durationSec, candDurSec = durationSec, baseBonus = 195)
             SourcedLyricsCandidate(source = "Apple", lines = lines, synced = true, durationSec = durationSec, score = score)
         } catch (_: Exception) {
             null
@@ -110,6 +118,7 @@ object MultiSourceLyricsClient {
         artist: String,
         durationSec: Int,
         extraArtists: List<String> = emptyList(),
+        targetVariant: String? = null,
     ): List<SourcedLyricsCandidate> {
         if (title.isBlank()) return emptyList()
         return try {
@@ -134,6 +143,7 @@ object MultiSourceLyricsClient {
             }
 
             val wantTitle = LyricsClient.foldAscii(title)
+            val wantVariant = targetVariant ?: LyricsClient.detectVariantTag(title)
             val wantArtists = (listOf(artist) + extraArtists)
                 .map { LyricsClient.foldAscii(it) }
                 .filter { it.isNotBlank() }
@@ -145,7 +155,11 @@ object MultiSourceLyricsClient {
                 val obj = songs.optJSONObject(i) ?: continue
                 val id = obj.optLong("id", 0L)
                 if (id <= 0L) continue
-                val candName = LyricsClient.foldAscii(obj.optString("name"))
+                val rawName = obj.optString("name")
+                val candVariant = LyricsClient.detectVariantTag(rawName)
+                if (wantVariant != candVariant) continue
+                val candClean = LyricsClient.normalizeTitleAndArtist(rawName, "")
+                val candName = LyricsClient.foldAscii(candClean.title)
                 if (candName.isBlank()) continue
                 val titleOk = candName == wantTitle ||
                     ((candName.contains(wantTitle) || wantTitle.contains(candName)) &&
@@ -159,8 +173,9 @@ object MultiSourceLyricsClient {
                         artistsArr.optJSONObject(j)?.optString("name")?.let { candArtists += LyricsClient.foldAscii(it) }
                     }
                 }
+                candClean.allArtists.forEach { candArtists += LyricsClient.foldAscii(it) }
                 val artistMatch = wantArtists.isEmpty() || wantArtists.any { wa ->
-                    candArtists.any { ca -> ca == wa || ca.contains(wa) || wa.contains(ca) }
+                    candArtists.any { ca -> ca == wa || (wa.length >= 3 && ca.length >= 3 && (ca.contains(wa) || wa.contains(ca))) }
                 }
                 if (!artistMatch) continue
 
@@ -256,13 +271,16 @@ object MultiSourceLyricsClient {
             val lastSec = (lines.last().timeMs / 1000L).toInt()
             score += when {
                 lastSec > refDur + 8 -> -80
-                (refDur - lastSec) in 0..18 -> 34
-                (refDur - lastSec) in 19..28 -> 10
-                else -> -28
+                (refDur - lastSec) in 0..20 -> 34
+                (refDur - lastSec) in 21..35 -> 16
+                (refDur - lastSec) in 36..48 -> 0
+                (refDur - lastSec) in 49..65 -> -30
+                else -> -55
             }
             if (refDur >= 60 && (lastSec - firstSec) < (refDur * 0.25f).toInt()) {
                 score -= 40
             }
+            score -= LyricsClient.lrcQualityPenalty(lines)
         }
         if (source == "Apple" && lines.size >= 8) score += 10
         return score

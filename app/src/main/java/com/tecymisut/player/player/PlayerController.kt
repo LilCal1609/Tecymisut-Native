@@ -857,7 +857,7 @@ class PlayerController(
                     autoplayJob = scope.launch {
                         val recentIds = libraryStore.state.value.recent.take(15).mapTo(HashSet()) { it.id }
                         val more = runCatching {
-                            InnerTubeClient.findAutoplayNext(cur, recentIds, disliked)
+                            InnerTubeClient.findAutoplayNext(cur, recentIds, disliked, libraryStore.state.value.profile.searchScope)
                         }.getOrDefault(emptyList())
                         // Nếu người dùng đã chuyển sang Playlist / Tuyển tập trong lúc đang tải gợi ý thì huỷ bỏ ngay
                         if (queueOrigin != QueueOrigin.AUTO_RADIO || _uiState.value.currentTrack?.id != cur.id) {

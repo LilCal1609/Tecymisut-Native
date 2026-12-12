@@ -12,6 +12,7 @@ import com.tecymisut.player.model.LyricLine
 import com.tecymisut.player.model.LyricsData
 import com.tecymisut.player.model.LyricsStyle
 import com.tecymisut.player.model.ProfileEconomy
+import com.tecymisut.player.model.SearchScope
 import com.tecymisut.player.model.StreamSourceMode
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.TrackSource
@@ -206,8 +207,15 @@ class AppCoreResilienceTest {
         assertFalse(InnerTubeClient.isPlayableHttpStatus(403))
         assertFalse(InnerTubeClient.isPlayableHttpStatus(404))
 
-        val snap = LibrarySnapshot(profile = UserProfile(streamMode = StreamSourceMode.OPUS_HQ))
+        val snap = LibrarySnapshot(profile = UserProfile(streamMode = StreamSourceMode.OPUS_HQ, searchScope = SearchScope.YOUTUBE))
         val restored = LibraryStore.decodeSnapshot(LibraryStore.encodeSnapshot(snap))
         assertEquals(StreamSourceMode.OPUS_HQ, restored.profile.streamMode)
+        assertEquals(SearchScope.YOUTUBE, restored.profile.searchScope)
+
+        val ytmSnap = LibrarySnapshot(profile = UserProfile(searchScope = SearchScope.YT_MUSIC))
+        assertEquals(SearchScope.YT_MUSIC, LibraryStore.decodeSnapshot(LibraryStore.encodeSnapshot(ytmSnap)).profile.searchScope)
+        // Snapshot cũ không có trường searchScope phải mặc định về ALL (gộp cả 2)
+        val legacyJson = LibraryStore.encodeSnapshot(ytmSnap).apply { optJSONObject("profile")?.remove("searchScope") }
+        assertEquals(SearchScope.ALL, LibraryStore.decodeSnapshot(legacyJson).profile.searchScope)
     }
 }

@@ -473,6 +473,22 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
                 </div>`;
               })()}
             </div>
+            <div class="set-row">
+              <div class="set-row-head">
+                <span class="set-row-title">${t('Luồng nguồn nhạc & Tìm kiếm', 'Music & Search Stream')}</span>
+                <span class="set-row-sub">${p.searchScope === 'YT_MUSIC' ? 'YT Music' : p.searchScope === 'YOUTUBE' ? 'YouTube' : t('Tất cả', 'All')}</span>
+              </div>
+              <div class="set-row-sub" style="margin-bottom:6px">${p.searchScope === 'YT_MUSIC'
+                ? t('Chỉ lấy luồng nhạc chuẩn từ YouTube Music', 'YouTube Music stream only')
+                : p.searchScope === 'YOUTUBE'
+                  ? t('Chỉ lấy luồng video từ YouTube (MV, remix, cover, slowed)', 'YouTube video stream only (MV, remix, cover, slowed)')
+                  : t('Gộp cả YouTube Music & YouTube thường', 'Combine both YouTube Music & YouTube')}</div>
+              <div class="seg-bar">
+                <button class="seg-btn ${p.searchScope !== 'YT_MUSIC' && p.searchScope !== 'YOUTUBE' ? 'active' : ''}" data-search-scope="ALL">${t('Tất cả', 'All')}</button>
+                <button class="seg-btn ${p.searchScope === 'YT_MUSIC' ? 'active' : ''}" data-search-scope="YT_MUSIC">YT Music</button>
+                <button class="seg-btn ${p.searchScope === 'YOUTUBE' ? 'active' : ''}" data-search-scope="YOUTUBE">YouTube</button>
+              </div>
+            </div>
             <div class="set-row inline">
               <span class="set-row-title">${t('Bố cục trình phát', 'Player Layout')}</span>
               <div class="seg-bar compact">

@@ -135,6 +135,7 @@ import com.tecymisut.player.data.UpdateUiState
 import com.tecymisut.player.data.YouTubeSyncState
 import com.tecymisut.player.model.AppLanguage
 import com.tecymisut.player.model.AvatarFrame
+import com.tecymisut.player.model.SearchScope
 import com.tecymisut.player.model.StreamSourceMode
 import com.tecymisut.player.model.ClockStyle
 import com.tecymisut.player.model.CommunityKind
@@ -301,6 +302,7 @@ fun SettingsScreen(
     onOpenLinkPlatform: (MusicPlatform) -> Unit,
     onOpenAudioLab: () -> Unit,
     onOpenStreamSelector: () -> Unit = {},
+    onChangeSearchScope: (SearchScope) -> Unit = {},
     onRestoreDisliked: (Track) -> Unit,
     onSyncNow: () -> Unit,
     onSignOutAllDevices: () -> Unit,
@@ -671,6 +673,44 @@ fun SettingsScreen(
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(Color.White.copy(alpha = 0.08f))
                                     .padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+
+                        SettingsInnerDivider()
+
+                        // Luồng nguồn nhạc & tìm kiếm (Tất cả / YT Music / YouTube)
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    tr("Luồng nguồn nhạc & Tìm kiếm", "Music & Search Stream"),
+                                    color = OledColors.TextPrimary,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Text(
+                                    text = profile.searchScope.label(lang),
+                                    color = OledColors.Accent,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                            Text(
+                                text = profile.searchScope.desc(lang),
+                                color = OledColors.TextSecondary,
+                                fontSize = 11.5.sp,
+                            )
+                            SettingsSegmentBar(
+                                labels = SearchScope.entries.map { it.label(lang) },
+                                selectedIndex = SearchScope.entries.indexOf(profile.searchScope).coerceAtLeast(0),
+                                activeColor = activePillBg,
+                                onSelect = { sel -> onChangeSearchScope(SearchScope.entries[sel]) },
                             )
                         }
 

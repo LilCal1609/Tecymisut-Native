@@ -35,25 +35,63 @@ object LyricsClient {
     private val LRC_TAG = Regex("\\[(\\d{1,2}):(\\d{2})(?:\\.(\\d{1,3}))?]")
     private val LRC_OFFSET_TAG = Regex("\\[offset:\\s*([+-]?\\d+)\\s*]", RegexOption.IGNORE_CASE)
     private val BRACKET_NOISE = Regex(
-        "\\s*[(\\[【][^)\\]】]*(official|m/v|mv|music video|lyric|audio|live|visualizer|feat\\.?|ft\\.?|prod\\.?|ver\\.?|version|remix|lofi|lo-fi|4k|hd|vietsub|karaoke|speed up|slowed|color coded|full|teaser|video|acoustic|cover)[^)\\]】]*[)\\]】]",
+        "\\s*[(\\[【][^)\\]】]*(official|m/v|mv|music video|lyric|audio|live|visualizer|feat\\.?|ft\\.?|cùng với|cung voi|kết hợp|ket hop|hợp tác|hop tac|prod\\.?|ver\\.?|version|remix|lofi|lo-fi|4k|hd|vietsub|karaoke|speed up|sped up|slowed|nightcore|color coded|full|teaser|video|acoustic|cover|beat|instrumental)[^)\\]】]*[)\\]】]",
         RegexOption.IGNORE_CASE,
     )
-    private val TRAILING_FEAT = Regex("\\s+(?:ft\\.?|feat\\.?|featuring|prod\\.?\\s*by|with)\\s+.*$", RegexOption.IGNORE_CASE)
+    private val TRAILING_FEAT = Regex("\\s+(?:ft\\.?|feat\\.?|featuring|cùng với|cung voi|kết hợp|ket hop|prod\\.?\\s*by|with)\\s+.*$", RegexOption.IGNORE_CASE)
+    private val ARTIST_SPLIT_RE = Regex("(?:,|&|;|\\s+[xX]\\s+|\\s+ft\\.?\\s+|\\s+feat\\.?\\s+|\\s+featuring\\s+|\\s+cùng với\\s+|\\s+cung voi\\s+|\\s+và\\s+|\\s+and\\s+|·|•|\\|)", RegexOption.IGNORE_CASE)
+    private val ARTIST_CREDIT_HINT_RE = Regex("(?:\\bft\\.?\\b|\\bfeat\\.?\\b|\\bfeaturing\\b|cùng với|cung voi|\\s+[xX]\\s+|@\\w|\\bprod\\.?\\b)", RegexOption.IGNORE_CASE)
+    private val BROKEN_VI_ACCENT_RE = Regex("[\\u0300-\\u036f]'|\\b(?:la|va|co|ma|vi|thi|nha|cho|do|nho|se)'(?:\\s|$|[.,!?])", RegexOption.IGNORE_CASE)
     private val NON_ALNUM = Regex("[^a-z0-9\\s]+")
     private val MULTI_SPACE = Regex("\\s+")
 
     private val GENERIC_ARTISTS = setOf(
         "", "youtube music", "various artists", "unknown", "unknown artist",
         "music", "official", "lyrics", "lyric", "audio", "video", "nhac", "topic",
+        "va", "and",
     )
 
     internal data class CleanQuery(
         val title: String,
         val artist: String,
         val allArtists: List<String> = emptyList(),
+        val variant: String? = null,
     )
 
+    /** Nhận diện biến thể nhịp/phối khí khác bản gốc (remix, slowed, speed up, lofi, live, acoustic, cover, karaoke...). */
+    internal fun detectVariantTag(rawTitle: String): String? {
+        val f = foldAscii(rawTitle)
+        if (f.isBlank()) return null
+        return when {
+            Regex("\\b(speed up|sped up|nightcore)\\b").containsMatchIn(f) -> "speed_up"
+            Regex("\\b(slowed|reverb)\\b").containsMatchIn(f) -> "slowed"
+            Regex("\\b(remix|vinahouse|mashup|bootleg|club mix)\\b").containsMatchIn(f) -> "remix"
+            Regex("\\b(lofi|lo fi)\\b").containsMatchIn(f) -> "lofi"
+            Regex("\\b(karaoke|instrumental|beat)\\b").containsMatchIn(f) -> "karaoke"
+            Regex("\\b(acoustic|unplugged|piano ver|guitar ver)\\b").containsMatchIn(f) -> "acoustic"
+            Regex("\\b(live|concert|stage)\\b").containsMatchIn(f) -> "live"
+            Regex("\\bcover\\b").containsMatchIn(f) -> "cover"
+            else -> null
+        }
+    }
+
+    private fun cleanArtistToken(raw: String): String {
+        var s = raw.trim()
+        if (s.startsWith("@")) {
+            s = s.removePrefix("@")
+                .replace(Regex("(?i)[_.-]?official$"), "")
+                .replace("_", " ")
+                .trim()
+        }
+        return s.replace(" - Topic", "", ignoreCase = true)
+            .replace(Regex("(?i)\\bofficial\\b"), "")
+            .replace("VEVO", "", ignoreCase = true)
+            .replace(MULTI_SPACE, " ")
+            .trim(' ', '-', '_', ',', '&')
+    }
+
     internal fun normalizeTitleAndArtist(rawTitle: String, rawArtist: String): CleanQuery {
+        val variant = detectVariantTag(rawTitle)
         // Bỏ các hậu tố sau dấu '|' hoặc '||' hay gặp trên MV YouTube Việt
         var title = rawTitle.substringBefore("|").substringBefore("｜").trim()
         var artist = rawArtist
@@ -63,29 +101,35 @@ object LyricsClient {
             .trim()
 
         val extractedArtists = LinkedHashSet<String>()
-        // Tách thêm các nghệ sĩ xuất hiện sau ft. / feat. trong tiêu đề (VD: "tlinh - nếu lúc đó (ft. 2pillz)")
-        Regex("(?:ft\\.?|feat\\.?|featuring)\\s+([^)\\]】|]+)", RegexOption.IGNORE_CASE)
+        // Tách thêm các nghệ sĩ xuất hiện sau ft. / feat. / cùng với trong tiêu đề (VD: "Có Hay Từ Bao Giờ? (cùng với KEI)")
+        Regex("(?:ft\\.?|feat\\.?|featuring|cùng với|cung voi|kết hợp|ket hop)\\s+([^)\\]】|]+)", RegexOption.IGNORE_CASE)
             .findAll(title)
             .forEach { m ->
-                m.groupValues[1].split(",", "&", " x ", " X ", ";").forEach { part ->
-                    val clean = part.trim()
+                m.groupValues[1].split(ARTIST_SPLIT_RE).forEach { part ->
+                    val clean = cleanArtistToken(part)
                     if (clean.isNotEmpty()) extractedArtists.add(clean)
                 }
             }
 
-        // Nếu tiêu đề có dạng "Nghệ sĩ - Tên bài hát" thì tách ra cho sạch
+        // Nếu tiêu đề có dạng "Nghệ sĩ - Tên bài hát" hoặc "Tên bài hát - Nghệ sĩ ft. ..." thì tách ra cho sạch
         val dashParts = title.split(" - ", " – ", " — ").map { it.trim() }.filter { it.isNotEmpty() }
         if (dashParts.size >= 2) {
             val leftNorm = foldAscii(dashParts[0])
             val artNorm = foldAscii(artist)
+            val rightNorm = foldAscii(dashParts.last())
             if (artNorm.isBlank() || artNorm == "youtube music" || leftNorm.contains(artNorm) || artNorm.contains(leftNorm)) {
                 if (artNorm.isBlank() || artNorm == "youtube music") artist = dashParts[0]
-                extractedArtists.add(dashParts[0])
+                dashParts[0].split(ARTIST_SPLIT_RE).map(::cleanArtistToken).filter { it.isNotEmpty() }.forEach { extractedArtists.add(it) }
                 title = dashParts.drop(1).joinToString(" - ")
-            } else {
-                val rightNorm = foldAscii(dashParts.last())
-                if (rightNorm.contains(artNorm) || artNorm.contains(rightNorm)) {
-                    extractedArtists.add(dashParts.last())
+            } else if (rightNorm.contains(artNorm) || artNorm.contains(rightNorm)) {
+                dashParts.last().split(ARTIST_SPLIT_RE).map(::cleanArtistToken).filter { it.isNotEmpty() }.forEach { extractedArtists.add(it) }
+                title = dashParts.dropLast(1).joinToString(" - ")
+            } else if (ARTIST_CREDIT_HINT_RE.containsMatchIn(dashParts.last())) {
+                // Kênh lyric/reup (vd: "Có Hay Từ Bao Giờ? - NIEE ft. HAST, KEI" trên kênh "Chang")
+                val rightArts = dashParts.last().split(ARTIST_SPLIT_RE).map(::cleanArtistToken).filter { foldAscii(it) !in GENERIC_ARTISTS }
+                if (rightArts.isNotEmpty()) {
+                    rightArts.forEach { extractedArtists.add(it) }
+                    artist = (rightArts + listOf(artist)).joinToString(", ")
                     title = dashParts.dropLast(1).joinToString(" - ")
                 }
             }
@@ -97,17 +141,17 @@ object LyricsClient {
         if (title.isBlank()) title = rawTitle.trim()
 
         val artistParts = artist
-            .split(",", "&", ";", " x ", " X ", " ft.", " feat.", "·", "•", "|")
-            .map { it.trim() }
-            .filter { it.isNotEmpty() && !it.equals("YouTube Music", ignoreCase = true) }
+            .split(ARTIST_SPLIT_RE)
+            .map(::cleanArtistToken)
+            .filter { foldAscii(it) !in GENERIC_ARTISTS }
         val primaryArtist = artistParts.firstOrNull().orEmpty()
         val allArtists = (artistParts + extractedArtists)
-            .flatMap { it.split(",", "&", ";", " x ", " X ", "·", "•") }
-            .map { it.trim() }
+            .flatMap { it.split(ARTIST_SPLIT_RE) }
+            .map(::cleanArtistToken)
             .filter { foldAscii(it) !in GENERIC_ARTISTS }
             .distinctBy { foldAscii(it) }
 
-        return CleanQuery(title = title, artist = primaryArtist, allArtists = allArtists)
+        return CleanQuery(title = title, artist = primaryArtist, allArtists = allArtists, variant = variant)
     }
 
     internal fun foldAscii(input: String): String {
@@ -150,9 +194,9 @@ object LyricsClient {
         // 2. Tìm có cấu trúc (track_name + artist_name) để thu thập đủ các bản Studio/MV
         if (q.artist.isNotBlank()) mergeArr(fetchSearchStructuredItems(q.title, q.artist))
 
-        // 3. Nếu chưa có bản synced khớp sát thời lượng & dấu thời gian (điểm >= 200) -> mở rộng tìm tự do
-        val earlyPick = pickBestCandidateWithScore(pooled, q.title, q.artist, track.durationSec, q.allArtists)
-        val hasStrongSynced = earlyPick != null && earlyPick.first.synced && earlyPick.second >= 200
+        // 3. Nếu chưa có bản synced khớp sát thời lượng & chất lượng cao (điểm >= 235) -> mở rộng tìm tự do
+        val earlyPick = pickBestCandidateWithScore(pooled, q.title, q.artist, track.durationSec, q.allArtists, q.variant)
+        val hasStrongSynced = earlyPick != null && earlyPick.first.synced && earlyPick.second >= 235
         if (!hasStrongSynced) {
             val asciiTitle = foldAscii(q.title)
             val asciiArtist = foldAscii(q.artist)
@@ -167,19 +211,24 @@ object LyricsClient {
 
             for (queryStr in freeQueries) {
                 mergeArr(fetchSearchFreeItems(queryStr))
-                val check = pickBestCandidateWithScore(pooled, q.title, q.artist, track.durationSec, q.allArtists)
-                if (check != null && check.first.synced && check.second >= 200) break
+                val check = pickBestCandidateWithScore(pooled, q.title, q.artist, track.durationSec, q.allArtists, q.variant)
+                if (check != null && check.first.synced && check.second >= 235) break
             }
         }
 
         // Chạy song song 3 nguồn lời đồng bộ chuẩn (LRCLIB Spotify/Tidal + Apple Music TTML + NetEase LRC) rồi chấm điểm chọn bản khớp nhất!
         val (appleCand, netEaseCands) = coroutineScope {
-            val appleDef = async { MultiSourceLyricsClient.fetchAppleTtmlCandidate(q.title, q.artist, track.durationSec) }
-            val netEaseDef = async { MultiSourceLyricsClient.fetchNetEaseCandidates(q.title, q.artist, track.durationSec, q.allArtists) }
+            val appleDef = async {
+                if (q.variant != null) null
+                else MultiSourceLyricsClient.fetchAppleTtmlCandidate(q.title, q.artist, track.durationSec)
+            }
+            val netEaseDef = async {
+                MultiSourceLyricsClient.fetchNetEaseCandidates(q.title, q.artist, track.durationSec, q.allArtists, q.variant)
+            }
             appleDef.await() to netEaseDef.await()
         }
 
-        val lrcPair = pickBestCandidateWithScore(pooled, q.title, q.artist, track.durationSec, q.allArtists)
+        val lrcPair = pickBestCandidateWithScore(pooled, q.title, q.artist, track.durationSec, q.allArtists, q.variant)
         val syncedPool = mutableListOf<Pair<List<LyricLine>, Int>>()
         if (lrcPair != null && lrcPair.first.synced && isUsableSyncedLrc(lrcPair.first.lines, track.durationSec)) {
             syncedPool += (lrcPair.first.lines to lrcPair.second)
@@ -335,13 +384,35 @@ object LyricsClient {
         return best
     }
 
+    /** Phát hiện LRC bị dồn nhịp phi lý (<650ms cho câu dài) hoặc lỗi dấu tiếng Việt (vd: A'nh, bâ'u). */
+    internal fun lrcQualityPenalty(lines: List<LyricLine>): Int {
+        if (lines.size < 4) return 0
+        var burstCount = 0
+        var garbledCount = 0
+        for (i in lines.indices) {
+            val cur = lines[i]
+            if (BROKEN_VI_ACCENT_RE.containsMatchIn(cur.text)) garbledCount++
+            if (i > 0) {
+                val prev = lines[i - 1]
+                val dt = cur.timeMs - prev.timeMs
+                if (prev.text.length >= 18 && dt in 1L..650L) burstCount++
+            }
+        }
+        var penalty = (burstCount * 8).coerceAtMost(48)
+        if (garbledCount >= 3 && garbledCount * 100 / lines.size >= 15) {
+            penalty += 45
+        }
+        return penalty
+    }
+
     internal fun pickBestCandidate(
         arr: JSONArray,
         targetTitle: String,
         targetArtist: String,
         durationSec: Int,
         extraArtists: List<String> = emptyList(),
-    ): LyricsData? = pickBestCandidateWithScore(arr, targetTitle, targetArtist, durationSec, extraArtists)?.first
+        targetVariant: String? = null,
+    ): LyricsData? = pickBestCandidateWithScore(arr, targetTitle, targetArtist, durationSec, extraArtists, targetVariant)?.first
 
     private fun pickBestCandidateWithScore(
         arr: JSONArray,
@@ -349,13 +420,15 @@ object LyricsClient {
         targetArtist: String,
         durationSec: Int,
         extraArtists: List<String> = emptyList(),
+        targetVariant: String? = null,
     ): Pair<LyricsData, Int>? {
         val wantTitle = foldAscii(targetTitle)
         if (wantTitle.isBlank()) return null
+        val wantVariant = targetVariant ?: detectVariantTag(targetTitle)
         val wantTitleTokens = wantTitle.split(' ').filter { it.isNotBlank() }.toSet()
         val wantArtists = (listOf(targetArtist) + extraArtists)
-            .flatMap { it.split(",", "&", ";", " x ", " X ", "·", "•") }
-            .map { foldAscii(it) }
+            .flatMap { it.split(ARTIST_SPLIT_RE) }
+            .map { foldAscii(cleanArtistToken(it)) }
             .filter { it !in GENERIC_ARTISTS }
             .distinct()
 
@@ -373,8 +446,8 @@ object LyricsClient {
             val candTitle = foldAscii(candClean.title)
             if (candTitle.isBlank()) continue
             val candArtists = (listOf(rawCandArtist, candClean.artist) + candClean.allArtists)
-                .flatMap { it.split(",", "&", ";", " x ", " X ", "·", "•") }
-                .map { foldAscii(it) }
+                .flatMap { it.split(ARTIST_SPLIT_RE) }
+                .map { foldAscii(cleanArtistToken(it)) }
                 .filter { it !in GENERIC_ARTISTS }
                 .distinct()
 
@@ -402,12 +475,20 @@ object LyricsClient {
                 continue
             }
 
-            // 3. Kiểm chứng thời lượng + độ khớp dấu thời gian thực tế (chặn bản copy-paste lệch intro & bản cắt ngắn!)
+            // 3. Kiểm chứng biến thể (Remix/Slowed/Speed Up/Lofi...) & thời lượng thực tế
             var score = titleScore + artistScore
+            val variantMismatch = wantVariant != candClean.variant
+            if (!variantMismatch && wantVariant != null) {
+                score += 25
+            } else if (variantMismatch) {
+                score -= if (parsed.synced) 90 else 10
+            }
+
             val dur = item.optDouble("duration", 0.0).toInt()
             if (durationSec > 0 && dur > 0) {
                 val diff = abs(dur - durationSec)
-                if (diff > 35) continue
+                val maxAllowedDiff = if (parsed.synced && variantMismatch) 8 else 35
+                if (diff > maxAllowedDiff) continue
                 score += when {
                     diff <= 2 -> 70
                     diff <= 5 -> 50
@@ -425,20 +506,25 @@ object LyricsClient {
                 if (refDur >= 30 && parsed.lines.isNotEmpty()) {
                     val lastSec = (parsed.lines.last().timeMs / 1000L).toInt()
                     val firstSec = (parsed.lines.first().timeMs / 1000L).toInt()
+                    val outroGap = refDur - lastSec
                     score += when {
                         // Dấu thời gian vượt quá độ dài bài hát -> file LRC lỗi/sai phiên bản
                         lastSec > refDur + 8 -> -75
-                        // Khớp tự nhiên tới gần cuối bài (outro <= 18s) -> ưu tiên tuyệt đối (phân biệt bản MV vs bản Studio copy-paste!)
-                        (refDur - lastSec) in 0..18 -> 32
-                        (refDur - lastSec) in 19..28 -> 8
-                        // Kết thúc quá sớm (>28s khoảng trống cuối) -> nghi ngờ copy-paste từ bản ngắn hơn chưa dịch intro
-                        else -> -30
+                        // Khớp tự nhiên tới gần cuối bài -> ưu tiên cao nhất
+                        outroGap in 0..20 -> 34
+                        outroGap in 21..35 -> 16
+                        // Outro nhạc dạo cuối bài kéo dài bình thường (ballad / acoustic)
+                        outroGap in 36..48 -> 0
+                        // Kết thúc sớm quá nhiều (>48s) -> nghi ngờ đứt điệp khúc cuối hoặc sai bản
+                        outroGap in 49..65 -> -30
+                        else -> -55
                     }
-                    // Nếu thời lượng bài hát > 60s mà toàn bộ lời co cụm trong dưới 30% thời lượng -> phạt mạnh
+                    // Nếu thời lượng bài hát > 60s mà toàn bộ lời co cụm trong dưới 25% thời lượng -> phạt mạnh
                     if (refDur >= 60 && (lastSec - firstSec) < (refDur * 0.25f).toInt()) {
                         score -= 40
                     }
                 }
+                score -= lrcQualityPenalty(parsed.lines)
             }
 
             if (score < 60) continue

@@ -223,4 +223,51 @@ class LyricsSyncTest {
         assertTrue("Gu âm nhạc phải có Jazz", GENRE_QUERIES.containsKey("Jazz"))
         assertTrue("Phải có kiểu lời FULL_LINE", LyricsStyle.entries.contains(LyricsStyle.FULL_LINE))
     }
+
+    @Test
+    fun vietnameseTitleNormalization_qualityPenalty_andVariantGuard() {
+        // 1. Tiêu đề tiếng Việt "(cùng với ...)" + nghệ sĩ "Nie, và" từ YT Music hl=vi
+        val q1 = LyricsClient.normalizeTitleAndArtist("Có Hay Từ Bao Giờ? (cùng với KEI)", "Nie, và")
+        assertEquals("Có Hay Từ Bao Giờ?", q1.title)
+        assertEquals("Nie", q1.artist)
+        assertTrue(q1.allArtists.any { it.equals("KEI", ignoreCase = true) })
+        assertFalse(q1.allArtists.any { it.equals("và", ignoreCase = true) })
+
+        // 2. Kênh lyric/reup ("Tên bài - Ca sĩ ft. ...") có tên kênh không trùng ca sĩ
+        val q2 = LyricsClient.normalizeTitleAndArtist("Có Hay Từ Bao Giờ? - NIEE ft. HAST, KEI", "Chang")
+        assertEquals("Có Hay Từ Bao Giờ?", q2.title)
+        assertEquals("NIEE", q2.artist)
+        assertTrue(q2.allArtists.any { it.equals("HAST", ignoreCase = true) })
+
+        // 3. Bản LRC chuẩn có đủ điệp khúc cuối phải thắng bản LRC dồn nhịp + lỗi dấu tiếng Việt (ca mẫu 39048049 vs 38769024)
+        val brokenLrc = """
+            [00:31.41] Cơn mưa rơi ngoài hiên rất lâu nào ai biết đâu
+            [02:10.57] Em đã quên chưa những lâ'n anh chạy xe đo'n va' đưa
+            [02:11.00] Quên kỉ niệm ngây thơ khi xưa hai đư'a chạy trô'n cả mưa
+            [02:11.40] A'nh sao trên bâ'u trơ'i rộng, đã chẳng sa'ng như nga'y đâ'u
+            [02:11.80] Anh chỉ la' không muô'n rơ'i mộng
+            [03:07.35] Lại ngồi ngẩn ngơ một mình đơn côi.
+        """.trimIndent()
+        val cleanLrc = """
+            [00:31.54] Cơn mưa rơi ngoài hiên rất lâu
+            [01:14.26] Chào anh nhé đã lâu dạo này anh có vui
+            [02:10.47] Em đã quên chưa những lần anh chạy xe đón và đưa
+            [02:13.59] Quên kỉ niệm ngây thơ khi xưa hai đứa chạy trốn cả mưa
+            [03:07.22] Lại ngồi ngẩn ngơ một mình đơn côi
+            [03:30.94] Vì tình đã đi thật xa có hay từ bao giờ
+        """.trimIndent()
+        val arr = JSONArray()
+            .put(JSONObject().put("trackName", "Có Hay Từ Bao Giờ? (cùng với KEI)").put("artistName", "Nie").put("duration", 249.0).put("syncedLyrics", brokenLrc))
+            .put(JSONObject().put("trackName", "Có Hay Từ Bao Giờ? (feat. KEI)").put("artistName", "Nie").put("duration", 250.0).put("syncedLyrics", cleanLrc))
+
+        val picked = LyricsClient.pickBestCandidate(arr, q1.title, q1.artist, 250, q1.allArtists, q1.variant)
+        assertNotNull(picked)
+        assertEquals(210_940L, picked!!.lines.last().timeMs)
+
+        // 4. Bản Lofi/Remix không được ghép nhầm LRC synced của bản gốc khác thời lượng
+        val qLofi = LyricsClient.normalizeTitleAndArtist("Có Hay Từ Bao Giờ? (lofi ver.)", "Nie")
+        assertEquals("lofi", qLofi.variant)
+        val lofiPicked = LyricsClient.pickBestCandidate(arr, qLofi.title, qLofi.artist, 225, qLofi.allArtists, qLofi.variant)
+        assertEquals(null, lofiPicked)
+    }
 }

@@ -211,12 +211,12 @@ object InnerTubeClient {
         ),
     )
 
-    suspend fun loadHomeFeed(): List<HomeSection> = withContext(Dispatchers.IO) {
+    suspend fun loadHomeFeed(scope: SearchScope = SearchScope.ALL): List<HomeSection> = withContext(Dispatchers.IO) {
         val youthSections = coroutineScope {
             DEFAULT_YOUTH_SECTIONS.map { (title, queries) ->
                 async {
                     val batches = queries.map { q ->
-                        async { runCatching { searchSongs(q, extended = false) }.getOrDefault(emptyList()) }
+                        async { runCatching { searchSongs(q, extended = false, scope = scope) }.getOrDefault(emptyList()) }
                     }.awaitAll()
                     val merged = buildList {
                         val maxLen = batches.maxOfOrNull { it.size } ?: 0
@@ -231,6 +231,7 @@ object InnerTubeClient {
             }.awaitAll().filterNotNull()
         }
         if (youthSections.isNotEmpty()) return@withContext youthSections
+        if (scope == SearchScope.YOUTUBE) return@withContext emptyList()
 
         val body = JSONObject()
             .put("context", webRemixContext())
@@ -276,18 +277,42 @@ object InnerTubeClient {
         )
 
         if (!extended) {
-            val body = JSONObject()
-                .put("context", webRemixContext())
-                .put("query", trimmed)
-                .put("params", "EgWKAQIIAWoMEAMQBBAJEAoQBRAV")
-            val songs = runCatching {
-                parseTracksFromNode(
-                    postJson("https://music.youtube.com/youtubei/v1/search?prettyPrint=false", body, ytmHeaders)
-                )
-            }.getOrDefault(emptyList())
-            if (songs.isNotEmpty()) return@withContext songs
-            // Dự phòng YouTube thường nếu YouTube Music không có bài này (remix / underground / slowed)
-            return@withContext searchYouTubeVideos(trimmed).take(25)
+            return@withContext when (scope) {
+                SearchScope.YOUTUBE -> searchYouTubeVideos(trimmed).take(25)
+                SearchScope.YT_MUSIC -> {
+                    val body = JSONObject()
+                        .put("context", webRemixContext())
+                        .put("query", trimmed)
+                        .put("params", "EgWKAQIIAWoMEAMQBBAJEAoQBRAV")
+                    runCatching {
+                        parseTracksFromNode(
+                            postJson("https://music.youtube.com/youtubei/v1/search?prettyPrint=false", body, ytmHeaders)
+                        )
+                    }.getOrDefault(emptyList())
+                }
+                SearchScope.ALL -> coroutineScope {
+                    val ytmJob = async {
+                        val body = JSONObject()
+                            .put("context", webRemixContext())
+                            .put("query", trimmed)
+                            .put("params", "EgWKAQIIAWoMEAMQBBAJEAoQBRAV")
+                        runCatching {
+                            parseTracksFromNode(
+                                postJson("https://music.youtube.com/youtubei/v1/search?prettyPrint=false", body, ytmHeaders)
+                            )
+                        }.getOrDefault(emptyList())
+                    }
+                    val ytJob = async {
+                        runCatching { searchYouTubeVideos(trimmed) }.getOrDefault(emptyList())
+                    }
+                    mergeSearchResults(
+                        ytmAll = emptyList(),
+                        ytmSongs = ytmJob.await(),
+                        ytVideos = ytJob.await(),
+                        limit = 25,
+                    )
+                }
+            }
         }
 
         // Chế độ tìm kiếm đầy đủ: chạy SONG SONG YouTube Music (Top + Songs + Videos) & YouTube thường (videoRenderer)
@@ -700,6 +725,7 @@ object InnerTubeClient {
         current: Track,
         recentIds: Set<String>,
         dislikedIds: Set<String>,
+        scope: SearchScope = SearchScope.ALL,
     ): List<Track> = withContext(Dispatchers.IO) {
         val primaryArtist = current.artist.split(",", "•", "·").firstOrNull()?.trim().orEmpty()
         val isVn = isVietnameseTrack(current.title, current.artist)
@@ -715,7 +741,7 @@ object InnerTubeClient {
         }
         val pool = mutableListOf<Track>()
         for (q in queries) {
-            val found = runCatching { searchSongs(q, extended = false) }.getOrDefault(emptyList())
+            val found = runCatching { searchSongs(q, extended = false, scope = scope) }.getOrDefault(emptyList())
             pool.addAll(found)
             if (pool.size >= 14) break
         }
@@ -1541,7 +1567,9 @@ object InnerTubeClient {
         val out = mutableListOf<String>()
         for (i in 0 until runs.length()) {
             val t = runs.optJSONObject(i)?.optString("text")?.trim().orEmpty()
-            if (t.isNotBlank() && t != "•" && t != "·" && t != "&" && t != ",") {
+            if (t.isNotBlank() && t != "•" && t != "·" && t != "&" && t != "," &&
+                !t.equals("và", ignoreCase = true) && !t.equals("and", ignoreCase = true)
+            ) {
                 out.add(t)
             }
         }

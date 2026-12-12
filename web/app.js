@@ -374,6 +374,7 @@ function defaultProfile() {
     lyricsStyle: 'CLASSIC',
     crossfadeSec: 5,
     streamMode: 'AUTO_FASTEST',
+    searchScope: 'ALL',
     lyricOffsetMs: 0,
     eqEnabled: true,
     eqPreset: 'flat',
@@ -640,6 +641,7 @@ function mergeCloudBackup(root) {
       lyricsStyle: cp.lyricsStyle || lp.lyricsStyle || 'CLASSIC',
       crossfadeSec: typeof cp.crossfadeSec === 'number' ? cp.crossfadeSec : (lp.crossfadeSec ?? 5),
       streamMode: cp.streamMode || lp.streamMode || 'AUTO_FASTEST',
+      searchScope: cp.searchScope || lp.searchScope || 'ALL',
       profileCardColorHex: cloudNewer ? (cp.profileCardColorHex ?? lp.profileCardColorHex) : lp.profileCardColorHex,
       avatarFrame: cloudNewer ? (cp.avatarFrame || lp.avatarFrame) : lp.avatarFrame,
       nameEffect: cloudNewer ? (cp.nameEffect || lp.nameEffect) : lp.nameEffect,
@@ -758,24 +760,51 @@ async function signOut(globalAll = false) {
   }
 }
 
-// ---- Tìm kiếm & Gợi ý YouTube Music ----
-async function searchSongs(query) {
+// ---- Tìm kiếm & Gợi ý YouTube / YouTube Music ----
+function activeSearchScope() {
+  const s = library?.profile?.searchScope;
+  return (s === 'YT_MUSIC' || s === 'YOUTUBE') ? s : 'ALL';
+}
+
+async function fetchPipedSearch(base, query, filter) {
+  const r = await fetch(`${base}/search?q=${encodeURIComponent(query)}&filter=${filter}`);
+  if (!r.ok) return [];
+  const d = await r.json();
+  return (d.items || []).map((x) => {
+    const id = (x.url || '').split('v=')[1]?.slice(0, 11);
+    if (!id) return null;
+    return {
+      id,
+      title: x.title || '',
+      artist: x.uploaderName || (filter === 'videos' ? 'YouTube' : 'YouTube Music'),
+      durationSec: x.duration || 0,
+      thumbUrl: x.thumbnail || `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+      source: 'YOUTUBE',
+    };
+  }).filter(Boolean);
+}
+
+async function searchSongs(query, scope = activeSearchScope()) {
   if (IS_TAURI) {
     try {
-      const rows = await tauriInvoke()('yt_search', { query });
+      const rows = await tauriInvoke()('yt_search', { query, scope });
       if (Array.isArray(rows) && rows.length) return rows;
     } catch {}
   }
   for (const base of PIPED_INSTANCES) {
     try {
-      const r = await fetch(`${base}/search?q=${encodeURIComponent(query)}&filter=music_songs`);
-      if (!r.ok) continue;
-      const d = await r.json();
-      const items = (d.items || []).map((x) => {
-        const id = (x.url || '').split('v=')[1]?.slice(0, 11);
-        if (!id) return null;
-        return { id, title: x.title || '', artist: x.uploaderName || 'YouTube Music', durationSec: x.duration || 0, thumbUrl: x.thumbnail || `https://i.ytimg.com/vi/${id}/hqdefault.jpg`, source: 'YOUTUBE' };
-      }).filter(Boolean);
+      let items = [];
+      if (scope === 'YOUTUBE') {
+        items = await fetchPipedSearch(base, query, 'videos');
+      } else if (scope === 'YT_MUSIC') {
+        items = await fetchPipedSearch(base, query, 'music_songs');
+      } else {
+        const [ytm, yt] = await Promise.all([
+          fetchPipedSearch(base, query, 'music_songs').catch(() => []),
+          fetchPipedSearch(base, query, 'videos').catch(() => []),
+        ]);
+        items = mergeInterleaved([ytm, yt], 40);
+      }
       if (items.length) return items;
     } catch {}
   }
@@ -3035,6 +3064,14 @@ function render() {
         <div id="suggest-container">${renderSuggestionsHtml()}</div>
       </div>
 
+      <div class="row wrap" style="margin-top:10px;gap:6px">
+        ${[
+          ['ALL', 'Tất cả (YT + YT Music)'],
+          ['YT_MUSIC', 'YT Music'],
+          ['YOUTUBE', 'YouTube'],
+        ].map(([id, lbl]) => `<button class="pill-btn sm ${activeSearchScope() === id ? 'primary' : ''}" data-search-scope="${id}">${lbl}</button>`).join('')}
+      </div>
+
       ${!ui.searchResults.length && (library.searchHistory || []).length ? `
         <div class="row wrap" style="margin-top:12px">
           <span class="track-sub">Gần đây:</span>
@@ -3955,6 +3992,19 @@ function bindEvents(disSet) {
       saveLibrary(true);
       showToast('Đã chuyển luồng nghe!');
       render();
+    };
+  });
+  document.querySelectorAll('[data-search-scope]').forEach((b) => {
+    b.onclick = () => {
+      const next = b.dataset.searchScope || 'ALL';
+      if (activeSearchScope() === next) return;
+      library.profile.searchScope = next;
+      saveLibrary(true);
+      const lbl = next === 'YT_MUSIC' ? 'YT Music' : next === 'YOUTUBE' ? 'YouTube' : 'Tất cả (YT + YT Music)';
+      showToast(`Nguồn nhạc: ${lbl}`);
+      render();
+      loadHomeFeed();
+      if (ui.searchQuery.trim()) runSearch(ui.searchQuery);
     };
   });
   document.getElementById('btn-check-upd')?.addEventListener('click', () => checkWindowsUpdate(true));

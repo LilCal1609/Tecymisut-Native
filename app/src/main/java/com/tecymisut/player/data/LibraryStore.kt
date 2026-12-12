@@ -23,6 +23,7 @@ import com.tecymisut.player.model.QuestEngine
 import com.tecymisut.player.model.RecapMonthKey
 import com.tecymisut.player.model.RecapPeriod
 import com.tecymisut.player.model.RecapSummary
+import com.tecymisut.player.model.SearchScope
 import com.tecymisut.player.model.StreamSourceMode
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.TrackSource
@@ -254,6 +255,12 @@ class LibraryStore(private val context: Context) {
         val cur = _state.value
         if (cur.profile.streamMode == mode) return
         commit(cur.copy(profile = cur.profile.copy(streamMode = mode)))
+    }
+
+    fun updateSearchScope(scope: SearchScope) {
+        val cur = _state.value
+        if (cur.profile.searchScope == scope) return
+        commit(cur.copy(profile = cur.profile.copy(searchScope = scope)))
     }
 
     fun updateProfileCardColor(colorHex: Long) {
@@ -1133,6 +1140,7 @@ class LibraryStore(private val context: Context) {
                     smoothEndFade = lp.smoothEndFade,
                     crossfadeSec = lp.crossfadeSec,
                     streamMode = lp.streamMode,
+                    searchScope = lp.searchScope,
                     profileCardColorHex = mergedCardColor,
                     avatarFrame = mergedFrame,
                     nameEffect = mergedNameEffect,
@@ -1291,6 +1299,7 @@ class LibraryStore(private val context: Context) {
                 .put("smoothEndFade", snapshot.profile.smoothEndFade)
                 .put("crossfadeSec", snapshot.profile.crossfadeSec)
                 .put("streamMode", snapshot.profile.streamMode.name)
+                .put("searchScope", snapshot.profile.searchScope.name)
                 .put("profileCardColorHex", snapshot.profile.profileCardColorHex)
                 .put("avatarFrame", snapshot.profile.avatarFrame.name)
                 .put("nameEffect", snapshot.profile.nameEffect.name)
@@ -1346,6 +1355,7 @@ class LibraryStore(private val context: Context) {
                 val landStyle = runCatching { LandscapePlayerStyle.valueOf(profObj.optString("landscapeStyle")) }.getOrDefault(LandscapePlayerStyle.STANDARD)
                 val lyricsStyle = runCatching { LyricsStyle.valueOf(profObj.optString("lyricsStyle")) }.getOrDefault(LyricsStyle.CLASSIC)
                 val streamMode = runCatching { StreamSourceMode.valueOf(profObj.optString("streamMode")) }.getOrDefault(StreamSourceMode.AUTO_FASTEST)
+                val searchScope = runCatching { SearchScope.valueOf(profObj.optString("searchScope")) }.getOrDefault(SearchScope.ALL)
                 val avatarFrame = runCatching { AvatarFrame.valueOf(profObj.optString("avatarFrame")) }.getOrDefault(AvatarFrame.NONE)
                 val nameEffect = runCatching { NameEffect.valueOf(profObj.optString("nameEffect")) }.getOrDefault(NameEffect.DEFAULT)
                 val nameFont = runCatching { NameFont.valueOf(profObj.optString("nameFont")) }.getOrDefault(NameFont.DEFAULT)
@@ -1393,6 +1403,7 @@ class LibraryStore(private val context: Context) {
                         if (profObj.optBoolean("smoothEndFade", true)) 5 else 0
                     },
                     streamMode = streamMode,
+                    searchScope = searchScope,
                     profileCardColorHex = profObj.optLong("profileCardColorHex", 0xFF142E27),
                     avatarFrame = avatarFrame,
                     nameEffect = nameEffect,
