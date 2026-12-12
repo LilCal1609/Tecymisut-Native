@@ -8,10 +8,14 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -726,7 +730,7 @@ fun AppRoot(
 
     val uiStyle = library.profile.uiStyle
     val lowSpec = library.profile.lowSpecMode
-    val isGlass = uiStyle == UiStyle.LIQUID_GLASS
+    val isGlass = uiStyle.isAnyGlass()
     val strings = remember(library.profile.language) { stringsFor(library.profile.language) }
     val activeAccent = if (playback.currentTrack != null) playback.accentTint else Color(0xFF173D32)
 
@@ -1656,7 +1660,8 @@ private fun BottomNavBar(
     onSelect: (NavTab) -> Unit,
 ) {
     val uiStyle = LocalUiStyle.current
-    val isGlass = uiStyle == UiStyle.LIQUID_GLASS
+    val isGlass = uiStyle.isAnyGlass()
+    val isLiquid26 = uiStyle.isLiquid26()
     val isClassic = uiStyle == UiStyle.CLASSIC
     val lowSpec = LocalLowSpecMode.current
     val str = LocalStrings.current
@@ -1672,14 +1677,29 @@ private fun BottomNavBar(
         Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-            .glassSurface(cornerRadius = 22.dp, elevated = true, tint = accentTint)
+            .padding(horizontal = if (isLiquid26) 14.dp else 12.dp, vertical = if (isLiquid26) 8.dp else 6.dp)
+            .glassSurface(cornerRadius = if (isLiquid26) 30.dp else 22.dp, elevated = true, tint = accentTint)
     } else {
         Modifier
             .fillMaxWidth()
             .background(if (isClassic) Color(0xF209090C) else Color(0xFA09090B))
             .navigationBarsPadding()
     }
+
+    val lensStretch = remember { Animatable(1f) }
+    var prevTab by remember { mutableStateOf(current) }
+    LaunchedEffect(current, lowSpec, isLiquid26) {
+        if (prevTab != current && !lowSpec && isLiquid26) {
+            lensStretch.snapTo(1.15f)
+            lensStretch.animateTo(1f, animationSpec = LiquidMotionSpecs.navStretchSpring)
+        } else {
+            lensStretch.snapTo(1f)
+        }
+        prevTab = current
+    }
+
+    val currentOnSelect by androidx.compose.runtime.rememberUpdatedState(onSelect)
+    val currentTabState by androidx.compose.runtime.rememberUpdatedState(current)
 
     Column(modifier = containerMod) {
         if (!isGlass && !isClassic) {
@@ -1688,31 +1708,66 @@ private fun BottomNavBar(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 5.dp),
+                .padding(horizontal = 8.dp, vertical = 5.dp)
+                .let { m ->
+                    if (lowSpec) m
+                    else m.pointerInput(tabs) {
+                        var lastPicked = -1
+                        detectHorizontalDragGestures(
+                            onDragStart = { lastPicked = currentTabState.ordinal },
+                            onDragEnd = { lastPicked = -1 },
+                            onDragCancel = { lastPicked = -1 },
+                            onHorizontalDrag = { change, _ ->
+                                change.consume()
+                                val w = size.width.toFloat().coerceAtLeast(1f)
+                                val idx = ((change.position.x / w) * tabs.size).toInt().coerceIn(0, tabs.lastIndex)
+                                if (idx != lastPicked) {
+                                    lastPicked = idx
+                                    currentOnSelect(tabs[idx])
+                                }
+                            },
+                        )
+                    }
+                },
         ) {
             val slotWidth = maxWidth / tabs.size
             val indicatorOffset by animateDpAsState(
                 targetValue = slotWidth * current.ordinal,
-                animationSpec = if (lowSpec) tween(160) else spring(dampingRatio = 0.82f, stiffness = 460f),
+                animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecDpTween
+                else if (isLiquid26) LiquidMotionSpecs.navSlideSpring
+                else spring(dampingRatio = 0.82f, stiffness = 460f),
                 label = "navSlide",
             )
+            val pillShape = RoundedCornerShape(if (isLiquid26) 24.dp else if (isClassic) 18.dp else 14.dp)
             Box(
                 modifier = Modifier
                     .offset(x = indicatorOffset)
                     .width(slotWidth)
                     .height(48.dp)
-                    .padding(horizontal = 6.dp)
-                    .clip(RoundedCornerShape(if (isClassic) 18.dp else 14.dp))
+                    .padding(horizontal = 5.dp)
+                    .graphicsLayer {
+                        scaleX = lensStretch.value
+                        scaleY = if (lensStretch.value > 1f) 1f - (lensStretch.value - 1f) * 0.35f else 1f
+                    }
+                    .clip(pillShape)
                     .background(
                         when {
+                            isLiquid26 -> Color.White.copy(alpha = 0.19f)
                             isClassic -> OledColors.Accent.copy(alpha = 0.16f)
                             isGlass -> Color.White.copy(alpha = 0.14f)
                             else -> Color.White.copy(alpha = 0.08f)
                         }
                     )
                     .let { m ->
-                        if (isClassic) m.border(0.8.dp, OledColors.Accent.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
-                        else m
+                        when {
+                            isLiquid26 -> m.border(
+                                1.dp,
+                                Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.52f), Color.White.copy(alpha = 0.10f))),
+                                pillShape,
+                            )
+                            isClassic -> m.border(0.8.dp, OledColors.Accent.copy(alpha = 0.35f), pillShape)
+                            else -> m
+                        }
                     }
             )
             Row(
@@ -1727,16 +1782,28 @@ private fun BottomNavBar(
                         selected -> OledColors.TextPrimary
                         else -> OledColors.TextSecondary
                     }
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (!lowSpec && selected) 1.10f else 1f,
+                        animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecFastTween else LiquidMotionSpecs.pressSpring,
+                        label = "navIconPop",
+                    )
                     Column(
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
-                            .clip(RoundedCornerShape(if (isClassic) 18.dp else 14.dp))
-                            .clickable { onSelect(tab) },
+                            .clip(pillShape)
+                            .liquidPress(scaleDown = 0.92f) { onSelect(tab) },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Icon(tab.icon, contentDescription = label, tint = tint, modifier = Modifier.size(21.dp))
+                        Icon(
+                            tab.icon,
+                            contentDescription = label,
+                            tint = tint,
+                            modifier = Modifier
+                                .size(21.dp)
+                                .graphicsLayer { scaleX = iconScale; scaleY = iconScale },
+                        )
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = label,
@@ -1764,7 +1831,7 @@ private fun LandscapeNavRail(
     accentTint: Color,
     onSelect: (NavTab) -> Unit,
 ) {
-    val isGlass = LocalUiStyle.current == UiStyle.LIQUID_GLASS
+    val isGlass = LocalUiStyle.current.isAnyGlass()
     val str = LocalStrings.current
     val tabs = NavTab.entries
     fun tabLabel(tab: NavTab): String = when (tab) {
@@ -1797,12 +1864,12 @@ private fun LandscapeNavRail(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .liquidPress(scaleDown = 0.93f) { onSelect(tab) }
                     .clip(RoundedCornerShape(14.dp))
                     .let { m ->
                         if (selected) m.background(Color.White.copy(alpha = if (isGlass) 0.14f else 0.09f))
                         else m
                     }
-                    .clickable { onSelect(tab) }
                     .padding(vertical = 10.dp, horizontal = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
@@ -2447,7 +2514,7 @@ private fun SearchScreen(
     onOpenDislikedSettings: () -> Unit,
 ) {
     val kb = LocalSoftwareKeyboardController.current
-    val isGlass = LocalUiStyle.current == UiStyle.LIQUID_GLASS
+    val isGlass = LocalUiStyle.current.isAnyGlass()
     val str = LocalStrings.current
     val localMatches = remember(query, localTracks) {
         val q = query.trim()

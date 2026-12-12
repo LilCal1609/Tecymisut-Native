@@ -39,9 +39,17 @@ enum class SearchScope(
 enum class UiStyle(val label: String, val desc: String, val labelEn: String = label, val descEn: String = desc) {
     DEFAULT("Tối giản", "Nền đen trung tính gọn gàng, tập trung nghe nhạc", "Minimal", "Clean neutral dark layout focused on music"),
     CLASSIC("Giao diện cũ", "Banner Hero ảnh mờ, màu nhấn xanh & thẻ Bento", "Classic", "Blurred hero banner, green accent & bento cards"),
-    LIQUID_GLASS("Liquid Glass", "Kính mờ dễ đọc, viền bắt sáng & nền loang màu", "Liquid Glass", "Crisp frosted glass, specular highlights & ambient glow");
+    LIQUID_GLASS("Liquid Glass", "Kính mờ nhẹ nhàng, viền bắt sáng & nền loang màu", "Liquid Glass", "Lightweight frosted glass, subtle highlights & ambient glow"),
+    LIQUID_GLASS_26(
+        label = "Liquid Glass 26",
+        desc = "Kính lỏng khúc xạ iOS 26, viền quang học 2 lớp & chuyển động đàn hồi",
+        labelEn = "Liquid Glass 26",
+        descEn = "iOS 26 refractive liquid glass, dual specular rims & fluid springs",
+    );
     fun label(lang: AppLanguage): String = if (lang == AppLanguage.EN) labelEn else label
     fun desc(lang: AppLanguage): String = if (lang == AppLanguage.EN) descEn else desc
+    fun isAnyGlass(): Boolean = this == LIQUID_GLASS || this == LIQUID_GLASS_26
+    fun isLiquid26(): Boolean = this == LIQUID_GLASS_26
 }
 
 enum class AppLanguage(val label: String) {

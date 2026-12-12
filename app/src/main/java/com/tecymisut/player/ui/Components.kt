@@ -36,6 +36,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -357,8 +358,10 @@ fun MiniPlayerBar(
 ) {
     val track = playback.currentTrack ?: return
     val uiStyle = LocalUiStyle.current
-    val isGlass = uiStyle == UiStyle.LIQUID_GLASS
+    val isGlass = uiStyle.isAnyGlass()
+    val isLiquid26 = uiStyle.isLiquid26()
     val isClassic = uiStyle == UiStyle.CLASSIC
+    val lowSpec = LocalLowSpecMode.current
     val bgTint by animateColorAsState(
         targetValue = playback.accentTint.copy(alpha = if (isClassic) 0.34f else 0f),
         animationSpec = tween(360),
@@ -368,18 +371,55 @@ fun MiniPlayerBar(
         (progress.positionMs.toFloat() / progress.durationMs.toFloat()).coerceIn(0f, 1f)
     } else 0f
 
+    var pullUpY by remember { mutableFloatStateOf(0f) }
+    val smoothPullY by animateFloatAsState(
+        targetValue = if (lowSpec) 0f else pullUpY,
+        animationSpec = LiquidMotionSpecs.pressSpring,
+        label = "miniPullY",
+    )
+
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp)
+            .graphicsLayer {
+                translationY = smoothPullY.coerceIn(-26f, 0f)
+            }
+            .liquidPress(scaleDown = 0.97f, onClick = onOpenFull)
             .glassSurface(
-                cornerRadius = if (isClassic) 18.dp else 14.dp,
+                cornerRadius = if (isLiquid26) 24.dp else if (isClassic) 18.dp else 14.dp,
                 elevated = true,
                 tint = if (isGlass) playback.accentTint else Color.Transparent,
                 showBorderInDefault = !isClassic,
             )
             .let { m -> if (isClassic) m.background(bgTint) else m }
-            .clickable(onClick = onOpenFull),
+            .let { m ->
+                if (lowSpec) m
+                else m.pointerInput(track.id) {
+                    val thresholdPx = 28.dp.toPx()
+                    var totalUp = 0f
+                    try {
+                        detectVerticalDragGestures(
+                            onDragEnd = {
+                                if (totalUp < -thresholdPx) onOpenFull()
+                                totalUp = 0f
+                                pullUpY = 0f
+                            },
+                            onDragCancel = {
+                                totalUp = 0f
+                                pullUpY = 0f
+                            },
+                            onVerticalDrag = { change, dragAmount ->
+                                if (dragAmount < 0f || totalUp < 0f) change.consume()
+                                totalUp = (totalUp + dragAmount).coerceAtMost(0f)
+                                pullUpY = (totalUp * 0.28f).coerceIn(-26f, 0f)
+                            },
+                        )
+                    } finally {
+                        pullUpY = 0f
+                    }
+                }
+            },
     ) {
         Row(
             modifier = Modifier
@@ -484,7 +524,7 @@ fun FullPlayerSheet(
     onOpenStreamSelector: () -> Unit = {},
 ) {
     val track = playback.currentTrack ?: return
-    val isGlass = LocalUiStyle.current == UiStyle.LIQUID_GLASS
+    val isGlass = LocalUiStyle.current.isAnyGlass()
     val lowSpec = LocalLowSpecMode.current
     val str = LocalStrings.current
     val isLiked = track.id in likedIds
@@ -1071,6 +1111,11 @@ fun FullPlayerSheet(
                 translationY = smoothDragY.coerceAtLeast(0f)
                 val dragProgress = (smoothDragY / 720f).coerceIn(0f, 0.35f)
                 alpha = 1f - dragProgress
+                if (!lowSpec && smoothDragY > 1f) {
+                    val s = (1f - dragProgress * 0.16f).coerceIn(0.92f, 1f)
+                    scaleX = s
+                    scaleY = s
+                }
             }
             .background(OledColors.Bg)
             .background(bgBrush)
@@ -1636,8 +1681,46 @@ fun FullPlayerSheet(
                                 }
                             }
                         } else {
+                            val coverSwipeRaw = remember { mutableFloatStateOf(0f) }
+                            val coverSwipeSmooth by animateFloatAsState(
+                                targetValue = if (lowSpec) 0f else coverSwipeRaw.floatValue,
+                                animationSpec = LiquidMotionSpecs.coverSnapSpring,
+                                label = "coverSwipeX",
+                            )
                             BoxWithConstraints(
-                                modifier = Modifier.fillMaxSize().padding(vertical = 4.dp),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(vertical = 4.dp)
+                                    .let { m ->
+                                        if (lowSpec) m
+                                        else m.pointerInput(track.id) {
+                                            val swipeThresholdPx = 72.dp.toPx()
+                                            val maxDragPx = 120.dp.toPx()
+                                            try {
+                                                detectHorizontalDragGestures(
+                                                    onDragEnd = {
+                                                        val dx = coverSwipeRaw.floatValue
+                                                        coverSwipeRaw.floatValue = 0f
+                                                        if (dx < -swipeThresholdPx) onNext()
+                                                        else if (dx > swipeThresholdPx) onPrev()
+                                                    },
+                                                    onDragCancel = { coverSwipeRaw.floatValue = 0f },
+                                                    onHorizontalDrag = { change, dragAmount ->
+                                                        change.consume()
+                                                        coverSwipeRaw.floatValue = (coverSwipeRaw.floatValue + dragAmount * 0.85f).coerceIn(-maxDragPx, maxDragPx)
+                                                    },
+                                                )
+                                            } finally {
+                                                coverSwipeRaw.floatValue = 0f
+                                            }
+                                        }
+                                    }
+                                    .graphicsLayer {
+                                        if (!lowSpec) {
+                                            translationX = coverSwipeSmooth
+                                            rotationZ = (coverSwipeSmooth / 34f).coerceIn(-6.5f, 6.5f)
+                                        }
+                                    },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 val stageSide = minOf(maxWidth * 0.86f, maxHeight * 0.94f).coerceAtLeast(140.dp)
@@ -1849,18 +1932,30 @@ fun FullPlayerSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        IconButton(onClick = onToggleShuffle) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .liquidPress(scaleDown = 0.88f, onClick = onToggleShuffle),
+                            contentAlignment = Alignment.Center,
+                        ) {
                             Icon(Icons.Rounded.Shuffle, contentDescription = "Shuffle", tint = if (playback.shuffle) OledColors.Accent else OledColors.TextSecondary, modifier = Modifier.size(24.dp))
                         }
-                        IconButton(onClick = onPrev, modifier = Modifier.size(52.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .size(52.dp)
+                                .clip(CircleShape)
+                                .liquidPress(scaleDown = 0.86f, onClick = onPrev),
+                            contentAlignment = Alignment.Center,
+                        ) {
                             Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = OledColors.TextPrimary, modifier = Modifier.size(36.dp))
                         }
                         Box(
                             modifier = Modifier
                                 .size(64.dp)
+                                .liquidPress(scaleDown = 0.90f, onClick = onTogglePlay)
                                 .clip(CircleShape)
-                                .background(if (isGlass) Color.White.copy(alpha = 0.92f) else OledColors.TextPrimary)
-                                .clickable(onClick = onTogglePlay),
+                                .background(if (isGlass) Color.White.copy(alpha = 0.92f) else OledColors.TextPrimary),
                             contentAlignment = Alignment.Center,
                         ) {
                             if (playback.isBuffering) {
@@ -1874,10 +1969,22 @@ fun FullPlayerSheet(
                                 )
                             }
                         }
-                        IconButton(onClick = onNext, modifier = Modifier.size(52.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .size(52.dp)
+                                .clip(CircleShape)
+                                .liquidPress(scaleDown = 0.86f, onClick = onNext),
+                            contentAlignment = Alignment.Center,
+                        ) {
                             Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = OledColors.TextPrimary, modifier = Modifier.size(36.dp))
                         }
-                        IconButton(onClick = onCycleRepeat) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .liquidPress(scaleDown = 0.88f, onClick = onCycleRepeat),
+                            contentAlignment = Alignment.Center,
+                        ) {
                             Icon(
                                 imageVector = if (playback.repeatMode == RepeatMode.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
                                 contentDescription = "Repeat",

@@ -73,7 +73,12 @@ fun Modifier.glassSurface(
     showBorderInDefault: Boolean = true,
 ): Modifier {
     val shape = RoundedCornerShape(cornerRadius)
-    return if (LocalUiStyle.current == UiStyle.LIQUID_GLASS) {
+    val uiStyle = LocalUiStyle.current
+    val lowSpec = LocalLowSpecMode.current
+    if (uiStyle.isLiquid26() && !lowSpec) {
+        return this.liquidGlass26Surface(cornerRadius = cornerRadius, elevated = elevated, tint = tint)
+    }
+    return if (uiStyle.isAnyGlass()) {
         val frostedBase = if (elevated) Color(0xBF0E141D) else Color(0x9C101620)
         val glassSheen = Brush.linearGradient(
             colors = listOf(

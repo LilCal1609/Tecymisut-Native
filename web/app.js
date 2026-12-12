@@ -377,6 +377,7 @@ function defaultProfile() {
     onboardingDone: true,
     uiStyle: 'DEFAULT',
     language: 'VI',
+    lowSpecMode: false,
     vinylMode: true,
     landscapePlayerStyle: 'STANDARD',
     landscapeLyricsOnLeft: false,
@@ -424,10 +425,25 @@ function loadLibrary(key) {
     };
   } catch { return defaultLibrary(); }
 }
+let lgSheenRaf = 0;
+let lgLastEl = null;
+function clearLgSheen() {
+  if (lgSheenRaf) { cancelAnimationFrame(lgSheenRaf); lgSheenRaf = 0; }
+  if (lgLastEl) { lgLastEl.style.setProperty('--lg-glow', '0'); lgLastEl = null; }
+}
+function syncBodyThemeClasses() {
+  clearLgSheen();
+  const style = library.profile?.uiStyle || 'DEFAULT';
+  const lowSpec = Boolean(library.profile?.lowSpecMode);
+  document.body.classList.toggle('glass', style === 'LIQUID_GLASS' || style === 'LIQUID_GLASS_26');
+  document.body.classList.toggle('liquid26', style === 'LIQUID_GLASS_26');
+  document.body.classList.toggle('classic', style === 'CLASSIC');
+  document.body.classList.toggle('low-spec', lowSpec);
+}
+
 function saveLibrary(triggerCloud = true) {
   localStorage.setItem(`tecymisut_lib_${safeKey(accountKey)}`, JSON.stringify(library));
-  document.body.classList.toggle('glass', library.profile?.uiStyle === 'LIQUID_GLASS');
-  document.body.classList.toggle('classic', library.profile?.uiStyle === 'CLASSIC');
+  syncBodyThemeClasses();
   applyAudioLabSettings();
   if (triggerCloud && authState.session && cloudPulled) {
     scheduleCloudUpload();
@@ -645,6 +661,7 @@ function mergeCloudBackup(root) {
       selectedGenres: uniqBy([...(lp.selectedGenres || []), ...(cp.selectedGenres || [])], (x) => x),
       uiStyle: cp.uiStyle || lp.uiStyle,
       language: cloudNewer ? (cp.language || lp.language) : lp.language,
+      lowSpecMode: Boolean(lp.lowSpecMode),
       vinylMode: cp.vinylMode ?? lp.vinylMode,
       landscapePlayerStyle: cp.landscapePlayerStyle || lp.landscapePlayerStyle,
       landscapeLyricsOnLeft: cp.landscapeLyricsOnLeft ?? lp.landscapeLyricsOnLeft,
@@ -2921,8 +2938,7 @@ let lastRenderedTab = null;
 
 function render() {
   const isClassicUi = library.profile?.uiStyle === 'CLASSIC';
-  document.body.classList.toggle('glass', library.profile?.uiStyle === 'LIQUID_GLASS');
-  document.body.classList.toggle('classic', isClassicUi);
+  syncBodyThemeClasses();
   const root = document.getElementById('app');
 
   // Lưu vị trí cuộn hiện tại để chọn bài / thích bài KHÔNG bao giờ bị giựt lên đầu trang
@@ -4039,6 +4055,13 @@ function bindEvents(disSet) {
   document.getElementById('ui-oled')?.addEventListener('click', () => { library.profile.uiStyle = 'DEFAULT'; saveLibrary(true); render(); });
   document.getElementById('ui-classic')?.addEventListener('click', () => { library.profile.uiStyle = 'CLASSIC'; saveLibrary(true); render(); });
   document.getElementById('ui-glass')?.addEventListener('click', () => { library.profile.uiStyle = 'LIQUID_GLASS'; saveLibrary(true); render(); });
+  document.getElementById('ui-liquid26')?.addEventListener('click', () => { library.profile.uiStyle = 'LIQUID_GLASS_26'; saveLibrary(true); showToast('Đã bật Liquid Glass 26'); render(); });
+  document.getElementById('set-lowspec')?.addEventListener('click', () => {
+    library.profile.lowSpecMode = !library.profile.lowSpecMode;
+    saveLibrary(true);
+    showToast(library.profile.lowSpecMode ? 'Đã bật Chế độ máy yếu (Animation nhẹ)' : 'Đã tắt Chế độ máy yếu (Full Liquid Motion)');
+    render();
+  });
   document.getElementById('set-vinyl')?.addEventListener('click', () => { library.profile.vinylMode = !library.profile.vinylMode; saveLibrary(true); render(); });
   document.getElementById('set-std')?.addEventListener('click', () => { library.profile.landscapePlayerStyle = 'STANDARD'; saveLibrary(true); render(); });
   document.getElementById('set-zen')?.addEventListener('click', () => { library.profile.landscapePlayerStyle = 'MINIMAL_ZEN'; saveLibrary(true); render(); });
@@ -4129,12 +4152,23 @@ function bindEvents(disSet) {
 
   // Desktop Player Bar & Full Sheet (mở/đóng trượt mượt)
   const openSheet = () => { if (player.track) { sheetJustOpened = true; ui.playerOpen = true; render(); } };
-  const closeSheetSmooth = () => {
+  const closeSheetSmooth = (fromDrag = false) => {
     controlsHovered = false; clearTimeout(zenIdleTimer);
     const el = document.getElementById('player-sheet');
     if (el && !el.classList.contains('closing')) {
-      el.classList.add('closing');
-      setTimeout(() => { ui.playerOpen = false; ui.zenHidden = false; render(); }, 250);
+      if (fromDrag === true) {
+        el.classList.add('closing');
+        el.style.transition = 'transform 0.22s ease, opacity 0.2s ease';
+        el.style.transform = 'translateY(100%)';
+        el.style.opacity = '0';
+        setTimeout(() => { ui.playerOpen = false; ui.zenHidden = false; render(); }, 220);
+      } else {
+        el.style.transition = '';
+        el.style.transform = '';
+        el.style.opacity = '';
+        el.classList.add('closing');
+        setTimeout(() => { ui.playerOpen = false; ui.zenHidden = false; render(); }, 250);
+      }
     } else { ui.playerOpen = false; ui.zenHidden = false; render(); }
   };
   const closeQueueSmooth = () => {
@@ -4192,6 +4226,72 @@ function bindEvents(disSet) {
       bar.addEventListener('mouseenter', () => { controlsHovered = true; clearTimeout(zenIdleTimer); });
       bar.addEventListener('mouseleave', () => { controlsHovered = false; resetZenTimer(); });
     });
+    // Cử chỉ vuốt bám tay cho Web/Desktop (kéo xuống trên header để đóng, vuốt ngang đĩa để chuyển bài)
+    if (!library.profile?.lowSpecMode) {
+      const topHandle = sheetEl.querySelector('.sheet-top');
+      if (topHandle) {
+        let startY = 0; let draggingY = false; let dy = 0; let pidY = null;
+        const finishDragY = (ev) => {
+          if (!draggingY) return;
+          draggingY = false;
+          if (pidY != null) { try { topHandle.releasePointerCapture(pidY); } catch {} pidY = null; }
+          const finalDy = dy; dy = 0;
+          if (ev?.type === 'pointerup' && finalDy > 110) {
+            closeSheetSmooth(true);
+          } else {
+            sheetEl.style.transition = 'transform 0.36s cubic-bezier(0.34,1.56,0.64,1), opacity 0.24s ease';
+            sheetEl.style.transform = '';
+            sheetEl.style.opacity = '';
+          }
+        };
+        topHandle.addEventListener('pointerdown', (ev) => {
+          if (ev.button !== 0 || ev.target.closest('button, input, a')) return;
+          startY = ev.clientY; draggingY = true; dy = 0; pidY = ev.pointerId;
+          try { topHandle.setPointerCapture(ev.pointerId); } catch {}
+        });
+        topHandle.addEventListener('pointermove', (ev) => {
+          if (!draggingY) return;
+          dy = Math.max(0, ev.clientY - startY);
+          if (dy < 4) return;
+          sheetEl.style.transition = 'none';
+          sheetEl.style.transform = `translateY(${dy}px) scale(${Math.max(0.93, 1 - dy / 2200)})`;
+          sheetEl.style.opacity = String(Math.max(0.55, 1 - dy / 760));
+        });
+        topHandle.addEventListener('pointerup', finishDragY);
+        topHandle.addEventListener('pointercancel', finishDragY);
+      }
+      const vinylPane = sheetEl.querySelector('.vinyl-pane');
+      if (vinylPane) {
+        let startX = 0; let swiping = false; let dx = 0; let pidX = null;
+        const finishSwipeX = (ev) => {
+          if (!swiping) return;
+          swiping = false;
+          if (pidX != null) { try { vinylPane.releasePointerCapture(pidX); } catch {} pidX = null; }
+          const finalDx = dx; dx = 0;
+          vinylPane.style.transition = 'transform 0.38s cubic-bezier(0.34,1.56,0.64,1)';
+          vinylPane.style.transform = '';
+          if (ev?.type === 'pointerup') {
+            if (finalDx < -85) nextTrack(false);
+            else if (finalDx > 85) prevTrack();
+          }
+        };
+        vinylPane.addEventListener('pointerdown', (ev) => {
+          if (ev.button !== 0 || ev.target.closest('button, input')) return;
+          startX = ev.clientX; swiping = true; dx = 0; pidX = ev.pointerId;
+          try { vinylPane.setPointerCapture(ev.pointerId); } catch {}
+        });
+        vinylPane.addEventListener('pointermove', (ev) => {
+          if (!swiping) return;
+          const rawDx = ev.clientX - startX;
+          if (Math.abs(rawDx) <= 6) return;
+          dx = Math.max(-220, Math.min(220, rawDx * 0.85));
+          vinylPane.style.transition = 'none';
+          vinylPane.style.transform = `translateX(${dx}px) rotate(${(dx / 32).toFixed(2)}deg)`;
+        });
+        vinylPane.addEventListener('pointerup', finishSwipeX);
+        vinylPane.addEventListener('pointercancel', finishSwipeX);
+      }
+    }
   }
   document.getElementById('sheet-close')?.addEventListener('click', closeSheetSmooth);
   document.getElementById('toggle-lyrics')?.addEventListener('click', () => { ui.lyricsMode = !ui.lyricsMode; render(); });
@@ -4924,6 +5024,31 @@ document.addEventListener('fullscreenchange', () => {
     render();
   }
 });
+
+// Ánh sáng specular bám con trỏ chuột (throttled rAF) chỉ chạy ở Liquid Glass 26 khi không bật máy yếu
+window.addEventListener('pointermove', (e) => {
+  if (library.profile?.uiStyle !== 'LIQUID_GLASS_26' || library.profile?.lowSpecMode) {
+    clearLgSheen();
+    return;
+  }
+  if (lgSheenRaf) return;
+  const cx = e.clientX; const cy = e.clientY; const target = e.target;
+  lgSheenRaf = requestAnimationFrame(() => {
+    lgSheenRaf = 0;
+    const hit = target?.closest?.('.card, .set-group, .modal-card, .desk-player') || null;
+    if (lgLastEl && lgLastEl !== hit) {
+      lgLastEl.style.setProperty('--lg-glow', '0');
+    }
+    lgLastEl = hit;
+    if (hit) {
+      const rect = hit.getBoundingClientRect();
+      hit.style.setProperty('--mx', `${Math.round(cx - rect.left)}px`);
+      hit.style.setProperty('--my', `${Math.round(cy - rect.top)}px`);
+      hit.style.setProperty('--lg-glow', '1');
+    }
+  });
+}, { passive: true });
+document.documentElement.addEventListener('pointerleave', clearLgSheen);
 
 // ---- Phím tắt Desktop ----
 window.addEventListener('keydown', (e) => {

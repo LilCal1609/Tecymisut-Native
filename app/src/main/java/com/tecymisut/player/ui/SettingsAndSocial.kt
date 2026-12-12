@@ -8,6 +8,7 @@ import android.os.PowerManager
 import android.provider.OpenableColumns
 import android.provider.Settings
 import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,6 +16,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -25,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -1333,12 +1336,15 @@ private fun SettingsGroupHeader(title: String) {
 
 @Composable
 private fun SettingsGroupCard(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    val uiStyle = LocalUiStyle.current
+    val corner = if (uiStyle.isLiquid26()) 22.dp else 14.dp
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(OledColors.Surface)
-            .border(1.dp, OledColors.Divider, RoundedCornerShape(14.dp)),
+            .let { m ->
+                if (uiStyle.isAnyGlass()) m.glassSurface(cornerRadius = corner, elevated = false)
+                else m.clip(RoundedCornerShape(corner)).background(OledColors.Surface).border(1.dp, OledColors.Divider, RoundedCornerShape(corner))
+            },
         content = content,
     )
 }
@@ -1361,33 +1367,59 @@ private fun SettingsSegmentBar(
     activeColor: Color,
     onSelect: (Int) -> Unit,
 ) {
-    Row(
+    val lowSpec = LocalLowSpecMode.current
+    val isLiquid26 = LocalUiStyle.current.isLiquid26()
+    val safeIdx = selectedIndex.coerceIn(0, (labels.size - 1).coerceAtLeast(0))
+    val barShape = RoundedCornerShape(if (isLiquid26) 14.dp else 10.dp)
+    val pillShape = RoundedCornerShape(if (isLiquid26) 11.dp else 8.dp)
+
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(OledColors.SurfaceElevated)
+            .clip(barShape)
+            .background(if (isLiquid26) Color.White.copy(alpha = 0.08f) else OledColors.SurfaceElevated)
             .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        labels.forEachIndexed { idx, label ->
-            val active = idx == selectedIndex
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (active) activeColor else Color.Transparent)
-                    .clickable { onSelect(idx) }
-                    .padding(vertical = 8.dp, horizontal = 6.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = label,
-                    color = if (active) Color.Black else OledColors.TextSecondary,
-                    fontSize = 12.sp,
-                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+        val count = labels.size.coerceAtLeast(1)
+        val slotW = maxWidth / count
+        val slideOffset by animateDpAsState(
+            targetValue = slotW * safeIdx,
+            animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecDpTween else LiquidMotionSpecs.navSlideSpring,
+            label = "segSlide",
+        )
+        Box(
+            modifier = Modifier
+                .offset(x = slideOffset)
+                .width(slotW)
+                .height(34.dp)
+                .clip(pillShape)
+                .background(activeColor),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            labels.forEachIndexed { idx, label ->
+                val active = idx == safeIdx
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(34.dp)
+                        .clip(pillShape)
+                        .liquidPress(scaleDown = 0.94f) { onSelect(idx) }
+                        .padding(horizontal = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = label,
+                        color = if (active) Color.Black else OledColors.TextSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

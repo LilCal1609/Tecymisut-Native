@@ -224,5 +224,15 @@ class AppCoreResilienceTest {
         val legacyRestored = LibraryStore.decodeSnapshot(legacyJson)
         assertEquals(SearchScope.ALL, legacyRestored.profile.searchScope)
         assertEquals(0xFFFFFFFFL, legacyRestored.profile.lyricsColorHex)
+
+        // Liquid Glass 26 theme + lowSpecMode round-trip & helpers
+        val lg26Snap = LibrarySnapshot(profile = UserProfile(uiStyle = UiStyle.LIQUID_GLASS_26, lowSpecMode = true))
+        val lg26Restored = LibraryStore.decodeSnapshot(LibraryStore.encodeSnapshot(lg26Snap))
+        assertEquals(UiStyle.LIQUID_GLASS_26, lg26Restored.profile.uiStyle)
+        assertTrue(lg26Restored.profile.uiStyle.isAnyGlass())
+        assertTrue(lg26Restored.profile.uiStyle.isLiquid26())
+        assertFalse(UiStyle.LIQUID_GLASS.isLiquid26())
+        assertTrue(UiStyle.LIQUID_GLASS.isAnyGlass())
+        assertTrue(lg26Restored.profile.lowSpecMode)
     }
 }
