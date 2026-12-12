@@ -212,10 +212,17 @@ class AppCoreResilienceTest {
         assertEquals(StreamSourceMode.OPUS_HQ, restored.profile.streamMode)
         assertEquals(SearchScope.YOUTUBE, restored.profile.searchScope)
 
-        val ytmSnap = LibrarySnapshot(profile = UserProfile(searchScope = SearchScope.YT_MUSIC))
-        assertEquals(SearchScope.YT_MUSIC, LibraryStore.decodeSnapshot(LibraryStore.encodeSnapshot(ytmSnap)).profile.searchScope)
-        // Snapshot cũ không có trường searchScope phải mặc định về ALL (gộp cả 2)
-        val legacyJson = LibraryStore.encodeSnapshot(ytmSnap).apply { optJSONObject("profile")?.remove("searchScope") }
-        assertEquals(SearchScope.ALL, LibraryStore.decodeSnapshot(legacyJson).profile.searchScope)
+        val ytmSnap = LibrarySnapshot(profile = UserProfile(searchScope = SearchScope.YT_MUSIC, lyricsColorHex = 0xFF4ADE80L))
+        val ytmRestored = LibraryStore.decodeSnapshot(LibraryStore.encodeSnapshot(ytmSnap))
+        assertEquals(SearchScope.YT_MUSIC, ytmRestored.profile.searchScope)
+        assertEquals(0xFF4ADE80L, ytmRestored.profile.lyricsColorHex)
+        // Snapshot cũ không có trường searchScope/lyricsColorHex phải mặc định về ALL & trắng 0xFFFFFFFF
+        val legacyJson = LibraryStore.encodeSnapshot(ytmSnap).apply {
+            optJSONObject("profile")?.remove("searchScope")
+            optJSONObject("profile")?.remove("lyricsColorHex")
+        }
+        val legacyRestored = LibraryStore.decodeSnapshot(legacyJson)
+        assertEquals(SearchScope.ALL, legacyRestored.profile.searchScope)
+        assertEquals(0xFFFFFFFFL, legacyRestored.profile.lyricsColorHex)
     }
 }

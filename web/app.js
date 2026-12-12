@@ -71,6 +71,8 @@ const SVG_PATHS = {
   users: '<circle cx="9" cy="7" r="3.5"/><path d="M2 20c1.2-3.5 4-5.5 7-5.5s5.8 2 7 5.5"/><circle cx="17" cy="8.5" r="2.5"/><path d="M17 14.5c2 0 4 1.2 5 4.5"/>',
   trophy: '<path d="M6 9H4a2 2 0 0 1-2-2V5h4"/><path d="M18 9h2a2 2 0 0 0 2-2V5h-4"/><path d="M6 4h12v6a6 6 0 0 1-12 0V4Z"/><path d="M12 16v4M8 20h8"/>',
   cloud: '<path d="M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 0 1 0 9Z"/>',
+  fullscreen: '<path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>',
+  fullscreenExit: '<path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/>',
 };
 
 function ico(name, size = 18) {
@@ -194,6 +196,8 @@ const ui = {
   toast: '',
   // v1.2.31 Profile, Cosmetics, Shop, Social & Live Presence UI state
   settingsOpen: false,
+  fullscreen: false,
+  lyricsColorOpen: false,
   adminModalOpen: false,
   flexNonce: 1,
   pubFlexNonce: 1,
@@ -286,7 +290,6 @@ function ensureWebAudioEq() {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return;
     audioCtx = new Ctx();
-    const src = audioCtx.createMediaElementSource(localAudio);
     bassShelf = audioCtx.createBiquadFilter();
     bassShelf.type = 'lowshelf';
     bassShelf.frequency.value = 85;
@@ -297,9 +300,13 @@ function ensureWebAudioEq() {
       b.Q.value = 1.0;
       return b;
     });
-    let node = src;
-    node.connect(bassShelf);
-    node = bassShelf;
+    // Nối cả Deck A & Deck B vào chung chuỗi EQ để không lệch tiếng/vọt âm lượng khi crossfade
+    const uniqueEls = [...new Set(localAudios.filter(Boolean))];
+    for (const el of uniqueEls) {
+      const src = audioCtx.createMediaElementSource(el);
+      src.connect(bassShelf);
+    }
+    let node = bassShelf;
     for (const flt of eqFilters) { node.connect(flt); node = flt; }
     node.connect(audioCtx.destination);
     applyAudioLabSettings();
@@ -313,9 +320,11 @@ function applyAudioLabSettings() {
   if (bassShelf) bassShelf.gain.value = on ? (Number(p.bassBoost || 0) / 100) * 10 : 0;
   eqFilters.forEach((flt, idx) => { flt.gain.value = on ? Number(bands[idx] || 0) : 0; });
   const spd = Number(p.playbackSpeed || 1.0);
-  localAudio.playbackRate = spd;
-  if (ytReady && ytPlayer?.setPlaybackRate) {
-    try { ytPlayer.setPlaybackRate(spd); } catch {}
+  for (const el of new Set(localAudios.filter(Boolean))) { el.playbackRate = spd; }
+  for (let i = 0; i < ytDecks.length; i++) {
+    if (ytDecksReady[i] && ytDecks[i]?.setPlaybackRate) {
+      try { ytDecks[i].setPlaybackRate(spd); } catch {}
+    }
   }
 }
 
@@ -372,6 +381,7 @@ function defaultProfile() {
     landscapePlayerStyle: 'STANDARD',
     landscapeLyricsOnLeft: false,
     lyricsStyle: 'CLASSIC',
+    lyricsColorHex: 0xFFFFFFFF,
     crossfadeSec: 5,
     streamMode: 'AUTO_FASTEST',
     searchScope: 'ALL',
@@ -639,6 +649,7 @@ function mergeCloudBackup(root) {
       landscapePlayerStyle: cp.landscapePlayerStyle || lp.landscapePlayerStyle,
       landscapeLyricsOnLeft: cp.landscapeLyricsOnLeft ?? lp.landscapeLyricsOnLeft,
       lyricsStyle: cp.lyricsStyle || lp.lyricsStyle || 'CLASSIC',
+      lyricsColorHex: Number(cp.lyricsColorHex || lp.lyricsColorHex || 0xFFFFFFFF) >>> 0,
       crossfadeSec: typeof cp.crossfadeSec === 'number' ? cp.crossfadeSec : (lp.crossfadeSec ?? 5),
       streamMode: cp.streamMode || lp.streamMode || 'AUTO_FASTEST',
       searchScope: cp.searchScope || lp.searchScope || 'ALL',
@@ -1090,9 +1101,14 @@ function startWebOverlappingCrossfade(nextIdx, nextTrack, durationMs) {
   if (crossfadeState.timer) clearInterval(crossfadeState.timer);
   crossfadeState.timer = setInterval(() => {
     const t = Math.max(0, Math.min(1, (performance.now() - startAt) / safeDur));
-    // Đường cong Equal-Power (cos/sin): không hụt âm lượng giữa 2 bài
-    const outGain = Math.cos(t * Math.PI * 0.5);
-    const inGain = Math.sin(t * Math.PI * 0.5);
+    // Đường cong Equal-Power + bù nhẹ headroom giữa đoạn crossfade khi bật Audio Lab để tránh cộng hưởng tiếng bị to lên
+    const labActive = Boolean(library.profile.eqEnabled) && (
+      Number(library.profile.bassBoost || 0) > 0 ||
+      (library.profile.eqBands || []).some((b) => Number(b) > 0)
+    );
+    const labHeadroom = labActive ? (1 - 0.16 * Math.sin(t * Math.PI)) : 1;
+    const outGain = Math.cos(t * Math.PI * 0.5) * labHeadroom;
+    const inGain = Math.sin(t * Math.PI * 0.5) * labHeadroom;
     const targetVol = Math.max(0, Math.min(100, player.volume));
     try {
       if (outDirect) {
@@ -1781,6 +1797,46 @@ function getCodingLyricsDoc(track, lines) {
   return cachedCodingDoc;
 }
 
+const LYRICS_COLOR_PALETTE = [
+  [0xFFFFFFFF, 'Trắng'], [0xFF4ADE80, 'Xanh ngọc'], [0xFF38BDF8, 'Xanh băng'],
+  [0xFFFACC15, 'Vàng ấm'], [0xFFFB7185, 'Hồng đào'], [0xFFC084FC, 'Tím cực quang'],
+  [0xFFFB923C, 'Cam hoàng hôn'], [0xFF2DD4BF, 'Ngọc lam'], [0xFFA3E635, 'Chanh neon'], [0xFFFDE68A, 'Kem ấm'],
+];
+
+function getLyricsColorParts() {
+  const raw = library?.profile?.lyricsColorHex;
+  let rgb24 = 0xFFFFFF;
+  if (typeof raw === 'string' && raw.startsWith('#')) {
+    const parsed = parseInt(raw.slice(1), 16);
+    if (Number.isFinite(parsed)) rgb24 = parsed & 0xFFFFFF;
+  } else if (Number.isFinite(Number(raw)) && Number(raw) > 0) {
+    rgb24 = Number(raw) & 0xFFFFFF;
+  }
+  const r = (rgb24 >> 16) & 255;
+  const g = (rgb24 >> 8) & 255;
+  const b = rgb24 & 255;
+  return {
+    argb: (0xFF000000 | rgb24) >>> 0,
+    hex: `#${rgb24.toString(16).padStart(6, '0')}`,
+    rgb: `${r},${g},${b}`,
+  };
+}
+
+function setLyricsColorHex(argbOrHex) {
+  let rgb24 = 0xFFFFFF;
+  if (typeof argbOrHex === 'string' && argbOrHex.startsWith('#')) {
+    rgb24 = parseInt(argbOrHex.slice(1), 16) & 0xFFFFFF;
+  } else {
+    rgb24 = Number(argbOrHex || 0xFFFFFF) & 0xFFFFFF;
+  }
+  library.profile.lyricsColorHex = (0xFF000000 | rgb24) >>> 0;
+  saveLibrary(true);
+  render();
+  if (ui.playerOpen && player.lyrics?.synced) {
+    requestAnimationFrame(() => updateKaraokeDom(Math.max(0, player.posMs + getTrackLyricOffsetMs())));
+  }
+}
+
 function updateKaraokeDom(posMs) {
   const lines = player.lyrics.lines;
   const active = activeLineIndex(lines, posMs);
@@ -1833,6 +1889,9 @@ function updateKaraokeDom(posMs) {
   }
 
   const fullLineMode = stage.dataset.mode === 'full-line';
+  const lc = getLyricsColorParts();
+  stage.style.setProperty('--lyric-hex', lc.hex);
+  stage.style.setProperty('--lyric-rgb', lc.rgb);
   const domNeedsInit = active >= 0 && !stage.querySelector('.lyric-line.active');
   if (active !== player.activeLine || domNeedsInit) {
     player.activeLine = active;
@@ -1842,11 +1901,11 @@ function updateKaraokeDom(posMs) {
       const d = Math.abs(idx - active);
       if (idx === active) {
         el.classList.add('active');
-        if (fullLineMode) el.querySelectorAll('.lyric-word').forEach((w) => { w.style.color = '#fff'; });
+        if (fullLineMode) el.querySelectorAll('.lyric-word').forEach((w) => { w.style.color = lc.hex; });
       } else if (idx < active) {
         el.classList.add('past');
         // Giữ chữ vừa hát sáng đầy đủ để opacity của .past mờ dịu xuống tự nhiên, không chớp nháy
-        el.querySelectorAll('.lyric-word').forEach((w) => { w.style.color = 'rgba(255,255,255,1)'; });
+        el.querySelectorAll('.lyric-word').forEach((w) => { w.style.color = `rgba(${lc.rgb},1)`; });
       } else {
         el.classList.add(d === 1 ? 'near' : 'far');
         el.querySelectorAll('.lyric-word').forEach((w) => { w.style.color = ''; });
@@ -1866,7 +1925,7 @@ function updateKaraokeDom(posMs) {
     const total = Math.max(1, words.length);
     words.forEach((w, idx) => {
       const lit = Math.max(0, Math.min(1, (prog - idx / total) / Math.max(0.14, 1.35 / total)));
-      w.style.color = `rgba(255,255,255,${(0.36 + 0.64 * lit).toFixed(2)})`;
+      w.style.color = `rgba(${lc.rgb},${(0.36 + 0.64 * lit).toFixed(2)})`;
     });
   }
 }
@@ -3541,6 +3600,7 @@ function renderDesktopBar(likedSet) {
         <button class="pill-btn sm" id="desk-spd" title="Tốc độ phát">${library.profile.playbackSpeed || 1}x</button>
         <button class="icon-btn" id="desk-mute" aria-label="Tắt hoặc bật âm thanh" title="Âm lượng">${ico(player.volume === 0 ? 'volumeMute' : 'volume', 17)}</button>
         <input type="range" class="vol" id="desk-vol" min="0" max="100" value="${player.volume}" style="--pct:${player.volume}%" aria-label="Âm lượng" />
+        <button class="icon-btn ${ui.fullscreen ? 'on' : ''}" id="desk-fullscreen" aria-label="Toàn màn hình" title="${ui.fullscreen ? 'Thoát toàn màn hình (F11)' : 'Toàn màn hình (F11)'}">${ico(ui.fullscreen ? 'fullscreenExit' : 'fullscreen', 17)}</button>
       </div>
     </footer>`;
 }
@@ -3578,6 +3638,7 @@ function renderPlayerSheet(isLiked) {
   const lyricsStyle = p.lyricsStyle || 'CLASSIC';
   const isCodingLyrics = lyricsStyle === 'CODING';
   const isFullLineLyrics = lyricsStyle === 'FULL_LINE';
+  const lc = getLyricsColorParts();
   const codingDoc = (isCodingLyrics && lines.length) ? getCodingLyricsDoc(t, lines) : null;
   const sleepActive = player.sleepUntilMs > 0 || player.sleepEndOfTrack;
   const pct = player.durMs > 0 ? Math.min(100, (player.posMs / player.durMs) * 100) : 0;
@@ -3600,6 +3661,7 @@ function renderPlayerSheet(isLiked) {
           ${!isWide ? `<button class="pill-btn sm" id="toggle-lyrics">${ico(ui.lyricsMode ? 'disc' : 'lyrics', 15)}<span>${ui.lyricsMode ? 'Đĩa nhạc' : 'Lời bài hát'}</span></button>` : ''}
           ${isWide ? `<button class="pill-btn sm" id="sheet-swap" title="Đổi vị trí Đĩa & Lyrics">${ico('swap', 14)}<span>Đổi vị trí</span></button>` : ''}
           <button class="pill-btn sm ${lyricsStyle !== 'CLASSIC' ? 'primary' : ''}" id="sheet-lyrics-style" title="Chuyển kiểu lời: Từng chữ → Cả dòng → Coding IDE">${ico(isCodingLyrics ? 'code' : 'lyrics', 14)}<span>${isCodingLyrics ? 'Coding' : isFullLineLyrics ? 'Cả dòng' : 'Từng chữ'}</span></button>
+          <button class="pill-btn sm ${ui.lyricsColorOpen ? 'primary' : ''}" id="sheet-lyrics-color-btn" title="Bảng chỉnh màu chữ lời bài hát"><span style="width:11px;height:11px;border-radius:50%;background:${lc.hex};border:1px solid rgba(255,255,255,0.65);display:inline-block"></span><span>Màu lời</span></button>
           <button class="pill-btn sm ${p.vinylMode ? 'primary' : ''}" id="sheet-vinyl">${ico('disc', 14)}<span>Đĩa xoay</span></button>
           <button class="pill-btn sm" id="sheet-zen" title="Ẩn nhanh thanh công cụ ngay">${ico('sparkles', 14)}<span>Ẩn công cụ</span></button>
           <button class="pill-btn sm" id="lyr-minus" title="Lùi lời 250ms">-0.25s</button>
@@ -3609,8 +3671,19 @@ function renderPlayerSheet(isLiked) {
           <button class="pill-btn sm ${sleepActive ? 'primary' : ''}" id="sheet-sleep">${ico('moon', 14)}<span>Hẹn giờ</span></button>
           <button class="pill-btn sm" id="sheet-queue">${ico('queue', 14)}<span>Hàng đợi</span></button>
           <button class="icon-btn" id="sheet-export" aria-label="Tải Đĩa & Lyrics" title="Tải Đĩa & Lyrics (1080p)">${ico('download', 18)}</button>
+          <button class="icon-btn ${ui.fullscreen ? 'on' : ''}" id="sheet-fullscreen" aria-label="Toàn màn hình" title="${ui.fullscreen ? 'Thoát toàn màn hình (F11)' : 'Toàn màn hình (F11)'}">${ico(ui.fullscreen ? 'fullscreenExit' : 'fullscreen', 18)}</button>
         </div>
       </div>
+      ${ui.lyricsColorOpen ? `
+        <div class="row wrap sheet-chrome" style="justify-content:flex-end;gap:8px;padding:4px 0 8px">
+          <div class="lyric-color-row" style="background:rgba(13,20,30,0.82);border:1px solid rgba(255,255,255,0.16);border-radius:999px;padding:6px 12px">
+            ${LYRICS_COLOR_PALETTE.map(([v, name]) => {
+              const hex = `#${(v & 0xFFFFFF).toString(16).padStart(6, '0')}`;
+              return `<button class="lyric-swatch ${(v >>> 0) === lc.argb ? 'active' : ''}" data-lyric-color="${v >>> 0}" style="background:${hex}" title="${esc(name)}" aria-label="${esc(name)}"></button>`;
+            }).join('')}
+            <input type="color" class="lyric-color-picker" id="sheet-lyrics-color-custom" value="${lc.hex}" title="Chọn màu tuỳ ý" aria-label="Chọn màu tuỳ ý" />
+          </div>
+        </div>` : ''}
 
       <div class="player-split ${isWide ? 'split-on' : ''} ${p.landscapeLyricsOnLeft ? 'lyrics-left' : ''}">
         ${showVinyl ? (() => {
@@ -3673,7 +3746,7 @@ function renderPlayerSheet(isLiked) {
                   <span class="code-text"><span class="ck-brk">}</span></span>
                 </div>
               </div>` : `
-              <div class="lyrics-stage" id="lyrics-stage" data-mode="${isFullLineLyrics ? 'full-line' : 'classic'}">
+              <div class="lyrics-stage" id="lyrics-stage" data-mode="${isFullLineLyrics ? 'full-line' : 'classic'}" style="--lyric-hex:${lc.hex};--lyric-rgb:${lc.rgb}">
                 ${player.lyricsLoading
                   ? '<div class="track-sub" style="text-align:center">Đang tải lời bài hát đồng bộ...</div>'
                   : !lines.length
@@ -4090,6 +4163,17 @@ function bindEvents(disSet) {
   document.getElementById('desk-vol')?.addEventListener('input', (e) => setVolume(Number(e.target.value)));
   document.getElementById('desk-mute')?.addEventListener('click', () => setVolume(player.volume > 0 ? 0 : (player.prevVolume || 80)));
   document.getElementById('desk-queue')?.addEventListener('click', () => { ui.queueOpen = !ui.queueOpen; render(); });
+  document.getElementById('desk-fullscreen')?.addEventListener('click', () => toggleFullscreen());
+  document.getElementById('sheet-fullscreen')?.addEventListener('click', () => toggleFullscreen());
+  document.getElementById('sheet-lyrics-color-btn')?.addEventListener('click', () => { ui.lyricsColorOpen = !ui.lyricsColorOpen; render(); });
+  document.querySelectorAll('[data-lyric-color]').forEach((b) => {
+    b.onclick = () => {
+      ui.lyricsColorOpen = false;
+      setLyricsColorHex(Number(b.dataset.lyricColor));
+    };
+  });
+  document.getElementById('set-lyrics-color-custom')?.addEventListener('change', (e) => setLyricsColorHex(e.target.value));
+  document.getElementById('sheet-lyrics-color-custom')?.addEventListener('change', (e) => setLyricsColorHex(e.target.value));
   document.getElementById('desk-spd')?.addEventListener('click', () => {
     const spds = [0.75, 1.0, 1.15, 1.25, 1.5];
     const next = spds[(spds.indexOf(Number(library.profile.playbackSpeed || 1)) + 1) % spds.length];
@@ -4818,8 +4902,36 @@ function bindCosmeticsAndSocialEvents() {
   });
 }
 
+async function toggleFullscreen() {
+  try {
+    if (IS_TAURI && tauriInvoke()) {
+      const next = await tauriInvoke()('toggle_fullscreen');
+      ui.fullscreen = Boolean(next);
+      render();
+      return;
+    }
+    if (document.fullscreenElement) {
+      await document.exitFullscreen();
+    } else if (document.documentElement?.requestFullscreen) {
+      await document.documentElement.requestFullscreen();
+    }
+  } catch {}
+}
+
+document.addEventListener('fullscreenchange', () => {
+  if (!IS_TAURI) {
+    ui.fullscreen = Boolean(document.fullscreenElement);
+    render();
+  }
+});
+
 // ---- Phím tắt Desktop ----
 window.addEventListener('keydown', (e) => {
+  if (e.code === 'F11' || e.key === 'F11') {
+    e.preventDefault();
+    toggleFullscreen();
+    return;
+  }
   if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
   if (e.code === 'Space' && player.track) { e.preventDefault(); togglePlay(); }
   else if (e.code === 'ArrowRight' && player.track) { e.preventDefault(); seekToMs(player.posMs + 5000); }

@@ -341,7 +341,7 @@ class PlaybackService : MediaSessionService() {
             .build()
         exo.addListener(object : Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
-                if (exo === activeDeck) AudioLabEngine.attachToSession(audioSessionId)
+                AudioLabEngine.attachToSession(audioSessionId)
             }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 if (exo === activeDeck) {
@@ -422,9 +422,9 @@ class PlaybackService : MediaSessionService() {
         crossfadeActive = false
         standbyTrackId = null
         runCatching {
+            standbyDeck?.volume = 0f
             standbyDeck?.stop()
             standbyDeck?.clearMediaItems()
-            standbyDeck?.volume = 1f
         }
         if (keepActiveVolume) {
             activeDeck?.volume = duckMultiplier
@@ -494,6 +494,7 @@ class PlaybackService : MediaSessionService() {
         activeDeck = a
         standbyDeck = b
         AudioLabEngine.attachToSession(a.audioSessionId)
+        AudioLabEngine.attachToSession(b.audioSessionId)
 
         val sessionPlayer = wrapSessionPlayer(a)
 
@@ -627,6 +628,8 @@ class PlaybackService : MediaSessionService() {
                 requestAudioFocusIfNeeded()
                 syncSessionLocks(true)
 
+                // Gắn Audio Lab cho bài mới TRƯỚC khi phát (không gỡ khỏi bài cũ!) để tránh vọt âm lượng DSP
+                AudioLabEngine.attachToSession(incoming.audioSessionId)
                 // Khởi phát ngay bài mới trên deck B với âm lượng ~0 trong khi deck A vẫn đang hát!
                 incoming.volume = 0.01f
                 incoming.play()
@@ -634,7 +637,6 @@ class PlaybackService : MediaSessionService() {
                 // Hoán đổi Active Deck & gắn MediaSession sang bài mới không hề ngắt luồng âm thanh
                 activeDeck = incoming
                 standbyDeck = outgoing
-                AudioLabEngine.attachToSession(incoming.audioSessionId)
                 session.setPlayer(wrapSessionPlayer(incoming))
 
                 val safeDur = durationMs.coerceIn(1_200L, 12_500L)
@@ -644,8 +646,13 @@ class PlaybackService : MediaSessionService() {
                         val elapsed = SystemClock.elapsedRealtime() - startAt
                         val t = (elapsed.toFloat() / safeDur.toFloat()).coerceIn(0f, 1f)
                         val (outGain, inGain) = CrossfadeBridge.computeEqualPowerGains(t)
-                        outgoing.volume = (outGain * duckMultiplier).coerceIn(0f, 1f)
-                        incoming.volume = (inGain * duckMultiplier).coerceIn(0f, 1f)
+                        // Bù nhẹ headroom ở giữa đoạn chồng âm khi bật Audio Lab để tránh cộng hưởng EQ/BassBoost bị to lên
+                        val labHeadroom = if (AudioLabEngine.isEnabled()) {
+                            1f - 0.18f * kotlin.math.sin(t.toDouble() * kotlin.math.PI).toFloat()
+                        } else 1f
+                        val scale = duckMultiplier * labHeadroom
+                        outgoing.volume = (outGain * scale).coerceIn(0f, 1f)
+                        incoming.volume = (inGain * scale).coerceIn(0f, 1f)
                         if (t < 1f && crossfadeActive) {
                             mainHandler.postDelayed(this, 33L)
                         } else {
@@ -653,9 +660,9 @@ class PlaybackService : MediaSessionService() {
                             crossfadeRunnable = null
                             incoming.volume = duckMultiplier
                             runCatching {
+                                outgoing.volume = 0f
                                 outgoing.stop()
                                 outgoing.clearMediaItems()
-                                outgoing.volume = 1f
                             }
                         }
                     }

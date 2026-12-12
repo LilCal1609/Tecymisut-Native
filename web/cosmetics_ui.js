@@ -427,6 +427,31 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
               </div>
             </div>
             <div class="set-row">
+              ${(() => {
+                const pal = [
+                  [0xFFFFFFFF, 'Trắng'], [0xFF4ADE80, 'Xanh ngọc'], [0xFF38BDF8, 'Xanh băng'],
+                  [0xFFFACC15, 'Vàng ấm'], [0xFFFB7185, 'Hồng đào'], [0xFFC084FC, 'Tím cực quang'],
+                  [0xFFFB923C, 'Cam hoàng hôn'], [0xFF2DD4BF, 'Ngọc lam'], [0xFFA3E635, 'Chanh neon'], [0xFFFDE68A, 'Kem ấm'],
+                ];
+                const rawHex = Number(p.lyricsColorHex || 0xFFFFFFFF);
+                const curArgb = ((rawHex & 0xFFFFFF) | 0xFF000000) >>> 0;
+                const curCss = `#${(curArgb & 0xFFFFFF).toString(16).padStart(6, '0')}`;
+                const curName = pal.find(([v]) => (v >>> 0) === curArgb)?.[1] || curCss.toUpperCase();
+                return `
+                  <div class="set-row-head">
+                    <span class="set-row-title">${t('Màu chữ lời bài hát', 'Lyrics Color')}</span>
+                    <span class="set-row-sub" style="color:${curCss};font-weight:700">${esc(curName)}</span>
+                  </div>
+                  <div class="lyric-color-row" style="margin-top:6px">
+                    ${pal.map(([v, name]) => {
+                      const c = `#${(v & 0xFFFFFF).toString(16).padStart(6, '0')}`;
+                      return `<button class="lyric-swatch ${(v >>> 0) === curArgb ? 'active' : ''}" data-lyric-color="${v >>> 0}" style="background:${c}" title="${esc(name)}" aria-label="${esc(name)}"></button>`;
+                    }).join('')}
+                    <input type="color" class="lyric-color-picker" id="set-lyrics-color-custom" value="${curCss}" title="${t('Chọn màu tuỳ ý', 'Custom color')}" aria-label="${t('Chọn màu tuỳ ý', 'Custom color')}" />
+                  </div>`;
+              })()}
+            </div>
+            <div class="set-row">
               <div class="set-row-head">
                 <span class="set-row-title">${t('Crossfade chuyển bài mượt', 'Crossfade Transition')}</span>
                 <span class="set-row-sub">${(p.crossfadeSec ?? 5) > 0 ? `${p.crossfadeSec ?? 5}s` : t('Tắt', 'Off')}</span>

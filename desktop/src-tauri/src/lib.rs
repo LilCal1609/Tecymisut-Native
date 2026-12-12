@@ -1457,6 +1457,14 @@ async fn yt_probe_streams(video_id: Option<String>) -> Result<Vec<StreamProbeDto
     Ok(out)
 }
 
+#[tauri::command]
+fn toggle_fullscreen(window: tauri::WebviewWindow) -> Result<bool, String> {
+    let cur = window.is_fullscreen().map_err(|e| e.to_string())?;
+    let next = !cur;
+    window.set_fullscreen(next).map_err(|e| e.to_string())?;
+    Ok(next)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -1472,7 +1480,8 @@ pub fn run() {
             yt_fetch_lyrics_sources,
             fetch_extra_lyrics_sources,
             yt_probe_streams,
-            write_export_chunk
+            write_export_chunk,
+            toggle_fullscreen
         ])
         .run(tauri::generate_context!())
         .expect("Lỗi khởi chạy Tecymisut Desktop");

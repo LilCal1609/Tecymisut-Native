@@ -87,6 +87,19 @@ enum class LyricsStyle(val label: String, val labelEn: String = label) {
     fun label(lang: AppLanguage): String = if (lang == AppLanguage.EN) labelEn else label
 }
 
+val LYRICS_COLOR_PALETTE: List<Pair<Long, String>> = listOf(
+    0xFFFFFFFFL to "Trắng",
+    0xFF4ADE80L to "Xanh ngọc",
+    0xFF38BDF8L to "Xanh băng",
+    0xFFFACC15L to "Vàng ấm",
+    0xFFFB7185L to "Hồng đào",
+    0xFFC084FCL to "Tím cực quang",
+    0xFFFB923CL to "Cam hoàng hôn",
+    0xFF2DD4BFL to "Ngọc lam",
+    0xFFA3E635L to "Chanh neon",
+    0xFFFDE68AL to "Kem ấm",
+)
+
 enum class StreamSourceMode(
     val label: String,
     val desc: String,
@@ -1581,6 +1594,7 @@ data class UserProfile(
     val landscapeStyle: LandscapePlayerStyle = LandscapePlayerStyle.STANDARD,
     val landscapeLyricsOnLeft: Boolean = false,
     val lyricsStyle: LyricsStyle = LyricsStyle.CLASSIC,
+    val lyricsColorHex: Long = 0xFFFFFFFFL,
     val smoothEndFade: Boolean = true,
     val crossfadeSec: Int = 5,
     val streamMode: StreamSourceMode = StreamSourceMode.AUTO_FASTEST,

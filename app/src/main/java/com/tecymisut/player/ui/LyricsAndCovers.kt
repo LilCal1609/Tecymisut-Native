@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -38,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -72,6 +75,7 @@ import com.tecymisut.player.data.CodeToken
 import com.tecymisut.player.data.CodeTokenKind
 import com.tecymisut.player.data.CodingLyricsFormatter
 import com.tecymisut.player.data.LyricsClient
+import com.tecymisut.player.model.LYRICS_COLOR_PALETTE
 import com.tecymisut.player.model.LyricsStyle
 import com.tecymisut.player.player.LyricsUiState
 import kotlin.math.abs
@@ -88,7 +92,9 @@ internal fun SyncedLyricsPanel(
     playbackSpeed: Float = 1.0f,
     isPlaying: Boolean,
     lyricsStyle: LyricsStyle = LyricsStyle.CLASSIC,
+    lyricsColorHex: Long = 0xFFFFFFFFL,
     onToggleLyricsStyle: () -> Unit = {},
+    onChangeLyricsColor: (Long) -> Unit = {},
     onSeek: (Long) -> Unit,
     onChangeLyricsOffset: (Long) -> Unit,
     onCycleLyricsVersion: () -> Unit = {},
@@ -250,6 +256,7 @@ internal fun SyncedLyricsPanel(
                 label = "lyricLift",
             )
 
+            val lyricBaseColor = Color(lyricsColorHex)
             // Kiểu FULL_LINE sáng trọn 1 hàng luôn; kiểu CLASSIC lướt sáng ngang mềm từng ký tự
             val displayAnnotated = if (lyricsStyle == LyricsStyle.CLASSIC && data.synced && (isActive || activeBlend > 0.02f)) {
                 val nextStart = data.lines.getOrNull(index + 1)?.timeMs ?: (line.timeMs + 4200L)
@@ -259,14 +266,14 @@ internal fun SyncedLyricsPanel(
                 } else {
                     if (isPast) 1f else 0f
                 }
-                buildContinuousSweepLine(line.text, rawProgress, activeBlend)
+                buildContinuousSweepLine(line.text, rawProgress, activeBlend, lyricBaseColor)
             } else {
                 AnnotatedString(line.text)
             }
 
             Text(
                 text = displayAnnotated,
-                color = Color.White,
+                color = lyricBaseColor,
                 fontSize = 25.sp,
                 lineHeight = 34.sp,
                 fontWeight = FontWeight.ExtraBold,
@@ -292,73 +299,121 @@ internal fun SyncedLyricsPanel(
         }
         }
 
-        // Thanh chỉnh nhịp lời nhanh 1 chạm (-0.5s / Đặt lại / +0.5s) chỉ hiện ở màn hình dọc để không che lời khi xoay ngang
-        if (data.synced && showOffsetBar) {
-            val offsetSecLabel = remember(lyricsOffsetMs) {
-                if (lyricsOffsetMs == 0L) "Nhịp chuẩn"
-                else String.format("%+.1fs", lyricsOffsetMs / 1000f)
-            }
-            Row(
+        // Thanh chỉnh nhịp lời & bảng màu nhanh 1 chạm ở góc dưới
+        if (showOffsetBar) {
+            var showColorPalette by remember { mutableStateOf(false) }
+            Column(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 14.dp, bottom = 14.dp)
-                    .clip(RoundedCornerShape(99.dp))
-                    .background(Color(0x990D141E))
-                    .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(99.dp))
-                    .padding(horizontal = 6.dp, vertical = 3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    .padding(end = 14.dp, bottom = 14.dp),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    text = "-0.5s",
-                    color = Color.White.copy(alpha = 0.85f),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(99.dp))
-                        .clickable { onChangeLyricsOffset(lyricsOffsetMs - 500L) }
-                        .padding(horizontal = 7.dp, vertical = 4.dp),
-                )
-                Text(
-                    text = offsetSecLabel,
-                    color = if (lyricsOffsetMs != 0L) OledColors.Accent else Color.White.copy(alpha = 0.65f),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(99.dp))
-                        .clickable { if (lyricsOffsetMs != 0L) onChangeLyricsOffset(0L) }
-                        .padding(horizontal = 5.dp, vertical = 4.dp),
-                )
-                Text(
-                    text = "+0.5s",
-                    color = Color.White.copy(alpha = 0.85f),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(99.dp))
-                        .clickable { onChangeLyricsOffset(lyricsOffsetMs + 500L) }
-                        .padding(horizontal = 7.dp, vertical = 4.dp),
-                )
-                if (data.alternates.size > 1) {
-                    Text(
-                        text = "Bản ${lyricsState.versionIndex + 1}/${data.alternates.size}",
-                        color = OledColors.Accent,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1,
-                        softWrap = false,
+                if (showColorPalette) {
+                    LazyRow(
                         modifier = Modifier
                             .clip(RoundedCornerShape(99.dp))
-                            .background(OledColors.Accent.copy(alpha = 0.14f))
-                            .clickable(onClick = onCycleLyricsVersion)
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                            .background(Color(0xD90D141E))
+                            .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(99.dp))
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        items(LYRICS_COLOR_PALETTE, key = { it.first }) { (hex, _) ->
+                            val selected = (lyricsColorHex or 0xFF000000L) == hex
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(hex))
+                                    .border(
+                                        width = if (selected) 2.5.dp else 1.dp,
+                                        color = if (selected) Color.White else Color.White.copy(alpha = 0.35f),
+                                        shape = CircleShape,
+                                    )
+                                    .clickable {
+                                        onChangeLyricsColor(hex)
+                                        showColorPalette = false
+                                    },
+                            )
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(99.dp))
+                        .background(Color(0x990D141E))
+                        .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(99.dp))
+                        .padding(horizontal = 6.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .padding(start = 3.dp, end = 2.dp)
+                            .size(18.dp)
+                            .clip(CircleShape)
+                            .background(Color(lyricsColorHex))
+                            .border(1.5.dp, Color.White.copy(alpha = 0.7f), CircleShape)
+                            .clickable { showColorPalette = !showColorPalette },
                     )
+                    if (data.synced) {
+                        val offsetSecLabel = remember(lyricsOffsetMs) {
+                            if (lyricsOffsetMs == 0L) "Nhịp chuẩn"
+                            else String.format("%+.1fs", lyricsOffsetMs / 1000f)
+                        }
+                        Text(
+                            text = "-0.5s",
+                            color = Color.White.copy(alpha = 0.85f),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(99.dp))
+                                .clickable { onChangeLyricsOffset(lyricsOffsetMs - 500L) }
+                                .padding(horizontal = 7.dp, vertical = 4.dp),
+                        )
+                        Text(
+                            text = offsetSecLabel,
+                            color = if (lyricsOffsetMs != 0L) OledColors.Accent else Color.White.copy(alpha = 0.65f),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(99.dp))
+                                .clickable { if (lyricsOffsetMs != 0L) onChangeLyricsOffset(0L) }
+                                .padding(horizontal = 5.dp, vertical = 4.dp),
+                        )
+                        Text(
+                            text = "+0.5s",
+                            color = Color.White.copy(alpha = 0.85f),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(99.dp))
+                                .clickable { onChangeLyricsOffset(lyricsOffsetMs + 500L) }
+                                .padding(horizontal = 7.dp, vertical = 4.dp),
+                        )
+                        if (data.alternates.size > 1) {
+                            Text(
+                                text = "Bản ${lyricsState.versionIndex + 1}/${data.alternates.size}",
+                                color = OledColors.Accent,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(99.dp))
+                                    .background(OledColors.Accent.copy(alpha = 0.14f))
+                                    .clickable(onClick = onCycleLyricsVersion)
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1021,11 +1076,16 @@ fun SpotifyRadioCard(
 }
 
 /** Lướt sáng ngang liên tục từng ký tự (dải chuyển mềm 7.5 ký tự) & hoà trộn mềm khi chuyển giữa 2 dòng. */
-private fun buildContinuousSweepLine(text: String, progress: Float, activeBlend: Float = 1f): AnnotatedString {
+private fun buildContinuousSweepLine(
+    text: String,
+    progress: Float,
+    activeBlend: Float = 1f,
+    baseColor: Color = Color.White,
+): AnnotatedString {
     if (text.isEmpty()) return AnnotatedString("")
     val dimAlpha = 0.40f + 0.60f * (1f - activeBlend)
-    val dim = Color.White.copy(alpha = dimAlpha.coerceIn(0.40f, 1f))
-    val bright = Color.White
+    val dim = baseColor.copy(alpha = dimAlpha.coerceIn(0.40f, 1f))
+    val bright = baseColor
     val len = text.length.toFloat()
     val feather = (7.5f / len.coerceAtLeast(8f))
     val sweepHead = progress * (1f + feather)

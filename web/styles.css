@@ -609,6 +609,7 @@ body.glass .bottom-nav {
 .lyric-line {
   font-size: clamp(22px, 2.3vw, 34px);
   line-height: 1.42; font-weight: 800; margin-bottom: 24px;
+  color: var(--lyric-hex, #ffffff);
   cursor: pointer; text-align: center;
   transform: scale(0.92) translateY(0px);
   will-change: transform, opacity;
@@ -620,8 +621,21 @@ body.glass .bottom-nav {
 }
 .lyric-line.active {
   transform: scale(1.04) translateY(0px); filter: blur(0px); opacity: 1;
-  text-shadow: 0 0 26px rgba(255, 255, 255, 0.24);
+  text-shadow: 0 0 26px rgba(var(--lyric-rgb, 255, 255, 255), 0.34);
 }
+.lyric-color-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.lyric-swatch {
+  width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,0.28);
+  cursor: pointer; padding: 0; transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+.lyric-swatch:hover { transform: scale(1.12); }
+.lyric-swatch.active { border: 2.5px solid #fff; box-shadow: 0 0 0 2px rgba(255,255,255,0.28); transform: scale(1.12); }
+.lyric-color-picker {
+  width: 26px; height: 26px; border-radius: 50%; border: 1.5px dashed rgba(255,255,255,0.45);
+  background: transparent; cursor: pointer; padding: 0; overflow: hidden;
+}
+.lyric-color-picker::-webkit-color-swatch-wrapper { padding: 0; }
+.lyric-color-picker::-webkit-color-swatch { border: none; border-radius: 50%; }
 .lyric-line.near { transform: scale(0.92) translateY(3px); filter: blur(1.0px); opacity: 0.36; }
 .lyric-line.far { transform: scale(0.90) translateY(5px); filter: blur(2.2px); opacity: 0.18; }
 .lyric-line.past { transform: scale(0.92) translateY(-4px); filter: blur(1.4px); opacity: 0.18; }

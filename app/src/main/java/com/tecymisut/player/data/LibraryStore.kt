@@ -231,6 +231,13 @@ class LibraryStore(private val context: Context) {
         commit(cur.copy(profile = cur.profile.copy(lyricsStyle = style)))
     }
 
+    fun updateLyricsColor(colorHex: Long) {
+        val cur = _state.value
+        val safeHex = (colorHex or 0xFF000000L)
+        if (cur.profile.lyricsColorHex == safeHex) return
+        commit(cur.copy(profile = cur.profile.copy(lyricsColorHex = safeHex)))
+    }
+
     fun toggleLyricsStyle() {
         val all = LyricsStyle.entries
         val curIdx = all.indexOf(_state.value.profile.lyricsStyle).coerceAtLeast(0)
@@ -1137,6 +1144,7 @@ class LibraryStore(private val context: Context) {
                     landscapeStyle = lp.landscapeStyle,
                     landscapeLyricsOnLeft = lp.landscapeLyricsOnLeft,
                     lyricsStyle = lp.lyricsStyle,
+                    lyricsColorHex = lp.lyricsColorHex,
                     smoothEndFade = lp.smoothEndFade,
                     crossfadeSec = lp.crossfadeSec,
                     streamMode = lp.streamMode,
@@ -1296,6 +1304,7 @@ class LibraryStore(private val context: Context) {
                 .put("landscapeStyle", snapshot.profile.landscapeStyle.name)
                 .put("landscapeLyricsOnLeft", snapshot.profile.landscapeLyricsOnLeft)
                 .put("lyricsStyle", snapshot.profile.lyricsStyle.name)
+                .put("lyricsColorHex", snapshot.profile.lyricsColorHex)
                 .put("smoothEndFade", snapshot.profile.smoothEndFade)
                 .put("crossfadeSec", snapshot.profile.crossfadeSec)
                 .put("streamMode", snapshot.profile.streamMode.name)
@@ -1396,6 +1405,7 @@ class LibraryStore(private val context: Context) {
                     landscapeStyle = landStyle,
                     landscapeLyricsOnLeft = profObj.optBoolean("landscapeLyricsOnLeft", false),
                     lyricsStyle = lyricsStyle,
+                    lyricsColorHex = profObj.optLong("lyricsColorHex", 0xFFFFFFFFL).let { if (it == 0L) 0xFFFFFFFFL else (it or 0xFF000000L) },
                     smoothEndFade = profObj.optBoolean("smoothEndFade", true),
                     crossfadeSec = if (profObj.has("crossfadeSec")) {
                         profObj.optInt("crossfadeSec", 5).coerceIn(0, 12)

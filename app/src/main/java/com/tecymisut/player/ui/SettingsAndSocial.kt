@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -142,6 +143,7 @@ import com.tecymisut.player.model.CommunityKind
 import com.tecymisut.player.model.CommunityUpload
 import com.tecymisut.player.model.FriendEntry
 import com.tecymisut.player.model.LandscapePlayerStyle
+import com.tecymisut.player.model.LYRICS_COLOR_PALETTE
 import com.tecymisut.player.model.LyricsStyle
 import com.tecymisut.player.model.LeaderboardEntry
 import com.tecymisut.player.model.LeaderboardTab
@@ -297,6 +299,7 @@ fun SettingsScreen(
     onChangeLandscapeStyle: (LandscapePlayerStyle) -> Unit,
     onChangeLandscapeLyricsOnLeft: (Boolean) -> Unit,
     onChangeLyricsStyle: (LyricsStyle) -> Unit,
+    onChangeLyricsColor: (Long) -> Unit = {},
     onToggleSmoothEndFade: (Boolean) -> Unit,
     onChangeCrossfadeSec: (Int) -> Unit = {},
     onOpenLinkPlatform: (MusicPlatform) -> Unit,
@@ -885,7 +888,7 @@ fun SettingsScreen(
 
                         SettingsInnerDivider()
 
-                        // Kiểu hiển thị lời bài hát (Mặc định / Coding IDE)
+                        // Kiểu hiển thị lời bài hát (Mặc định / Coding IDE) + Bảng màu lời
                         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(tr("Kiểu lời bài hát", "Lyrics style"), color = OledColors.TextPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
                             SettingsSegmentBar(
@@ -894,6 +897,36 @@ fun SettingsScreen(
                                 activeColor = activePillBg,
                                 onSelect = { onChangeLyricsStyle(LyricsStyle.entries[it]) },
                             )
+                            val curLyricHex = profile.lyricsColorHex or 0xFF000000L
+                            val curLyricName = LYRICS_COLOR_PALETTE.firstOrNull { it.first == curLyricHex }?.second ?: "#${(curLyricHex and 0xFFFFFFL).toString(16).uppercase().padStart(6, '0')}"
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(tr("Màu chữ lời bài hát", "Lyrics color"), color = OledColors.TextPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                                Text(curLyricName, color = Color(curLyricHex), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                items(LYRICS_COLOR_PALETTE, key = { it.first }) { (hex, _) ->
+                                    val selected = curLyricHex == hex
+                                    Box(
+                                        modifier = Modifier
+                                            .size(if (selected) 30.dp else 26.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(hex))
+                                            .border(
+                                                width = if (selected) 2.5.dp else 1.dp,
+                                                color = if (selected) OledColors.TextPrimary else Color.White.copy(alpha = 0.25f),
+                                                shape = CircleShape,
+                                            )
+                                            .clickable { onChangeLyricsColor(hex) },
+                                    )
+                                }
+                            }
                         }
 
                         SettingsInnerDivider()
