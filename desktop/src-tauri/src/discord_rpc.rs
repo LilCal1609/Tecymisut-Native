@@ -5,8 +5,8 @@ use std::sync::{Mutex, OnceLock};
 const OP_HANDSHAKE: u32 = 0;
 const OP_FRAME: u32 = 1;
 
-// shortcut: dùng Discord IPC named pipe cục bộ trực tiếp (không cần OAuth/token); người dùng có thể nhập Client ID ứng dụng Discord riêng trong Cài đặt để hiện đúng tên "Tecymisut"
-pub const DEFAULT_DISCORD_CLIENT_ID: &str = "1317471981690490931";
+// shortcut: dùng Discord IPC named pipe cục bộ trực tiếp với Application ID chính thức của Tecymisut (không cần OAuth/token)
+pub const DEFAULT_DISCORD_CLIENT_ID: &str = "1581726386375237674";
 
 struct RpcConn {
     client_id: String,
