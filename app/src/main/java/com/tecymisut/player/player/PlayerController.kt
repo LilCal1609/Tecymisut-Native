@@ -931,6 +931,7 @@ class PlayerController(
             try {
                 var isHls = false
                 var badge = "LOCAL"
+                var cacheKey: String? = null
                 val mediaUri = when (track.source) {
                     TrackSource.LOCAL -> Uri.parse(track.localUri ?: error("Thiếu đường dẫn tệp nhạc"))
                     TrackSource.COMMUNITY -> {
@@ -940,6 +941,9 @@ class PlayerController(
                     TrackSource.YOUTUBE -> {
                         val stream = InnerTubeClient.resolveStream(track.id, forceExtractor = forceExtractor)
                         isHls = stream.isHls
+                        if (!isHls) {
+                            cacheKey = PlaybackAudioCache.cacheKeyFor(track.id, stream.routeMode, stream.bitrateKbps)
+                        }
                         val codecTag = when {
                             stream.isHls -> "HLS"
                             stream.mimeType.contains("webm", ignoreCase = true) ||
@@ -973,8 +977,8 @@ class PlayerController(
                     .setMediaMetadata(quickMeta)
                 if (isHls) {
                     itemBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
-                } else if (track.source == TrackSource.YOUTUBE) {
-                    itemBuilder.setCustomCacheKey(PlaybackAudioCache.cacheKeyFor(track.id))
+                } else if (cacheKey != null) {
+                    itemBuilder.setCustomCacheKey(cacheKey)
                 }
 
                 val safeStartMs = startPositionMs.coerceAtLeast(0L)
@@ -1212,18 +1216,16 @@ class PlayerController(
 
         prefetchJob?.cancel()
         prefetchJob = scope.launch(Dispatchers.IO) {
-            // Bài kế tiếp #1: làm ấm trước ảnh bìa 600px vào Coil RAM để hiệu ứng chuyển ảnh không bao giờ chớp đen
+            // Nhường toàn bộ băng thông 3.5s đầu cho bài đang phát nạp đầy đệm trước, tránh tranh mạng gây khựng đầu bài
+            delay(3_500L)
+            // Bài kế tiếp #1: làm ấm ảnh bìa 600px + giải mã sẵn URL (KHÔNG tải mảnh 384KB gây reconnect giữa bài!)
             val first = upcomingTracks.first()
             first.highResThumb(600)?.let { artUrl ->
                 runCatching {
                     Coil.imageLoader(context).enqueue(ImageRequest.Builder(context).data(artUrl).build())
                 }
             }
-            // Giải mã link + tải sẵn 384 KB đầu vào SimpleCache để chuyển bài lên tiếng tức thì (< 50ms)
-            val firstStream = runCatching { InnerTubeClient.resolveStream(first.id) }.getOrNull()
-            if (firstStream != null) {
-                PlaybackAudioCache.prewarmTrack(context, first.id, firstStream)
-            }
+            runCatching { InnerTubeClient.resolveStream(first.id) }
             // Bài kế tiếp #2: giải mã sẵn URL vào streamCache để bấm Next liên tục không bị khựng
             upcomingTracks.getOrNull(1)?.let { second ->
                 runCatching { InnerTubeClient.resolveStream(second.id) }
@@ -1316,12 +1318,16 @@ class PlayerController(
         crossfadePrepJob = scope.launch {
             try {
                 var isHls = false
+                var standbyCacheKey: String? = null
                 val mediaUri = when (nextTrack.source) {
                     TrackSource.LOCAL -> Uri.parse(nextTrack.localUri ?: return@launch)
                     TrackSource.COMMUNITY -> Uri.parse(nextTrack.localUri ?: return@launch)
                     TrackSource.YOUTUBE -> {
                         val stream = withContext(Dispatchers.IO) { InnerTubeClient.resolveStream(nextTrack.id) }
                         isHls = stream.isHls
+                        if (!isHls) {
+                            standbyCacheKey = PlaybackAudioCache.cacheKeyFor(nextTrack.id, stream.routeMode, stream.bitrateKbps)
+                        }
                         StreamHeaderRegistry.register(stream.url, stream.userAgent)
                         Uri.parse(stream.url)
                     }
@@ -1343,8 +1349,8 @@ class PlayerController(
                     .setMediaMetadata(meta)
                 if (isHls) {
                     itemBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
-                } else if (nextTrack.source == TrackSource.YOUTUBE) {
-                    itemBuilder.setCustomCacheKey(PlaybackAudioCache.cacheKeyFor(nextTrack.id))
+                } else if (standbyCacheKey != null) {
+                    itemBuilder.setCustomCacheKey(standbyCacheKey)
                 }
                 val lab = libraryStore.state.value.profile.audioLab
                 val speed = if (lab.enabled) lab.playbackSpeed.coerceIn(0.5f, 2.0f) else 1.0f
@@ -1870,7 +1876,7 @@ class PlayerController(
             else -> null
         }
 
-        /** Chỉ tự nạp lại bài khi mạng hồi lại nếu người dùng KHÔNG chủ động tạm dừng và trình phát đang kẹt/lỗi. */
+        /** Chỉ tự nạp lại bài khi mạng hồi lại nếu trình phát đã thực sự lỗi/dừng (IDLE), TUYỆT ĐỐI không ngắt ngang khi đang đệm bình thường! */
         internal fun shouldAutoRecoverOnNetworkBack(
             userPaused: Boolean,
             hasTrack: Boolean,
@@ -1879,7 +1885,7 @@ class PlayerController(
             playbackState: Int,
         ): Boolean {
             if (userPaused || !hasTrack || isPlaying) return false
-            return hasError || playbackState == Player.STATE_IDLE || playbackState == Player.STATE_BUFFERING
+            return hasError || playbackState == Player.STATE_IDLE
         }
 
         /** Tự chuyển bài kế tiếp khi một bài hỏng hoàn toàn ở nền (tối đa 3 lần liên tiếp để tránh vòng lặp vô tận khi mất mạng hẳn). */

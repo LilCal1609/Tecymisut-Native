@@ -31,7 +31,6 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.cache.CacheDataSource
-import androidx.media3.datasource.cache.CacheWriter
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -50,17 +49,17 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.tecymisut.player.MainActivity
 import com.tecymisut.player.R
+import com.tecymisut.player.data.FirebaseTelemetry
 import com.tecymisut.player.data.InnerTubeClient
-import com.tecymisut.player.data.ResolvedStream
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import com.tecymisut.player.model.StreamSourceMode
 import okhttp3.Call
 import okhttp3.Request
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Lưu User-Agent khớp với client YouTube vừa giải mã link, để ExoPlayer gửi đúng header tránh 403.
+ * Lưu User-Agent khớp với client YouTube vừa giải mã link, kể cả sau khi CDN 302 redirect sang node khác
+ * (tránh gửi nhầm User-Agent giữa bài gây HTTP 403 buộc ExoPlayer tải lại).
  */
 object StreamHeaderRegistry {
     private val map = ConcurrentHashMap<String, String>()
@@ -70,23 +69,35 @@ object StreamHeaderRegistry {
         map[url] = userAgent
     }
 
-    fun userAgentFor(url: String): String = map[url] ?: InnerTubeClient.DEFAULT_USER_AGENT
+    fun userAgentFor(url: String): String {
+        map[url]?.let { return it }
+        return when {
+            url.contains("c=IOS", ignoreCase = true) ->
+                "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_2 like Mac OS X)"
+            url.contains("c=ANDROID", ignoreCase = true) ->
+                "com.google.android.youtube/${FirebaseTelemetry.ytAndroidClientVersion()} (Linux; U; Android 14) gzip"
+            else -> InnerTubeClient.DEFAULT_USER_AGENT
+        }
+    }
 }
 
 /**
- * Bộ nhớ đệm âm thanh 50 MB (LRU) dùng chung giữa ExoPlayer và tiến trình làm ấm bài kế tiếp:
- * - Tải sẵn 384 KB đầu (~5 giây nhạc + header MP4) của bài kế tiếp trong danh sách ngay lúc bài hiện tại đang phát.
- * - Khi chuyển bài / bấm Next, ExoPlayer đọc thẳng từ bộ nhớ máy (< 50ms) thay vì đợi mạng.
+ * Bộ nhớ đệm âm thanh 50 MB (LRU) cho ExoPlayer:
+ * - Khóa cache gắn kèm routeMode + bitrate để tuyệt đối không lẫn định dạng MP4/Opus gây lỗi giữa bài.
+ * - Để ExoPlayer tự tải liên tục 1 mạch từ byte 0 (không cắt mảnh 384 KB gây khựng reconnect sau ~7–15s đầu bài).
  */
 @OptIn(UnstableApi::class)
 object PlaybackAudioCache {
     private const val MAX_CACHE_BYTES = 50L * 1024L * 1024L
-    private const val PREWARM_BYTES = 384L * 1024L
 
     @Volatile
     private var simpleCache: SimpleCache? = null
 
-    fun cacheKeyFor(videoId: String): String = "yt_v1_$videoId"
+    fun cacheKeyFor(
+        videoId: String,
+        routeMode: StreamSourceMode = StreamSourceMode.ANDROID_DIRECT,
+        bitrateKbps: Int = 0,
+    ): String = "yt_v2_${videoId}_${routeMode.name}_$bitrateKbps"
 
     @Synchronized
     private fun getCache(context: Context): SimpleCache {
@@ -118,28 +129,11 @@ object PlaybackAudioCache {
 
     fun evict(context: Context, videoId: String) {
         runCatching {
-            getCache(context).removeResource(cacheKeyFor(videoId))
-        }
-    }
-
-    /** Tải sẵn 384 KB đầu của bài kế tiếp vào SimpleCache (bỏ qua ngay nếu đã nằm sẵn trong cache). */
-    suspend fun prewarmTrack(context: Context, videoId: String, stream: ResolvedStream) {
-        if (stream.isHls) return
-        withContext(Dispatchers.IO) {
-            runCatching {
-                StreamHeaderRegistry.register(stream.url, stream.userAgent)
-                val cache = getCache(context)
-                val key = cacheKeyFor(videoId)
-                if (cache.getCachedBytes(key, 0L, PREWARM_BYTES) >= PREWARM_BYTES) return@runCatching
-                val dataSource = buildCacheDataSourceFactory(context, buildOkHttpUpstream(context))
-                    .createDataSourceForDownloading()
-                val spec = DataSpec.Builder()
-                    .setUri(stream.url)
-                    .setKey(key)
-                    .setPosition(0L)
-                    .setLength(PREWARM_BYTES)
-                    .build()
-                CacheWriter(dataSource, spec, ByteArray(16 * 1024), null).cache()
+            val cache = getCache(context)
+            cache.removeResource("yt_v1_$videoId")
+            val prefix = "yt_v2_${videoId}_"
+            cache.keys.filter { it.startsWith(prefix) }.forEach { key ->
+                cache.removeResource(key)
             }
         }
     }
@@ -323,9 +317,9 @@ class PlaybackService : MediaSessionService() {
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
-        // Đệm sâu 25s..90s để vượt qua sóng yếu/chuyển 4G-WiFi không bị dừng giữa bài, vẫn khởi phát cực nhanh 450ms
+        // Đệm sâu 25s..90s và khởi đệm 1.2s (thay vì 450ms quá mỏng) để chống cạn đệm đầu bài khi mạng dao động
         val resilientLoadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(25_000, 90_000, 450, 1_200)
+            .setBufferDurationsMs(25_000, 90_000, 1_200, 2_000)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
         val exo = ExoPlayer.Builder(this)

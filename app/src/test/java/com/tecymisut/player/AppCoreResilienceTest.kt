@@ -19,9 +19,11 @@ import com.tecymisut.player.model.TrackSource
 import com.tecymisut.player.model.UiStyle
 import com.tecymisut.player.model.UserPlaylist
 import com.tecymisut.player.model.UserProfile
+import com.tecymisut.player.player.PlaybackAudioCache
 import com.tecymisut.player.player.PlayerController
 import com.tecymisut.player.player.QueueOrigin
 import com.tecymisut.player.player.RepeatMode
+import com.tecymisut.player.player.StreamHeaderRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -153,12 +155,22 @@ class AppCoreResilienceTest {
         assertEquals(4_800L, PlayerController.computeRetryBackoffMs(4))
         assertNull(PlayerController.computeRetryBackoffMs(5))
 
-        // Không bao giờ tự phát nhạc khi người dùng đã chủ động tạm dừng hoặc nhạc đang chạy bình thường
+        // Không bao giờ tự phát nhạc khi người dùng đã chủ động tạm dừng hoặc nhạc đang chạy/đang đệm bình thường
         assertFalse(PlayerController.shouldAutoRecoverOnNetworkBack(userPaused = true, hasTrack = true, isPlaying = false, hasError = true, playbackState = Player.STATE_IDLE))
         assertFalse(PlayerController.shouldAutoRecoverOnNetworkBack(userPaused = false, hasTrack = true, isPlaying = true, hasError = false, playbackState = Player.STATE_READY))
-        // Phải tự hồi phục khi mạng quay lại trong lúc kẹt buffering / idle / lỗi
+        assertFalse(PlayerController.shouldAutoRecoverOnNetworkBack(userPaused = false, hasTrack = true, isPlaying = false, hasError = false, playbackState = Player.STATE_BUFFERING))
+        // Phải tự hồi phục khi mạng quay lại trong lúc đã dừng IDLE hoặc đang báo lỗi
         assertTrue(PlayerController.shouldAutoRecoverOnNetworkBack(userPaused = false, hasTrack = true, isPlaying = false, hasError = true, playbackState = Player.STATE_IDLE))
-        assertTrue(PlayerController.shouldAutoRecoverOnNetworkBack(userPaused = false, hasTrack = true, isPlaying = false, hasError = false, playbackState = Player.STATE_BUFFERING))
+        assertTrue(PlayerController.shouldAutoRecoverOnNetworkBack(userPaused = false, hasTrack = true, isPlaying = false, hasError = false, playbackState = Player.STATE_IDLE))
+
+        // Cache key tách riêng theo luồng + bitrate để không bao giờ trộn MP4 với Opus gây khựng giữa bài
+        assertNotEquals(
+            PlaybackAudioCache.cacheKeyFor("abc12345678", StreamSourceMode.ANDROID_DIRECT, 96),
+            PlaybackAudioCache.cacheKeyFor("abc12345678", StreamSourceMode.OPUS_HQ, 160),
+        )
+        // Sau khi CDN 302 redirect sang URL mới không có trong map, vẫn giữ đúng User-Agent theo tham số c=ANDROID / c=IOS
+        assertTrue(StreamHeaderRegistry.userAgentFor("https://rr1---sn-x.googlevideo.com/videoplayback?c=ANDROID&itag=18").contains("com.google.android.youtube/"))
+        assertTrue(StreamHeaderRegistry.userAgentFor("https://rr2---sn-y.googlevideo.com/videoplayback?c=IOS&itag=140").contains("com.google.ios.youtube/"))
 
         // Tự chuyển bài kế tiếp khi một bài hỏng hoàn toàn ở nền, nhưng dừng sau 3 lần liên tiếp để tránh lặp vô tận
         assertTrue(PlayerController.shouldAutoSkipAfterExhaustedError(userPaused = false, queueSize = 5, consecutiveAutoSkips = 0))
