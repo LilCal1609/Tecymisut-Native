@@ -24,6 +24,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.tecymisut.player.data.AppUpdater
 import com.tecymisut.player.data.FirebaseTelemetry
+import com.tecymisut.player.data.JamSessionManager
 import com.tecymisut.player.data.LibraryStore
 import com.tecymisut.player.data.LocalMusicScanner
 import com.tecymisut.player.data.OfflineDownloadManager
@@ -53,6 +54,7 @@ private object AppRuntimeHolder {
         val youTubeWatchSync = YouTubeWatchSync(appCtx)
         val offlineDownloadManager = OfflineDownloadManager(appCtx)
         val playerController = PlayerController(appCtx, libraryStore, youTubeWatchSync, offlineDownloadManager)
+        val jamSessionManager = JamSessionManager(playerController)
     }
 
     fun get(context: Context): Holder =
@@ -69,6 +71,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var youTubeWatchSync: YouTubeWatchSync
     private lateinit var offlineDownloadManager: OfflineDownloadManager
     private lateinit var playerController: PlayerController
+    private lateinit var jamSessionManager: JamSessionManager
 
     private var localTracks by mutableStateOf<List<Track>>(emptyList())
     private var hasAudioPermission by mutableStateOf(false)
@@ -157,6 +160,7 @@ class MainActivity : ComponentActivity() {
         youTubeWatchSync = runtime.youTubeWatchSync
         offlineDownloadManager = runtime.offlineDownloadManager
         playerController = runtime.playerController
+        jamSessionManager = runtime.jamSessionManager
 
         // Xử lý callback nếu app được mở lại từ trình duyệt đăng nhập Google
         supabaseSync.handleAuthCallback(intent?.data)
@@ -182,6 +186,7 @@ class MainActivity : ComponentActivity() {
                     appUpdater = appUpdater,
                     youTubeWatchSync = youTubeWatchSync,
                     offlineDownloadManager = offlineDownloadManager,
+                    jamSessionManager = jamSessionManager,
                     localTracks = localTracks,
                     hasLocalPermission = hasAudioPermission,
                     hasNotifPermission = hasNotifPermission,

@@ -1901,6 +1901,7 @@ fun FriendsAndShareScreen(
     onLikeProfile: (String) -> Unit = {},
     onMusicChatSent: () -> Unit = {},
     onPlayTracks: (Track, List<Track>) -> Unit,
+    onOpenJam: () -> Unit = {},
     onBack: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -2077,8 +2078,18 @@ fun FriendsAndShareScreen(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(str.friendsShare, color = OledColors.TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("Xem hồ sơ · Chat chỉ chia sẻ nhạc trong app", color = OledColors.TextSecondary, fontSize = 11.sp)
+                    Text("Xem hồ sơ · Chat nhạc · Phòng nghe chung Jam", color = OledColors.TextSecondary, fontSize = 11.sp)
                 }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(99.dp))
+                        .background(OledColors.Accent)
+                        .clickable(onClick = onOpenJam)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Text("Phòng Jam", color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                }
+                Spacer(Modifier.width(6.dp))
             }
 
             if (session == null) {

@@ -25,6 +25,10 @@ import {
 import { fetchSmartLyrics, activeLineIndex, formatCodingLyrics, renderCodingTokensHtml } from './lyrics.js';
 import { tecyIcon } from './icons.js';
 import { mountAaaVfxCanvases } from './vfx_aaa.js';
+import {
+  createJamController, renderJamBannerHtml, renderJamModalHtml,
+  initDesktopBridge, syncDiscordPresenceDesktop, desktopBridgeState,
+} from './jam_and_desktop.js';
 
 const SUPABASE_URL = 'https://ykekybcmliysyvqfyytx.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_WsvPSq1B93IpX_wMdnXKyA_ZiQ2vkqT';
@@ -396,6 +400,9 @@ function defaultProfile() {
     lyricsColorHex: 0xFFFFFFFF,
     crossfadeSec: 5,
     normalizeVolume: true,
+    minimizeToTray: true,
+    discordRpcEnabled: true,
+    discordClientId: '',
     streamMode: 'AUTO_FASTEST',
     searchScope: 'ALL',
     lyricOffsetMs: 0,
@@ -1726,6 +1733,40 @@ function setTrackLyricOffsetMs(ms, trackId = player.track?.id) {
     }
   }
   saveLibrary(true);
+}
+
+const jam = createJamController({
+  getPlayback: () => ({ track: player.track, playing: player.playing, posMs: player.posMs, durMs: player.durMs }),
+  playSyncedTrack: (track, targetPosMs, shouldPlay) => {
+    playTrack(track, [track], '', { locked: false });
+    if (targetPosMs > 2000) {
+      setTimeout(() => {
+        if (jam.state.role === 'LISTENER' && player.track?.id === track.id) {
+          seekToMs(targetPosMs);
+          if (!shouldPlay && player.playing) togglePlay();
+        }
+      }, 1400);
+    } else if (!shouldPlay && player.playing) {
+      togglePlay();
+    }
+  },
+  seekSynced: (ms) => seekToMs(ms),
+  setSyncedPlaying: (shouldPlay) => {
+    if (Boolean(player.playing) !== Boolean(shouldPlay)) togglePlay();
+  },
+  showToast,
+  onChange: () => render(),
+});
+
+function movePlaylistTrack(playlistId, fromIdx, toIdx) {
+  const pl = library.playlists.find((p) => p.id === playlistId);
+  if (!pl || fromIdx < 0 || toIdx < 0 || fromIdx >= pl.tracks.length || toIdx >= pl.tracks.length || fromIdx === toIdx) return;
+  const arr = [...pl.tracks];
+  const [moved] = arr.splice(fromIdx, 1);
+  arr.splice(toIdx, 0, moved);
+  pl.tracks = arr;
+  saveLibrary(true);
+  render();
 }
 
 function playNextTrack(track) {
@@ -3325,7 +3366,14 @@ function render() {
               <button class="pill-btn danger sm" id="pl-del">Xoá</button>
             </div>
           </div>
-          <div class="track-grid">${sel.tracks.length ? sel.tracks.map((t, i) => trackRowHtml(t, likedSet.has(t.id), 'playlist', i)).join('') : '<div class="track-sub">Danh sách trống — bấm nút + trên bài hát để thêm.</div>'}</div>`;
+          <div class="track-grid">${sel.tracks.length ? sel.tracks.map((t, i) => `
+            <div class="row" style="gap:4px;align-items:center">
+              <div class="grow" style="min-width:0">${trackRowHtml(t, likedSet.has(t.id), 'playlist', i)}</div>
+              <div class="row" style="gap:2px;flex-shrink:0">
+                <button class="icon-btn" data-plmove="${esc(sel.id)}:${i}:${i - 1}" ${i === 0 ? 'disabled' : ''} title="Đưa lên" style="font-size:12px;width:26px;height:26px">↑</button>
+                <button class="icon-btn" data-plmove="${esc(sel.id)}:${i}:${i + 1}" ${i === sel.tracks.length - 1 ? 'disabled' : ''} title="Đưa xuống" style="font-size:12px;width:26px;height:26px">↓</button>
+              </div>
+            </div>`).join('') : '<div class="track-sub">Danh sách trống — bấm nút + trên bài hát để thêm.</div>'}</div>`;
       } else {
         bodyHtml = `
           <div class="row between" style="margin-bottom:12px">
@@ -3547,6 +3595,7 @@ function render() {
     ${renderDesktopBar(likedSet)}
 
     <div class="floating-dock">
+      ${renderJamBannerHtml(jam.state, esc)}
       ${player.track ? `
         <div class="mini-player" id="mini-open">
           <div class="row" style="padding:8px 10px">
@@ -3585,6 +3634,7 @@ function render() {
 
     ${ui.playerOpen && player.track ? renderPlayerSheet(likedSet.has(player.track.id)) : ''}
     ${ui.queueOpen ? renderQueueDrawer() : ''}
+    ${renderJamModalHtml(jam.state, esc)}
     ${ui.exportModalOpen && player.track ? renderExportStudioModal() : ''}
     ${ui.viewingProfile ? renderPublicProfileModal({ ui, authState, lang }) : ''}
     ${ui.adminModalOpen && isAdminEmail(authState.session?.email) ? renderAdminModal({ library, authState }) : ''}
@@ -3597,6 +3647,7 @@ function render() {
   `;
 
   lastRenderedTab = ui.tab;
+  if (IS_TAURI && tauriInvoke()) syncDiscordPresenceDesktop(tauriInvoke(), library.profile, player, false);
   const mainEl = document.querySelector('.main-scroll');
   if (mainEl && prevMainScroll > 0) {
     const newRecentStrip = document.querySelector('.h-scroll');
@@ -3727,6 +3778,7 @@ function renderDesktopBar(likedSet) {
       </div>
 
       <div class="desk-right">
+        <button class="pill-btn sm ${jam.state.role !== 'NONE' ? 'primary' : ''}" id="desk-jam" title="Phòng nghe chung (Jam)">${jam.state.role !== 'NONE' ? `Jam · ${esc(jam.state.roomCode)}` : 'Jam'}</button>
         <button class="icon-btn ${ui.playerOpen ? 'on' : ''}" id="desk-lyrics" aria-label="Đĩa xoay và lời bài hát" title="Mở Đĩa xoay & Lyrics">${ico('disc', 18)}</button>
         <button class="icon-btn ${ui.queueOpen ? 'on' : ''}" id="desk-queue" aria-label="Hàng đợi" title="Hàng đợi (${player.queue.length})">${ico('queue', 18)}</button>
         <button class="pill-btn sm" id="desk-spd" title="Tốc độ phát">${library.profile.playbackSpeed || 1}x</button>
@@ -4134,6 +4186,13 @@ function bindEvents(disSet) {
     library.playlists = library.playlists.filter((p) => p.id !== pl.id);
     ui.selectedPlaylistId = null; saveLibrary(true); render();
   });
+  document.querySelectorAll('[data-plmove]').forEach((b) => {
+    b.onclick = (e) => {
+      e.stopPropagation();
+      const parts = String(b.dataset.plmove || '').split(':');
+      if (parts.length === 3) movePlaylistTrack(parts[0], Number(parts[1]), Number(parts[2]));
+    };
+  });
   document.getElementById('pick-local')?.addEventListener('change', (e) => {
     const tracks = [...(e.target.files || [])].map((f) => {
       const id = `local:${f.name}`;
@@ -4210,6 +4269,52 @@ function bindEvents(disSet) {
     saveLibrary(true);
     render();
   });
+  document.getElementById('set-tray-toggle')?.addEventListener('click', () => {
+    const next = library.profile.minimizeToTray === false;
+    library.profile.minimizeToTray = next;
+    saveLibrary(false);
+    if (IS_TAURI && tauriInvoke()) tauriInvoke()('set_minimize_to_tray', { enabled: next }).catch(() => {});
+    render();
+  });
+  document.getElementById('set-discord-toggle')?.addEventListener('click', () => {
+    library.profile.discordRpcEnabled = library.profile.discordRpcEnabled === false;
+    saveLibrary(false);
+    if (IS_TAURI && tauriInvoke()) syncDiscordPresenceDesktop(tauriInvoke(), library.profile, player, true);
+    render();
+  });
+  document.getElementById('set-discord-cid-save')?.addEventListener('click', () => {
+    const inp = document.getElementById('set-discord-cid');
+    const clean = String(inp?.value || '').replace(/[^0-9]/g, '').slice(0, 24);
+    library.profile.discordClientId = clean;
+    saveLibrary(false);
+    if (IS_TAURI && tauriInvoke()) syncDiscordPresenceDesktop(tauriInvoke(), library.profile, player, true);
+    showToast(clean ? 'Đã lưu Discord Client ID!' : 'Đã đặt về Discord Client ID mặc định');
+    render();
+  });
+
+  // Phòng nghe chung (Jam)
+  document.getElementById('desk-jam')?.addEventListener('click', () => jam.openModal());
+  document.getElementById('btn-open-jam')?.addEventListener('click', () => jam.openModal());
+  document.getElementById('jam-active-banner')?.addEventListener('click', (e) => {
+    if (!e.target.closest('#jam-banner-leave')) jam.openModal();
+  });
+  document.getElementById('jam-banner-leave')?.addEventListener('click', (e) => { e.stopPropagation(); jam.leaveRoom(); });
+  document.getElementById('jam-backdrop')?.addEventListener('click', (e) => { if (e.target.id === 'jam-backdrop') jam.closeModal(); });
+  document.getElementById('jam-close')?.addEventListener('click', () => jam.closeModal());
+  document.getElementById('jam-host-btn')?.addEventListener('click', () => {
+    jam.hostRoom(authState.session?.userId || `web_${Date.now()}`, library.profile.name || 'Host');
+  });
+  document.getElementById('jam-join-btn')?.addEventListener('click', () => {
+    const v = document.getElementById('jam-code-input')?.value || '';
+    jam.joinRoom(v);
+  });
+  document.getElementById('jam-copy-code')?.addEventListener('click', () => {
+    if (jam.state.roomCode) {
+      navigator.clipboard?.writeText(jam.state.roomCode).catch(() => {});
+      showToast(`Đã sao chép mã phòng ${jam.state.roomCode}`);
+    }
+  });
+  document.getElementById('jam-leave-btn')?.addEventListener('click', () => jam.leaveRoom());
   document.getElementById('btn-probe-streams')?.addEventListener('click', () => probeStreamRoutesWeb(false));
   document.getElementById('btn-pick-fastest-stream')?.addEventListener('click', () => probeStreamRoutesWeb(true));
   document.querySelectorAll('[data-stream-mode]').forEach((b) => {
@@ -5234,6 +5339,17 @@ window.addEventListener('resize', () => {
 // ---- Khởi động ----
 async function boot() {
   restorePlaybackState();
+  if (IS_TAURI && tauriInvoke()) {
+    initDesktopBridge(tauriInvoke(), {
+      onTogglePlay: () => togglePlay(),
+      onNext: () => nextTrack(false),
+      onPrev: () => prevTrack(),
+      getMinimizeToTray: () => library.profile.minimizeToTray !== false,
+    });
+    setInterval(() => {
+      syncDiscordPresenceDesktop(tauriInvoke(), library.profile, player, false);
+    }, 5000);
+  }
   if ('serviceWorker' in navigator && !IS_TAURI) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }

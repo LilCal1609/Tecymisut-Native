@@ -475,6 +475,27 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
               </div>
               <button class="pill-btn ${p.normalizeVolume !== false ? 'primary' : ''}" id="set-normalize-vol">${p.normalizeVolume !== false ? t('Đang bật', 'On') : t('Đang tắt', 'Off')}</button>
             </div>
+            ${(window.__TAURI_INTERNALS__ || window.__TAURI__) ? `
+            <div class="set-row row between">
+              <div>
+                <div class="set-row-title">${t('Thu nhỏ xuống khay hệ thống (System Tray)', 'Minimize to System Tray')}</div>
+                <div class="set-row-sub">${t('Bấm X ẩn xuống khay góc phải, nhạc vẫn phát nền · Phím tắt toàn cục: Ctrl+Alt+Space / ← / →', 'Keep playing in tray when closing · Global hotkeys: Ctrl+Alt+Space / ← / →')}</div>
+              </div>
+              <button class="pill-btn ${p.minimizeToTray !== false ? 'primary' : ''}" id="set-tray-toggle">${p.minimizeToTray !== false ? t('Đang bật', 'On') : t('Đang tắt', 'Off')}</button>
+            </div>
+            <div class="set-row">
+              <div class="set-row-head">
+                <div>
+                  <div class="set-row-title">Discord Rich Presence</div>
+                  <div class="set-row-sub">${t('Tự hiện bài đang nghe & thời lượng trên Discord Desktop (không cần đăng nhập)', 'Show Listening activity on Discord Desktop automatically')}</div>
+                </div>
+                <button class="pill-btn ${p.discordRpcEnabled !== false ? 'primary' : ''}" id="set-discord-toggle">${p.discordRpcEnabled !== false ? t('Đang bật', 'On') : t('Đang tắt', 'Off')}</button>
+              </div>
+              <div class="row" style="gap:6px;margin-top:8px">
+                <input class="search-input" id="set-discord-cid" value="${esc(p.discordClientId || '')}" placeholder="${t('Discord App Client ID riêng (tuỳ chọn)', 'Custom Discord App Client ID (optional)')}" style="font-size:12px;padding:7px 10px" />
+                <button class="pill-btn sm" id="set-discord-cid-save">${t('Lưu ID', 'Save')}</button>
+              </div>
+            </div>` : ''}
             <div class="set-row">
               <div class="set-row-head">
                 <span class="set-row-title">${tecyIcon('signal', 14)} ${t('Luồng nghe & Đo ping CDN', 'Audio Stream & CDN Ping')}</span>
@@ -1060,6 +1081,7 @@ export function renderFriendsTab({ library, authState, ui, player }) {
         <h2 class="page-title">${tecyIcon('users', 22)} ${t('Bạn bè & Chat nhạc', 'Friends & Music Chat')}</h2>
       </div>
       <div class="row">
+        <button class="pill-btn primary sm" id="btn-open-jam">${tecyIcon('headphones', 14)} ${t('Phòng Jam', 'Jam Room')}</button>
         <button class="pill-btn sm" id="fr-copy-code">${tecyIcon('copy', 14)} ${esc(myCode)}</button>
         <button class="pill-btn sm" id="fr-refresh">${tecyIcon('refresh', 14)} ${t('Làm mới', 'Refresh')}</button>
       </div>

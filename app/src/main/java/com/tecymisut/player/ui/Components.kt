@@ -67,6 +67,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -83,6 +84,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Lyrics
@@ -254,6 +256,8 @@ fun TrackRow(
     onToggleLike: () -> Unit,
     onDislike: (() -> Unit)? = null,
     onRemoveFromPlaylist: (() -> Unit)? = null,
+    onMoveUp: (() -> Unit)? = null,
+    onMoveDown: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val str = LocalStrings.current
@@ -350,6 +354,24 @@ fun TrackRow(
                         else -> OledColors.TextSecondary.copy(alpha = 0.65f)
                     },
                     modifier = Modifier.size(19.dp),
+                )
+            }
+        }
+        if (onMoveUp != null || onMoveDown != null) {
+            IconButton(onClick = { onMoveUp?.invoke() }, enabled = onMoveUp != null, modifier = Modifier.size(26.dp)) {
+                Icon(
+                    imageVector = Icons.Rounded.KeyboardArrowUp,
+                    contentDescription = "Đưa lên",
+                    tint = if (onMoveUp != null) OledColors.TextPrimary else OledColors.TextSecondary.copy(alpha = 0.25f),
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+            IconButton(onClick = { onMoveDown?.invoke() }, enabled = onMoveDown != null, modifier = Modifier.size(26.dp)) {
+                Icon(
+                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = "Đưa xuống",
+                    tint = if (onMoveDown != null) OledColors.TextPrimary else OledColors.TextSecondary.copy(alpha = 0.25f),
+                    modifier = Modifier.size(16.dp),
                 )
             }
         }
@@ -632,6 +654,8 @@ fun FullPlayerSheet(
     onOpenArtist: (String) -> Unit,
     onOpenAudioLab: () -> Unit,
     onOpenStreamSelector: () -> Unit = {},
+    onOpenJam: () -> Unit = {},
+    jamActive: Boolean = false,
 ) {
     val track = playback.currentTrack ?: return
     val isGlass = LocalUiStyle.current.isAnyGlass()
@@ -2043,6 +2067,7 @@ fun FullPlayerSheet(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
                             .padding(top = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -2054,6 +2079,13 @@ fun FullPlayerSheet(
                         }
                         SmallPlayerPill(icon = Icons.Rounded.PlaylistAdd, label = "Playlist", tint = Color.White) {
                             onAddToPlaylist(track)
+                        }
+                        SmallPlayerPill(
+                            icon = Icons.Rounded.Groups,
+                            label = if (jamActive) "Jam ●" else "Jam",
+                            tint = if (jamActive) OledColors.Accent else Color.White,
+                        ) {
+                            onOpenJam()
                         }
                         if (playerActions != null && track.source == TrackSource.YOUTUBE) {
                             SmallPlayerPill(

@@ -62,7 +62,7 @@ object SocialClient {
         "USR#" + userId.replace("-", "").take(10).uppercase()
 
     /** Tự lấy JWT ẩn danh (Anonymous Auth) của dự án `tecymisut-social` để ghi dữ liệu an toàn qua RLS. */
-    private suspend fun ensureSocialToken(): String? {
+    internal suspend fun ensureSocialToken(): String? {
         val nowSec = System.currentTimeMillis() / 1000L
         val current = cachedToken
         if (!current.isNullOrBlank() && nowSec < cachedTokenExpSec - 60L) return current

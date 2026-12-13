@@ -146,6 +146,8 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.tecymisut.player.data.AppUpdater
 import com.tecymisut.player.data.InnerTubeClient
+import com.tecymisut.player.data.JamRole
+import com.tecymisut.player.data.JamSessionManager
 import com.tecymisut.player.data.LibrarySnapshot
 import com.tecymisut.player.data.LibraryStore
 import com.tecymisut.player.data.OfflineDownloadManager
@@ -223,6 +225,7 @@ fun AppRoot(
     appUpdater: AppUpdater,
     youTubeWatchSync: YouTubeWatchSync,
     offlineDownloadManager: OfflineDownloadManager,
+    jamSessionManager: JamSessionManager,
     localTracks: List<Track>,
     hasLocalPermission: Boolean,
     hasNotifPermission: Boolean,
@@ -248,6 +251,8 @@ fun AppRoot(
     val updateState by appUpdater.state.collectAsStateWithLifecycle()
     val ytSyncState by youTubeWatchSync.state.collectAsStateWithLifecycle()
     val offlineState by offlineDownloadManager.state.collectAsStateWithLifecycle()
+    val jamState by jamSessionManager.state.collectAsStateWithLifecycle()
+    var jamDialogOpen by remember { mutableStateOf(false) }
     var showYouTubeLogin by remember { mutableStateOf(false) }
     var showSpotifyLogin by remember { mutableStateOf(false) }
     var streamSelectorOpen by remember { mutableStateOf(false) }
@@ -1186,6 +1191,9 @@ fun AppRoot(
                             libraryStore.removeTrackFromPlaylist(plId, tr.id)
                             playerController.removeTrackFromActiveQueue(tr.id)
                         },
+                        onMoveTrackInPlaylist = { plId, from, to ->
+                            libraryStore.moveTrackInPlaylist(plId, from, to)
+                        },
                         onRemoveTrackFromCollection = { srcUrl, tr ->
                             libraryStore.removeTrackFromCollection(srcUrl, tr.id)
                             playerController.removeTrackFromActiveQueue(tr.id)
@@ -1312,6 +1320,11 @@ fun AppRoot(
                         )
                     }
                 }
+                JamActiveBanner(
+                    jam = jamState,
+                    onOpenDialog = { jamDialogOpen = true },
+                    onLeave = { jamSessionManager.leaveRoom() },
+                )
                 MiniPlayerBar(
                     playback = playback,
                     progress = progress,
@@ -1460,6 +1473,7 @@ fun AppRoot(
                         playerController.playTrack(t, list, QueueOrigin.PLAYLIST)
                         friendsOpen = false
                     },
+                    onOpenJam = { jamDialogOpen = true },
                     onBack = { friendsOpen = false },
                 )
             }
@@ -1637,6 +1651,23 @@ fun AppRoot(
                     },
                     onOpenAudioLab = { audioLabOpen = true },
                     onOpenStreamSelector = { streamSelectorOpen = true },
+                    onOpenJam = { jamDialogOpen = true },
+                    jamActive = jamState.role != JamRole.NONE,
+                )
+            }
+
+            if (jamDialogOpen) {
+                JamSessionDialog(
+                    jam = jamState,
+                    onHost = {
+                        jamSessionManager.hostRoom(
+                            hostId = cloud.session?.userId ?: accountKey,
+                            hostName = library.profile.name,
+                        )
+                    },
+                    onJoin = { code -> jamSessionManager.joinRoom(code) },
+                    onLeave = { jamSessionManager.leaveRoom() },
+                    onDismiss = { jamDialogOpen = false },
                 )
             }
 
@@ -2853,6 +2884,7 @@ private fun LibraryScreen(
     onCreatePlaylist: (String) -> Unit,
     onDeletePlaylist: (String) -> Unit,
     onRemoveTrackFromPlaylist: (String, Track) -> Unit,
+    onMoveTrackInPlaylist: (String, Int, Int) -> Unit = { _, _, _ -> },
     onRemoveTrackFromCollection: (String?, Track) -> Unit,
     onDeleteCollection: (String) -> Unit,
     onDownloadTracks: (List<Track>) -> Unit,
@@ -3337,7 +3369,7 @@ private fun LibraryScreen(
                         }
                     } else {
                         LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = bottomInset)) {
-                            items(openPl.tracks, key = { "pl_${openPl.id}_${it.id}" }) { track ->
+                            itemsIndexed(openPl.tracks, key = { _, t -> "pl_${openPl.id}_${t.id}" }) { index, track ->
                                 TrackRow(
                                     track = track,
                                     isActive = track.id == activeTrackId,
@@ -3346,6 +3378,8 @@ private fun LibraryScreen(
                                     onClick = { onPlay(track, openPl.tracks, QueueOrigin.PLAYLIST, openPl.name) },
                                     onToggleLike = { onToggleLike(track) },
                                     onDislike = null,
+                                    onMoveUp = if (index > 0) ({ onMoveTrackInPlaylist(openPl.id, index, index - 1) }) else null,
+                                    onMoveDown = if (index < openPl.tracks.lastIndex) ({ onMoveTrackInPlaylist(openPl.id, index, index + 1) }) else null,
                                     onRemoveFromPlaylist = {
                                         onRemoveTrackFromPlaylist(openPl.id, track)
                                         Toast.makeText(ctx, "Đã bỏ \"${track.title}\" khỏi ${openPl.name}", Toast.LENGTH_SHORT).show()

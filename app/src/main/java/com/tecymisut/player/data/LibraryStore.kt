@@ -811,6 +811,13 @@ class LibraryStore(private val context: Context) {
         commit(removeTrackFromPlaylistSnapshot(cur, playlistId, trackId))
     }
 
+    /** Đổi thứ tự 1 bài lên/xuống bên trong playlist. */
+    fun moveTrackInPlaylist(playlistId: String, fromIndex: Int, toIndex: Int) {
+        val cur = _state.value
+        val next = moveTrackInPlaylistSnapshot(cur, playlistId, fromIndex, toIndex)
+        if (next !== cur) commit(next)
+    }
+
     fun deletePlaylist(playlistId: String) {
         val cur = _state.value
         commit(cur.copy(playlists = cur.playlists.filterNot { it.id == playlistId }))
@@ -1291,6 +1298,28 @@ class LibraryStore(private val context: Context) {
                 if (pl.id == playlistId) pl.copy(tracks = pl.tracks.filterNot { it.id == trackId }) else pl
             }
             return snapshot.copy(playlists = next)
+        }
+
+        /** Pure helper: di chuyển vị trí 1 bài trong playlist (từ fromIndex sang toIndex). */
+        internal fun moveTrackInPlaylistSnapshot(
+            snapshot: LibrarySnapshot,
+            playlistId: String,
+            fromIndex: Int,
+            toIndex: Int,
+        ): LibrarySnapshot {
+            var changed = false
+            val next = snapshot.playlists.map { pl ->
+                if (pl.id != playlistId || fromIndex !in pl.tracks.indices || toIndex !in pl.tracks.indices || fromIndex == toIndex) {
+                    pl
+                } else {
+                    changed = true
+                    val list = pl.tracks.toMutableList()
+                    val moved = list.removeAt(fromIndex)
+                    list.add(toIndex, moved)
+                    pl.copy(tracks = list)
+                }
+            }
+            return if (changed) snapshot.copy(playlists = next) else snapshot
         }
 
         /** Pure helper: bỏ 1 bài không yêu thích khỏi tuyển tập YT/Spotify (sourceUrl == null sẽ bỏ ở mọi tuyển tập chứa bài đó). */

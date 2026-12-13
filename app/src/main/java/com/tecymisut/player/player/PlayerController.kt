@@ -711,6 +711,19 @@ class PlayerController(
         }
     }
 
+    /** Đặt rõ trạng thái phát / tạm dừng (dùng cho Phòng nghe chung Jam). */
+    fun setPlayingState(play: Boolean) {
+        val c = controller ?: return
+        if (play && !c.isPlaying) {
+            userPaused = false
+            c.play()
+        } else if (!play && c.isPlaying) {
+            userPaused = true
+            NotificationActionBridge.isTransitioningTrack = false
+            c.pause()
+        }
+    }
+
     fun dislikeTrack(track: Track) {
         val nowDisliked = libraryStore.toggleDislike(track)
         if (!nowDisliked) return

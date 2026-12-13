@@ -2,6 +2,8 @@ package com.tecymisut.player
 
 import androidx.media3.common.Player
 import com.tecymisut.player.data.InnerTubeClient
+import com.tecymisut.player.data.JamRemoteState
+import com.tecymisut.player.data.JamSessionManager
 import com.tecymisut.player.data.LibrarySnapshot
 import com.tecymisut.player.data.LibraryStore
 import com.tecymisut.player.data.LyricsClient
@@ -318,5 +320,59 @@ class AppCoreResilienceTest {
         val (qMov2, idxMov2) = PlayerController.moveQueueTrack(listOf(a, b, c, d), currentIndex = 1, fromIndex = 1, toIndex = 3)
         assertEquals(listOf("a", "c", "d", "b"), qMov2.map { it.id })
         assertEquals(3, idxMov2) // moving active track 'b' follows it to index 3
+    }
+
+    @Test
+    fun jamListenTogetherAndPlaylistReorder_workAccurately() {
+        // 1. Jam room code normalization, generation, drift-compensated position & JSON codec
+        assertEquals("K7M2P9", JamSessionManager.normalizeRoomCode(" k7-m2p9!! "))
+        assertEquals(6, JamSessionManager.generateRoomCode().length)
+        assertEquals(
+            45_000L,
+            JamSessionManager.computeSyncedPositionMs(
+                hostPosMs = 40_000L,
+                updatedAtMs = 1_000_000L,
+                isPlaying = true,
+                durationMs = 180_000L,
+                nowMs = 1_005_000L,
+            ),
+        )
+        assertEquals(
+            40_000L,
+            JamSessionManager.computeSyncedPositionMs(
+                hostPosMs = 40_000L,
+                updatedAtMs = 1_000_000L,
+                isPlaying = false,
+                durationMs = 180_000L,
+                nowMs = 1_015_000L,
+            ),
+        )
+        assertFalse(JamSessionManager.shouldSeekToSync(42_000L, 44_000L))
+        assertTrue(JamSessionManager.shouldSeekToSync(42_000L, 48_000L))
+
+        val sampleJam = JamRemoteState(
+            roomCode = "ab12cd",
+            hostId = "u1",
+            hostName = "Cal",
+            track = track("v1", "Sóng Gió"),
+            isPlaying = true,
+            positionMs = 31_500L,
+            updatedAtMs = 1_700_000_000_000L,
+            active = true,
+        )
+        val decodedJam = JamSessionManager.decodeJamState(JamSessionManager.encodeJamState(sampleJam))
+        assertNotNull(decodedJam)
+        assertEquals("AB12CD", decodedJam!!.roomCode)
+        assertEquals("v1", decodedJam.track?.id)
+        assertEquals(31_500L, decodedJam.positionMs)
+        assertTrue(decodedJam.active)
+
+        // 2. Playlist track reorder
+        val t1 = track("p1")
+        val t2 = track("p2")
+        val t3 = track("p3")
+        val snap = LibrarySnapshot(playlists = listOf(UserPlaylist("pl1", "Night", listOf(t1, t2, t3))))
+        val reordered = LibraryStore.moveTrackInPlaylistSnapshot(snap, "pl1", fromIndex = 2, toIndex = 0)
+        assertEquals(listOf("p3", "p1", "p2"), reordered.playlists.first().tracks.map { it.id })
     }
 }

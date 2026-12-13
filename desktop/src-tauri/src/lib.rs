@@ -1,6 +1,10 @@
+mod desktop_controls;
+mod discord_rpc;
+
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashSet;
+use std::sync::atomic::Ordering;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -1465,9 +1469,57 @@ fn toggle_fullscreen(window: tauri::WebviewWindow) -> Result<bool, String> {
     Ok(next)
 }
 
+#[tauri::command]
+fn set_minimize_to_tray(enabled: bool) -> bool {
+    desktop_controls::MINIMIZE_TO_TRAY.store(enabled, Ordering::Relaxed);
+    enabled
+}
+
+#[tauri::command]
+async fn discord_update_presence(
+    enabled: bool,
+    client_id: Option<String>,
+    title: Option<String>,
+    artist: Option<String>,
+    thumb_url: Option<String>,
+    is_playing: bool,
+    position_sec: i64,
+    duration_sec: i64,
+) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || {
+        discord_rpc::update_presence(
+            enabled,
+            client_id.as_deref(),
+            title.as_deref(),
+            artist.as_deref(),
+            thumb_url.as_deref(),
+            is_playing,
+            position_sec,
+            duration_sec,
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .setup(|app| {
+            let _ = desktop_controls::setup_system_tray(app.handle());
+            desktop_controls::spawn_global_media_hotkeys(app.handle().clone());
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if desktop_controls::MINIMIZE_TO_TRAY.load(Ordering::Relaxed)
+                    && !desktop_controls::QUITTING_APP.load(Ordering::Relaxed)
+                {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             yt_search,
             yt_suggest,
@@ -1481,7 +1533,9 @@ pub fn run() {
             fetch_extra_lyrics_sources,
             yt_probe_streams,
             write_export_chunk,
-            toggle_fullscreen
+            toggle_fullscreen,
+            set_minimize_to_tray,
+            discord_update_presence
         ])
         .run(tauri::generate_context!())
         .expect("Lỗi khởi chạy Tecymisut Desktop");
@@ -1598,5 +1652,32 @@ mod tests {
         let merged = merge_interleaved_tracks(ytm, yt, 10);
         let ids: Vec<&str> = merged.iter().map(|t| t.id.as_str()).collect();
         assert_eq!(ids, vec!["ccccccccccc", "aaaaaaaaaaa", "ddddddddddd"]);
+    }
+
+    #[test]
+    fn discord_rpc_encodes_ipc_frame_and_listening_activity() {
+        let act = discord_rpc::build_listening_activity_payload(
+            4242,
+            "Chạy Ngay Đi",
+            "Sơn Tùng M-TP",
+            Some("https://i.ytimg.com/vi/32sYGCOYJUM/hqdefault.jpg"),
+            true,
+            Some(1700000000),
+            Some(1700000240),
+            "n1",
+        );
+        assert_eq!(act["cmd"], "SET_ACTIVITY");
+        assert_eq!(act["args"]["activity"]["type"], 2);
+        assert_eq!(act["args"]["activity"]["details"], "Chạy Ngay Đi");
+        assert_eq!(act["args"]["activity"]["timestamps"]["end"], 1700000240);
+
+        let frame = discord_rpc::encode_ipc_frame(1, &act);
+        let op = u32::from_le_bytes([frame[0], frame[1], frame[2], frame[3]]);
+        let len = u32::from_le_bytes([frame[4], frame[5], frame[6], frame[7]]) as usize;
+        assert_eq!(op, 1);
+        assert_eq!(len + 8, frame.len());
+
+        let cleared = discord_rpc::build_listening_activity_payload(4242, "", "", None, false, None, None, "n2");
+        assert!(cleared["args"]["activity"].is_null());
     }
 }
