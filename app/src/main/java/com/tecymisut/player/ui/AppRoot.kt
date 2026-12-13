@@ -70,6 +70,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
@@ -147,6 +148,8 @@ import com.tecymisut.player.data.AppUpdater
 import com.tecymisut.player.data.InnerTubeClient
 import com.tecymisut.player.data.LibrarySnapshot
 import com.tecymisut.player.data.LibraryStore
+import com.tecymisut.player.data.OfflineDownloadManager
+import com.tecymisut.player.data.OfflineLibraryState
 import com.tecymisut.player.data.PinVerifyResult
 import com.tecymisut.player.data.YouTubeWatchSync
 import com.tecymisut.player.data.SecurityManager
@@ -195,6 +198,7 @@ private enum class NavTab(val icon: ImageVector) {
 
 private enum class LibraryFilter {
     LIKED,
+    OFFLINE,
     HISTORY,
     COLLECTIONS,
     ARTISTS,
@@ -218,6 +222,7 @@ fun AppRoot(
     securityManager: SecurityManager,
     appUpdater: AppUpdater,
     youTubeWatchSync: YouTubeWatchSync,
+    offlineDownloadManager: OfflineDownloadManager,
     localTracks: List<Track>,
     hasLocalPermission: Boolean,
     hasNotifPermission: Boolean,
@@ -242,6 +247,7 @@ fun AppRoot(
     val cloud by supabaseSync.state.collectAsStateWithLifecycle()
     val updateState by appUpdater.state.collectAsStateWithLifecycle()
     val ytSyncState by youTubeWatchSync.state.collectAsStateWithLifecycle()
+    val offlineState by offlineDownloadManager.state.collectAsStateWithLifecycle()
     var showYouTubeLogin by remember { mutableStateOf(false) }
     var showSpotifyLogin by remember { mutableStateOf(false) }
     var streamSelectorOpen by remember { mutableStateOf(false) }
@@ -794,6 +800,29 @@ fun AppRoot(
         )
     }
 
+    val trackQuickActions = remember(offlineState.downloadedIds, offlineState.downloadingProgress) {
+        TrackQuickActions(
+            downloadedIds = offlineState.downloadedIds,
+            activeDownloads = offlineState.downloadingProgress,
+            onPlayNext = { tr ->
+                playerController.playNext(tr)
+                Toast.makeText(appCtx, "Sẽ phát tiếp theo: \"${tr.title}\"", Toast.LENGTH_SHORT).show()
+            },
+            onAddToQueue = { tr ->
+                playerController.addToQueue(tr)
+                Toast.makeText(appCtx, "Đã thêm \"${tr.title}\" vào hàng đợi", Toast.LENGTH_SHORT).show()
+            },
+            onDownloadOffline = { tr ->
+                offlineDownloadManager.downloadTrack(tr)
+                Toast.makeText(appCtx, "Đang tải \"${tr.title}\" để nghe Offline...", Toast.LENGTH_SHORT).show()
+            },
+            onDeleteOffline = { tr ->
+                offlineDownloadManager.deleteDownload(tr.id)
+                Toast.makeText(appCtx, "Đã xóa bản Offline của \"${tr.title}\"", Toast.LENGTH_SHORT).show()
+            },
+        )
+    }
+
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val contentBottomInset = (if (playback.currentTrack != null) 144.dp else 82.dp) + navBarBottom + (if (quickTargetPlaylist != null) 56.dp else 0.dp)
 
@@ -803,6 +832,7 @@ fun AppRoot(
         LocalStrings provides strings,
         LocalAppLanguage provides library.profile.language,
         LocalQuickPlaylist provides quickPlaylistController,
+        LocalTrackQuickActions provides trackQuickActions,
     ) {
         if (adminPanelOpen && AdminAccess.isAdminEmail(cloud.session?.email)) {
             val adminEmail = cloud.session?.email
@@ -1137,6 +1167,7 @@ fun AppRoot(
 
                     NavTab.LIBRARY -> LibraryScreen(
                         library = library,
+                        offlineState = offlineState,
                         filter = libraryFilter,
                         onChangeFilter = { libraryFilter = it },
                         localTracks = visibleLocal,
@@ -1161,6 +1192,18 @@ fun AppRoot(
                         },
                         onDeleteCollection = { srcUrl ->
                             libraryStore.removeLinkedCollection(srcUrl)
+                        },
+                        onDownloadTracks = { tracks ->
+                            val targets = tracks.filter { it.source == TrackSource.YOUTUBE && it.id !in offlineState.downloadedIds }
+                            if (targets.isEmpty()) {
+                                Toast.makeText(appCtx, "Tất cả bài hát đã có sẵn Offline!", Toast.LENGTH_SHORT).show()
+                            } else {
+                                offlineDownloadManager.downloadTracks(targets)
+                                Toast.makeText(appCtx, "Đang tải ${targets.size} bài về nghe Offline...", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        onDeleteOfflineTrack = { id ->
+                            offlineDownloadManager.deleteDownload(id)
                         },
                         onSharePlaylist = { kind, title, sub, tracks ->
                             shareTarget = SharePayload(kind, title, sub, tracks)
@@ -1336,6 +1379,7 @@ fun AppRoot(
                     onChangeLyricsColor = { libraryStore.updateLyricsColor(it) },
                     onToggleSmoothEndFade = { libraryStore.updateSmoothEndFade(it) },
                     onChangeCrossfadeSec = { libraryStore.updateCrossfadeSec(it) },
+                    onToggleNormalizeVolume = { playerController.updateNormalizeVolume(it) },
                     onOpenLinkPlatform = { plat -> linkingPlatform = plat },
                     onOpenAudioLab = { audioLabOpen = true },
                     onOpenStreamSelector = { streamSelectorOpen = true },
@@ -1576,6 +1620,8 @@ fun AppRoot(
                     onToggleLike = ::toggleLikeSynced,
                     onDislike = { playerController.dislikeTrack(it) },
                     onSelectQueueIndex = { playerController.playAtIndex(it) },
+                    onMoveQueueItem = { from, to -> playerController.moveQueueItem(from, to) },
+                    onRemoveQueueIndex = { idx -> playerController.removeQueueIndex(idx) },
                     onSetSleepTimer = { playerController.setSleepTimerMinutes(it) },
                     onToggleVinylMode = { libraryStore.toggleVinylMode() },
                     onToggleLyricsStyle = { libraryStore.toggleLyricsStyle() },
@@ -2794,6 +2840,7 @@ private fun SearchScreen(
 @Composable
 private fun LibraryScreen(
     library: LibrarySnapshot,
+    offlineState: OfflineLibraryState,
     filter: LibraryFilter,
     onChangeFilter: (LibraryFilter) -> Unit,
     localTracks: List<Track>,
@@ -2808,6 +2855,8 @@ private fun LibraryScreen(
     onRemoveTrackFromPlaylist: (String, Track) -> Unit,
     onRemoveTrackFromCollection: (String?, Track) -> Unit,
     onDeleteCollection: (String) -> Unit,
+    onDownloadTracks: (List<Track>) -> Unit,
+    onDeleteOfflineTrack: (String) -> Unit,
     onSharePlaylist: (String, String, String, List<Track>) -> Unit,
     onPlay: (Track, List<Track>, QueueOrigin, String?) -> Unit,
     onToggleLike: (Track) -> Unit,
@@ -2825,6 +2874,7 @@ private fun LibraryScreen(
     val availableFilters = remember {
         listOf(
             LibraryFilter.LIKED,
+            LibraryFilter.OFFLINE,
             LibraryFilter.HISTORY,
             LibraryFilter.COLLECTIONS,
             LibraryFilter.PLAYLISTS,
@@ -2896,6 +2946,7 @@ private fun LibraryScreen(
 
     fun filterLabel(f: LibraryFilter): String = when (f) {
         LibraryFilter.LIKED -> "${str.likedSongs} (${library.liked.size})"
+        LibraryFilter.OFFLINE -> "Đã tải (${offlineState.entries.size})"
         LibraryFilter.HISTORY -> "Lịch sử (${fullHistory.size})"
         LibraryFilter.COLLECTIONS -> "Top 50 (${autoTopMix.size})"
         LibraryFilter.PLAYLISTS -> "${str.playlists} (${library.playlists.size})"
@@ -3001,6 +3052,21 @@ private fun LibraryScreen(
                         Text("Chưa có bài yêu thích nào", color = OledColors.TextSecondary, fontSize = 14.sp)
                     }
                 } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("${library.liked.size} bài yêu thích", color = OledColors.TextSecondary, fontSize = 12.sp)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { onDownloadTracks(library.liked) }, modifier = Modifier.size(34.dp)) {
+                                Icon(Icons.Rounded.Download, contentDescription = "Tải tất cả Offline", tint = OledColors.Accent, modifier = Modifier.size(19.dp))
+                            }
+                            IconButton(onClick = { onPlay(library.liked.first(), library.liked, QueueOrigin.LIKED, "Bài hát yêu thích") }, modifier = Modifier.size(34.dp)) {
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = "Phát tất cả", tint = OledColors.Accent, modifier = Modifier.size(20.dp))
+                            }
+                        }
+                    }
                     LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = bottomInset)) {
                         items(library.liked, key = { "lib_like:${it.id}" }) { track ->
                             TrackRow(
@@ -3011,6 +3077,71 @@ private fun LibraryScreen(
                                 onClick = { onPlay(track, library.liked, QueueOrigin.LIKED, "Bài hát yêu thích") },
                                 onToggleLike = { onToggleLike(track) },
                                 onDislike = { onDislike(track) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            LibraryFilter.OFFLINE -> {
+                val offlineTracks = remember(offlineState.entries) { offlineState.entries.map { it.track } }
+                if (offlineTracks.isEmpty() && offlineState.downloadingProgress.isEmpty()) {
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Rounded.Download, contentDescription = null, tint = OledColors.TextSecondary, modifier = Modifier.size(32.dp))
+                            Text("Chưa có bài nhạc Offline nào", color = OledColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Bấm nút ⋮ cạnh bất kỳ bài hát nào hoặc nút Tải trong Playlist để nghe không cần mạng.", color = OledColors.TextSecondary, fontSize = 12.5.sp)
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Nhạc Offline (${offlineTracks.size} bài · ${OfflineDownloadManager.formatBytes(offlineState.totalBytes)})",
+                                color = OledColors.Accent,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = if (offlineState.downloadingProgress.isNotEmpty()) {
+                                    "Đang tải ${offlineState.downloadingProgress.size} bài..."
+                                } else {
+                                    "Nghe mượt kể cả khi bật chế độ máy bay (kèm lời bài hát)"
+                                },
+                                color = OledColors.TextSecondary,
+                                fontSize = 10.5.sp,
+                            )
+                        }
+                        if (offlineTracks.isNotEmpty()) {
+                            IconButton(onClick = { onPlay(offlineTracks.first(), offlineTracks, QueueOrigin.PLAYLIST, "Nhạc Offline") }, modifier = Modifier.size(34.dp)) {
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = "Phát tất cả", tint = OledColors.Accent, modifier = Modifier.size(20.dp))
+                            }
+                            IconButton(onClick = { val shuf = offlineTracks.shuffled(); onPlay(shuf.first(), shuf, QueueOrigin.PLAYLIST, "Nhạc Offline") }, modifier = Modifier.size(34.dp)) {
+                                Icon(Icons.Rounded.Shuffle, contentDescription = "Trộn bài", tint = OledColors.TextPrimary, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                    offlineState.lastError?.let { err ->
+                        Text(err, color = Color(0xFFFF8A80), fontSize = 11.5.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
+                    }
+                    LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = bottomInset)) {
+                        items(offlineState.entries, key = { "lib_off:${it.track.id}" }) { entry ->
+                            TrackRow(
+                                track = entry.track,
+                                isActive = entry.track.id == activeTrackId,
+                                isLiked = entry.track.id in library.likedIds,
+                                playCount = library.playCountOf(entry.track.id),
+                                onClick = { onPlay(entry.track, offlineTracks, QueueOrigin.PLAYLIST, "Nhạc Offline") },
+                                onToggleLike = { onToggleLike(entry.track) },
+                                onDislike = null,
+                                onRemoveFromPlaylist = {
+                                    onDeleteOfflineTrack(entry.track.id)
+                                    Toast.makeText(ctx, "Đã xóa bản Offline \"${entry.track.title}\"", Toast.LENGTH_SHORT).show()
+                                },
                             )
                         }
                     }
@@ -3186,6 +3317,9 @@ private fun LibraryScreen(
                             Text("${openPl.tracks.size}/${LibraryStore.MAX_PLAYLIST_TRACKS} bài · bấm ✕ để bỏ chọn khỏi playlist", color = OledColors.TextSecondary, fontSize = 11.sp)
                         }
                         if (openPl.tracks.isNotEmpty()) {
+                            IconButton(onClick = { onDownloadTracks(openPl.tracks) }) {
+                                Icon(Icons.Rounded.Download, contentDescription = "Tải playlist Offline", tint = OledColors.Accent, modifier = Modifier.size(20.dp))
+                            }
                             IconButton(onClick = { onPlay(openPl.tracks.first(), openPl.tracks, QueueOrigin.PLAYLIST, openPl.name) }) {
                                 Icon(Icons.Rounded.PlayArrow, contentDescription = "Phát tất cả", tint = OledColors.Accent)
                             }

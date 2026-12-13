@@ -27,6 +27,7 @@ import coil.request.SuccessResult
 import com.tecymisut.player.data.InnerTubeClient
 import com.tecymisut.player.data.LibraryStore
 import com.tecymisut.player.data.LyricsClient
+import com.tecymisut.player.data.OfflineDownloadManager
 import com.tecymisut.player.data.SocialClient
 import com.tecymisut.player.data.StreamRouteProbe
 import com.tecymisut.player.data.YouTubeWatchSync
@@ -92,6 +93,7 @@ class PlayerController(
     private val context: Context,
     private val libraryStore: LibraryStore,
     private val youTubeWatchSync: YouTubeWatchSync? = null,
+    private val offlineDownloadManager: OfflineDownloadManager? = null,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val imageLoader = ImageLoader(context)
@@ -151,7 +153,8 @@ class PlayerController(
     private var trackedDurationMs: Long = 0L
     private var lyricsLoadedTrackId: String? = null
     private var lyricsLoadedDurationSec: Int = -1
-    private val trackLyricsOffsets = LinkedHashMap<String, Long>()
+    private var currentTrackLoudnessDb: Float? = null
+    private var standbyLoudnessDb: Float? = null
     private var accumulatedListenMs: Long = 0L
     private var playingSinceMs: Long = 0L
     private var completedCurrentRun: Boolean = false
@@ -224,7 +227,7 @@ class PlayerController(
                         pendingFadeIn = false
                         startGentleFadeIn()
                     } else if (CrossfadeBridge.onIsCrossfading?.invoke() != true) {
-                        controller?.volume = 1f
+                        controller?.volume = CrossfadeBridge.targetTrackVolume
                     }
                     syncProgressOnce()
                     if (controller?.isPlaying == true) startProgressLoop()
@@ -448,6 +451,23 @@ class PlayerController(
         controller?.setPlaybackSpeed(speed)
     }
 
+    /** Áp dụng cân bằng âm lượng chuẩn EBU R128 (-14 LUFS) cho bài hiện tại. */
+    private fun applyTrackNormalization(loudnessDb: Float?) {
+        currentTrackLoudnessDb = loudnessDb
+        val enabled = libraryStore.state.value.profile.normalizeVolume
+        val (scale, makeupMb) = AudioLabEngine.computeNormalization(loudnessDb, enabled)
+        CrossfadeBridge.targetTrackVolume = scale
+        AudioLabEngine.setNormalizationMakeupGain(enabled, makeupMb)
+        if (CrossfadeBridge.onIsCrossfading?.invoke() != true && fadeInJob?.isActive != true && !pendingFadeIn) {
+            controller?.volume = scale
+        }
+    }
+
+    fun updateNormalizeVolume(enabled: Boolean) {
+        libraryStore.updateNormalizeVolume(enabled)
+        applyTrackNormalization(currentTrackLoudnessDb)
+    }
+
     fun updateSystemDynamicIsland(enabled: Boolean) {
         NotificationActionBridge.systemDynamicIslandEnabled = enabled
         refreshNotificationArtwork()
@@ -513,6 +533,63 @@ class PlayerController(
         shuffleHistory.clear()
         resetShuffleBag(queue, track.id)
         activateTrack(track, queue, idx, pushHistory = false)
+    }
+
+    /** Chèn bài vào ngay sau bài đang phát (hoạt động chuẩn cả khi bật Trộn bài). */
+    fun playNext(track: Track) {
+        val st = _uiState.value
+        if (st.queue.isEmpty() || st.currentTrack == null) {
+            playTrack(track)
+            return
+        }
+        val (nextQueue, nextIdx) = insertPlayNext(st.queue, st.currentIndex, track)
+        standbyPreparedTrackId = null
+        standbyPreparedIndex = null
+        CrossfadeBridge.onCancelCrossfade?.invoke()
+        if (st.shuffle && track.id != st.currentTrack.id) {
+            shuffleBag.remove(track.id)
+            shuffleBag.addFirst(track.id)
+        }
+        plannedNextIndex = null
+        _uiState.update { it.copy(queue = nextQueue, currentIndex = nextIdx) }
+        persistPlaybackStateNow()
+        prefetchNextTrack()
+    }
+
+    /** Thêm bài vào cuối hàng đợi đang phát. */
+    fun addToQueue(track: Track) {
+        val st = _uiState.value
+        if (st.queue.isEmpty() || st.currentTrack == null) {
+            playTrack(track)
+            return
+        }
+        val (nextQueue, nextIdx) = appendToQueue(st.queue, st.currentIndex, track)
+        if (st.shuffle && track.id != st.currentTrack.id && track.id !in shuffleBag) {
+            shuffleBag.addLast(track.id)
+        }
+        _uiState.update { it.copy(queue = nextQueue, currentIndex = nextIdx) }
+        persistPlaybackStateNow()
+    }
+
+    /** Di chuyển thứ tự 1 bài trong hàng đợi (lên/xuống) mà vẫn giữ nguyên bài đang phát. */
+    fun moveQueueItem(fromIndex: Int, toIndex: Int) {
+        val st = _uiState.value
+        val (nextQueue, nextIdx) = moveQueueTrack(st.queue, st.currentIndex, fromIndex, toIndex)
+        if (nextQueue === st.queue && nextIdx == st.currentIndex) return
+        plannedNextIndex = null
+        standbyPreparedTrackId = null
+        standbyPreparedIndex = null
+        CrossfadeBridge.onCancelCrossfade?.invoke()
+        _uiState.update { it.copy(queue = nextQueue, currentIndex = nextIdx) }
+        persistPlaybackStateNow()
+        prefetchNextTrack()
+    }
+
+    /** Gỡ bài tại vị trí chỉ định khỏi hàng đợi đang phát. */
+    fun removeQueueIndex(index: Int) {
+        val track = _uiState.value.queue.getOrNull(index) ?: return
+        removeTrackFromActiveQueue(track.id)
+        persistPlaybackStateNow()
     }
 
     /** Gỡ bài khỏi hàng đợi đang phát ngay khi người dùng bấm bỏ bài khỏi playlist / tuyển tập. */
@@ -588,7 +665,8 @@ class PlayerController(
         playingSinceMs = 0L
         completedCurrentRun = false
         fadeInJob?.cancel()
-        if (!pendingFadeIn) controller?.volume = 1f
+        applyTrackNormalization(null)
+        if (!pendingFadeIn) controller?.volume = CrossfadeBridge.targetTrackVolume
 
         _uiState.update {
             it.copy(
@@ -744,7 +822,7 @@ class PlayerController(
         standbyPreparedTrackId = null
         standbyPreparedIndex = null
         endFadeTriggered = false
-        c.volume = 1f
+        c.volume = CrossfadeBridge.targetTrackVolume
         c.seekTo(clamped)
         _uiState.value.currentTrack?.let { cur ->
             lastGoodTrackId = cur.id
@@ -932,7 +1010,12 @@ class PlayerController(
                 var isHls = false
                 var badge = "LOCAL"
                 var cacheKey: String? = null
-                val mediaUri = when (track.source) {
+                var loudnessDb: Float? = null
+                val offlineUri = offlineDownloadManager?.getLocalAudioUri(track.id)
+                val mediaUri = if (offlineUri != null) {
+                    badge = "OFFLINE"
+                    offlineUri
+                } else when (track.source) {
                     TrackSource.LOCAL -> Uri.parse(track.localUri ?: error("Thiếu đường dẫn tệp nhạc"))
                     TrackSource.COMMUNITY -> {
                         badge = if (track.artist.contains("Beat", ignoreCase = true)) "BEAT" else "COMM"
@@ -941,6 +1024,7 @@ class PlayerController(
                     TrackSource.YOUTUBE -> {
                         val stream = InnerTubeClient.resolveStream(track.id, forceExtractor = forceExtractor)
                         isHls = stream.isHls
+                        loudnessDb = stream.loudnessDb
                         if (!isHls) {
                             cacheKey = PlaybackAudioCache.cacheKeyFor(track.id, stream.routeMode, stream.bitrateKbps)
                         }
@@ -959,6 +1043,7 @@ class PlayerController(
                         Uri.parse(stream.url)
                     }
                 }
+                applyTrackNormalization(loudnessDb)
                 _uiState.update { it.copy(audioBadge = badge) }
                 // Phát NGAY lập tức với metadata nhẹ (không chặn tải ảnh PNG thông báo) để bấm bài lên tiếng tức thì
                 val artUrl = track.highResThumb(544)
@@ -987,7 +1072,7 @@ class PlayerController(
                 } else {
                     c.setMediaItem(itemBuilder.build())
                 }
-                c.volume = if (pendingFadeIn) 0.12f else 1f
+                c.volume = if (pendingFadeIn) (0.12f * CrossfadeBridge.targetTrackVolume) else CrossfadeBridge.targetTrackVolume
                 applyAudioLab(libraryStore.state.value.profile.audioLab)
                 c.prepare()
                 c.play()
@@ -1134,14 +1219,25 @@ class PlayerController(
         lyricsJob?.cancel()
         lyricsLoadedTrackId = track.id
         lyricsLoadedDurationSec = track.durationSec
-        val savedOffset = trackLyricsOffsets[track.id] ?: 0L
+        val savedOffset = libraryStore.state.value.lyricsOffsets[track.id] ?: 0L
+        val cachedOffline = offlineDownloadManager?.loadOfflineLyrics(track.id)
+        if (cachedOffline != null && cachedOffline.lines.isNotEmpty()) {
+            _lyrics.value = LyricsUiState(
+                trackId = track.id,
+                loading = false,
+                data = cachedOffline,
+                versionIndex = 0,
+                offsetMs = savedOffset,
+            )
+            return
+        }
         if (!silentRefresh || _lyrics.value.trackId != track.id) {
             _lyrics.value = LyricsUiState(trackId = track.id, loading = true, data = null, versionIndex = 0, offsetMs = savedOffset)
         }
         lyricsJob = scope.launch {
             val result = LyricsClient.fetchLyrics(track)
             if (_uiState.value.currentTrack?.id == track.id) {
-                val curOff = trackLyricsOffsets[track.id] ?: 0L
+                val curOff = libraryStore.state.value.lyricsOffsets[track.id] ?: 0L
                 _lyrics.value = LyricsUiState(
                     trackId = track.id,
                     loading = false,
@@ -1166,15 +1262,11 @@ class PlayerController(
         )
     }
 
-    /** Lưu độ lệch nhịp lời riêng cho từng bài (không làm lệch các bài kế tiếp). */
+    /** Lưu độ lệch nhịp lời bền vững theo từng bài (tự đồng bộ Cloud, mở lại app vẫn nhớ chuẩn). */
     fun setTrackLyricsOffsetMs(offsetMs: Long) {
         val id = _uiState.value.currentTrack?.id ?: return
         val clamped = offsetMs.coerceIn(-15_000L, 15_000L)
-        trackLyricsOffsets[id] = clamped
-        if (trackLyricsOffsets.size > 100) {
-            val first = trackLyricsOffsets.keys.firstOrNull()
-            if (first != null) trackLyricsOffsets.remove(first)
-        }
+        libraryStore.setTrackLyricsOffset(id, clamped)
         if (_lyrics.value.trackId == id) {
             _lyrics.value = _lyrics.value.copy(offsetMs = clamped)
         }
@@ -1211,7 +1303,7 @@ class PlayerController(
         }
         val upcomingTracks = upcomingIndices
             .mapNotNull { st.queue.getOrNull(it) }
-            .filter { it.source == TrackSource.YOUTUBE }
+            .filter { it.source == TrackSource.YOUTUBE && offlineDownloadManager?.isDownloaded(it.id) != true }
         if (upcomingTracks.isEmpty()) return
 
         prefetchJob?.cancel()
@@ -1265,13 +1357,14 @@ class PlayerController(
     private fun startGentleFadeIn() {
         fadeInJob?.cancel()
         fadeInJob = scope.launch {
+            val target = CrossfadeBridge.targetTrackVolume.coerceIn(0.15f, 1f)
             val steps = 10
             for (i in 1..steps) {
                 val frac = i.toFloat() / steps.toFloat()
-                controller?.volume = (0.12f + 0.88f * frac).coerceIn(0.12f, 1f)
+                controller?.volume = ((0.12f + 0.88f * frac) * target).coerceIn(0.05f, target)
                 delay(55L)
             }
-            controller?.volume = 1f
+            controller?.volume = target
         }
     }
 
@@ -1319,12 +1412,17 @@ class PlayerController(
             try {
                 var isHls = false
                 var standbyCacheKey: String? = null
-                val mediaUri = when (nextTrack.source) {
+                var nextLoudnessDb: Float? = null
+                val offlineUri = offlineDownloadManager?.getLocalAudioUri(nextTrack.id)
+                val mediaUri = if (offlineUri != null) {
+                    offlineUri
+                } else when (nextTrack.source) {
                     TrackSource.LOCAL -> Uri.parse(nextTrack.localUri ?: return@launch)
                     TrackSource.COMMUNITY -> Uri.parse(nextTrack.localUri ?: return@launch)
                     TrackSource.YOUTUBE -> {
                         val stream = withContext(Dispatchers.IO) { InnerTubeClient.resolveStream(nextTrack.id) }
                         isHls = stream.isHls
+                        nextLoudnessDb = stream.loudnessDb
                         if (!isHls) {
                             standbyCacheKey = PlaybackAudioCache.cacheKeyFor(nextTrack.id, stream.routeMode, stream.bitrateKbps)
                         }
@@ -1332,6 +1430,7 @@ class PlayerController(
                         Uri.parse(stream.url)
                     }
                 }
+                standbyLoudnessDb = nextLoudnessDb
                 if (_uiState.value.currentTrack?.id != curId) return@launch
                 val artUrl = nextTrack.highResThumb(544)
                 val meta = MediaMetadata.Builder()
@@ -1366,8 +1465,19 @@ class PlayerController(
 
     /** Chuyển bài chồng âm (Crossfade Equal-Power): bài cũ mờ dần trong khi bài mới đã vào tiếng cùng lúc! */
     private fun triggerOverlappingCrossfade(nextIdx: Int, nextTrack: Track, durationMs: Long): Boolean {
+        val nextLoud = standbyLoudnessDb
+        val normEnabled = libraryStore.state.value.profile.normalizeVolume
+        val (normScale, normMb) = AudioLabEngine.computeNormalization(nextLoud, normEnabled)
+        CrossfadeBridge.targetTrackVolume = normScale
         val ok = CrossfadeBridge.onExecuteCrossfade?.invoke(nextTrack.id, durationMs) == true
-        if (!ok) return false
+        if (!ok) {
+            applyTrackNormalization(currentTrackLoudnessDb)
+            return false
+        }
+        currentTrackLoudnessDb = nextLoud
+        standbyLoudnessDb = null
+        AudioLabEngine.setNormalizationMakeupGain(normEnabled, normMb)
+        val isOff = offlineDownloadManager?.isDownloaded(nextTrack.id) == true
         val st = _uiState.value
         val prevTrack = st.currentTrack
         flushListenSession(endedNaturally = true)
@@ -1401,6 +1511,7 @@ class PlayerController(
                 currentTrack = nextTrack,
                 isPlaying = true,
                 isBuffering = false,
+                audioBadge = if (isOff) "OFFLINE" else it.audioBadge,
                 error = null,
             )
         }
@@ -1468,7 +1579,7 @@ class PlayerController(
                         }
                     }
                     // Fallback dự phòng nếu bài tiếp theo chưa kịp đệm (vd: mạng chậm / autoplay mới)
-                    c!!.volume = computeEndFadeVolume(remaining)
+                    c!!.volume = (computeEndFadeVolume(remaining) * CrossfadeBridge.targetTrackVolume).coerceIn(0.02f, 1f)
                     if (remaining <= 550L && handledEndForTrackId != curId) {
                         endFadeTriggered = true
                         handledEndForTrackId = curId
@@ -1478,8 +1589,9 @@ class PlayerController(
                     }
                     delay(160L)
                 } else {
-                    if (c != null && fadeInJob?.isActive != true && !isCrossfading && c.volume < 0.99f) {
-                        c.volume = 1f
+                    val targetVol = CrossfadeBridge.targetTrackVolume
+                    if (c != null && fadeInJob?.isActive != true && !isCrossfading && kotlin.math.abs(c.volume - targetVol) > 0.02f) {
+                        c.volume = targetVol
                     }
                     delay(if (remaining in 1L..16_000L) 200L else 400L)
                 }
@@ -1894,5 +2006,64 @@ class PlayerController(
             queueSize: Int,
             consecutiveAutoSkips: Int,
         ): Boolean = !userPaused && queueSize > 1 && consecutiveAutoSkips < MAX_CONSECUTIVE_AUTO_SKIPS
+
+        /** Chèn bài vào ngay sau bài đang phát (gỡ bản trùng nếu đã nằm đâu đó trong hàng đợi, giữ vững currentIndex). */
+        internal fun insertPlayNext(queue: List<Track>, currentIndex: Int, track: Track): Pair<List<Track>, Int> {
+            if (queue.isEmpty()) return listOf(track) to 0
+            val safeCur = currentIndex.coerceIn(0, queue.lastIndex)
+            if (queue[safeCur].id == track.id) return queue to safeCur
+            var adjCur = safeCur
+            val list = ArrayList<Track>(queue.size + 1)
+            queue.forEachIndexed { idx, t ->
+                if (t.id == track.id) {
+                    if (idx < safeCur) adjCur -= 1
+                } else {
+                    list.add(t)
+                }
+            }
+            val insertAt = (adjCur + 1).coerceIn(0, list.size)
+            list.add(insertAt, track)
+            return list to adjCur.coerceIn(0, list.lastIndex)
+        }
+
+        /** Thêm bài vào cuối hàng đợi (gỡ bản trùng ở vị trí khác nếu có, giữ nguyên bài đang phát). */
+        internal fun appendToQueue(queue: List<Track>, currentIndex: Int, track: Track): Pair<List<Track>, Int> {
+            if (queue.isEmpty()) return listOf(track) to 0
+            val safeCur = currentIndex.coerceIn(0, queue.lastIndex)
+            if (queue[safeCur].id == track.id) return queue to safeCur
+            var adjCur = safeCur
+            val list = ArrayList<Track>(queue.size + 1)
+            queue.forEachIndexed { idx, t ->
+                if (t.id == track.id) {
+                    if (idx < safeCur) adjCur -= 1
+                } else {
+                    list.add(t)
+                }
+            }
+            list.add(track)
+            return list to adjCur.coerceIn(0, list.lastIndex)
+        }
+
+        /** Đổi vị trí 1 bài trong hàng đợi và tự cập nhật currentIndex bám đúng bài đang phát. */
+        internal fun moveQueueTrack(
+            queue: List<Track>,
+            currentIndex: Int,
+            fromIndex: Int,
+            toIndex: Int,
+        ): Pair<List<Track>, Int> {
+            if (fromIndex !in queue.indices || toIndex !in queue.indices || fromIndex == toIndex) {
+                return queue to currentIndex
+            }
+            val list = queue.toMutableList()
+            val moved = list.removeAt(fromIndex)
+            list.add(toIndex, moved)
+            val newCur = when {
+                currentIndex == fromIndex -> toIndex
+                fromIndex < currentIndex && toIndex >= currentIndex -> currentIndex - 1
+                fromIndex > currentIndex && toIndex <= currentIndex -> currentIndex + 1
+                else -> currentIndex
+            }
+            return list to newCur
+        }
     }
 }

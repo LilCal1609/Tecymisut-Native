@@ -305,6 +305,7 @@ fun SettingsScreen(
     onChangeLyricsColor: (Long) -> Unit = {},
     onToggleSmoothEndFade: (Boolean) -> Unit,
     onChangeCrossfadeSec: (Int) -> Unit = {},
+    onToggleNormalizeVolume: (Boolean) -> Unit = {},
     onOpenLinkPlatform: (MusicPlatform) -> Unit,
     onOpenAudioLab: () -> Unit,
     onOpenStreamSelector: () -> Unit = {},
@@ -754,6 +755,28 @@ fun SettingsScreen(
                                     onToggleSmoothEndFade(sec > 0)
                                 },
                             )
+                        }
+
+                        SettingsInnerDivider()
+
+                        // Cân bằng âm lượng chuẩn EBU R128 (-14 LUFS)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onToggleNormalizeVolume(!profile.normalizeVolume) }
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(tr("Cân bằng âm lượng", "Volume Normalization"), color = OledColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                Text(
+                                    tr("Giữ âm lượng đồng đều giữa các bài (-14 LUFS), tránh bài quá to hoặc quá nhỏ", "Keep consistent loudness across tracks (-14 LUFS)"),
+                                    color = OledColors.TextSecondary,
+                                    fontSize = 11.5.sp,
+                                )
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Switch(checked = profile.normalizeVolume, onCheckedChange = onToggleNormalizeVolume, colors = switchColors)
                         }
 
                         SettingsInnerDivider()

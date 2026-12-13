@@ -171,6 +171,7 @@ object NotificationActionBridge {
  * Bộ trộn chuyển bài chồng âm (Crossfade Equal-Power kiểu Mochy/Spotify) chạy trực tiếp trên 2 ExoPlayer deck trong PlaybackService.
  */
 object CrossfadeBridge {
+    @Volatile var targetTrackVolume: Float = 1f
     @Volatile var onPrepareStandby: ((trackId: String, item: MediaItem, speed: Float) -> Unit)? = null
     @Volatile var onIsStandbyReady: ((trackId: String) -> Boolean)? = null
     @Volatile var onExecuteCrossfade: ((trackId: String, durationMs: Long) -> Boolean)? = null
@@ -251,7 +252,7 @@ class PlaybackService : MediaSessionService() {
             AudioManager.AUDIOFOCUS_GAIN -> {
                 hasAudioFocus = true
                 duckMultiplier = 1f
-                if (!crossfadeActive) activeDeck?.volume = 1f
+                if (!crossfadeActive) activeDeck?.volume = CrossfadeBridge.targetTrackVolume.coerceIn(0f, 1f)
                 if (resumeOnFocusGain) {
                     resumeOnFocusGain = false
                     activeDeck?.play()
@@ -259,7 +260,7 @@ class PlaybackService : MediaSessionService() {
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
                 duckMultiplier = 0.25f
-                if (!crossfadeActive) activeDeck?.volume = 0.25f
+                if (!crossfadeActive) activeDeck?.volume = (0.25f * CrossfadeBridge.targetTrackVolume).coerceIn(0f, 1f)
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
                 val wasPlaying = activeDeck?.isPlaying == true || activeDeck?.playWhenReady == true
@@ -421,7 +422,7 @@ class PlaybackService : MediaSessionService() {
             standbyDeck?.clearMediaItems()
         }
         if (keepActiveVolume) {
-            activeDeck?.volume = duckMultiplier
+            activeDeck?.volume = (duckMultiplier * CrossfadeBridge.targetTrackVolume).coerceIn(0f, 1f)
         }
     }
 
@@ -644,7 +645,7 @@ class PlaybackService : MediaSessionService() {
                         val labHeadroom = if (AudioLabEngine.isEnabled()) {
                             1f - 0.18f * kotlin.math.sin(t.toDouble() * kotlin.math.PI).toFloat()
                         } else 1f
-                        val scale = duckMultiplier * labHeadroom
+                        val scale = duckMultiplier * labHeadroom * CrossfadeBridge.targetTrackVolume
                         outgoing.volume = (outGain * scale).coerceIn(0f, 1f)
                         incoming.volume = (inGain * scale).coerceIn(0f, 1f)
                         if (t < 1f && crossfadeActive) {
@@ -652,7 +653,7 @@ class PlaybackService : MediaSessionService() {
                         } else {
                             crossfadeActive = false
                             crossfadeRunnable = null
-                            incoming.volume = duckMultiplier
+                            incoming.volume = (duckMultiplier * CrossfadeBridge.targetTrackVolume).coerceIn(0f, 1f)
                             runCatching {
                                 outgoing.volume = 0f
                                 outgoing.stop()

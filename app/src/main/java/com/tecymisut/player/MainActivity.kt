@@ -26,6 +26,7 @@ import com.tecymisut.player.data.AppUpdater
 import com.tecymisut.player.data.FirebaseTelemetry
 import com.tecymisut.player.data.LibraryStore
 import com.tecymisut.player.data.LocalMusicScanner
+import com.tecymisut.player.data.OfflineDownloadManager
 import com.tecymisut.player.data.SecurityManager
 import com.tecymisut.player.data.SupabaseSync
 import com.tecymisut.player.data.YouTubeWatchSync
@@ -50,7 +51,8 @@ private object AppRuntimeHolder {
         val supabaseSync = SupabaseSync(appCtx, libraryStore, securityManager)
         val appUpdater = AppUpdater(appCtx)
         val youTubeWatchSync = YouTubeWatchSync(appCtx)
-        val playerController = PlayerController(appCtx, libraryStore, youTubeWatchSync)
+        val offlineDownloadManager = OfflineDownloadManager(appCtx)
+        val playerController = PlayerController(appCtx, libraryStore, youTubeWatchSync, offlineDownloadManager)
     }
 
     fun get(context: Context): Holder =
@@ -65,6 +67,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var supabaseSync: SupabaseSync
     private lateinit var appUpdater: AppUpdater
     private lateinit var youTubeWatchSync: YouTubeWatchSync
+    private lateinit var offlineDownloadManager: OfflineDownloadManager
     private lateinit var playerController: PlayerController
 
     private var localTracks by mutableStateOf<List<Track>>(emptyList())
@@ -152,6 +155,7 @@ class MainActivity : ComponentActivity() {
         supabaseSync = runtime.supabaseSync
         appUpdater = runtime.appUpdater
         youTubeWatchSync = runtime.youTubeWatchSync
+        offlineDownloadManager = runtime.offlineDownloadManager
         playerController = runtime.playerController
 
         // Xử lý callback nếu app được mở lại từ trình duyệt đăng nhập Google
@@ -177,6 +181,7 @@ class MainActivity : ComponentActivity() {
                     securityManager = securityManager,
                     appUpdater = appUpdater,
                     youTubeWatchSync = youTubeWatchSync,
+                    offlineDownloadManager = offlineDownloadManager,
                     localTracks = localTracks,
                     hasLocalPermission = hasAudioPermission,
                     hasNotifPermission = hasNotifPermission,

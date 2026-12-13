@@ -45,6 +45,7 @@ data class ResolvedStream(
     val bitrateKbps: Int = 0,
     val routeMode: StreamSourceMode = StreamSourceMode.ANDROID_DIRECT,
     val pingMs: Int? = null,
+    val loudnessDb: Float? = null,
 )
 
 data class StreamRouteProbe(
@@ -797,6 +798,7 @@ object InnerTubeClient {
                         "X-YouTube-Client-Version" to ver,
                     ),
                 )
+                val loudnessDb = parseLoudnessDb(root)
                 parseProgressiveMp4Url(root)?.let { url ->
                     ResolvedStream(
                         url = url,
@@ -805,12 +807,21 @@ object InnerTubeClient {
                         isHls = false,
                         bitrateKbps = 96,
                         routeMode = StreamSourceMode.ANDROID_DIRECT,
+                        loudnessDb = loudnessDb,
                     )
                 }
             }.getOrNull()
             if (found != null) return found
         }
         return null
+    }
+
+    /** Đọc chỉ số độ lớn âm thanh chuẩn LUFS (`playerConfig.audioConfig.loudnessDb`) do YouTube đo sẵn cho từng bài. */
+    internal fun parseLoudnessDb(root: JSONObject): Float? {
+        val cfg = root.optJSONObject("playerConfig")?.optJSONObject("audioConfig") ?: return null
+        if (!cfg.has("loudnessDb")) return null
+        val v = cfg.optDouble("loudnessDb", Double.NaN)
+        return if (v.isFinite()) v.toFloat() else null
     }
 
     internal data class ParsedAudioCandidate(
@@ -885,6 +896,7 @@ object InnerTubeClient {
                         "X-YouTube-Client-Version" to clientVer,
                     ),
                 )
+                val loudnessDb = parseLoudnessDb(root)
                 val cand = parseAdaptiveAudioStream(root, preferOpus = preferOpus) ?: return@runCatching null
                 if (preferOpus && !cand.isOpus) return@runCatching null
                 // Bắt buộc kiểm chứng bằng HTTP HEAD (KHÔNG dùng Range: bytes=0-0 vì YouTube trả 206 giả cho link bị 403!)
@@ -897,6 +909,7 @@ object InnerTubeClient {
                     bitrateKbps = cand.bitrateKbps,
                     routeMode = if (cand.isOpus) StreamSourceMode.OPUS_HQ else StreamSourceMode.AAC_STUDIO,
                     pingMs = ping,
+                    loudnessDb = loudnessDb,
                 )
             }.getOrNull()
             if (found != null) return found
@@ -937,6 +950,7 @@ object InnerTubeClient {
                     "X-YouTube-Client-Version" to ver,
                 ),
             )
+            val loudnessDb = parseLoudnessDb(root)
             val hls = root.optJSONObject("streamingData")?.optString("hlsManifestUrl").orEmpty()
             if (hls.isBlank()) return@runCatching null
             val ping = measureStreamPingMs(hls, iosUa) ?: return@runCatching null
@@ -948,6 +962,7 @@ object InnerTubeClient {
                 bitrateKbps = 128,
                 routeMode = StreamSourceMode.HLS_ADAPTIVE,
                 pingMs = ping,
+                loudnessDb = loudnessDb,
             )
         }.getOrNull()
     }

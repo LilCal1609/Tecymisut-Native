@@ -76,13 +76,17 @@ import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -102,6 +106,8 @@ import androidx.compose.material.icons.rounded.ThumbDownOffAlt
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -227,6 +233,17 @@ data class QuickPlaylistController(
 
 val LocalQuickPlaylist = compositionLocalOf<QuickPlaylistController?> { null }
 
+data class TrackQuickActions(
+    val downloadedIds: Set<String>,
+    val activeDownloads: Map<String, Int>,
+    val onPlayNext: (Track) -> Unit,
+    val onAddToQueue: (Track) -> Unit,
+    val onDownloadOffline: (Track) -> Unit,
+    val onDeleteOffline: (Track) -> Unit,
+)
+
+val LocalTrackQuickActions = compositionLocalOf<TrackQuickActions?> { null }
+
 @Composable
 fun TrackRow(
     track: Track,
@@ -241,8 +258,12 @@ fun TrackRow(
 ) {
     val str = LocalStrings.current
     val quickPl = LocalQuickPlaylist.current
+    val trackActions = LocalTrackQuickActions.current
     val quickActive = quickPl?.targetPlaylist != null
     val inQuickTarget = quickActive && track.id in quickPl!!.targetTrackIds
+    val isOfflineSaved = trackActions != null && track.id in trackActions.downloadedIds
+    val downloadPct = trackActions?.activeDownloads?.get(track.id)
+    var menuOpen by remember { mutableStateOf(false) }
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -265,7 +286,31 @@ fun TrackRow(
             )
             Spacer(Modifier.height(2.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (track.source == TrackSource.LOCAL || track.source == TrackSource.COMMUNITY) {
+                if (downloadPct != null) {
+                    Text(
+                        text = "$downloadPct%",
+                        color = OledColors.Accent,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(OledColors.Accent.copy(alpha = 0.16f))
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                } else if (isOfflineSaved) {
+                    Text(
+                        text = "OFFLINE",
+                        color = OledColors.Accent,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(OledColors.Accent.copy(alpha = 0.16f))
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                } else if (track.source == TrackSource.LOCAL || track.source == TrackSource.COMMUNITY) {
                     Text(
                         text = if (track.source == TrackSource.LOCAL) "MÁY" else "COMM",
                         color = OledColors.Accent,
@@ -294,7 +339,7 @@ fun TrackRow(
                 onClick = {
                     if (quickActive) quickPl.onQuickToggleTrack(track) else quickPl.onOpenPicker(track)
                 },
-                modifier = Modifier.size(36.dp),
+                modifier = Modifier.size(34.dp),
             ) {
                 Icon(
                     imageVector = if (inQuickTarget) Icons.Rounded.PlaylistAddCheck else Icons.Rounded.PlaylistAdd,
@@ -304,7 +349,7 @@ fun TrackRow(
                         quickActive -> Color.White.copy(alpha = 0.92f)
                         else -> OledColors.TextSecondary.copy(alpha = 0.65f)
                     },
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(19.dp),
                 )
             }
         }
@@ -327,22 +372,85 @@ fun TrackRow(
             Spacer(Modifier.width(4.dp))
         }
         if (onDislike != null && !quickActive && onRemoveFromPlaylist == null) {
-            IconButton(onClick = onDislike, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = onDislike, modifier = Modifier.size(34.dp)) {
                 Icon(
                     imageVector = Icons.Rounded.ThumbDownOffAlt,
                     contentDescription = "Không thích",
                     tint = OledColors.TextSecondary.copy(alpha = 0.55f),
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(17.dp),
                 )
             }
         }
-        IconButton(onClick = onToggleLike, modifier = Modifier.size(38.dp)) {
+        IconButton(onClick = onToggleLike, modifier = Modifier.size(34.dp)) {
             Icon(
                 imageVector = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                 contentDescription = "Thích",
                 tint = if (isLiked) OledColors.Accent else OledColors.TextSecondary.copy(alpha = 0.7f),
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(19.dp),
             )
+        }
+        if (trackActions != null && !quickActive) {
+            Box {
+                IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreVert,
+                        contentDescription = "Tùy chọn bài hát",
+                        tint = OledColors.TextSecondary.copy(alpha = 0.72f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { menuOpen = false },
+                    modifier = Modifier.background(OledColors.SurfaceElevated),
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Phát tiếp theo", color = OledColors.TextPrimary, fontSize = 13.5.sp) },
+                        leadingIcon = { Icon(Icons.Rounded.SkipNext, contentDescription = null, tint = OledColors.Accent, modifier = Modifier.size(18.dp)) },
+                        onClick = {
+                            menuOpen = false
+                            trackActions.onPlayNext(track)
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Thêm vào hàng đợi", color = OledColors.TextPrimary, fontSize = 13.5.sp) },
+                        leadingIcon = { Icon(Icons.Rounded.QueueMusic, contentDescription = null, tint = OledColors.TextPrimary, modifier = Modifier.size(18.dp)) },
+                        onClick = {
+                            menuOpen = false
+                            trackActions.onAddToQueue(track)
+                        },
+                    )
+                    if (track.source == TrackSource.YOUTUBE) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = when {
+                                        downloadPct != null -> "Đang tải $downloadPct%..."
+                                        isOfflineSaved -> "Xóa bản Offline"
+                                        else -> "Tải về nghe Offline"
+                                    },
+                                    color = if (isOfflineSaved) Color(0xFFFF8A80) else OledColors.TextPrimary,
+                                    fontSize = 13.5.sp,
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = if (isOfflineSaved) Icons.Rounded.DeleteOutline else Icons.Rounded.Download,
+                                    contentDescription = null,
+                                    tint = if (isOfflineSaved) Color(0xFFFF8A80) else OledColors.Accent,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                            enabled = downloadPct == null,
+                            onClick = {
+                                menuOpen = false
+                                if (isOfflineSaved) trackActions.onDeleteOffline(track)
+                                else trackActions.onDownloadOffline(track)
+                            },
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -510,6 +618,8 @@ fun FullPlayerSheet(
     onToggleLike: (Track) -> Unit,
     onDislike: (Track) -> Unit,
     onSelectQueueIndex: (Int) -> Unit,
+    onMoveQueueItem: (Int, Int) -> Unit = { _, _ -> },
+    onRemoveQueueIndex: (Int) -> Unit = {},
     onSetSleepTimer: (Int?) -> Unit,
     onToggleVinylMode: () -> Unit,
     onToggleLyricsStyle: () -> Unit = {},
@@ -1665,18 +1775,72 @@ fun FullPlayerSheet(
                                     contentPadding = PaddingValues(bottom = 12.dp),
                                 ) {
                                     itemsIndexed(playback.queue, key = { i, t -> "${t.id}:$i" }) { index, item ->
-                                        TrackRow(
-                                            track = item,
-                                            isActive = index == playback.currentIndex,
-                                            isLiked = item.id in likedIds,
-                                            playCount = playCountOf(item.id),
-                                            onClick = {
-                                                onSelectQueueIndex(index)
-                                                mode = PlayerMode.COVER
-                                            },
-                                            onToggleLike = { onToggleLike(item) },
-                                            onDislike = { onDislike(item) },
-                                        )
+                                        val isCur = index == playback.currentIndex
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable {
+                                                    onSelectQueueIndex(index)
+                                                    mode = PlayerMode.COVER
+                                                }
+                                                .padding(horizontal = 4.dp, vertical = 7.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            CoverArt(url = item.highResThumb(120), size = 44.dp, cornerRadius = 8.dp)
+                                            Spacer(Modifier.width(10.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = item.title,
+                                                    color = if (isCur) OledColors.Accent else OledColors.TextPrimary,
+                                                    fontSize = 14.sp,
+                                                    fontWeight = if (isCur) FontWeight.Bold else FontWeight.SemiBold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                Text(
+                                                    text = item.artist,
+                                                    color = OledColors.TextSecondary,
+                                                    fontSize = 12.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = { onMoveQueueItem(index, index - 1) },
+                                                enabled = index > 0,
+                                                modifier = Modifier.size(30.dp),
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.KeyboardArrowUp,
+                                                    contentDescription = "Đưa lên",
+                                                    tint = if (index > 0) OledColors.TextPrimary else OledColors.TextSecondary.copy(alpha = 0.25f),
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = { onMoveQueueItem(index, index + 1) },
+                                                enabled = index < playback.queue.lastIndex,
+                                                modifier = Modifier.size(30.dp),
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.KeyboardArrowDown,
+                                                    contentDescription = "Đưa xuống",
+                                                    tint = if (index < playback.queue.lastIndex) OledColors.TextPrimary else OledColors.TextSecondary.copy(alpha = 0.25f),
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = { onRemoveQueueIndex(index) },
+                                                modifier = Modifier.size(30.dp),
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.Close,
+                                                    contentDescription = "Gỡ khỏi hàng đợi",
+                                                    tint = Color(0xFFFF8A80),
+                                                    modifier = Modifier.size(16.dp),
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -1872,7 +2036,10 @@ fun FullPlayerSheet(
                         }
                     }
 
-                    // Hàng thao tác nhanh: Đánh giá ★ · Chia sẻ bạn bè · + Playlist
+                    // Hàng thao tác nhanh: Đánh giá ★ · Chia sẻ bạn bè · + Playlist · Offline
+                    val playerActions = LocalTrackQuickActions.current
+                    val isCurOffline = playerActions != null && track.id in playerActions.downloadedIds
+                    val curDlPct = playerActions?.activeDownloads?.get(track.id)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1887,6 +2054,22 @@ fun FullPlayerSheet(
                         }
                         SmallPlayerPill(icon = Icons.Rounded.PlaylistAdd, label = "Playlist", tint = Color.White) {
                             onAddToPlaylist(track)
+                        }
+                        if (playerActions != null && track.source == TrackSource.YOUTUBE) {
+                            SmallPlayerPill(
+                                icon = if (isCurOffline) Icons.Rounded.CloudDone else Icons.Rounded.Download,
+                                label = when {
+                                    curDlPct != null -> "$curDlPct%"
+                                    isCurOffline -> "Offline"
+                                    else -> "Tải"
+                                },
+                                tint = if (isCurOffline || curDlPct != null) OledColors.Accent else Color.White,
+                            ) {
+                                if (curDlPct == null) {
+                                    if (isCurOffline) playerActions.onDeleteOffline(track)
+                                    else playerActions.onDownloadOffline(track)
+                                }
+                            }
                         }
                     }
 

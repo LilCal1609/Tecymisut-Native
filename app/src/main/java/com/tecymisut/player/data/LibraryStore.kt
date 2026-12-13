@@ -52,6 +52,7 @@ data class LibrarySnapshot(
     val searchHistory: List<String> = emptyList(),
     val profile: UserProfile = UserProfile(),
     val listenEvents: List<ListenEvent> = emptyList(),
+    val lyricsOffsets: Map<String, Long> = emptyMap(),
 ) {
     val likedIds: Set<String> = liked.mapTo(HashSet()) { it.id }
     val dislikedIds: Set<String> = disliked.mapTo(HashSet()) { it.id }
@@ -189,6 +190,33 @@ class LibraryStore(private val context: Context) {
         val clamped = offsetMs.coerceIn(-5000L, 5000L)
         val cur = _state.value
         commit(cur.copy(profile = cur.profile.copy(lyricsOffsetMs = clamped)))
+    }
+
+    /** Lưu độ lệch lời bài hát (ms) theo từng bài bền vững & đồng bộ cloud (tối đa 300 bài gần nhất). */
+    fun setTrackLyricsOffset(trackId: String, offsetMs: Long) {
+        if (trackId.isBlank()) return
+        val clamped = offsetMs.coerceIn(-15_000L, 15_000L)
+        val cur = _state.value
+        val next = LinkedHashMap(cur.lyricsOffsets)
+        if (clamped == 0L) {
+            if (!next.containsKey(trackId)) return
+            next.remove(trackId)
+        } else {
+            if (next[trackId] == clamped) return
+            next.remove(trackId)
+            next[trackId] = clamped
+            while (next.size > 300) {
+                val oldestKey = next.keys.firstOrNull() ?: break
+                next.remove(oldestKey)
+            }
+        }
+        commit(cur.copy(lyricsOffsets = next))
+    }
+
+    fun updateNormalizeVolume(enabled: Boolean) {
+        val cur = _state.value
+        if (cur.profile.normalizeVolume == enabled) return
+        commit(cur.copy(profile = cur.profile.copy(normalizeVolume = enabled)))
     }
 
     fun toggleVinylMode() {
@@ -1119,6 +1147,14 @@ class LibraryStore(private val context: Context) {
 
             val mergedPlaylists = mergePlaylists(local.playlists, cloud.playlists)
             val mergedLinked = (local.linkedCollections + cloud.linkedCollections).distinctBy { it.sourceUrl.trim().lowercase() }
+            val mergedOffsets = LinkedHashMap<String, Long>().apply {
+                cloud.lyricsOffsets.forEach { (k, v) -> if (k.isNotBlank() && v != 0L) put(k, v.coerceIn(-15_000L, 15_000L)) }
+                local.lyricsOffsets.forEach { (k, v) -> if (k.isNotBlank() && v != 0L) put(k, v.coerceIn(-15_000L, 15_000L)) }
+                while (size > 300) {
+                    val first = keys.firstOrNull() ?: break
+                    remove(first)
+                }
+            }
             return LibrarySnapshot(
                 liked = mergedLiked.filterNot { it.id in dislikedSet },
                 disliked = mergedDisliked,
@@ -1147,6 +1183,7 @@ class LibraryStore(private val context: Context) {
                     lyricsColorHex = lp.lyricsColorHex,
                     smoothEndFade = lp.smoothEndFade,
                     crossfadeSec = lp.crossfadeSec,
+                    normalizeVolume = lp.normalizeVolume,
                     streamMode = lp.streamMode,
                     searchScope = lp.searchScope,
                     profileCardColorHex = mergedCardColor,
@@ -1182,6 +1219,7 @@ class LibraryStore(private val context: Context) {
                     audioLab = lp.audioLab,
                 ),
                 listenEvents = mergedEvents,
+                lyricsOffsets = mergedOffsets,
             )
         }
 
@@ -1307,6 +1345,7 @@ class LibraryStore(private val context: Context) {
                 .put("lyricsColorHex", snapshot.profile.lyricsColorHex)
                 .put("smoothEndFade", snapshot.profile.smoothEndFade)
                 .put("crossfadeSec", snapshot.profile.crossfadeSec)
+                .put("normalizeVolume", snapshot.profile.normalizeVolume)
                 .put("streamMode", snapshot.profile.streamMode.name)
                 .put("searchScope", snapshot.profile.searchScope.name)
                 .put("profileCardColorHex", snapshot.profile.profileCardColorHex)
@@ -1343,6 +1382,10 @@ class LibraryStore(private val context: Context) {
                 }
             }
 
+            val offsetsObj = JSONObject().apply {
+                snapshot.lyricsOffsets.forEach { (k, v) -> if (k.isNotBlank() && v != 0L) put(k, v) }
+            }
+
             return JSONObject()
                 .put("liked", encodeTracksStatic(snapshot.liked))
                 .put("disliked", encodeTracksStatic(snapshot.disliked))
@@ -1352,6 +1395,7 @@ class LibraryStore(private val context: Context) {
                 .put("searchHistory", JSONArray(snapshot.searchHistory))
                 .put("profile", profJson)
                 .put("listenEvents", encodeEventsStatic(snapshot.listenEvents))
+                .put("lyricsOffsets", offsetsObj)
         }
 
         fun decodeSnapshot(root: JSONObject): LibrarySnapshot {
@@ -1412,6 +1456,7 @@ class LibraryStore(private val context: Context) {
                     } else {
                         if (profObj.optBoolean("smoothEndFade", true)) 5 else 0
                     },
+                    normalizeVolume = profObj.optBoolean("normalizeVolume", true),
                     streamMode = streamMode,
                     searchScope = searchScope,
                     profileCardColorHex = profObj.optLong("profileCardColorHex", 0xFF142E27),
@@ -1451,6 +1496,16 @@ class LibraryStore(private val context: Context) {
                     }
                 }
             }
+            val decodedOffsets = LinkedHashMap<String, Long>()
+            val offObj = root.optJSONObject("lyricsOffsets")
+            if (offObj != null) {
+                val keys = offObj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val v = offObj.optLong(k, 0L).coerceIn(-15_000L, 15_000L)
+                    if (k.isNotBlank() && v != 0L) decodedOffsets[k] = v
+                }
+            }
             return LibrarySnapshot(
                 liked = decodeTracksStatic(root.optJSONArray("liked")),
                 disliked = decodeTracksStatic(root.optJSONArray("disliked")),
@@ -1460,6 +1515,7 @@ class LibraryStore(private val context: Context) {
                 searchHistory = decodeStringsStatic(root.optJSONArray("searchHistory")),
                 profile = profile,
                 listenEvents = decodeEventsStatic(root.optJSONArray("listenEvents")),
+                lyricsOffsets = decodedOffsets,
             )
         }
 

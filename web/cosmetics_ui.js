@@ -468,6 +468,13 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
                 ${[0, 3, 5, 8, 12].map((sec) => `<button class="seg-btn ${(p.crossfadeSec ?? 5) === sec ? 'active' : ''}" data-cf="${sec}">${sec === 0 ? t('Tắt', 'Off') : `${sec}s`}</button>`).join('')}
               </div>
             </div>
+            <div class="set-row row between">
+              <div>
+                <div class="set-row-title">${t('Cân bằng âm lượng', 'Volume Normalization')}</div>
+                <div class="set-row-sub">${t('Tự giữ âm lượng đồng đều giữa các bài hát (-14 LUFS)', 'Keep consistent loudness across tracks (-14 LUFS)')}</div>
+              </div>
+              <button class="pill-btn ${p.normalizeVolume !== false ? 'primary' : ''}" id="set-normalize-vol">${p.normalizeVolume !== false ? t('Đang bật', 'On') : t('Đang tắt', 'Off')}</button>
+            </div>
             <div class="set-row">
               <div class="set-row-head">
                 <span class="set-row-title">${tecyIcon('signal', 14)} ${t('Luồng nghe & Đo ping CDN', 'Audio Stream & CDN Ping')}</span>

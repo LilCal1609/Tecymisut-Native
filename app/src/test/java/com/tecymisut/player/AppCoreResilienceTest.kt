@@ -5,6 +5,7 @@ import com.tecymisut.player.data.InnerTubeClient
 import com.tecymisut.player.data.LibrarySnapshot
 import com.tecymisut.player.data.LibraryStore
 import com.tecymisut.player.data.LyricsClient
+import com.tecymisut.player.data.OfflineDownloadManager
 import com.tecymisut.player.data.StreamRouteProbe
 import com.tecymisut.player.data.SupabaseSync
 import com.tecymisut.player.model.AvatarFrame
@@ -19,6 +20,7 @@ import com.tecymisut.player.model.TrackSource
 import com.tecymisut.player.model.UiStyle
 import com.tecymisut.player.model.UserPlaylist
 import com.tecymisut.player.model.UserProfile
+import com.tecymisut.player.player.AudioLabEngine
 import com.tecymisut.player.player.PlaybackAudioCache
 import com.tecymisut.player.player.PlayerController
 import com.tecymisut.player.player.QueueOrigin
@@ -246,5 +248,75 @@ class AppCoreResilienceTest {
         assertFalse(UiStyle.LIQUID_GLASS.isLiquid26())
         assertTrue(UiStyle.LIQUID_GLASS.isAnyGlass())
         assertTrue(lg26Restored.profile.lowSpecMode)
+    }
+
+    @Test
+    fun normalizationOfflineQueueAndPersistentLyricsOffset_behaveAccurately() {
+        // 1. Volume Normalization (EBU R128 -14 LUFS)
+        assertEquals(1f to 0, AudioLabEngine.computeNormalization(6.0f, enabled = false))
+        assertEquals(1f to 0, AudioLabEngine.computeNormalization(null, enabled = true))
+        val (loudScale, loudBoost) = AudioLabEngine.computeNormalization(6.0f, enabled = true)
+        assertTrue(loudScale in 0.45f..0.60f)
+        assertEquals(0, loudBoost)
+        val (quietScale, quietBoost) = AudioLabEngine.computeNormalization(-6.0f, enabled = true)
+        assertEquals(1f, quietScale, 0.001f)
+        assertTrue(quietBoost in 450..600)
+
+        val loudnessJson = org.json.JSONObject("""{"playerConfig":{"audioConfig":{"loudnessDb":4.25}}}""")
+        assertEquals(4.25f, InnerTubeClient.parseLoudnessDb(loudnessJson)!!, 0.01f)
+
+        // 2. Offline synced lyrics codec + byte formatter
+        val sampleLyrics = LyricsData(
+            synced = true,
+            lines = listOf(LyricLine(1200L, "Hello world"), LyricLine(4500L, "Second line")),
+        )
+        val decodedLyrics = OfflineDownloadManager.decodeLyricsJson(OfflineDownloadManager.encodeLyricsJson(sampleLyrics))
+        assertNotNull(decodedLyrics)
+        assertTrue(decodedLyrics!!.synced)
+        assertEquals(2, decodedLyrics.lines.size)
+        assertEquals(4500L, decodedLyrics.lines[1].timeMs)
+        assertEquals("Second line", decodedLyrics.lines[1].text)
+        assertEquals("2.5 MB", OfflineDownloadManager.formatBytes((2.5 * 1024 * 1024).toLong()))
+
+        // 3. Persistent per-track lyrics offsets + normalizeVolume round-trip & cloud merge
+        val localSnap = LibrarySnapshot(
+            profile = UserProfile(normalizeVolume = false),
+            lyricsOffsets = mapOf("trkA" to -350L, "trkB" to 500L),
+        )
+        val restoredSnap = LibraryStore.decodeSnapshot(LibraryStore.encodeSnapshot(localSnap))
+        assertFalse(restoredSnap.profile.normalizeVolume)
+        assertEquals(-350L, restoredSnap.lyricsOffsets["trkA"])
+        assertEquals(500L, restoredSnap.lyricsOffsets["trkB"])
+
+        val cloudSnap = LibrarySnapshot(lyricsOffsets = mapOf("trkA" to 900L, "trkC" to 250L))
+        val mergedSnap = LibraryStore.mergeCloudBackup(localSnap, cloudSnap)
+        assertEquals(-350L, mergedSnap.lyricsOffsets["trkA"]) // local wins
+        assertEquals(250L, mergedSnap.lyricsOffsets["trkC"])  // missing cloud offset imported
+
+        // 4. Queue management: Play Next, Add to Queue, Move Up/Down keeping currentIndex locked on active track
+        val a = track("a")
+        val b = track("b")
+        val c = track("c")
+        val d = track("d")
+        val (qNext, idxNext) = PlayerController.insertPlayNext(listOf(a, b, c), currentIndex = 0, track = d)
+        assertEquals(listOf("a", "d", "b", "c"), qNext.map { it.id })
+        assertEquals(0, idxNext)
+
+        // Play Next on a track earlier in queue shifts currentIndex accurately
+        val (qDedup, idxDedup) = PlayerController.insertPlayNext(listOf(a, b, c), currentIndex = 1, track = a)
+        assertEquals(listOf("b", "a", "c"), qDedup.map { it.id })
+        assertEquals(0, idxDedup)
+
+        val (qApp, idxApp) = PlayerController.appendToQueue(listOf(a, b, c), currentIndex = 1, track = a)
+        assertEquals(listOf("b", "c", "a"), qApp.map { it.id })
+        assertEquals(0, idxApp)
+
+        val (qMov1, idxMov1) = PlayerController.moveQueueTrack(listOf(a, b, c, d), currentIndex = 1, fromIndex = 3, toIndex = 0)
+        assertEquals(listOf("d", "a", "b", "c"), qMov1.map { it.id })
+        assertEquals(2, idxMov1) // active track 'b' stays active at its new index 2
+
+        val (qMov2, idxMov2) = PlayerController.moveQueueTrack(listOf(a, b, c, d), currentIndex = 1, fromIndex = 1, toIndex = 3)
+        assertEquals(listOf("a", "c", "d", "b"), qMov2.map { it.id })
+        assertEquals(3, idxMov2) // moving active track 'b' follows it to index 3
     }
 }

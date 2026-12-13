@@ -279,10 +279,11 @@ const crossfadeState = {
   outIsDirect: false,
 };
 
-// Web Audio API EQ chain cho nhạc trên máy
+// Web Audio API EQ + DynamicsCompressor Normalization chain
 let audioCtx = null;
 let eqFilters = [];
 let bassShelf = null;
+let normCompressor = null;
 
 function ensureWebAudioEq() {
   if (audioCtx) return;
@@ -300,7 +301,8 @@ function ensureWebAudioEq() {
       b.Q.value = 1.0;
       return b;
     });
-    // Nối cả Deck A & Deck B vào chung chuỗi EQ để không lệch tiếng/vọt âm lượng khi crossfade
+    normCompressor = audioCtx.createDynamicsCompressor();
+    // Nối cả Deck A & Deck B vào chung chuỗi EQ + Normalization để không lệch tiếng/vọt âm lượng khi crossfade
     const uniqueEls = [...new Set(localAudios.filter(Boolean))];
     for (const el of uniqueEls) {
       const src = audioCtx.createMediaElementSource(el);
@@ -308,7 +310,8 @@ function ensureWebAudioEq() {
     }
     let node = bassShelf;
     for (const flt of eqFilters) { node.connect(flt); node = flt; }
-    node.connect(audioCtx.destination);
+    node.connect(normCompressor);
+    normCompressor.connect(audioCtx.destination);
     applyAudioLabSettings();
   } catch {}
 }
@@ -319,6 +322,14 @@ function applyAudioLabSettings() {
   const bands = Array.isArray(p.eqBands) && p.eqBands.length === 5 ? p.eqBands : [0, 0, 0, 0, 0];
   if (bassShelf) bassShelf.gain.value = on ? (Number(p.bassBoost || 0) / 100) * 10 : 0;
   eqFilters.forEach((flt, idx) => { flt.gain.value = on ? Number(bands[idx] || 0) : 0; });
+  if (normCompressor) {
+    const normOn = p.normalizeVolume !== false;
+    normCompressor.threshold.value = normOn ? -18 : 0;
+    normCompressor.knee.value = normOn ? 24 : 0;
+    normCompressor.ratio.value = normOn ? 4 : 1;
+    normCompressor.attack.value = 0.008;
+    normCompressor.release.value = 0.22;
+  }
   const spd = Number(p.playbackSpeed || 1.0);
   for (const el of new Set(localAudios.filter(Boolean))) { el.playbackRate = spd; }
   for (let i = 0; i < ytDecks.length; i++) {
@@ -384,6 +395,7 @@ function defaultProfile() {
     lyricsStyle: 'CLASSIC',
     lyricsColorHex: 0xFFFFFFFF,
     crossfadeSec: 5,
+    normalizeVolume: true,
     streamMode: 'AUTO_FASTEST',
     searchScope: 'ALL',
     lyricOffsetMs: 0,
@@ -405,7 +417,7 @@ function defaultProfile() {
   };
 }
 function defaultLibrary() {
-  return { liked: [], disliked: [], recent: [], playlists: [], linkedCollections: [], searchHistory: [], listenEvents: [], profile: defaultProfile() };
+  return { liked: [], disliked: [], recent: [], playlists: [], linkedCollections: [], searchHistory: [], listenEvents: [], lyricsOffsets: {}, profile: defaultProfile() };
 }
 function loadLibrary(key) {
   try {
@@ -417,6 +429,7 @@ function loadLibrary(key) {
       ...parsed,
       playlists: Array.isArray(parsed.playlists) ? parsed.playlists : [],
       linkedCollections: Array.isArray(parsed.linkedCollections) ? parsed.linkedCollections : [],
+      lyricsOffsets: parsed.lyricsOffsets && typeof parsed.lyricsOffsets === 'object' ? parsed.lyricsOffsets : {},
       profile: {
         ...defaultProfile(),
         ...(parsed.profile || {}),
@@ -646,6 +659,20 @@ function mergeCloudBackup(root) {
   library.linkedCollections = uniqBy([...(library.linkedCollections || []), ...(nat.linkedCollections || [])], (c) => c.sourceUrl);
   library.listenEvents = uniqBy([...(library.listenEvents || []), ...(nat.listenEvents || []), ...zyxEvents], (e) => `${e.trackId}:${e.timestampMs}`)
     .sort((a, b) => (b.timestampMs || 0) - (a.timestampMs || 0)).slice(0, 5000);
+  const mergedOffsets = {};
+  for (const [k, v] of Object.entries(nat.lyricsOffsets || {})) {
+    const num = Math.max(-15000, Math.min(15000, Math.round(Number(v) || 0)));
+    if (k && num !== 0) mergedOffsets[k] = num;
+  }
+  for (const [k, v] of Object.entries(library.lyricsOffsets || {})) {
+    const num = Math.max(-15000, Math.min(15000, Math.round(Number(v) || 0)));
+    if (k && num !== 0) mergedOffsets[k] = num;
+  }
+  const offKeys = Object.keys(mergedOffsets);
+  if (offKeys.length > 300) {
+    for (const oldKey of offKeys.slice(0, offKeys.length - 300)) delete mergedOffsets[oldKey];
+  }
+  library.lyricsOffsets = mergedOffsets;
   if (nat.profile) {
     const lp = library.profile;
     const cp = nat.profile;
@@ -668,6 +695,7 @@ function mergeCloudBackup(root) {
       lyricsStyle: cp.lyricsStyle || lp.lyricsStyle || 'CLASSIC',
       lyricsColorHex: Number(cp.lyricsColorHex || lp.lyricsColorHex || 0xFFFFFFFF) >>> 0,
       crossfadeSec: typeof cp.crossfadeSec === 'number' ? cp.crossfadeSec : (lp.crossfadeSec ?? 5),
+      normalizeVolume: typeof cp.normalizeVolume === 'boolean' ? cp.normalizeVolume : (lp.normalizeVolume ?? true),
       streamMode: cp.streamMode || lp.streamMode || 'AUTO_FASTEST',
       searchScope: cp.searchScope || lp.searchScope || 'ALL',
       profileCardColorHex: cloudNewer ? (cp.profileCardColorHex ?? lp.profileCardColorHex) : lp.profileCardColorHex,
@@ -1673,21 +1701,109 @@ function resetZenTimer() {
   }
 }
 
-// ---- LRCLIB Smart Synced Lyrics (v1.2.32: chuẩn thời lượng thật + timestamp fit + [offset] + đổi bản lời) ----
-const trackLyricsOffsets = new Map();
+// ---- LRCLIB Smart Synced Lyrics (v1.2.32: chuẩn thời lượng thật + timestamp fit + [offset] bền vững + đổi bản lời) ----
 let lyricsLoadedTrackId = '';
 let lyricsLoadedDurSec = -1;
 let lyricsVersionIdx = 0;
 
 function getTrackLyricOffsetMs(trackId = player.track?.id) {
   if (!trackId) return 0;
-  return Number(trackLyricsOffsets.get(trackId) || 0);
+  return Number((library.lyricsOffsets && library.lyricsOffsets[trackId]) || 0);
 }
 
 function setTrackLyricOffsetMs(ms, trackId = player.track?.id) {
   if (!trackId) return;
   const clamped = Math.max(-15000, Math.min(15000, Math.round(ms)));
-  trackLyricsOffsets.set(trackId, clamped);
+  if (!library.lyricsOffsets || typeof library.lyricsOffsets !== 'object') library.lyricsOffsets = {};
+  if (clamped === 0) {
+    delete library.lyricsOffsets[trackId];
+  } else {
+    delete library.lyricsOffsets[trackId];
+    library.lyricsOffsets[trackId] = clamped;
+    const keys = Object.keys(library.lyricsOffsets);
+    if (keys.length > 300) {
+      for (const oldKey of keys.slice(0, keys.length - 300)) delete library.lyricsOffsets[oldKey];
+    }
+  }
+  saveLibrary(true);
+}
+
+function playNextTrack(track) {
+  if (!track) return;
+  if (!player.queue.length || !player.track) { playTrack(track, [track]); return; }
+  if (player.track.id === track.id) { showToast(`Đang phát "${track.title}"`); return; }
+  let curIdx = player.index;
+  const nextQ = [];
+  player.queue.forEach((t, idx) => {
+    if (t.id === track.id) { if (idx < curIdx) curIdx -= 1; }
+    else nextQ.push(t);
+  });
+  const insertAt = Math.max(0, Math.min(nextQ.length, curIdx + 1));
+  nextQ.splice(insertAt, 0, track);
+  player.queue = nextQ;
+  player.index = Math.max(0, Math.min(nextQ.length - 1, curIdx));
+  if (player.shuffle && Array.isArray(player.shuffleBag)) {
+    player.shuffleBag = [track.id, ...player.shuffleBag.filter((id) => id !== track.id)];
+  }
+  showToast(`Sẽ phát tiếp theo: "${track.title}"`);
+  if (ui.queueOpen) render();
+}
+
+function addToQueueTrack(track) {
+  if (!track) return;
+  if (!player.queue.length || !player.track) { playTrack(track, [track]); return; }
+  if (player.track.id === track.id) return;
+  let curIdx = player.index;
+  const nextQ = [];
+  player.queue.forEach((t, idx) => {
+    if (t.id === track.id) { if (idx < curIdx) curIdx -= 1; }
+    else nextQ.push(t);
+  });
+  nextQ.push(track);
+  player.queue = nextQ;
+  player.index = Math.max(0, Math.min(nextQ.length - 1, curIdx));
+  if (player.shuffle && Array.isArray(player.shuffleBag) && !player.shuffleBag.includes(track.id)) {
+    player.shuffleBag.push(track.id);
+  }
+  showToast(`Đã thêm "${track.title}" vào hàng đợi`);
+  if (ui.queueOpen) render();
+}
+
+function moveQueueItem(fromIdx, toIdx) {
+  if (fromIdx < 0 || toIdx < 0 || fromIdx >= player.queue.length || toIdx >= player.queue.length || fromIdx === toIdx) return;
+  const q = [...player.queue];
+  const [moved] = q.splice(fromIdx, 1);
+  q.splice(toIdx, 0, moved);
+  let cur = player.index;
+  if (cur === fromIdx) cur = toIdx;
+  else if (fromIdx < cur && toIdx >= cur) cur -= 1;
+  else if (fromIdx > cur && toIdx <= cur) cur += 1;
+  player.queue = q;
+  player.index = cur;
+  render();
+}
+
+function removeQueueItem(idx) {
+  if (idx < 0 || idx >= player.queue.length) return;
+  const removed = player.queue[idx];
+  const q = player.queue.filter((_, i) => i !== idx);
+  if (idx === player.index) {
+    if (!q.length) {
+      player.queue = [];
+      player.index = -1;
+      player.track = null;
+      player.playing = false;
+    } else {
+      const nextIdx = Math.min(idx, q.length - 1);
+      playTrack(q[nextIdx], q);
+      return;
+    }
+  } else {
+    player.queue = q;
+    if (idx < player.index) player.index = Math.max(0, player.index - 1);
+  }
+  if (removed) showToast(`Đã gỡ "${removed.title}" khỏi hàng đợi`);
+  render();
 }
 
 async function fetchLyrics(track, overrideDurSec = 0, silent = false) {
@@ -3635,6 +3751,8 @@ function trackRowHtml(t, liked, src, idx) {
         <div class="track-sub trunc">${esc(t.artist)}${t.durationSec ? ` · ${fmtDur(t.durationSec)}` : ''}${c ? ` · ${c} lượt` : ''}</div>
       </div>
       <div class="track-actions">
+        <button class="icon-btn" data-playnext="${src}:${idx}" aria-label="Phát tiếp theo" title="Phát tiếp theo">${ico('next', 15)}</button>
+        <button class="icon-btn" data-addqueue="${src}:${idx}" aria-label="Thêm vào hàng đợi" title="Thêm vào hàng đợi">${ico('queue', 15)}</button>
         <button class="icon-btn" data-addpl="${src}:${idx}" aria-label="Thêm vào danh sách phát" title="Thêm vào danh sách phát">${ico('plus', 16)}</button>
         <button class="icon-btn" data-dis="${src}:${idx}" aria-label="Không thích" title="Không thích">${ico('thumbsDown', 15)}</button>
         <button class="icon-btn ${liked ? 'liked' : ''}" data-like="${src}:${idx}" aria-label="Yêu thích" title="Yêu thích">${ico(liked ? 'heartFill' : 'heart', 16)}</button>
@@ -3814,6 +3932,11 @@ function renderQueueDrawer() {
                 <div class="track-title trunc ${i === player.index ? 'active' : ''}" style="font-size:13.5px">${esc(t.title)}</div>
                 <div class="track-sub trunc">${esc(t.artist)}</div>
               </div>
+              <div class="row" style="gap:2px;flex-shrink:0">
+                <button class="icon-btn" data-qmove="${i}:${i - 1}" ${i === 0 ? 'disabled' : ''} title="Đưa lên" aria-label="Đưa lên" style="font-size:12px;width:26px;height:26px">↑</button>
+                <button class="icon-btn" data-qmove="${i}:${i + 1}" ${i === player.queue.length - 1 ? 'disabled' : ''} title="Đưa xuống" aria-label="Đưa xuống" style="font-size:12px;width:26px;height:26px">↓</button>
+                <button class="icon-btn" data-qrm="${i}" title="Gỡ khỏi hàng đợi" aria-label="Gỡ khỏi hàng đợi" style="width:26px;height:26px;color:#ff8a80">${ico('close', 13)}</button>
+              </div>
             </div>`).join('') : '<div class="track-sub" style="padding:18px 0">Hàng đợi đang trống.</div>'}
         </div>
       </div>
@@ -3910,6 +4033,8 @@ function bindEvents(disSet) {
   document.querySelectorAll('[data-like]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const [s, i] = parseSrcIdx(b.dataset.like); const t = srcList(s)[i]; if (t) toggleLike(t); }; });
   document.querySelectorAll('[data-dis]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const [s, i] = parseSrcIdx(b.dataset.dis); const t = srcList(s)[i]; if (t) dislikeTrack(t); }; });
   document.querySelectorAll('[data-addpl]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const [s, i] = parseSrcIdx(b.dataset.addpl); const t = srcList(s)[i]; if (t) addTrackToPlaylist(t); }; });
+  document.querySelectorAll('[data-playnext]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const [s, i] = parseSrcIdx(b.dataset.playnext); const t = srcList(s)[i]; if (t) playNextTrack(t); }; });
+  document.querySelectorAll('[data-addqueue]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const [s, i] = parseSrcIdx(b.dataset.addqueue); const t = srcList(s)[i]; if (t) addToQueueTrack(t); }; });
   document.querySelectorAll('[data-playsec]').forEach((b) => { b.onclick = () => { const list = srcList(`sec:${b.dataset.playsec}`); if (list.length) playTrack(list[0], list); }; });
   document.querySelectorAll('[data-rec]').forEach((el) => {
     el.onclick = () => {
@@ -4078,6 +4203,12 @@ function bindEvents(disSet) {
       saveLibrary(true);
       render();
     };
+  });
+  document.getElementById('set-normalize-vol')?.addEventListener('click', () => {
+    library.profile.normalizeVolume = library.profile.normalizeVolume === false;
+    applyAudioLabSettings();
+    saveLibrary(true);
+    render();
   });
   document.getElementById('btn-probe-streams')?.addEventListener('click', () => probeStreamRoutesWeb(false));
   document.getElementById('btn-pick-fastest-stream')?.addEventListener('click', () => probeStreamRoutesWeb(true));
@@ -4401,6 +4532,20 @@ function bindEvents(disSet) {
   document.getElementById('q-backdrop')?.addEventListener('click', (e) => { if (e.target.id === 'q-backdrop') closeQueueSmooth(); });
   document.getElementById('q-close')?.addEventListener('click', closeQueueSmooth);
   document.querySelectorAll('[data-qidx]').forEach((el) => { el.onclick = () => { const t = player.queue[Number(el.dataset.qidx)]; if (t) playTrack(t, player.queue); }; });
+  document.querySelectorAll('[data-qmove]').forEach((b) => {
+    b.onclick = (e) => {
+      e.stopPropagation();
+      const [from, to] = String(b.dataset.qmove || '').split(':').map(Number);
+      if (Number.isFinite(from) && Number.isFinite(to)) moveQueueItem(from, to);
+    };
+  });
+  document.querySelectorAll('[data-qrm]').forEach((b) => {
+    b.onclick = (e) => {
+      e.stopPropagation();
+      const idx = Number(b.dataset.qrm);
+      if (Number.isFinite(idx)) removeQueueItem(idx);
+    };
+  });
 
   // Update modal
   document.getElementById('upd-go')?.addEventListener('click', runWindowsUpdateInstall);

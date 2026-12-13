@@ -1605,6 +1605,7 @@ data class UserProfile(
     val lyricsColorHex: Long = 0xFFFFFFFFL,
     val smoothEndFade: Boolean = true,
     val crossfadeSec: Int = 5,
+    val normalizeVolume: Boolean = true,
     val streamMode: StreamSourceMode = StreamSourceMode.AUTO_FASTEST,
     val searchScope: SearchScope = SearchScope.ALL,
     val profileCardColorHex: Long = 0xFF142E27,
