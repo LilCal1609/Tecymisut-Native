@@ -289,7 +289,7 @@ class AppCoreResilienceTest {
         assertEquals(500L, restoredSnap.lyricsOffsets["trkB"])
 
         val cloudSnap = LibrarySnapshot(lyricsOffsets = mapOf("trkA" to 900L, "trkC" to 250L))
-        val mergedSnap = LibraryStore.mergeCloudBackup(localSnap, cloudSnap)
+        val mergedSnap = LibraryStore.mergeSnapshots(localSnap, cloudSnap)
         assertEquals(-350L, mergedSnap.lyricsOffsets["trkA"]) // local wins
         assertEquals(250L, mergedSnap.lyricsOffsets["trkC"])  // missing cloud offset imported
 
