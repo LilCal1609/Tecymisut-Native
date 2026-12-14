@@ -96,12 +96,15 @@ export function renderFramedAvatar({ avatarUrl, name = 'T', frameId = 'NONE', si
   const innerRatio = f.id === 'ARCANE_MAESTRO' ? 0.54
     : (f.id === 'THUNDER_GOD' || f.id === 'ROYAL_DRAGON' || f.id === 'INK_ECLIPSE' || f.id === 'CHRONO_MASTER') ? 0.58
     : f.id === 'SHARK_FANG' ? 0.62
+    : f.peak ? 0.629
+    : f.lottie ? 0.66
     : f.art ? 0.65
     : 0.84;
   const innerSize = hasFrame ? Math.round(size * innerRatio) : size;
   const letter = esc((name || 'T').trim().slice(0, 1).toUpperCase() || 'T');
   const idAttr = clickId ? `id="${clickId}"` : '';
 
+  let backOverlay = '';
   let overlay = '';
   if (f.id === 'ETERNAL_SOVEREIGN') {
     if (secretLocked) {
@@ -115,6 +118,13 @@ export function renderFramedAvatar({ avatarUrl, name = 'T', frameId = 'NONE', si
         <img class="af-art" style="width:${sup}px;height:${sup}px" src="./assets/frames/frame_supreme_core.webp" alt="${esc(f.label)}" />
       `;
     }
+  } else if (f.peak && !secretLocked) {
+    const peakSz = Math.round(size * 1.48);
+    backOverlay = `<canvas class="af-peak-back peak-frame-canvas" data-peak-frame="${f.id}" data-peak-layer="back" style="width:${peakSz}px;height:${peakSz}px" aria-hidden="true"></canvas>`;
+    overlay = `<canvas class="af-art af-peak-front peak-frame-canvas" data-peak-frame="${f.id}" data-peak-layer="front" style="width:${peakSz}px;height:${peakSz}px" aria-label="${esc(f.label)}"></canvas>`;
+  } else if (f.lottie && !secretLocked) {
+    const lotSz = Math.round(size * 1.28);
+    overlay = `<div class="af-art af-lottie-host" data-lottie-src="${esc(f.lottie)}" style="width:${lotSz}px;height:${lotSz}px;pointer-events:none" aria-label="${esc(f.label)}"></div>`;
   } else if (f.art && AAA_RIGGED_FRAMES.has(f.id) && !secretLocked) {
     const artSz = Math.round(size * 1.24);
     overlay = `<canvas class="af-art aaa-frame-canvas" data-aaa-frame="${f.id}" style="width:${artSz}px;height:${artSz}px" aria-label="${esc(f.label)}"></canvas>`;
@@ -128,6 +138,7 @@ export function renderFramedAvatar({ avatarUrl, name = 'T', frameId = 'NONE', si
   return `
     <div class="af-box ${clickId ? 'clickable' : ''}" ${idAttr} style="width:${size}px;height:${size}px;--fc:${c0}">
       ${hasFrame ? `<div class="af-aura" style="background:radial-gradient(circle, ${c0}66 0%, ${c1}26 52%, transparent 74%)"></div>` : ''}
+      ${backOverlay}
       <div class="af-inner" style="width:${innerSize}px;height:${innerSize}px;font-size:${Math.round(innerSize * 0.40)}px">
         ${f.id === 'ETERNAL_SOVEREIGN' && secretLocked
           ? `<span style="color:#d8b4fe;font-weight:900">???</span>`

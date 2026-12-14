@@ -5,6 +5,7 @@ import {
   drawExpandedRiggedFrame,
   drawExpandedAaaCard,
 } from './vfx_aaa_expanded.js';
+import { mountPeakFrameCanvases } from './peak_frames.js';
 
 export const AAA_RIGGED_FRAMES = new Set([
   'ABYSSAL_DEMON',
@@ -1022,8 +1023,49 @@ function tickAaa(now) {
   }
 }
 
+const LOTTIE_JSON_CACHE = new Map();
+let activeLottieInstances = [];
+
+async function loadLottieDataCached(src) {
+  if (LOTTIE_JSON_CACHE.has(src)) return LOTTIE_JSON_CACHE.get(src);
+  const p = fetch(src).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  LOTTIE_JSON_CACHE.set(src, p);
+  return p;
+}
+
+function mountLottieAvatarHosts() {
+  if (typeof document === 'undefined') return;
+  for (const inst of activeLottieInstances) {
+    try { inst.destroy(); } catch {}
+  }
+  activeLottieInstances = [];
+  const lottieLib = window.lottie;
+  if (!lottieLib) return;
+  const hosts = [...document.querySelectorAll('.af-lottie-host[data-lottie-src]')];
+  const lowSpec = document.body.classList.contains('low-spec');
+  for (const host of hosts) {
+    const src = host.dataset.lottieSrc;
+    if (!src) continue;
+    loadLottieDataCached(src).then((jsonData) => {
+      if (!jsonData || !host.isConnected) return;
+      host.innerHTML = '';
+      const anim = lottieLib.loadAnimation({
+        container: host,
+        renderer: 'svg',
+        loop: true,
+        autoplay: !lowSpec,
+        animationData: structuredClone(jsonData),
+      });
+      if (lowSpec) anim.goToAndStop(45, true);
+      activeLottieInstances.push(anim);
+    });
+  }
+}
+
 export function mountAaaVfxCanvases() {
   if (typeof document === 'undefined') return;
+  mountLottieAvatarHosts();
+  mountPeakFrameCanvases();
   activeFrames = [...document.querySelectorAll('canvas.aaa-frame-canvas[data-aaa-frame]')];
   activeCards = [...document.querySelectorAll('canvas.aaa-card-canvas[data-aaa-card]')];
   activeFlexes = [...document.querySelectorAll('canvas.aaa-flex-canvas[data-aaa-flex]')];

@@ -194,7 +194,19 @@ class ProfileCosmeticsTest {
 
     @Test
     fun expansionPackAdds25Frames25CardEffects50Titles25CardColors() {
-        assertEquals(52, AvatarFrame.entries.size)
+        assertEquals(66, AvatarFrame.entries.size)
+        val lottieFrames = AvatarFrame.entries.filter { it.lottieAsset != null }
+        assertEquals(4, lottieFrames.size)
+        lottieFrames.forEach {
+            assertTrue(it.lottieAsset!!.endsWith(".json"))
+            assertTrue(it.isUnlocked(totalListenSec = 0))
+        }
+        val peakFrames = AvatarFrame.entries.filter { it.isPeak }
+        assertEquals(10, peakFrames.size)
+        peakFrames.forEach {
+            assertTrue(it.animated)
+            assertTrue(it.isUnlocked(totalListenSec = 0))
+        }
         assertEquals(32, ProfileCardEffect.entries.size)
         assertEquals(87, ProfileTitle.entries.size)
         assertEquals(33, com.tecymisut.player.model.PROFILE_CARD_PALETTE.size)
