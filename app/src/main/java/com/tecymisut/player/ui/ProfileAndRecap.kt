@@ -290,7 +290,11 @@ private fun AvatarFrame.innerAvatarScale(): Float = when (this) {
     AvatarFrame.CORAL_MERMAID, AvatarFrame.MAGMA_TITAN, AvatarFrame.CHERRY_SODA,
     AvatarFrame.SHADOW_NINJA, AvatarFrame.AMETHYST_GEODE, AvatarFrame.MECHA_WING_ZERO,
     AvatarFrame.CELESTIAL_ECLIPSE -> 0.65f
-    else -> 0.80f
+    else -> when {
+        isPeak -> 0.629f
+        lottieAsset != null -> 0.66f
+        else -> 0.80f
+    }
 }
 
 @Composable
@@ -316,7 +320,7 @@ fun AvatarCircle(
     val artRes = remember(frame) { frame.artworkResId() }
     val ringPad = when {
         !hasFrame -> 0.dp
-        artRes != null -> size * ((1f - frame.innerAvatarScale()) / 2f)
+        artRes != null || frame.lottieAsset != null || frame.isPeak -> size * ((1f - frame.innerAvatarScale()) / 2f)
         else -> (size * 0.115f).coerceIn(4.dp, 10.dp)
     }
 
@@ -336,9 +340,9 @@ fun AvatarCircle(
                         AvatarFrame.SHARK_FANG -> 2600
                         AvatarFrame.ARCANE_MAESTRO -> 12000
                         AvatarFrame.CHRONO_MASTER -> 8400
-                        AvatarFrame.THUNDER_GOD, AvatarFrame.CYBER_MECHA -> 4200
+                        AvatarFrame.THUNDER_GOD, AvatarFrame.CYBER_MECHA, AvatarFrame.PEAK_ABYSSAL_VOLT -> 4200
                         AvatarFrame.COSMIC_NEBULA -> 9000
-                        else -> 5400
+                        else -> if (frame.isPeak) 5200 else 5400
                     },
                     easing = LinearEasing,
                 ),
@@ -381,7 +385,7 @@ fun AvatarCircle(
                     radius = dim * (if (isAaaAura) 0.66f else 0.56f),
                     center = c,
                 )
-                if (artRes == null) {
+                if (artRes == null && frame.lottieAsset == null && !frame.isPeak) {
                     val sw = (dim * 0.068f).coerceIn(3.5f, 10f)
                     val r = (dim - sw * 1.4f) / 2f
                     drawRotate(degrees = angle) {
@@ -394,6 +398,16 @@ fun AvatarCircle(
                     }
                 }
             }
+        }
+
+        // Lớp sau 3D Z-Depth cho 10 khung PEAK (cánh/sừng/trăng/bánh răng nằm SAU ảnh đại diện)
+        if (frame.isPeak) {
+            PeakFrameBackLayer(
+                frame = frame,
+                phase = phase,
+                lowSpec = lowSpec,
+                modifier = Modifier.requiredSize(size * 1.48f),
+            )
         }
 
         // Ảnh đại diện tròn ở giữa (căn khít đúng lỗ tròn của từng khung)
@@ -579,6 +593,19 @@ fun AvatarCircle(
                     )
                 }
             }
+        } else if (frame.isPeak) {
+            PeakFrameFrontLayer(
+                frame = frame,
+                phase = phase,
+                lowSpec = lowSpec,
+                modifier = Modifier.requiredSize(size * 1.48f),
+            )
+        } else if (frame.lottieAsset != null) {
+            LottieAvatarFrameOverlay(
+                assetName = frame.lottieAsset,
+                animate = !lowSpec,
+                modifier = Modifier.requiredSize(size * 1.28f),
+            )
         } else if (artRes != null && !lowSpec && frame.hasAaaRig()) {
             // 9 khung AVT chủ lực AAA: chuyển động bộ phận thật bằng native drawBitmapMesh (requiredSize 1.22x để lửa/cánh/hàm há bung tự do không cắt cạnh!)
             AaaRiggedFrameLayer(
@@ -598,7 +625,7 @@ fun AvatarCircle(
         }
 
         // Lớp VFX hạt động 60fps liền mạch tuyệt đối (mọi hạt fade-in/out bằng sin(t*PI))
-        if (hasFrame && !(artRes != null && !lowSpec && frame.hasAaaRig())) {
+        if (hasFrame && !frame.isPeak && frame.lottieAsset == null && !(artRes != null && !lowSpec && frame.hasAaaRig())) {
             ComposeCanvas(modifier = Modifier.fillMaxSize()) {
                 val dim = this.size.minDimension
                 val cx = this.size.width / 2f
@@ -1332,6 +1359,7 @@ fun AvatarCircle(
                     }
 
                     AvatarFrame.NONE -> Unit
+                    else -> Unit
                 }
             }
         }

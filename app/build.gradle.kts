@@ -2,8 +2,16 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
-    id("com.google.gms.google-services")
-    id("com.google.firebase.crashlytics")
+    id("com.google.gms.google-services") apply false
+    id("com.google.firebase.crashlytics") apply false
+}
+
+val isTecyTest = (findProperty("tecyTest")?.toString()?.toBoolean() == true) ||
+    (System.getenv("TECY_TEST") == "true")
+
+if (!isTecyTest) {
+    apply(plugin = "com.google.gms.google-services")
+    apply(plugin = "com.google.firebase.crashlytics")
 }
 
 android {
@@ -11,17 +19,20 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.tecymisut.player"
+        applicationId = if (isTecyTest) "com.tecymisut.player.test" else "com.tecymisut.player"
+        manifestPlaceholders["appName"] = if (isTecyTest) "TecyTest" else "Tecymisut"
+        buildConfigField("Boolean", "IS_TECY_TEST", isTecyTest.toString())
         minSdk = 26
         targetSdk = 35
         val ciBuild = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 6
         versionCode = ciBuild
-        versionName = if (ciBuild <= 35) {
+        val baseVersionName = if (ciBuild <= 35) {
             "1.0.$ciBuild"
         } else {
             val offset = ciBuild - 36
             "1.${2 + offset / 36}.${offset % 36}"
         }
+        versionName = if (isTecyTest) "$baseVersionName-tecytest" else baseVersionName
 
         // Chỉ đóng gói arm64-v8a cho điện thoại Android hiện đại để APK siêu nhẹ
         ndk {
@@ -68,10 +79,11 @@ android {
         buildConfig = true
     }
 
-    // Dùng chung kho lời New Wave JSON duy nhất với Web/Windows tại web/data (không lặp dữ liệu 2 nơi)
+    // Dùng chung kho lời New Wave JSON & khung vector Lottie với Web/Windows (không lặp dữ liệu 2 nơi)
     sourceSets {
         getByName("main") {
             resources.srcDir("../web/data")
+            assets.srcDir("../web/assets/lottie")
         }
     }
 
@@ -116,6 +128,8 @@ dependencies {
 
     // Giải mã luồng YouTube chuẩn (signature + n-param + chống lỗi 403)
     implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1")
+    // Khung avatar chuyển động vector sắc nét (Lottie 60fps không vỡ hình)
+    implementation("com.airbnb.android:lottie-compose:6.6.6")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.4")
 
     // Tải ảnh siêu nhẹ + trích màu chủ đạo ảnh bìa

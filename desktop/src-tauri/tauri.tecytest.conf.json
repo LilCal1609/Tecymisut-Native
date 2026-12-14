@@ -1,0 +1,17 @@
+{
+  "productName": "TecyTest",
+  "identifier": "com.tecymisut.player.test",
+  "app": {
+    "windows": [
+      {
+        "title": "TecyTest (Preview)",
+        "width": 1220,
+        "height": 780,
+        "minWidth": 820,
+        "minHeight": 600,
+        "center": true,
+        "backgroundColor": "#090b0f"
+      }
+    ]
+  }
+}
