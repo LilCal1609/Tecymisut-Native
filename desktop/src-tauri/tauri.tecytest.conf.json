@@ -4,13 +4,14 @@
   "app": {
     "windows": [
       {
-        "title": "TecyTest (Preview)",
-        "width": 1220,
-        "height": 780,
-        "minWidth": 820,
-        "minHeight": 600,
+        "title": "TecyTest Sandbox (Gacha & 50 Khung)",
+        "url": "tecytest.html",
+        "width": 1160,
+        "height": 760,
+        "minWidth": 780,
+        "minHeight": 580,
         "center": true,
-        "backgroundColor": "#090b0f"
+        "backgroundColor": "#06070b"
       }
     ]
   }

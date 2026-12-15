@@ -35,7 +35,9 @@ import com.tecymisut.player.model.Track
 import com.tecymisut.player.player.PlayerController
 import com.tecymisut.player.ui.AppRoot
 import com.tecymisut.player.ui.AvatarCropDialog
+import com.tecymisut.player.ui.TecyTestSandboxApp
 import com.tecymisut.player.ui.TecymisutTheme
+import java.io.File
 import kotlinx.coroutines.launch
 
 /**
@@ -79,6 +81,7 @@ class MainActivity : ComponentActivity() {
     private var biometricUnlockSignal by mutableIntStateOf(0)
     private var pickedCommunityAudioUri by mutableStateOf<Uri?>(null)
     private var pendingAvatarCropUri by mutableStateOf<Uri?>(null)
+    private var sandboxAvatarPath by mutableStateOf<String?>(null)
 
     private val audioPermission: String
         get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -104,7 +107,17 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            pendingAvatarCropUri = uri
+            if (BuildConfig.IS_TECY_TEST) {
+                runCatching {
+                    val outFile = File(cacheDir, "tecytest_avatar_${System.currentTimeMillis()}.jpg")
+                    contentResolver.openInputStream(uri)?.use { inp ->
+                        outFile.outputStream().use { out -> inp.copyTo(out) }
+                    }
+                    sandboxAvatarPath = outFile.absolutePath
+                }
+            } else {
+                pendingAvatarCropUri = uri
+            }
         }
     }
 
@@ -149,6 +162,27 @@ class MainActivity : ComponentActivity() {
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
                 }
             }
+        }
+
+        // Chế độ TecyTest Sandbox độc lập: KHÔNG đăng nhập, KHÔNG Supabase, KHÔNG đụng dữ liệu Tecymisut!
+        if (BuildConfig.IS_TECY_TEST) {
+            sandboxAvatarPath = cacheDir.listFiles()
+                ?.filter { it.name.startsWith("tecytest_avatar_") }
+                ?.maxByOrNull { it.lastModified() }
+                ?.absolutePath
+            setContent {
+                TecymisutTheme {
+                    TecyTestSandboxApp(
+                        avatarFilePath = sandboxAvatarPath,
+                        onPickLocalAvatar = {
+                            avatarPicker.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                    )
+                }
+            }
+            return
         }
 
         FirebaseTelemetry.init(applicationContext)
@@ -233,11 +267,13 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (BuildConfig.IS_TECY_TEST) return
         supabaseSync.handleAuthCallback(intent.data)
     }
 
     override fun onResume() {
         super.onResume()
+        if (BuildConfig.IS_TECY_TEST) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             hasNotifPermission = ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         }
@@ -249,6 +285,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        if (BuildConfig.IS_TECY_TEST) {
+            super.onStop()
+            return
+        }
         playerController.persistPlaybackStateNow()
         supabaseSync.flushOnBackground()
         youTubeWatchSync.flushCurrentSession(final = false)
@@ -262,8 +302,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        // Không release playerController khi Activity bị đóng/recreate — giữ phát nhạc nền & tự chuyển bài liên tục
-        playerController.persistPlaybackStateNow()
+        if (!BuildConfig.IS_TECY_TEST) {
+            // Không release playerController khi Activity bị đóng/recreate — giữ phát nhạc nền & tự chuyển bài liên tục
+            playerController.persistPlaybackStateNow()
+        }
         super.onDestroy()
     }
 }

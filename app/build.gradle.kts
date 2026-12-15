@@ -21,6 +21,7 @@ android {
     defaultConfig {
         applicationId = if (isTecyTest) "com.tecymisut.player.test" else "com.tecymisut.player"
         manifestPlaceholders["appName"] = if (isTecyTest) "TecyTest" else "Tecymisut"
+        manifestPlaceholders["oauthScheme"] = if (isTecyTest) "tecytest-unused" else "zyx"
         buildConfigField("Boolean", "IS_TECY_TEST", isTecyTest.toString())
         minSdk = 26
         targetSdk = 35

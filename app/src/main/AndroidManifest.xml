@@ -50,7 +50,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data
-                    android:scheme="zyx"
+                    android:scheme="${oauthScheme}"
                     android:host="auth-callback" />
             </intent-filter>
         </activity>
