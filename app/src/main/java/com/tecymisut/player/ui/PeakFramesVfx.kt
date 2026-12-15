@@ -63,7 +63,7 @@ fun PeakFrameBackLayer(
             AvatarFrame.PEAK_GOTHIC_ROSE -> drawGothicRoseBack(cx, cy, s, p)
             AvatarFrame.PEAK_NEON_NEKO_3D -> drawNeonNekoBack(cx, cy, s, p)
             AvatarFrame.PEAK_CHRONO_CLOCK -> drawChronoClockBack(cx, cy, s, p)
-            else -> Unit
+            else -> drawPack50Back(frame, cx, cy, s, p)
         }
     }
 }
@@ -100,7 +100,7 @@ fun PeakFrameFrontLayer(
             AvatarFrame.PEAK_GOTHIC_ROSE -> drawGothicRoseFront(cx, cy, s, p)
             AvatarFrame.PEAK_NEON_NEKO_3D -> drawNeonNekoFront(cx, cy, s, p)
             AvatarFrame.PEAK_CHRONO_CLOCK -> drawChronoClockFront(cx, cy, s, p)
-            else -> Unit
+            else -> drawPack50Front(frame, cx, cy, s, p)
         }
     }
 }
@@ -108,7 +108,7 @@ fun PeakFrameFrontLayer(
 // =========================================================================
 // Shared vector primitives
 // =========================================================================
-private fun DrawScope.drawStar4(x: Float, y: Float, r: Float, color: Color, additive: Boolean = false) {
+internal fun DrawScope.drawStar4(x: Float, y: Float, r: Float, color: Color, additive: Boolean = false) {
     val ir = r * 0.24f
     val path = Path().apply {
         moveTo(x, y - r)
@@ -182,7 +182,7 @@ private fun DrawScope.strokeLightning(pts: List<Offset>, col: Color, w: Float) {
     )
 }
 
-private fun DrawScope.drawAvatarSpecRim(cx: Float, cy: Float, s: Float, color: Color, width: Float = 2.4f) {
+internal fun DrawScope.drawAvatarSpecRim(cx: Float, cy: Float, s: Float, color: Color, width: Float = 2.4f) {
     drawCircle(
         color = color.copy(alpha = (color.alpha * 0.45f).coerceIn(0f, 1f)),
         radius = (REF_R + 1.4f) * s,
@@ -197,7 +197,7 @@ private fun DrawScope.drawAvatarSpecRim(cx: Float, cy: Float, s: Float, color: C
     )
 }
 
-private fun DrawScope.drawTilted3DRingHalf(
+internal fun DrawScope.drawTilted3DRingHalf(
     cx: Float, cy: Float, s: Float,
     rx: Float, ry: Float, tiltDeg: Float,
     backPass: Boolean,

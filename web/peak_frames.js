@@ -1,5 +1,6 @@
-// Tecymisut — 10 ULTRA-PEAK V2 3D Z-Depth Procedural Avatar Frames (Back behind avatar + Front in front)
+// Tecymisut — 10 ULTRA-PEAK V2 + Pack 50 3D Z-Depth Procedural Avatar Frames (Back + Front)
 // Normalized 320x320 space (R_avatar = 68 => innerRatio = 0.629 on 1.48x canvas) — 1:1 parity with Android Compose.
+import { PACK50_DRAWERS } from './peak_frames_pack50.js';
 
 const TAU = Math.PI * 2;
 const REF_R = 68;
@@ -891,6 +892,7 @@ const PEAK_DRAWERS = {
   PEAK_GOTHIC_ROSE: drawGothicRose,
   PEAK_NEON_NEKO_3D: drawNeonNeko,
   PEAK_CHRONO_CLOCK: drawChronoClock,
+  ...PACK50_DRAWERS,
 };
 
 export function drawPeakFrame(ctx, W, H, frameId, layer, tSec, surge = 0) {

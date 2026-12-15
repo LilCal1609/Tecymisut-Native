@@ -194,7 +194,7 @@ class ProfileCosmeticsTest {
 
     @Test
     fun expansionPackAdds25Frames25CardEffects50Titles25CardColors() {
-        assertEquals(66, AvatarFrame.entries.size)
+        assertEquals(106, AvatarFrame.entries.size)
         val lottieFrames = AvatarFrame.entries.filter { it.lottieAsset != null }
         assertEquals(4, lottieFrames.size)
         lottieFrames.forEach {
@@ -202,7 +202,11 @@ class ProfileCosmeticsTest {
             assertTrue(it.isUnlocked(totalListenSec = 0))
         }
         val peakFrames = AvatarFrame.entries.filter { it.isPeak }
-        assertEquals(10, peakFrames.size)
+        assertEquals(50, peakFrames.size)
+        assertEquals(5, peakFrames.count { it.rarity == com.tecymisut.player.model.CosmeticRarity.MYTHIC })
+        assertEquals(10, peakFrames.count { it.rarity == com.tecymisut.player.model.CosmeticRarity.LEGENDARY })
+        assertEquals(20, peakFrames.count { it.rarity == com.tecymisut.player.model.CosmeticRarity.EPIC })
+        assertEquals(15, peakFrames.count { it.rarity == com.tecymisut.player.model.CosmeticRarity.UNCOMMON })
         peakFrames.forEach {
             assertTrue(it.animated)
             assertTrue(it.isUnlocked(totalListenSec = 0))
