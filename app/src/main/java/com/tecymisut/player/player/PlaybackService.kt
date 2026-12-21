@@ -1,9 +1,12 @@
 package com.tecymisut.player.player
 
 import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.media.AudioAttributes as AndroidAudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -19,11 +22,15 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import androidx.annotation.OptIn
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
@@ -62,13 +69,18 @@ import java.util.concurrent.ConcurrentHashMap
  * (tránh gửi nhầm User-Agent giữa bài gây HTTP 403 buộc ExoPlayer tải lại).
  */
 object StreamHeaderRegistry {
-    private val map = ConcurrentHashMap<String, String>()
+    private const val MAX_ENTRIES = 128
+    private val map = object : LinkedHashMap<String, String>(96, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean =
+            size > MAX_ENTRIES
+    }
 
+    @Synchronized
     fun register(url: String, userAgent: String) {
-        if (map.size > 64) map.clear()
         map[url] = userAgent
     }
 
+    @Synchronized
     fun userAgentFor(url: String): String {
         map[url]?.let { return it }
         return when {
@@ -148,7 +160,9 @@ object NotificationActionBridge {
     const val VIVO_SUPPORT_ACTION = "com.vivo.musicwidgetmix.support.service"
 
     @Volatile var systemDynamicIslandEnabled: Boolean = true
+    @Volatile var isSessionActive: Boolean = false
     @Volatile var isTransitioningTrack: Boolean = false
+    @Volatile var isTransientFocusLoss: Boolean = false
     @Volatile var onToggleLike: (() -> Unit)? = null
     @Volatile var onCycleRepeat: (() -> Unit)? = null
     @Volatile var onNext: (() -> Unit)? = null
@@ -159,6 +173,7 @@ object NotificationActionBridge {
     @Volatile var onRefreshNotification: (() -> Unit)? = null
     @Volatile var onKeepAliveRequested: ((Boolean) -> Unit)? = null
     @Volatile var onNetworkAvailable: (() -> Unit)? = null
+    @Volatile var onNetworkChanged: (() -> Unit)? = null
 
     fun setLiveArtwork(trackId: String, bytes: ByteArray?) {
         liveArtworkTrackId = trackId
@@ -177,6 +192,7 @@ object CrossfadeBridge {
     @Volatile var onExecuteCrossfade: ((trackId: String, durationMs: Long) -> Boolean)? = null
     @Volatile var onCancelCrossfade: (() -> Unit)? = null
     @Volatile var onIsCrossfading: (() -> Boolean)? = null
+    @Volatile var onStandbyError: ((trackId: String) -> Unit)? = null
 
     /** Đường cong Equal-Power giữ âm lượng tổng không bị hụt ở giữa lúc 2 bài chồng lên nhau. */
     fun computeEqualPowerGains(progress: Float): Pair<Float, Float> {
@@ -205,46 +221,138 @@ class PlaybackService : MediaSessionService() {
     private var resumeOnFocusGain: Boolean = false
     private var duckMultiplier: Float = 1f
 
-    // Giữ CPU & Wi-Fi tỉnh táo xuyên suốt lúc phát nhạc và lúc chuyển bài / giải mã link ở nền (chống Doze ngủ giữa chừng)
+    // Giữ CPU, Wi-Fi & Foreground Service sống xuyên suốt lúc phát nhạc, chuyển bài, giải mã link hoặc tạm nhường AudioFocus khi tối màn hình
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
     private var connectivityManager: ConnectivityManager? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
-    private val releaseLocksRunnable = Runnable { releaseSessionLocksNow() }
+    private var lastActiveNetworkHandle: Long? = null
+    private var sessionActivityIntent: PendingIntent? = null
+    private var lastMediaNotificationId: Int = FALLBACK_NOTIF_ID
+    private var lastMediaNotification: Notification? = null
+    private var serviceExplicitlyStarted: Boolean = false
+    private var foregroundPinnedByGuard: Boolean = false
+    private val releaseLocksRunnable = Runnable {
+        if (!isKeepAliveNeededNow()) releaseSessionLocksNow()
+    }
+    private val renewLocksRunnable = object : Runnable {
+        override fun run() {
+            if (!isKeepAliveNeededNow()) return
+            acquireWakeAndWifiLocks()
+            if (!isPlaybackOngoing) ensurePinnedInForeground()
+            mainHandler.postDelayed(this, WAKE_LOCK_RENEW_INTERVAL_MS)
+        }
+    }
+
+    private fun isKeepAliveNeededNow(): Boolean {
+        val deck = activeDeck
+        return shouldKeepServiceInForeground(
+            startInForegroundRequired = false,
+            isSessionActive = NotificationActionBridge.isSessionActive,
+            isTransitioningTrack = NotificationActionBridge.isTransitioningTrack,
+            isTransientFocusLoss = NotificationActionBridge.isTransientFocusLoss || resumeOnFocusGain,
+            crossfadeActive = crossfadeActive,
+            isPlaying = deck?.isPlaying == true,
+            playWhenReady = deck?.playWhenReady == true,
+            playbackState = deck?.playbackState ?: Player.STATE_IDLE,
+        )
+    }
+
+    private fun ensurePlaybackChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            if (nm.getNotificationChannel(FALLBACK_CHANNEL_ID) == null) {
+                val ch = NotificationChannel(
+                    FALLBACK_CHANNEL_ID,
+                    "Phát nhạc Tecymisut",
+                    NotificationManager.IMPORTANCE_LOW,
+                ).apply {
+                    setShowBadge(false)
+                    lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                }
+                nm.createNotificationChannel(ch)
+            }
+        }
+    }
+
+    private fun buildFallbackTransportNotification(): Notification {
+        ensurePlaybackChannel()
+        val meta = activeDeck?.mediaMetadata
+        val title = meta?.title?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: "Tecymisut"
+        val sub = meta?.artist?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: "Đang phát nhạc nền"
+        return NotificationCompat.Builder(this, FALLBACK_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notif_music)
+            .setContentTitle(title)
+            .setContentText(sub)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
+            .setOngoing(true)
+            .setSilent(true)
+            .apply { sessionActivityIntent?.let(::setContentIntent) }
+            .build()
+    }
+
+    private fun ensurePinnedInForeground() {
+        if (isPlaybackOngoing) return
+        runCatching {
+            val notif = lastMediaNotification ?: buildFallbackTransportNotification()
+            val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+            } else 0
+            if (!serviceExplicitlyStarted) {
+                ContextCompat.startForegroundService(this, Intent(this, PlaybackService::class.java))
+                serviceExplicitlyStarted = true
+            }
+            ServiceCompat.startForeground(this, lastMediaNotificationId, notif, fgsType)
+            foregroundPinnedByGuard = true
+        }
+    }
 
     @Suppress("DEPRECATION")
+    private fun acquireWakeAndWifiLocks() {
+        runCatching {
+            val wl = wakeLock ?: (getSystemService(Context.POWER_SERVICE) as? PowerManager)
+                ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Tecymisut::PlaybackWakeLock")
+                ?.apply { setReferenceCounted(false) }
+                ?.also { wakeLock = it }
+            // Thuê bao 60 phút kèm nhịp gia hạn mỗi 5 phút để bài 45 phút / playlist nhiều giờ tắt màn hình không bao giờ rớt CPU
+            wl?.acquire(WAKE_LOCK_LEASE_MS)
+        }
+        runCatching {
+            val wfl = wifiLock ?: (applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager)?.let { wm ->
+                val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                } else {
+                    WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                }
+                wm.createWifiLock(mode, "Tecymisut::PlaybackWifiLock").apply { setReferenceCounted(false) }
+            }?.also { wifiLock = it }
+            if (wfl != null && !wfl.isHeld) wfl.acquire()
+        }
+    }
+
     private fun syncSessionLocks(active: Boolean) {
         mainHandler.removeCallbacks(releaseLocksRunnable)
         if (active) {
-            runCatching {
-                val wl = wakeLock ?: (getSystemService(Context.POWER_SERVICE) as? PowerManager)
-                    ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Tecymisut::PlaybackWakeLock")
-                    ?.apply { setReferenceCounted(false) }
-                    ?.also { wakeLock = it }
-                // Gia hạn mỗi lần chuyển bài/phát để chống rò rỉ vĩnh viễn nhưng đủ dài cho bài dài + đệm nền
-                wl?.acquire(15L * 60L * 1000L)
-            }
-            runCatching {
-                val wfl = wifiLock ?: (applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager)?.let { wm ->
-                    val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        WifiManager.WIFI_MODE_FULL_LOW_LATENCY
-                    } else {
-                        WifiManager.WIFI_MODE_FULL_HIGH_PERF
-                    }
-                    wm.createWifiLock(mode, "Tecymisut::PlaybackWifiLock").apply { setReferenceCounted(false) }
-                }?.also { wifiLock = it }
-                if (wfl != null && !wfl.isHeld) wfl.acquire()
-            }
-        } else {
-            // Đợi 30s rồi mới thả lock để nếu người dùng bấm phát lại ngay hoặc chuyển bài tự động thì không bị Doze cắt ngang
-            mainHandler.postDelayed(releaseLocksRunnable, 30_000L)
+            acquireWakeAndWifiLocks()
+            ensurePinnedInForeground()
+            mainHandler.removeCallbacks(renewLocksRunnable)
+            mainHandler.postDelayed(renewLocksRunnable, WAKE_LOCK_RENEW_INTERVAL_MS)
+        } else if (!isKeepAliveNeededNow()) {
+            // Đợi 45s rồi mới thả lock & foreground để lúc chuyển bài / rớt mạng nhẹ không bị Android 14–16 hay OriginOS cắt ngang
+            mainHandler.postDelayed(releaseLocksRunnable, IDLE_RELEASE_DELAY_MS)
         }
     }
 
     private fun releaseSessionLocksNow() {
         mainHandler.removeCallbacks(releaseLocksRunnable)
+        mainHandler.removeCallbacks(renewLocksRunnable)
         runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
         runCatching { if (wifiLock?.isHeld == true) wifiLock?.release() }
+        if (foregroundPinnedByGuard && !isPlaybackOngoing) {
+            runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH) }
+            foregroundPinnedByGuard = false
+        }
     }
 
     private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { change ->
@@ -252,9 +360,11 @@ class PlaybackService : MediaSessionService() {
             AudioManager.AUDIOFOCUS_GAIN -> {
                 hasAudioFocus = true
                 duckMultiplier = 1f
+                NotificationActionBridge.isTransientFocusLoss = false
                 if (!crossfadeActive) activeDeck?.volume = CrossfadeBridge.targetTrackVolume.coerceIn(0f, 1f)
                 if (resumeOnFocusGain) {
                     resumeOnFocusGain = false
+                    syncSessionLocks(true)
                     activeDeck?.play()
                 }
             }
@@ -263,14 +373,20 @@ class PlaybackService : MediaSessionService() {
                 if (!crossfadeActive) activeDeck?.volume = (0.25f * CrossfadeBridge.targetTrackVolume).coerceIn(0f, 1f)
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                val wasPlaying = activeDeck?.isPlaying == true || activeDeck?.playWhenReady == true
+                val wasPlaying = activeDeck?.isPlaying == true ||
+                    activeDeck?.playWhenReady == true ||
+                    NotificationActionBridge.isSessionActive
                 resumeOnFocusGain = wasPlaying
+                NotificationActionBridge.isTransientFocusLoss = wasPlaying
                 cancelCrossfadeInternal(keepActiveVolume = false)
                 activeDeck?.pause()
+                if (wasPlaying) syncSessionLocks(true)
             }
             AudioManager.AUDIOFOCUS_LOSS -> {
                 hasAudioFocus = false
                 resumeOnFocusGain = false
+                NotificationActionBridge.isTransientFocusLoss = false
+                NotificationActionBridge.isSessionActive = false
                 cancelCrossfadeInternal(keepActiveVolume = false)
                 activeDeck?.pause()
                 syncSessionLocks(false)
@@ -343,7 +459,13 @@ class PlaybackService : MediaSessionService() {
                     if (playWhenReady) {
                         requestAudioFocusIfNeeded()
                         syncSessionLocks(true)
-                    } else if (!NotificationActionBridge.isTransitioningTrack && !crossfadeActive) {
+                    } else if (
+                        !NotificationActionBridge.isSessionActive &&
+                        !NotificationActionBridge.isTransitioningTrack &&
+                        !NotificationActionBridge.isTransientFocusLoss &&
+                        !resumeOnFocusGain &&
+                        !crossfadeActive
+                    ) {
                         syncSessionLocks(false)
                     }
                 }
@@ -352,7 +474,10 @@ class PlaybackService : MediaSessionService() {
                 if (exo !== activeDeck) return
                 val needAlive = exo.playWhenReady ||
                     playbackState == Player.STATE_BUFFERING ||
+                    NotificationActionBridge.isSessionActive ||
                     NotificationActionBridge.isTransitioningTrack ||
+                    NotificationActionBridge.isTransientFocusLoss ||
+                    resumeOnFocusGain ||
                     crossfadeActive
                 if (needAlive) {
                     if (playbackState == Player.STATE_READY && exo.playWhenReady) {
@@ -361,6 +486,19 @@ class PlaybackService : MediaSessionService() {
                     syncSessionLocks(true)
                 } else if (playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED) {
                     syncSessionLocks(false)
+                }
+            }
+            override fun onPlayerError(error: PlaybackException) {
+                if (exo === standbyDeck) {
+                    val failedId = standbyTrackId ?: exo.currentMediaItem?.mediaId
+                    standbyTrackId = null
+                    runCatching {
+                        exo.stop()
+                        exo.clearMediaItems()
+                    }
+                    if (!failedId.isNullOrBlank()) {
+                        CrossfadeBridge.onStandbyError?.invoke(failedId)
+                    }
                 }
             }
         })
@@ -429,10 +567,11 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        ensurePlaybackChannel()
 
         // Kênh thông báo riêng tương thích OriginOS Atomic Island / HyperOS / ColorOS / Android 16 Live Updates
         val delegateProvider = DefaultMediaNotificationProvider.Builder(this)
-            .setChannelId("music_channel_01")
+            .setChannelId(FALLBACK_CHANNEL_ID)
             .build()
             .apply {
                 setSmallIcon(R.drawable.ic_notif_music)
@@ -445,11 +584,20 @@ class PlaybackService : MediaSessionService() {
                 actionFactory: MediaNotification.ActionFactory,
                 onNotificationChangedCallback: MediaNotification.Provider.Callback,
             ): MediaNotification {
+                val guardedCallback = MediaNotification.Provider.Callback { updated ->
+                    lastMediaNotificationId = updated.notificationId
+                    lastMediaNotification = updated.notification
+                    onNotificationChangedCallback.onNotificationChanged(updated)
+                    // Media3 onNotificationUpdated có thể tự gọi stopForeground(false) khi tải ảnh xong đúng lúc STATE_ENDED/IDLE; ghim lại ngay!
+                    mainHandler.post {
+                        if (isKeepAliveNeededNow() && !isPlaybackOngoing) ensurePinnedInForeground()
+                    }
+                }
                 val base = delegateProvider.createNotification(
                     mediaSession,
                     customLayout,
                     actionFactory,
-                    onNotificationChangedCallback,
+                    guardedCallback,
                 )
                 val notif = base.notification
                 notif.visibility = Notification.VISIBILITY_PUBLIC
@@ -461,13 +609,15 @@ class PlaybackService : MediaSessionService() {
                     if (title.isNotEmpty()) {
                         extras.putString("android.shortCriticalText", title.take(18))
                     }
-                    if (mediaSession.player.isPlaying) {
+                    if (mediaSession.player.isPlaying || isKeepAliveNeededNow()) {
                         notif.flags = notif.flags or Notification.FLAG_ONGOING_EVENT
                     }
                 } else {
                     extras.putBoolean("android.requestPromotedOngoing", false)
                     extras.remove("android.shortCriticalText")
                 }
+                lastMediaNotificationId = base.notificationId
+                lastMediaNotification = notif
                 return base
             }
 
@@ -502,6 +652,7 @@ class PlaybackService : MediaSessionService() {
             launchIntent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        sessionActivityIntent = sessionActivity
 
         val likeCmd = SessionCommand(NotificationActionBridge.ACTION_TOGGLE_LIKE, Bundle.EMPTY)
         val repeatCmd = SessionCommand(NotificationActionBridge.ACTION_CYCLE_REPEAT, Bundle.EMPTY)
@@ -548,6 +699,7 @@ class PlaybackService : MediaSessionService() {
             .build()
             .also { s ->
                 s.setCustomLayout(buildCustomButtons(isLiked = false, repeatMode = RepeatMode.OFF))
+                addSession(s)
             }
 
         NotificationActionBridge.onUpdateCustomLayout = { liked, repeat ->
@@ -568,16 +720,22 @@ class PlaybackService : MediaSessionService() {
                 }
             }
         }
-        // Tự động báo PlayerController khi mạng hồi lại hoặc đổi Wi-Fi ↔ 4G lúc tối màn hình
+        // Tự động xóa cache URL gắn IP cũ và báo PlayerController khi mạng hồi lại hoặc đổi Wi-Fi ↔ 4G lúc tối màn hình
         runCatching {
             val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             connectivityManager = cm
             if (cm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 val cb = object : ConnectivityManager.NetworkCallback() {
                     override fun onAvailable(network: Network) {
+                        val handle = network.networkHandle
+                        val switched = shouldInvalidateStreamsOnNetworkChange(lastActiveNetworkHandle, handle)
+                        lastActiveNetworkHandle = handle
                         val caps = cm.getNetworkCapabilities(network)
                         if (caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true) {
-                            mainHandler.post { NotificationActionBridge.onNetworkAvailable?.invoke() }
+                            mainHandler.post {
+                                if (switched) NotificationActionBridge.onNetworkChanged?.invoke()
+                                NotificationActionBridge.onNetworkAvailable?.invoke()
+                            }
                         }
                     }
                 }
@@ -669,9 +827,19 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        serviceExplicitlyStarted = true
+        val res = super.onStartCommand(intent, flags, startId)
+        if (isKeepAliveNeededNow() && !isPlaybackOngoing) {
+            ensurePinnedInForeground()
+        }
+        return res
+    }
+
     override fun onBind(intent: Intent?): IBinder? {
-        if (intent?.action == NotificationActionBridge.VIVO_SUPPORT_ACTION) {
-            return super.onBind(Intent(SERVICE_INTERFACE))
+        val mapped = normalizeBindAction(intent?.action)
+        if (mapped != null && mapped != intent?.action) {
+            return super.onBind(Intent(mapped))
         }
         return super.onBind(intent)
     }
@@ -695,19 +863,28 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
-        // Giữ foreground liên tục suốt lúc đang phát, đang đệm, đang crossfade hoặc chuyển bài ở nền
-        // để Android 14–16 / OriginOS / HyperOS không bao giờ hạ ưu tiên tiến trình rồi giết nhạc giữa chừng.
+        // Giữ foreground liên tục suốt lúc đang phát, đang đệm, đang crossfade, tạm nhường AudioFocus hoặc giải mã bài mới ở nền
+        // để Android 14–16 / OriginOS / HyperOS không bao giờ gọi stopForeground rồi vướng ForegroundServiceStartNotAllowedException lúc tắt màn hình!
         val deck = activeDeck
-        val keepForeground = startInForegroundRequired ||
-            NotificationActionBridge.isTransitioningTrack ||
-            crossfadeActive ||
-            deck?.isPlaying == true ||
-            deck?.playWhenReady == true ||
-            deck?.playbackState == Player.STATE_BUFFERING
+        val keepForeground = shouldKeepServiceInForeground(
+            startInForegroundRequired = startInForegroundRequired,
+            isSessionActive = NotificationActionBridge.isSessionActive,
+            isTransitioningTrack = NotificationActionBridge.isTransitioningTrack,
+            isTransientFocusLoss = NotificationActionBridge.isTransientFocusLoss || resumeOnFocusGain,
+            crossfadeActive = crossfadeActive,
+            isPlaying = deck?.isPlaying == true,
+            playWhenReady = deck?.playWhenReady == true,
+            playbackState = deck?.playbackState ?: Player.STATE_IDLE,
+        )
         try {
             super.onUpdateNotification(session, keepForeground)
         } catch (_: Exception) {
             runCatching { super.onUpdateNotification(session, false) }
+        }
+        if (keepForeground) {
+            mainHandler.post {
+                if (isKeepAliveNeededNow() && !isPlaybackOngoing) ensurePinnedInForeground()
+            }
         }
     }
 
@@ -715,10 +892,10 @@ class PlaybackService : MediaSessionService() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         val player = mediaSession?.player
-        val keepAlive = NotificationActionBridge.isTransitioningTrack ||
-            crossfadeActive ||
+        val keepAlive = isKeepAliveNeededNow() ||
             (player != null && (player.playWhenReady || player.isPlaying || player.playbackState == Player.STATE_BUFFERING) && player.mediaItemCount > 0)
         if (!keepAlive) {
+            releaseSessionLocksNow()
             stopSelf()
         }
     }
@@ -749,6 +926,45 @@ class PlaybackService : MediaSessionService() {
         deckB = null
         activeDeck = null
         standbyDeck = null
+        lastMediaNotification = null
+        sessionActivityIntent = null
         super.onDestroy()
+    }
+
+    companion object {
+        private const val FALLBACK_CHANNEL_ID = "music_channel_01"
+        private const val FALLBACK_NOTIF_ID = 1001
+        internal const val WAKE_LOCK_LEASE_MS = 60L * 60L * 1000L
+        internal const val WAKE_LOCK_RENEW_INTERVAL_MS = 5L * 60L * 1000L
+        internal const val IDLE_RELEASE_DELAY_MS = 45_000L
+        private const val LEGACY_MEDIA_BROWSER_ACTION = "android.media.browse.MediaBrowserService"
+
+        internal fun shouldKeepServiceInForeground(
+            startInForegroundRequired: Boolean,
+            isSessionActive: Boolean,
+            isTransitioningTrack: Boolean,
+            isTransientFocusLoss: Boolean,
+            crossfadeActive: Boolean,
+            isPlaying: Boolean,
+            playWhenReady: Boolean,
+            playbackState: Int,
+        ): Boolean = startInForegroundRequired ||
+            isSessionActive ||
+            isTransitioningTrack ||
+            isTransientFocusLoss ||
+            crossfadeActive ||
+            isPlaying ||
+            playWhenReady ||
+            playbackState == Player.STATE_BUFFERING
+
+        internal fun normalizeBindAction(action: String?): String? = when (action) {
+            NotificationActionBridge.VIVO_SUPPORT_ACTION -> LEGACY_MEDIA_BROWSER_ACTION
+            else -> action
+        }
+
+        internal fun shouldInvalidateStreamsOnNetworkChange(
+            previousNetworkHandle: Long?,
+            newNetworkHandle: Long,
+        ): Boolean = previousNetworkHandle != null && previousNetworkHandle != newNetworkHandle
     }
 }

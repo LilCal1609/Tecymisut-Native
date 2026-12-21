@@ -1,5 +1,6 @@
 package com.tecymisut.player.ui
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -909,6 +910,20 @@ fun SettingsScreen(
                                 color = if (isBatteryExempt) OledColors.Accent else Color(0xFFF59E0B),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { launchOemBackgroundSettings(settingsCtx) }
+                                .padding(start = 14.dp, end = 14.dp, bottom = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                tr("Mở quyền chạy nền hãng máy (OriginOS · HyperOS · ColorOS · OneUI) →", "Open OEM background / autostart settings →"),
+                                color = OledColors.TextSecondary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
                             )
                         }
 

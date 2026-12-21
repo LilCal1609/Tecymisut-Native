@@ -1476,6 +1476,12 @@ fn set_minimize_to_tray(enabled: bool) -> bool {
 }
 
 #[tauri::command]
+fn set_playback_keep_awake(is_playing: bool) -> bool {
+    desktop_controls::set_playback_awake(is_playing);
+    is_playing
+}
+
+#[tauri::command]
 async fn discord_update_presence(
     enabled: bool,
     client_id: Option<String>,
@@ -1486,6 +1492,7 @@ async fn discord_update_presence(
     position_sec: i64,
     duration_sec: i64,
 ) -> Result<String, String> {
+    desktop_controls::set_playback_awake(is_playing);
     tokio::task::spawn_blocking(move || {
         discord_rpc::update_presence(
             enabled,
@@ -1535,6 +1542,7 @@ pub fn run() {
             write_export_chunk,
             toggle_fullscreen,
             set_minimize_to_tray,
+            set_playback_keep_awake,
             discord_update_presence
         ])
         .run(tauri::generate_context!())
@@ -1679,5 +1687,14 @@ mod tests {
 
         let cleared = discord_rpc::build_listening_activity_payload(4242, "", "", None, false, None, None, "n2");
         assert!(cleared["args"]["activity"].is_null());
+    }
+
+    #[test]
+    fn shift_left_web_playback_suite_passes() {
+        let status = std::process::Command::new("node")
+            .arg("../shift_left_web_test.mjs")
+            .status()
+            .expect("node runtime must be available to run shift_left_web_test.mjs");
+        assert!(status.success(), "shift_left_web_test.mjs failed");
     }
 }

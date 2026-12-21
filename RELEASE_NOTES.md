@@ -1,3 +1,13 @@
+### Có gì mới — Chống tắt nhạc khi khóa màn hình (Shift-Left Hardening · Android & Windows/Web)
+- **Ghim cứng Foreground Service xuyên bài & chống `ForegroundServiceStartNotAllowedException` (Android 12–16 / OriginOS / HyperOS)**:
+  - Đăng ký `addSession` ngay từ `PlaybackService.onCreate()`, chủ động nâng `PlaybackService` lên Foreground ngay khi bấm phát và ghim liên tục `ServiceCompat.startForeground(..., FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)` xuyên suốt lúc chuyển bài (`STATE_ENDED`), đang giải mã link YouTube, thử lại lỗi mạng (`STATE_IDLE`) hoặc cập nhật ảnh bìa ngầm — chặn triệt để việc Media3 tự hạ `stopForeground` lúc tắt màn hình khiến hệ thống chặn bật lại và đóng băng tiến trình.
+- **Tách riêng tạm dừng AudioFocus ngắn hạn khỏi nút Pause của người dùng**: Âm khóa màn hình, chuông thông báo hoặc cuộc gọi đến (`AUDIOFOCUS_LOSS_TRANSIENT`) không còn làm dính cờ `userPaused = true` hay thả mất WakeLock/Foreground; hết chuông nhạc tự hát tiếp ngay cả khi màn hình đang tắt.
+- **Gia hạn CPU WakeLock 60 phút kèm nhịp tim làm mới 5 phút + dọn cache URL theo IP mạng**:
+  - Nghe bài dài / Nonstop 45 phút hoặc playlist nhiều giờ liên tục lúc tắt màn hình không còn bị hết hạn WakeLock 15 phút như trước.
+  - Tự động xóa cache URL `googlevideo` gắn IP cũ ngay khi máy đổi giữa Wi-Fi ↔ 4G/5G lúc bỏ túi quần, giảm TTL cache xuống 25 phút và tự loại bỏ luồng lỗi trên Deck phụ Crossfade.
+- **Nút "Bật 1 chạm" chống tối ưu pin hãng máy + sửa chuẩn Binder màn hình khóa Vivo OriginOS**: Hiện thẻ nhắc 1 chạm gọn ngay trên MiniPlayer nếu máy chưa cấp quyền chạy nền không giới hạn, bổ sung lối tắt mở thẳng trang Tự khởi chạy / Chạy nền của OriginOS, HyperOS, ColorOS, OneUI và sửa `onBind` trả đúng `MediaBrowserService` cho màn hình khóa / Atomic Island của Vivo.
+- **Windows Desktop & Web/iOS PWA**: Tắt toàn bộ cơ chế bóp timer / đóng băng cửa sổ ẩn của WebView2, giữ tiến trình âm thanh Windows không bị Modern Standby ru ngủ khi tắt màn hình (`SetThreadExecutionState` không ngăn tắt màn hình), và tích hợp đầy đủ `navigator.mediaSession` + tự đánh thức `AudioContext` khi khóa máy.
+
 ### Có gì mới ở bản v1.2.44 (Android) · v1.2.41 (Windows/Web)
 - **Khoá cứng danh sách khi phát từ Lịch sử nghe & Nghe nhiều nhất**: Sửa lỗi bấm phát từ *Phát gần đây* / *Nghe nhiều nhất* trên Trang chủ dùng chế độ `AUTO_RADIO` khiến YouTube Autoplay tự chèn các bài lạ không có trong lịch sử vào hàng đợi. Giờ phát từ Lịch sử nghe (cả ở Trang chủ lẫn Thư viện) luôn phát chuẩn 100% các bài trong lịch sử và không bao giờ nhảy bài lạ.
 

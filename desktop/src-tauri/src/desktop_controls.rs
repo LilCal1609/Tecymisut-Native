@@ -41,6 +41,7 @@ pub fn setup_system_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
             }
             "tray_quit" => {
                 QUITTING_APP.store(true, Ordering::SeqCst);
+                set_playback_awake(false);
                 let _ = crate::discord_rpc::update_presence(false, None, None, None, None, false, 0, 0);
                 app.exit(0);
             }
@@ -129,3 +130,26 @@ pub fn spawn_global_media_hotkeys<R: Runtime>(app: AppHandle<R>) {
 
 #[cfg(not(windows))]
 pub fn spawn_global_media_hotkeys<R: Runtime>(_app: AppHandle<R>) {}
+
+/// Giữ tiến trình âm thanh Windows không bị Modern Standby đóng băng khi tắt màn hình / khóa máy (Win+L),
+/// nhưng KHÔNG đặt ES_DISPLAY_REQUIRED để màn hình vẫn tự tắt tiết kiệm điện bình thường.
+#[cfg(windows)]
+pub fn set_playback_awake(is_playing: bool) {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn SetThreadExecutionState(es_flags: u32) -> u32;
+    }
+    const ES_CONTINUOUS: u32 = 0x8000_0000;
+    const ES_SYSTEM_REQUIRED: u32 = 0x0000_0001;
+    let flags = if is_playing {
+        ES_CONTINUOUS | ES_SYSTEM_REQUIRED
+    } else {
+        ES_CONTINUOUS
+    };
+    unsafe {
+        let _ = SetThreadExecutionState(flags);
+    }
+}
+
+#[cfg(not(windows))]
+pub fn set_playback_awake(_is_playing: bool) {}

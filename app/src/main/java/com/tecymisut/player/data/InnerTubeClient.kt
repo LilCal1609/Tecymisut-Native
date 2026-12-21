@@ -67,7 +67,7 @@ object InnerTubeClient {
         "Mozilla/5.0 (Windows NT 10.0; rv:128.0) Gecko/20100101 Firefox/128.0"
 
     private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
-    private const val STREAM_TTL_MS = 90L * 60L * 1000L
+    internal const val STREAM_TTL_MS = 25L * 60L * 1000L
 
     private data class CachedStream(val stream: ResolvedStream, val atMs: Long)
 

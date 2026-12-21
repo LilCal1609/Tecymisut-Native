@@ -1,7 +1,12 @@
 package com.tecymisut.player.ui
 
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
+import android.os.PowerManager
+import android.provider.Settings
 import android.webkit.CookieManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -111,6 +116,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -141,6 +147,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -1325,6 +1334,7 @@ fun AppRoot(
                     onOpenDialog = { jamDialogOpen = true },
                     onLeave = { jamSessionManager.leaveRoom() },
                 )
+                ScreenOffBatteryGuardBanner(isPlaying = playback.isPlaying)
                 MiniPlayerBar(
                     playback = playback,
                     progress = progress,
@@ -3887,4 +3897,105 @@ private fun SectionHeader(title: String) {
         fontWeight = FontWeight.Bold,
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp),
     )
+}
+
+internal fun isIgnoringBatteryOpt(ctx: Context): Boolean = runCatching {
+    val pm = ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager
+    pm?.isIgnoringBatteryOptimizations(ctx.packageName) == true
+}.getOrDefault(false)
+
+internal fun requestBatteryExemptionOneTap(ctx: Context) {
+    val pkgUri = Uri.parse("package:${ctx.packageName}")
+    val intents = listOf(
+        Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkgUri),
+        Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri),
+    )
+    for (intent in intents) {
+        if (runCatching { ctx.startActivity(intent); true }.getOrDefault(false)) break
+    }
+}
+
+internal fun launchOemBackgroundSettings(ctx: Context) {
+    val pkgUri = Uri.parse("package:${ctx.packageName}")
+    val oemComponents = listOf(
+        ComponentName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),
+        ComponentName("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager"),
+        ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
+        ComponentName("com.coloros.safecenter", "com.coloros.safecenter.startupapp.StartupAppListActivity"),
+        ComponentName("com.oplus.safecenter", "com.oplus.safecenter.startupapp.StartupAppListActivity"),
+        ComponentName("com.samsung.android.lool", "com.samsung.android.sm.battery.ui.BatteryActivity"),
+    )
+    for (comp in oemComponents) {
+        val intent = Intent().setComponent(comp).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { ctx.startActivity(intent); true }.getOrDefault(false)) return
+    }
+    requestBatteryExemptionOneTap(ctx)
+    runCatching { ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri)) }
+}
+
+@Composable
+private fun ScreenOffBatteryGuardBanner(isPlaying: Boolean) {
+    val ctx = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val prefs = remember(ctx) { ctx.getSharedPreferences("tecymisut_bg_guard_v1", Context.MODE_PRIVATE) }
+    var dismissed by remember { mutableStateOf(prefs.getBoolean("banner_dismissed", false)) }
+    var exempt by remember { mutableStateOf(isIgnoringBatteryOpt(ctx)) }
+
+    DisposableEffect(lifecycleOwner) {
+        val obs = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                exempt = isIgnoringBatteryOpt(ctx)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
+
+    if (!isPlaying || exempt || dismissed) return
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color(0xFF151922))
+            .border(1.dp, Color(0x44F59E0B), RoundedCornerShape(12.dp))
+            .clickable { requestBatteryExemptionOneTap(ctx) }
+            .padding(horizontal = 11.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "Chống tắt nhạc khi khóa màn hình",
+            color = OledColors.TextPrimary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = "Bật 1 chạm",
+            color = Color.Black,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier
+                .clip(RoundedCornerShape(99.dp))
+                .background(Color(0xFFF59E0B))
+                .padding(horizontal = 9.dp, vertical = 3.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Icon(
+            imageVector = Icons.Rounded.Close,
+            contentDescription = "Ẩn",
+            tint = OledColors.TextSecondary,
+            modifier = Modifier
+                .size(18.dp)
+                .clickable {
+                    dismissed = true
+                    prefs.edit().putBoolean("banner_dismissed", true).apply()
+                },
+        )
+    }
 }

@@ -9,3 +9,5 @@ local.properties
 *.apk
 tmp_*.pem
 .DS_Store
+desktop/src-tauri/target/
+desktop/src-tauri/gen/

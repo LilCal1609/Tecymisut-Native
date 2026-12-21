@@ -2,6 +2,7 @@ package com.tecymisut.player.player
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
@@ -163,13 +164,12 @@ class PlayerController(
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             if (playWhenReady) {
                 userPaused = false
-            } else if (
-                reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST ||
-                reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY ||
-                reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS
-            ) {
+                NotificationActionBridge.isSessionActive = true
+            } else if (shouldMarkUserPaused(playWhenReady, reason, NotificationActionBridge.isTransientFocusLoss)) {
                 userPaused = true
+                NotificationActionBridge.isSessionActive = false
                 NotificationActionBridge.isTransitioningTrack = false
+                NotificationActionBridge.onKeepAliveRequested?.invoke(false)
             }
         }
 
@@ -242,6 +242,10 @@ class PlayerController(
                     }
                     handledEndForTrackId = curId
                     endFadeTriggered = true
+                    if (CrossfadeBridge.onIsCrossfading?.invoke() != true) {
+                        controller?.volume = CrossfadeBridge.targetTrackVolume
+                    }
+                    NotificationActionBridge.isSessionActive = true
                     NotificationActionBridge.isTransitioningTrack = true
                     NotificationActionBridge.onKeepAliveRequested?.invoke(true)
                     flushListenSession(endedNaturally = true)
@@ -284,6 +288,7 @@ class PlayerController(
                 next()
                 return
             }
+            NotificationActionBridge.isSessionActive = false
             NotificationActionBridge.isTransitioningTrack = false
             NotificationActionBridge.onKeepAliveRequested?.invoke(false)
             persistPlaybackStateNow()
@@ -362,6 +367,25 @@ class PlayerController(
         }
         NotificationActionBridge.onNetworkAvailable = {
             scope.launch { tryRecoverPlaybackOnNetworkAvailable() }
+        }
+        NotificationActionBridge.onNetworkChanged = {
+            InnerTubeClient.clearStreamCache()
+            standbyPreparedTrackId = null
+            standbyPreparedIndex = null
+        }
+        CrossfadeBridge.onStandbyError = { failedTrackId ->
+            InnerTubeClient.invalidateCachedStream(failedTrackId)
+            PlaybackAudioCache.evict(context, failedTrackId)
+            if (standbyPreparedTrackId == failedTrackId) {
+                standbyPreparedTrackId = null
+                standbyPreparedIndex = null
+            }
+        }
+    }
+
+    private fun startPlaybackServiceIfNeeded() {
+        runCatching {
+            context.startService(Intent(context, PlaybackService::class.java))
         }
     }
 
@@ -601,6 +625,7 @@ class PlayerController(
             flushListenSession()
             if (newQueue.isEmpty()) {
                 userPaused = true
+                NotificationActionBridge.isSessionActive = false
                 NotificationActionBridge.isTransitioningTrack = false
                 NotificationActionBridge.onKeepAliveRequested?.invoke(false)
                 controller?.stop()
@@ -703,10 +728,15 @@ class PlayerController(
         }
         if (c.isPlaying) {
             userPaused = true
+            NotificationActionBridge.isSessionActive = false
             NotificationActionBridge.isTransitioningTrack = false
+            NotificationActionBridge.onKeepAliveRequested?.invoke(false)
             c.pause()
         } else {
             userPaused = false
+            NotificationActionBridge.isSessionActive = true
+            startPlaybackServiceIfNeeded()
+            NotificationActionBridge.onKeepAliveRequested?.invoke(true)
             c.play()
         }
     }
@@ -716,10 +746,15 @@ class PlayerController(
         val c = controller ?: return
         if (play && !c.isPlaying) {
             userPaused = false
+            NotificationActionBridge.isSessionActive = true
+            startPlaybackServiceIfNeeded()
+            NotificationActionBridge.onKeepAliveRequested?.invoke(true)
             c.play()
         } else if (!play && c.isPlaying) {
             userPaused = true
+            NotificationActionBridge.isSessionActive = false
             NotificationActionBridge.isTransitioningTrack = false
+            NotificationActionBridge.onKeepAliveRequested?.invoke(false)
             c.pause()
         }
     }
@@ -734,6 +769,7 @@ class PlayerController(
             flushListenSession()
             if (newQueue.isEmpty()) {
                 userPaused = true
+                NotificationActionBridge.isSessionActive = false
                 NotificationActionBridge.isTransitioningTrack = false
                 NotificationActionBridge.onKeepAliveRequested?.invoke(false)
                 controller?.stop()
@@ -886,6 +922,7 @@ class PlayerController(
         sleepJob = scope.launch {
             delay(durationMs)
             userPaused = true
+            NotificationActionBridge.isSessionActive = false
             NotificationActionBridge.isTransitioningTrack = false
             NotificationActionBridge.onKeepAliveRequested?.invoke(false)
             controller?.pause()
@@ -903,6 +940,8 @@ class PlayerController(
                 completedCurrentRun = false
                 handledEndForTrackId = null
                 endFadeTriggered = false
+                NotificationActionBridge.isTransitioningTrack = false
+                controller?.volume = CrossfadeBridge.targetTrackVolume
                 controller?.seekTo(0L)
                 controller?.play()
             }
@@ -927,7 +966,9 @@ class PlayerController(
                     if (lockedNext != null) {
                         playAtIndex(lockedNext)
                     } else {
+                        NotificationActionBridge.isSessionActive = false
                         NotificationActionBridge.isTransitioningTrack = false
+                        NotificationActionBridge.onKeepAliveRequested?.invoke(false)
                     }
                     return
                 }
@@ -963,6 +1004,7 @@ class PlayerController(
                         } else if (remaining.isNotEmpty()) {
                             playAtIndex(remaining.first())
                         } else {
+                            NotificationActionBridge.isSessionActive = false
                             NotificationActionBridge.isTransitioningTrack = false
                             NotificationActionBridge.onKeepAliveRequested?.invoke(false)
                         }
@@ -1009,11 +1051,14 @@ class PlayerController(
         forceExtractor: Boolean = false,
     ) {
         loadJob?.cancel()
+        NotificationActionBridge.isSessionActive = true
         NotificationActionBridge.isTransitioningTrack = true
+        startPlaybackServiceIfNeeded()
         NotificationActionBridge.onKeepAliveRequested?.invoke(true)
         loadJob = scope.launch {
             if (delayBeforeMs > 0L) delay(delayBeforeMs)
             val c = ensureController() ?: run {
+                NotificationActionBridge.isSessionActive = false
                 NotificationActionBridge.isTransitioningTrack = false
                 NotificationActionBridge.onKeepAliveRequested?.invoke(false)
                 _uiState.update { it.copy(isBuffering = false, error = "Không kết nối được trình phát nền") }
@@ -1133,30 +1178,6 @@ class PlayerController(
                 }
             }
         }
-    }
-
-    /** Tạo MediaMetadata kèm ảnh Bitmap nhúng trực tiếp (bắt buộc để OriginOS Atomic Island / HyperOS / ColorOS hiện ảnh & đảo động). */
-    private suspend fun buildTrackMetadata(track: Track): MediaMetadata {
-        val artStyle = libraryStore.state.value.profile.notifArtStyle
-        val artUrl = track.highResThumb(544)
-        val builder = MediaMetadata.Builder()
-            .setTitle(track.title)
-            .setDisplayTitle(track.title)
-            .setArtist(track.artist)
-            .setSubtitle(track.artist)
-            .setAlbumTitle("Tecymisut")
-            .setIsPlayable(true)
-        val artBytes = if (artStyle == NotifArtStyle.VINYL_DISC) {
-            renderVinylNotificationPng(artUrl)
-        } else {
-            renderNormalNotificationPng(artUrl)
-        }
-        if (artBytes != null) {
-            builder.setArtworkData(artBytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
-        } else if (!artUrl.isNullOrBlank()) {
-            builder.setArtworkUri(Uri.parse(artUrl))
-        }
-        return builder.build()
     }
 
     private suspend fun renderNormalNotificationPng(url: String?): ByteArray? = withContext(Dispatchers.IO) {
@@ -1517,17 +1538,20 @@ class PlayerController(
         completedCurrentRun = false
         lastGoodTrackId = nextTrack.id
         lastGoodPositionMs = 0L
+        NotificationActionBridge.isSessionActive = true
+        val incomingBuffering = controller?.playbackState == Player.STATE_BUFFERING
 
         _uiState.update {
             it.copy(
                 currentIndex = nextIdx,
                 currentTrack = nextTrack,
                 isPlaying = true,
-                isBuffering = false,
+                isBuffering = incomingBuffering,
                 audioBadge = if (isOff) "OFFLINE" else it.audioBadge,
                 error = null,
             )
         }
+        if (incomingBuffering) startBufferingStallWatchdog()
         _progress.value = PlaybackProgress(0L, nextTrack.durationSec * 1000L)
         extractCoverTint(nextTrack.highResThumb(256))
         loadLyricsFor(nextTrack)
@@ -1734,6 +1758,10 @@ class PlayerController(
         NotificationActionBridge.onNext = null
         NotificationActionBridge.onPrev = null
         NotificationActionBridge.onNetworkAvailable = null
+        NotificationActionBridge.onNetworkChanged = null
+        CrossfadeBridge.onStandbyError = null
+        NotificationActionBridge.isSessionActive = false
+        NotificationActionBridge.isTransientFocusLoss = false
         NotificationActionBridge.isTransitioningTrack = false
         NotificationActionBridge.onKeepAliveRequested?.invoke(false)
         tintJob?.cancel()
@@ -1999,6 +2027,18 @@ class PlayerController(
             3 -> 2_800L
             MAX_RECOVERY_ATTEMPTS -> 4_800L
             else -> null
+        }
+
+        /** Chỉ đánh dấu userPaused khi thực sự do người dùng bấm dừng, rút tai nghe hoặc mất AudioFocus vĩnh viễn (bỏ qua lúc tạm dừng ngắn hạn do âm khóa màn hình / thông báo / cuộc gọi). */
+        internal fun shouldMarkUserPaused(
+            playWhenReady: Boolean,
+            reason: Int,
+            isTransientFocusLoss: Boolean,
+        ): Boolean {
+            if (playWhenReady || isTransientFocusLoss) return false
+            return reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST ||
+                reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY ||
+                reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS
         }
 
         /** Chỉ tự nạp lại bài khi mạng hồi lại nếu trình phát đã thực sự lỗi/dừng (IDLE), TUYỆT ĐỐI không ngắt ngang khi đang đệm bình thường! */

@@ -16,7 +16,8 @@
         "minWidth": 820,
         "minHeight": 600,
         "center": true,
-        "backgroundColor": "#090b0f"
+        "backgroundColor": "#090b0f",
+        "additionalBrowserArgs": "--autoplay-policy=no-user-gesture-required --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-renderer-backgrounding"
       }
     ],
     "security": {
