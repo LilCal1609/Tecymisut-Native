@@ -407,13 +407,14 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
             <div class="set-row">
               <div class="set-row-head">
                 <span class="set-row-title">${t('Chủ đề giao diện', 'UI Theme')}</span>
-                <span class="set-row-sub">${p.uiStyle === 'LIQUID_GLASS_26' ? 'Liquid Glass 26' : p.uiStyle === 'CLASSIC' ? t('Giao diện cũ', 'Classic') : p.uiStyle === 'LIQUID_GLASS' ? 'Liquid Glass' : t('Tối giản', 'Minimal')}</span>
+                <span class="set-row-sub">${p.uiStyle === 'MOTION_PRO' ? 'Motion Pro' : p.uiStyle === 'LIQUID_GLASS_26' ? 'Liquid Glass 26' : p.uiStyle === 'CLASSIC' ? t('Giao diện cũ', 'Classic') : p.uiStyle === 'LIQUID_GLASS' ? 'Liquid Glass' : t('Tối giản', 'Minimal')}</span>
               </div>
               <div class="seg-bar" style="flex-wrap:wrap">
-                <button class="seg-btn ${p.uiStyle !== 'LIQUID_GLASS' && p.uiStyle !== 'LIQUID_GLASS_26' && p.uiStyle !== 'CLASSIC' ? 'active' : ''}" id="ui-oled">${t('Tối giản', 'Minimal')}</button>
+                <button class="seg-btn ${!['LIQUID_GLASS', 'LIQUID_GLASS_26', 'CLASSIC', 'MOTION_PRO'].includes(p.uiStyle) ? 'active' : ''}" id="ui-oled">${t('Tối giản', 'Minimal')}</button>
                 <button class="seg-btn ${p.uiStyle === 'CLASSIC' ? 'active' : ''}" id="ui-classic">${t('Giao diện cũ', 'Classic')}</button>
                 <button class="seg-btn ${p.uiStyle === 'LIQUID_GLASS' ? 'active' : ''}" id="ui-glass">Liquid Glass</button>
                 <button class="seg-btn ${p.uiStyle === 'LIQUID_GLASS_26' ? 'active' : ''}" id="ui-liquid26">Liquid 26</button>
+                <button class="seg-btn ${p.uiStyle === 'MOTION_PRO' ? 'active' : ''}" id="ui-motionpro">Motion Pro</button>
               </div>
             </div>
             <div class="set-row inline">

@@ -4,14 +4,25 @@ import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -26,15 +37,22 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
@@ -559,6 +577,184 @@ internal fun Modifier.liquidWaterMetaballField(
                 size = pillSize,
                 cornerRadius = CornerRadius(radPx, radPx),
                 style = rimStroke,
+            )
+        }
+    }
+}
+
+/**
+ * Nền Fluid Mesh chuyển động (chỉ dùng cho chủ đề Motion Pro):
+ * 3 luồng sáng màu hòa trộn theo màu bìa bài hát, tự đứng yên khi bật lowSpecMode.
+ */
+@Composable
+internal fun MotionProFluidMeshBackground(
+    accentTint: Color,
+    modifier: Modifier = Modifier,
+) {
+    val lowSpec = LocalLowSpecMode.current
+    val orbit = if (lowSpec) {
+        0f
+    } else {
+        val infinite = rememberInfiniteTransition(label = "mpFluidMesh")
+        val phase by infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = (PI * 2.0).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 16_000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "mpMeshPhase",
+        )
+        phase
+    }
+
+    val orb1 = remember(accentTint) { lerp(Color(0xFF0F766E), accentTint, 0.55f) }
+    val orb2 = remember(accentTint) { lerp(Color(0xFF4F46E5), accentTint, 0.32f) }
+    val orb3 = remember(accentTint) { lerp(Color(0xFF065F46), OledColors.Accent, 0.45f) }
+
+    Canvas(modifier = modifier.background(Color(0xFF07090D))) {
+        val w = size.width.coerceAtLeast(1f)
+        val h = size.height.coerceAtLeast(1f)
+        val r = max(w, h) * 0.72f
+        val c1 = Offset(w * (0.24f + 0.14f * cos(orbit)), h * (0.18f + 0.10f * sin(orbit * 0.8f)))
+        val c2 = Offset(w * (0.80f + 0.12f * sin(orbit * 0.9f)), h * (0.48f + 0.12f * cos(orbit)))
+        val c3 = Offset(w * (0.42f + 0.16f * cos(orbit * 0.7f + 2.1f)), h * (0.86f + 0.08f * sin(orbit)))
+        drawCircle(
+            brush = Brush.radialGradient(listOf(orb1.copy(alpha = 0.54f), Color.Transparent), center = c1, radius = r),
+            radius = r,
+            center = c1,
+        )
+        drawCircle(
+            brush = Brush.radialGradient(listOf(orb2.copy(alpha = 0.40f), Color.Transparent), center = c2, radius = r * 0.92f),
+            radius = r * 0.92f,
+            center = c2,
+        )
+        drawCircle(
+            brush = Brush.radialGradient(listOf(orb3.copy(alpha = 0.34f), Color.Transparent), center = c3, radius = r * 0.85f),
+            radius = r * 0.85f,
+            center = c3,
+        )
+    }
+}
+
+/**
+ * Thanh tua lượn sóng M3 Expressive (chỉ bật trong chủ đề Motion Pro):
+ * lượn sóng sống động khi đang phát, tự duỗi phẳng khi tạm dừng, chạm/kéo tua 1:1.
+ */
+@Composable
+internal fun MotionProWavySeekbar(
+    positionMs: Long,
+    durationMs: Long,
+    isPlaying: Boolean,
+    accentColor: Color,
+    onScrub: (Long) -> Unit,
+    onSeekFinished: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val lowSpec = LocalLowSpecMode.current
+    val safeDur = durationMs.coerceAtLeast(1L)
+    val frac = (positionMs.toFloat() / safeDur.toFloat()).coerceIn(0f, 1f)
+    val ampScale by animateFloatAsState(
+        targetValue = if (isPlaying && !lowSpec) 1f else 0f,
+        animationSpec = tween(durationMillis = 280),
+        label = "mpWaveAmp",
+    )
+    val wavePhase = if (isPlaying && !lowSpec) {
+        val infinite = rememberInfiniteTransition(label = "mpWaveFlow")
+        val p by infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = (PI * 2.0).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "mpWavePhase",
+        )
+        p
+    } else 0f
+
+    val latestDur = androidx.compose.runtime.rememberUpdatedState(safeDur)
+    val latestOnScrub = androidx.compose.runtime.rememberUpdatedState(onScrub)
+    val latestOnFinish = androidx.compose.runtime.rememberUpdatedState(onSeekFinished)
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(34.dp)
+            .pointerInput(Unit) {
+                detectTapGestures { offset ->
+                    val ratio = (offset.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+                    val target = (ratio * latestDur.value).toLong()
+                    latestOnScrub.value(target)
+                    latestOnFinish.value(target)
+                }
+            }
+            .pointerInput(Unit) {
+                var lastTarget = 0L
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        val ratio = (offset.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+                        lastTarget = (ratio * latestDur.value).toLong()
+                        latestOnScrub.value(lastTarget)
+                    },
+                    onHorizontalDrag = { change, _ ->
+                        change.consume()
+                        val ratio = (change.position.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+                        lastTarget = (ratio * latestDur.value).toLong()
+                        latestOnScrub.value(lastTarget)
+                    },
+                    onDragEnd = { latestOnFinish.value(lastTarget) },
+                    onDragCancel = { latestOnFinish.value(lastTarget) },
+                )
+            },
+    ) {
+        Canvas(modifier = Modifier.fillMaxWidth().height(34.dp)) {
+            val w = size.width.coerceAtLeast(1f)
+            val cy = size.height * 0.5f
+            val pad = 7.dp.toPx()
+            val usableW = (w - pad * 2f).coerceAtLeast(1f)
+            val activeEndX = pad + usableW * frac
+            val trackStroke = 3.2.dp.toPx()
+
+            // Phần chưa phát (thẳng mượt)
+            drawLine(
+                color = Color.White.copy(alpha = 0.22f),
+                start = Offset(activeEndX, cy),
+                end = Offset(pad + usableW, cy),
+                strokeWidth = trackStroke,
+                cap = StrokeCap.Round,
+            )
+
+            // Phần đã phát (lượn sóng sine khi đang nghe, duỗi phẳng khi dừng)
+            val amp = 3.4.dp.toPx() * ampScale
+            val waveLen = 22.dp.toPx().coerceAtLeast(8f)
+            val path = Path()
+            val span = (activeEndX - pad).coerceAtLeast(0f)
+            if (span > 1f) {
+                val steps = (span / 3.dp.toPx()).toInt().coerceIn(8, 120)
+                for (i in 0..steps) {
+                    val t = i.toFloat() / steps.toFloat()
+                    val x = pad + span * t
+                    // Dập sóng êm dần sát đầu mút nút kéo
+                    val edgeFade = min(1f, (1f - t) * 8f)
+                    val y = cy + sin((x / waveLen) * (PI * 2.0).toFloat() - wavePhase) * amp * edgeFade
+                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                drawPath(
+                    path = path,
+                    color = accentColor,
+                    style = Stroke(width = trackStroke, cap = StrokeCap.Round),
+                )
+            }
+
+            // Nút kéo dạng viên thuốc đứng đặc trưng M3 Expressive
+            val thumbW = 4.dp.toPx()
+            val thumbH = 16.dp.toPx()
+            drawRoundRect(
+                color = Color.White,
+                topLeft = Offset(activeEndX - thumbW * 0.5f, cy - thumbH * 0.5f),
+                size = Size(thumbW, thumbH),
+                cornerRadius = CornerRadius(thumbW * 0.5f, thumbW * 0.5f),
             )
         }
     }

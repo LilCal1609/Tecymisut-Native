@@ -125,4 +125,13 @@ class LiquidDropMotionShiftLeftTest {
             offlineMgr.contains("synchronized(indexLock)"),
         )
     }
+
+    @Test
+    fun `Motion Pro theme exists as separate UiStyle isolated from Liquid Glass 26`() {
+        assertTrue(com.tecymisut.player.model.UiStyle.MOTION_PRO.isMotionPro())
+        assertTrue(com.tecymisut.player.model.UiStyle.MOTION_PRO.isAnyGlass())
+        assertFalse(com.tecymisut.player.model.UiStyle.MOTION_PRO.isLiquid26())
+        assertFalse(com.tecymisut.player.model.UiStyle.LIQUID_GLASS_26.isMotionPro())
+        assertFalse(com.tecymisut.player.model.UiStyle.DEFAULT.isMotionPro())
+    }
 }

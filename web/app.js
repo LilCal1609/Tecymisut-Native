@@ -464,8 +464,9 @@ function syncBodyThemeClasses() {
   const style = library.profile?.uiStyle || 'DEFAULT';
   const lowSpec = Boolean(library.profile?.lowSpecMode);
   if (lowSpec) clearLiquidNavState();
-  document.body.classList.toggle('glass', style === 'LIQUID_GLASS' || style === 'LIQUID_GLASS_26');
+  document.body.classList.toggle('glass', style === 'LIQUID_GLASS' || style === 'LIQUID_GLASS_26' || style === 'MOTION_PRO');
   document.body.classList.toggle('liquid26', style === 'LIQUID_GLASS_26');
+  document.body.classList.toggle('motion-pro', style === 'MOTION_PRO');
   document.body.classList.toggle('classic', style === 'CLASSIC');
   document.body.classList.toggle('low-spec', lowSpec);
 }
@@ -3094,6 +3095,7 @@ function renderMiniAndControls() {
       btn.classList.toggle('is-playing', Boolean(player.playing));
     }
   }
+  document.body.classList.toggle('mp-playing', Boolean(player.playing));
   for (const id of ['desk-shuf', 'full-shuf']) {
     document.getElementById(id)?.classList.toggle('on', Boolean(player.shuffle));
   }
@@ -3682,7 +3684,7 @@ function render() {
   bindEvents(disSet);
   syncLiquidNavDrops({
     lowSpec: Boolean(library.profile?.lowSpecMode),
-    glass: library.profile?.uiStyle === 'LIQUID_GLASS' || library.profile?.uiStyle === 'LIQUID_GLASS_26',
+    glass: ['LIQUID_GLASS', 'LIQUID_GLASS_26', 'MOTION_PRO'].includes(library.profile?.uiStyle),
     liquid26: library.profile?.uiStyle === 'LIQUID_GLASS_26',
     onSelectTab: switchTab,
   });
@@ -4262,6 +4264,7 @@ function bindEvents(disSet) {
   document.getElementById('ui-classic')?.addEventListener('click', () => { library.profile.uiStyle = 'CLASSIC'; saveLibrary(true); render(); });
   document.getElementById('ui-glass')?.addEventListener('click', () => { library.profile.uiStyle = 'LIQUID_GLASS'; saveLibrary(true); render(); });
   document.getElementById('ui-liquid26')?.addEventListener('click', () => { library.profile.uiStyle = 'LIQUID_GLASS_26'; saveLibrary(true); showToast('Đã bật Liquid Glass 26'); render(); });
+  document.getElementById('ui-motionpro')?.addEventListener('click', () => { library.profile.uiStyle = 'MOTION_PRO'; saveLibrary(true); showToast('Đã bật Motion Pro (Fluid Mesh)'); render(); });
   document.getElementById('set-lowspec')?.addEventListener('click', () => {
     library.profile.lowSpecMode = !library.profile.lowSpecMode;
     saveLibrary(true);
@@ -5364,7 +5367,7 @@ window.addEventListener('resize', () => {
     } else {
       syncLiquidNavDrops({
         lowSpec: Boolean(library.profile?.lowSpecMode),
-        glass: library.profile?.uiStyle === 'LIQUID_GLASS' || library.profile?.uiStyle === 'LIQUID_GLASS_26',
+        glass: ['LIQUID_GLASS', 'LIQUID_GLASS_26', 'MOTION_PRO'].includes(library.profile?.uiStyle),
         liquid26: library.profile?.uiStyle === 'LIQUID_GLASS_26',
         onSelectTab: switchTab,
         animate: false,

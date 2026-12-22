@@ -658,7 +658,9 @@ fun FullPlayerSheet(
     jamActive: Boolean = false,
 ) {
     val track = playback.currentTrack ?: return
-    val isGlass = LocalUiStyle.current.isAnyGlass()
+    val uiStyle = LocalUiStyle.current
+    val isGlass = uiStyle.isAnyGlass()
+    val isMotionPro = uiStyle.isMotionPro()
     val lowSpec = LocalLowSpecMode.current
     val str = LocalStrings.current
     val isLiked = track.id in likedIds
@@ -1282,6 +1284,12 @@ fun FullPlayerSheet(
                 else Modifier.statusBarsPadding().navigationBarsPadding()
             ),
     ) {
+        if (isMotionPro && !lowSpec && !(mode == PlayerMode.LYRICS && isCodingLyrics)) {
+            MotionProFluidMeshBackground(
+                accentTint = tint,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
         if (isLandscape) {
             // Ở kiểu Chỉ Đĩa & Lyrics: tự ẩn toàn bộ nút sau 3.2 giây không chạm màn hình (chạm vào đĩa để hiện lại)
             LaunchedEffect(isLandscape, landscapeStyle, zenControlsVisible, zenTouchTick, toolsOpen, scrubbing) {
@@ -2118,24 +2126,42 @@ fun FullPlayerSheet(
 
                     Spacer(Modifier.height(4.dp))
 
-                    Slider(
-                        value = displayPosMs.toFloat().coerceIn(0f, durationMs.toFloat()),
-                        onValueChange = {
-                            scrubbing = true
-                            scrubMs = it
-                        },
-                        onValueChangeFinished = {
-                            onSeek(scrubMs.toLong())
-                            scrubbing = false
-                        },
-                        valueRange = 0f..durationMs.toFloat(),
-                        colors = SliderDefaults.colors(
-                            thumbColor = OledColors.TextPrimary,
-                            activeTrackColor = OledColors.TextPrimary,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.22f),
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    if (isMotionPro && !lowSpec) {
+                        MotionProWavySeekbar(
+                            positionMs = displayPosMs,
+                            durationMs = durationMs,
+                            isPlaying = playback.isPlaying,
+                            accentColor = Color.White,
+                            onScrub = {
+                                scrubbing = true
+                                scrubMs = it.toFloat()
+                            },
+                            onSeekFinished = {
+                                onSeek(it)
+                                scrubbing = false
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    } else {
+                        Slider(
+                            value = displayPosMs.toFloat().coerceIn(0f, durationMs.toFloat()),
+                            onValueChange = {
+                                scrubbing = true
+                                scrubMs = it
+                            },
+                            onValueChangeFinished = {
+                                onSeek(scrubMs.toLong())
+                                scrubbing = false
+                            },
+                            valueRange = 0f..durationMs.toFloat(),
+                            colors = SliderDefaults.colors(
+                                thumbColor = OledColors.TextPrimary,
+                                activeTrackColor = OledColors.TextPrimary,
+                                inactiveTrackColor = Color.White.copy(alpha = 0.22f),
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,

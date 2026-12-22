@@ -78,6 +78,28 @@ fun Modifier.glassSurface(
     if (uiStyle.isLiquid26() && !lowSpec) {
         return this.liquidGlass26Surface(cornerRadius = cornerRadius, elevated = elevated, tint = tint)
     }
+    if (uiStyle.isMotionPro() && !lowSpec) {
+        val mpBase = if (elevated) Color(0xB80E141E) else Color(0x94111824)
+        val mpSheen = Brush.linearGradient(
+            colors = listOf(
+                Color.White.copy(alpha = if (elevated) 0.16f else 0.11f),
+                (if (tint == Color.Transparent) OledColors.Accent else tint).copy(alpha = if (elevated) 0.16f else 0.10f),
+                Color.White.copy(alpha = 0.03f),
+            ),
+        )
+        val mpRim = Brush.linearGradient(
+            colors = listOf(
+                Color.White.copy(alpha = if (elevated) 0.38f else 0.26f),
+                (if (tint == Color.Transparent) OledColors.Accent else tint).copy(alpha = 0.22f),
+                Color.White.copy(alpha = 0.10f),
+            ),
+        )
+        return this
+            .clip(shape)
+            .background(mpBase)
+            .background(mpSheen)
+            .border(1.dp, mpRim, shape)
+    }
     return if (uiStyle.isAnyGlass()) {
         val frostedBase = if (elevated) Color(0xBD0D0D10) else Color(0x9C101014)
         val glassSheen = Brush.linearGradient(

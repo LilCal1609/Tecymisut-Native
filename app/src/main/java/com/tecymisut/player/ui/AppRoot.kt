@@ -1037,8 +1037,13 @@ fun AppRoot(
                     } else m
                 }
         ) {
-            // Quầng màu nền bằng pure radialGradient (bỏ hẳn GPU blur 64dp để máy yếu cuộn 60fps không giật!)
-            if (isGlass && !lowSpec) {
+            // Nền Fluid Mesh chuyển động riêng cho Motion Pro; Liquid 26 giữ đơn sắc obsidian thuần khiết
+            if (uiStyle.isMotionPro() && !lowSpec) {
+                MotionProFluidMeshBackground(
+                    accentTint = activeAccent,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else if (isGlass && !uiStyle.isLiquid26() && !lowSpec) {
                 Box(
                     modifier = Modifier
                         .size(300.dp)
@@ -1055,7 +1060,7 @@ fun AppRoot(
                             Brush.radialGradient(listOf(OledColors.Accent.copy(alpha = 0.24f), Color.Transparent))
                         )
                 )
-            } else if (!lowSpec) {
+            } else if (!lowSpec && !uiStyle.isLiquid26()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()

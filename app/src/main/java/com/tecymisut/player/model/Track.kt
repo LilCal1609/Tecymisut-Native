@@ -42,14 +42,21 @@ enum class UiStyle(val label: String, val desc: String, val labelEn: String = la
     LIQUID_GLASS("Liquid Glass", "Kính mờ nhẹ nhàng, viền bắt sáng & nền loang màu", "Liquid Glass", "Lightweight frosted glass, subtle highlights & ambient glow"),
     LIQUID_GLASS_26(
         label = "Liquid Glass 26",
-        desc = "Kính lỏng khúc xạ iOS 26, viền quang học 2 lớp & chuyển động đàn hồi",
+        desc = "Kính lỏng đơn sắc & giọt nước SDF tách/hợp mượt như nước thật",
         labelEn = "Liquid Glass 26",
-        descEn = "iOS 26 refractive liquid glass, dual specular rims & fluid springs",
+        descEn = "Monochrome crystal glass & real SDF water-drop metaball physics",
+    ),
+    MOTION_PRO(
+        label = "Motion Pro",
+        desc = "Nền Fluid Mesh chuyển động theo màu bài hát, kính mờ Haze & thanh tua lượn sóng",
+        labelEn = "Motion Pro",
+        descEn = "Animated Fluid Mesh aura, Haze frosted glass & expressive wavy seekbar",
     );
     fun label(lang: AppLanguage): String = if (lang == AppLanguage.EN) labelEn else label
     fun desc(lang: AppLanguage): String = if (lang == AppLanguage.EN) descEn else desc
-    fun isAnyGlass(): Boolean = this == LIQUID_GLASS || this == LIQUID_GLASS_26
+    fun isAnyGlass(): Boolean = this == LIQUID_GLASS || this == LIQUID_GLASS_26 || this == MOTION_PRO
     fun isLiquid26(): Boolean = this == LIQUID_GLASS_26
+    fun isMotionPro(): Boolean = this == MOTION_PRO
 }
 
 enum class AppLanguage(val label: String) {
