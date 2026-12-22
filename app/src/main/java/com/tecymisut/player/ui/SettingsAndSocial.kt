@@ -1419,60 +1419,102 @@ private fun SettingsSegmentBar(
             .background(if (isLiquid26) Color.White.copy(alpha = 0.08f) else OledColors.SurfaceElevated)
             .padding(3.dp),
     ) {
+        val density = androidx.compose.ui.platform.LocalDensity.current
         val count = labels.size.coerceAtLeast(1)
         val slotW = maxWidth / count
+        val slotWPx = with(density) { slotW.toPx().coerceAtLeast(1f) }
+        val barHPx = with(density) { 34.dp.toPx() }
         val mainSlot by androidx.compose.animation.core.animateFloatAsState(
             targetValue = safeIdx.toFloat(),
             animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecFastTween else LiquidMotionSpecs.waterDropSpring,
             label = "segDropMain",
         )
-        val trailSlot by androidx.compose.animation.core.animateFloatAsState(
+        val trail1Slot by androidx.compose.animation.core.animateFloatAsState(
             targetValue = safeIdx.toFloat(),
             animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecFastTween else LiquidMotionSpecs.waterDropTrailSpring,
-            label = "segDropTrail",
+            label = "segDropTrail1",
+        )
+        val trail2Slot by androidx.compose.animation.core.animateFloatAsState(
+            targetValue = safeIdx.toFloat(),
+            animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecFastTween else LiquidMotionSpecs.waterDropMicroTrailSpring,
+            label = "segDropTrail2",
         )
         val deform = LiquidDropPhysics.computeDeform(
-            velocityPxPerSec = (mainSlot - trailSlot) * 900f,
-            maxVelocityRef = 1400f,
+            velocityPxPerSec = (mainSlot - trail1Slot) * slotWPx * 5.0f,
+            maxVelocityRef = slotWPx * 3.4f,
             horizontal = true,
             lowSpec = lowSpec,
         )
+        val mainCx = (mainSlot + 0.5f) * slotWPx
+        val drop1Cx = (trail1Slot + 0.5f) * slotWPx
+        val drop2Cx = (trail2Slot + 0.5f) * slotWPx
+        val radii = LiquidDropPhysics.computeMetaballRadii(
+            sep1Px = kotlin.math.abs(mainCx - drop1Cx),
+            sep2Px = kotlin.math.abs(mainCx - drop2Cx),
+            minHalfExtentPx = minOf(slotWPx * 0.5f, barHPx * 0.5f),
+            lowSpec = lowSpec,
+        )
+        val segRadius = if (isLiquid26) 11.dp else 8.dp
         Box(
             modifier = Modifier
-                .offset(x = slotW * mainSlot)
-                .width(slotW)
+                .fillMaxWidth()
                 .height(34.dp)
-                .graphicsLayer {
-                    scaleX = deform.scaleX
-                    scaleY = deform.scaleY
-                }
-                .clip(pillShape)
-                .background(activeColor),
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
+                .let { m ->
+                    if (lowSpec) m
+                    else m.liquidWaterMetaballField(
+                        mainCenterX = mainCx,
+                        mainCenterY = barHPx * 0.5f,
+                        mainHalfW = (slotWPx * 0.5f) * deform.scaleX,
+                        mainHalfH = (barHPx * 0.5f) * deform.scaleY,
+                        cornerRadiusDp = segRadius,
+                        drop1X = drop1Cx,
+                        drop1Y = barHPx * 0.5f,
+                        drop1RadiusPx = radii.drop1RadiusPx,
+                        drop2X = drop2Cx,
+                        drop2Y = barHPx * 0.5f,
+                        drop2RadiusPx = radii.drop2RadiusPx,
+                        mergeKDp = 12.dp,
+                        solid = true,
+                        strength = 1f,
+                        solidTint = activeColor,
+                    )
+                },
         ) {
-            labels.forEachIndexed { idx, label ->
-                val active = idx == safeIdx
+            if (lowSpec) {
                 Box(
                     modifier = Modifier
-                        .weight(1f)
+                        .offset(x = slotW * mainSlot)
+                        .width(slotW)
                         .height(34.dp)
                         .clip(pillShape)
-                        .liquidPress(scaleDown = 0.94f) { onSelect(idx) }
-                        .padding(horizontal = 6.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = label,
-                        color = if (active) Color.Black else OledColors.TextSecondary,
-                        fontSize = 12.sp,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                        .background(activeColor),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                labels.forEachIndexed { idx, label ->
+                    val active = idx == safeIdx
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(34.dp)
+                            .clip(pillShape)
+                            .liquidPress(scaleDown = 0.94f) { onSelect(idx) }
+                            .padding(horizontal = 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (active) Color.Black else OledColors.TextSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }

@@ -19,20 +19,26 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sqrt
 
 /**
- * Thông số vật lý chuyển động tập trung cho Liquid Glass đơn sắc & toàn bộ cử chỉ.
+ * Thông số vật lý chuyển động tập trung cho Liquid Glass đơn sắc & giọt nước SDF metaball.
  * Khi bật lowSpecMode, mọi hiệu ứng tự hạ về tween ngắn siêu nhẹ.
  */
 object LiquidMotionSpecs {
@@ -45,16 +51,20 @@ object LiquidMotionSpecs {
         stiffness = 390f,
     )
     val waterDropSpring: FiniteAnimationSpec<Float> = spring(
-        dampingRatio = 0.66f,
-        stiffness = 380f,
+        dampingRatio = 0.60f,
+        stiffness = 340f,
     )
     val waterDropTrailSpring: FiniteAnimationSpec<Float> = spring(
-        dampingRatio = 0.70f,
-        stiffness = 195f,
+        dampingRatio = 0.64f,
+        stiffness = 135f,
+    )
+    val waterDropMicroTrailSpring: FiniteAnimationSpec<Float> = spring(
+        dampingRatio = 0.68f,
+        stiffness = 92f,
     )
     val navStretchSpring: FiniteAnimationSpec<Float> = spring(
-        dampingRatio = 0.56f,
-        stiffness = 460f,
+        dampingRatio = 0.52f,
+        stiffness = 440f,
     )
     val sheetSnapSpring: FiniteAnimationSpec<Float> = spring(
         dampingRatio = 0.78f,
@@ -73,8 +83,8 @@ object LiquidMotionSpecs {
 }
 
 /**
- * Mô phỏng biến dạng giọt nước bảo toàn thể tích (squash & stretch) theo vận tốc trượt
- * và hiệu ứng giọt nước nhỏ tách nhẹ theo đuôi khi chuyển tab nhanh.
+ * Vật lý giọt nước SDF metaball bảo toàn thể tích (squash & stretch + cầu nước nối + tách giọt con)
+ * dùng chung công thức với WebGL shader trên Desktop/Web.
  */
 object LiquidDropPhysics {
     data class DropDeform(
@@ -91,6 +101,11 @@ object LiquidDropPhysics {
         val rotationZ: Float,
     )
 
+    data class MetaballRadii(
+        val drop1RadiusPx: Float,
+        val drop2RadiusPx: Float,
+    )
+
     val IdentityDeform = DropDeform(
         scaleX = 1f,
         scaleY = 1f,
@@ -105,6 +120,27 @@ object LiquidDropPhysics {
         rotationZ = 0f,
     )
 
+    fun sminCubic(a: Float, b: Float, k: Float): Float {
+        if (k <= 0.0001f) return min(a, b)
+        val h = max(k - abs(a - b), 0f) / k
+        return min(a, b) - h * h * h * k * (1f / 6f)
+    }
+
+    fun computeMetaballRadii(
+        sep1Px: Float,
+        sep2Px: Float,
+        minHalfExtentPx: Float,
+        lowSpec: Boolean = false,
+    ): MetaballRadii {
+        if (lowSpec || minHalfExtentPx <= 0f) return MetaballRadii(0f, 0f)
+        val base1 = min(minHalfExtentPx * 0.62f, 36f)
+        val base2 = min(minHalfExtentPx * 0.40f, 22f)
+        val fade1 = if (sep1Px > 8f) 1f else (sep1Px / 8f).coerceIn(0f, 1f)
+        val r1 = min(base1, sep1Px * 0.26f) * fade1
+        val r2 = if (sep2Px > 18f) min(base2, (sep2Px - 18f) * 0.17f) else 0f
+        return MetaballRadii(r1.coerceAtLeast(0f), r2.coerceAtLeast(0f))
+    }
+
     fun computeDeform(
         velocityPxPerSec: Float,
         maxVelocityRef: Float = 1500f,
@@ -115,7 +151,6 @@ object LiquidDropPhysics {
         val speed = abs(velocityPxPerSec)
         if (speed < 18f) return IdentityDeform
         val norm = (speed / maxVelocityRef).coerceIn(0f, 1f)
-        // Bảo toàn thể tích gần như chuẩn nước thật: trục di chuyển kéo dài, trục vuông góc thắt nhẹ
         val stretch = 1f + 0.24f * norm
         val squash = (1f / sqrt(stretch.toDouble()).toFloat()).coerceIn(0.84f, 1f)
         val dir = if (velocityPxPerSec >= 0f) 1f else -1f
@@ -157,8 +192,8 @@ object LiquidDropPhysics {
         }
         return when (tabOrdinal % 4) {
             0 -> TabIconTransform(scale = baseScale + 0.08f * p, translationY = -2.2f * p, rotationZ = 0f)
-            1 -> TabIconTransform(scale = baseScale + 0.07f * p, translationY = -1.2f * p, rotationZ = -9f * p)
-            2 -> TabIconTransform(scale = baseScale + 0.09f * p, translationY = -1.6f * p, rotationZ = 4.5f * p)
+            1 -> TabIconTransform(scale = baseScale + 0.07f * p, translationY = -1.2f * p, rotationZ = -9.5f * p)
+            2 -> TabIconTransform(scale = baseScale + 0.09f * p, translationY = -1.8f * p, rotationZ = 5f * p)
             else -> TabIconTransform(scale = baseScale + 0.08f * p, translationY = -1.8f * p, rotationZ = 0f)
         }
     }
@@ -166,8 +201,6 @@ object LiquidDropPhysics {
 
 /**
  * Cử chỉ nhấn nén đàn hồi (spring press) tương thích hoàn toàn với cuộn LazyColumn/LazyRow.
- * Đặt TRƯỚC .glassSurface() / .clip() / .background() để toàn bộ bề mặt thẻ co giãn cùng nhau.
- * Trên máy yếu (lowSpecMode = true), bỏ qua animation scale và dùng clickable gốc siêu nhẹ.
  */
 fun Modifier.liquidPress(
     enabled: Boolean = true,
@@ -200,8 +233,10 @@ fun Modifier.liquidPress(
 }
 
 /**
- * Shader quang học AGSL (Android 13+ / API 33+) tạo bề mặt kính lỏng ĐƠN SẮC trong suốt:
- * chỉ dùng ánh sáng khúc xạ trắng trung tính & Fresnel meniscus (tuyệt đối không loang màu cầu vồng).
+ * Shader quang học AGSL (Android 13+ / API 33+) tạo:
+ * 1) Bề mặt kính lỏng ĐƠN SẮC trong suốt (AGSL_SURFACE_SOURCE)
+ * 2) Trường giọt nước SDF metaball toàn thanh (AGSL_WATER_FIELD_SOURCE): nối cầu nước, tách giọt con,
+ *    lõi trong suốt như nước thật, viền cong Fresnel 3D + vệt sáng specular trên + tụ sáng caustic đáy.
  */
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 internal object LiquidGlassShader {
@@ -213,12 +248,9 @@ internal object LiquidGlassShader {
             float2 uv = fragCoord / max(iResolution, float2(1.0, 1.0));
             float2 edge = min(uv, 1.0 - uv);
             float minEdge = min(edge.x, edge.y);
-            // Viền khúc xạ Fresnel trắng trong dọc theo mép kính
             float rimMask = 1.0 - smoothstep(0.0, 0.14, minEdge);
-            // Vệt sáng phản xạ mặt kính phía trên-trái (meniscus specular, tránh pow(0))
             float topArc = pow(clamp(1.0 - uv.y * 1.45, 0.0001, 1.0), 2.6) * (0.14 + 0.06 * iElevated);
             float diagSpec = pow(clamp(1.0 - (uv.x * 0.55 + uv.y * 0.95), 0.0001, 1.0), 3.0) * (0.09 + 0.04 * iElevated);
-            // Ánh sáng phản chiếu ngược rất mảnh ở đáy mép kính
             float bottomBounce = smoothstep(0.76, 1.0, uv.y) * rimMask * (0.10 + 0.05 * iElevated);
             float rimWeight = rimMask * (0.12 + 0.05 * iElevated);
             float alpha = clamp(rimWeight + topArc + diagSpec + bottomBounce, 0.0, 0.28);
@@ -227,41 +259,112 @@ internal object LiquidGlassShader {
         }
     """
 
-    internal const val AGSL_WATER_DROP_SOURCE = """
-        uniform float2 iResolution;
-        uniform float iSheenShift;
-        uniform float iIntensity;
+    internal const val AGSL_WATER_FIELD_SOURCE = """
+        uniform float4 iMain;     // cx, cy, halfW, halfH (px)
+        uniform float iRadius;    // corner radius (px)
+        uniform float3 iDrop1;    // cx, cy, radius (px)
+        uniform float3 iDrop2;    // cx, cy, radius (px)
+        uniform float iMergeK;    // smooth-min bridge radius (px)
+        uniform float iWobble;    // organic landing ripple (px)
+        uniform float iPhase;     // ripple phase (rad)
+        uniform float iSolid;     // 0.0 = crystal transparent water drop, 1.0 = luminous solid segment drop
+        uniform float iStrength;  // 0.65 .. 1.0
+        uniform float iDpr;       // density px per dp
+
+        float sdRoundBox(float2 p, float2 b, float r) {
+            float rr = min(r, min(b.x, b.y));
+            float2 q = abs(p) - (b - float2(rr));
+            return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - rr;
+        }
+
+        float smin(float a, float b, float k) {
+            float kk = max(k, 0.001);
+            float h = max(kk - abs(a - b), 0.0) / kk;
+            return min(a, b) - h * h * h * kk * (1.0 / 6.0);
+        }
+
+        float mapWater(float2 p) {
+            float2 rel = p - iMain.xy;
+            float ang = atan(rel.y, rel.x);
+            float rip = (sin(ang * 2.0 + iPhase) * 0.58 + cos(ang * 3.0 - iPhase * 1.25) * 0.42) * iWobble;
+            float d = sdRoundBox(rel, max(iMain.zw, float2(2.0)), iRadius) + rip;
+            if (iDrop1.z > 0.6) {
+                float d1 = length(p - iDrop1.xy) - iDrop1.z;
+                d = smin(d, d1, iMergeK);
+            }
+            if (iDrop2.z > 0.6) {
+                float d2 = length(p - iDrop2.xy) - iDrop2.z;
+                d = smin(d, d2, iMergeK * 0.82);
+            }
+            return d;
+        }
 
         half4 main(float2 fragCoord) {
-            float2 uv = fragCoord / max(iResolution, float2(1.0, 1.0));
-            // Tọa độ chuẩn hoá tâm giọt nước [-1, 1]
-            float2 p = uv * 2.0 - 1.0;
-            float r2 = clamp(dot(p * float2(0.82, 1.0), p * float2(0.82, 1.0)), 0.0, 1.4);
-            // Độ cong thấu kính giọt nước (Fresnel nổi ở mép, trong suốt ở giữa)
-            float fresnel = smoothstep(0.45, 1.0, r2) * 0.34;
-            // Dải sáng specular cong uốn theo cạnh trên của giọt nước (dùng bình phương tường minh, tránh pow số âm gây NaN trên GPU)
-            float specX = (uv.x - (0.5 + iSheenShift * 0.22));
-            float dyTop = (uv.y - 0.16) * 5.2;
-            float topMeniscus = exp(-specX * specX * 3.6 - dyTop * dyTop) * 0.44;
-            // Caustic đáy giọt nước (ánh sáng tụ lại ở cạnh dưới như giọt nước thật)
-            float dyBot = (uv.y - 0.88) * 6.5;
-            float bottomCaustic = exp(-specX * specX * 2.8 - dyBot * dyBot) * 0.22;
-            float innerFill = 0.09;
-            float alpha = clamp((innerFill + fresnel + topMeniscus + bottomCaustic) * iIntensity, 0.0, 0.62);
-            float3 pureCrystal = float3(0.98, 0.985, 1.0);
-            return half4(half3(pureCrystal * alpha), half(alpha));
+            float dpr = max(iDpr, 1.0);
+            float d = mapWater(fragCoord);
+            if (d > 8.5 * dpr) {
+                return half4(0.0);
+            }
+
+            float eps = 1.25 * dpr;
+            float gx = mapWater(fragCoord + float2(eps, 0.0)) - mapWater(fragCoord - float2(eps, 0.0));
+            float gy = mapWater(fragCoord + float2(0.0, eps)) - mapWater(fragCoord - float2(0.0, eps));
+            float2 grad = normalize(float2(gx, gy) + float2(0.0001, 0.0));
+
+            float aa = smoothstep(0.9 * dpr, -0.75 * dpr, d);
+            float outerShadow = (1.0 - aa) * exp(-max(d, 0.0) / max(2.4 * dpr, 1.0)) * (0.42 * iStrength);
+            if (aa <= 0.001) {
+                return half4(0.0, 0.0, 0.0, half(outerShadow));
+            }
+
+            float depth = max(0.0, -d);
+            float rimW = mix(10.5, 6.5, iSolid) * dpr;
+            float t = clamp(depth / max(rimW, 1.0), 0.0, 1.0);
+            float invT = 1.0 - t;
+            float slope = invT * invT;
+
+            float3 N = normalize(float3(grad * slope * 1.55, 0.56 + 0.44 * t));
+            float fresnel = (1.0 - N.z) * (1.0 - N.z);
+
+            float3 Ltop = normalize(float3(-0.24, -0.90, 0.36));
+            float3 Lbot = normalize(float3(0.22, 0.92, 0.32));
+            float ndlTop = max(dot(N, Ltop), 0.0);
+            float s2 = ndlTop * ndlTop;
+            float s4 = s2 * s2;
+            float s16 = s4 * s4 * s4 * s4;
+            float topArc = (s4 * 0.30 + s16 * 0.78) * invT;
+
+            float ndlBot = max(dot(N, Lbot), 0.0);
+            float b2 = ndlBot * ndlBot;
+            float b8 = b2 * b2 * b2 * b2;
+            float botCaustic = (b2 * 0.16 + b8 * 0.48) * smoothstep(0.0, 0.85, invT);
+
+            float outerRing = smoothstep(2.6 * dpr, 0.0, depth);
+            float darkGroove = smoothstep(0.8 * dpr, 3.2 * dpr, depth) *
+                (1.0 - smoothstep(3.2 * dpr, 8.2 * dpr, depth)) * (1.0 - iSolid);
+
+            if (iSolid > 0.5) {
+                float shade = clamp(0.90 + topArc * 0.12 + outerRing * 0.08 - b2 * 0.05, 0.84, 1.0);
+                float3 col = float3(shade);
+                return half4(half3(col * aa), half(aa * 0.96 + outerShadow * (1.0 - aa)));
+            }
+
+            float whiteEnergy = (0.025 + fresnel * 0.42 + topArc * 0.72 + botCaustic * 0.38 + outerRing * 0.42) * iStrength;
+            float darkAlpha = darkGroove * 0.30 * iStrength;
+            float dropAlpha = clamp(whiteEnergy + darkAlpha, 0.0, 0.88);
+            float3 col = float3(0.98, 0.985, 1.0) * clamp(whiteEnergy / max(dropAlpha, 0.001), 0.0, 1.0);
+
+            float finalAlpha = dropAlpha * aa + outerShadow * (1.0 - aa);
+            return half4(half3(col * (dropAlpha * aa)), half(finalAlpha));
         }
     """
 
     fun newSurfaceShader(): RuntimeShader = RuntimeShader(AGSL_SURFACE_SOURCE)
-    fun newWaterDropShader(): RuntimeShader = RuntimeShader(AGSL_WATER_DROP_SOURCE)
+    fun newWaterFieldShader(): RuntimeShader = RuntimeShader(AGSL_WATER_FIELD_SOURCE)
 }
 
 /**
- * Bề mặt quang học Liquid Glass 26 ĐƠN SẮC:
- * - Nền thủy tinh khói obsidian trung tính (tuyệt đối không ngả xanh/tím, giữ chữ #F5F5F7 cực nét)
- * - Lớp khúc xạ Fresnel AGSL (API 33+) hoặc meniscus catchlight trung tính (API 26-32)
- * - Viền quang học 2 lớp trắng trong tinh khiết
+ * Bề mặt quang học Liquid Glass 26 ĐƠN SẮC.
  */
 @Composable
 internal fun Modifier.liquidGlass26Surface(
@@ -339,72 +442,124 @@ internal fun Modifier.liquidGlass26Surface(
 }
 
 /**
- * Viên giọt nước quang học (Water-Drop Liquid Pill) cho BottomNav / LandscapeRail / SegmentBar:
- * mô phỏng độ cong giọt nước trong suốt đơn sắc với vòng sáng meniscus trên và điểm tụ caustic dưới.
+ * Trường giọt nước SDF metaball toàn thanh (1 pass GPU duy nhất trên Android 13+, Canvas hữu cơ trên API 26-32):
+ * vẽ viên giọt nước chính + cầu nước nối + 2 giọt con tách/hợp mượt như giọt nước thật.
  */
 @Composable
-internal fun Modifier.liquidWaterDropPill(
-    cornerRadius: Dp,
-    sheenShift: Float = 0f,
-    strongOptical: Boolean = true,
+internal fun Modifier.liquidWaterMetaballField(
+    mainCenterX: Float,
+    mainCenterY: Float,
+    mainHalfW: Float,
+    mainHalfH: Float,
+    cornerRadiusDp: Dp,
+    drop1X: Float,
+    drop1Y: Float,
+    drop1RadiusPx: Float,
+    drop2X: Float,
+    drop2Y: Float,
+    drop2RadiusPx: Float,
+    mergeKDp: Dp = 16.dp,
+    wobblePx: Float = 0f,
+    phaseRad: Float = 0f,
+    solid: Boolean = false,
+    strength: Float = 1f,
+    solidTint: Color = Color(0xFFF5F5F7),
 ): Modifier {
-    val shape = RoundedCornerShape(cornerRadius)
-    val intensity = if (strongOptical) 1.0f else 0.56f
-    val opticalFill = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        val shader = remember { LiquidGlassShader.newWaterDropShader() }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && (!solid || solidTint == Color(0xFFF5F5F7) || solidTint == OledColors.TextPrimary)) {
+        val shader = remember { LiquidGlassShader.newWaterFieldShader() }
         val brush = remember(shader) { ShaderBrush(shader) }
-        Modifier.drawWithCache {
-            val rad = cornerRadius.toPx()
-            val w = size.width.coerceAtLeast(1f)
-            val h = size.height.coerceAtLeast(1f)
-            onDrawBehind {
-                shader.setFloatUniform("iResolution", w, h)
-                shader.setFloatUniform("iSheenShift", sheenShift.coerceIn(-1f, 1f))
-                shader.setFloatUniform("iIntensity", intensity.coerceIn(0.2f, 1.3f))
-                drawRoundRect(
-                    brush = brush,
-                    cornerRadius = CornerRadius(rad, rad),
-                )
-            }
-        }
-    } else {
-        Modifier.drawWithCache {
-            val rad = cornerRadius.toPx()
-            val cx = (0.5f + sheenShift.coerceIn(-1f, 1f) * 0.20f) * size.width
-            val topArc = Brush.radialGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.30f * intensity),
-                    Color.White.copy(alpha = 0.09f * intensity),
-                    Color.Transparent,
-                ),
-                center = Offset(cx, size.height * 0.12f),
-                radius = (maxOf(size.width, size.height) * 0.72f).coerceAtLeast(1f),
-            )
-            val bodyShade = Brush.verticalGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.20f * intensity),
-                    Color.White.copy(alpha = 0.07f * intensity),
-                    Color.White.copy(alpha = 0.15f * intensity),
-                ),
-            )
-            onDrawBehind {
-                drawRoundRect(brush = bodyShade, cornerRadius = CornerRadius(rad, rad))
-                drawRoundRect(brush = topArc, cornerRadius = CornerRadius(rad, rad))
-            }
+        return this.drawBehind {
+            val dpr = density.coerceAtLeast(1f)
+            shader.setFloatUniform("iMain", mainCenterX, mainCenterY, mainHalfW.coerceAtLeast(2f), mainHalfH.coerceAtLeast(2f))
+            shader.setFloatUniform("iRadius", cornerRadiusDp.toPx())
+            shader.setFloatUniform("iDrop1", drop1X, drop1Y, drop1RadiusPx.coerceAtLeast(0f))
+            shader.setFloatUniform("iDrop2", drop2X, drop2Y, drop2RadiusPx.coerceAtLeast(0f))
+            shader.setFloatUniform("iMergeK", mergeKDp.toPx())
+            shader.setFloatUniform("iWobble", wobblePx)
+            shader.setFloatUniform("iPhase", phaseRad)
+            shader.setFloatUniform("iSolid", if (solid) 1f else 0f)
+            shader.setFloatUniform("iStrength", strength.coerceIn(0.4f, 1.2f))
+            shader.setFloatUniform("iDpr", dpr)
+            drawRect(brush = brush)
         }
     }
 
-    val rimBrush = Brush.verticalGradient(
-        colors = listOf(
-            Color.White.copy(alpha = if (strongOptical) 0.62f else 0.30f),
-            Color.White.copy(alpha = if (strongOptical) 0.14f else 0.07f),
-            Color.White.copy(alpha = if (strongOptical) 0.32f else 0.14f),
-        ),
-    )
+    // Fallback gọn nhẹ cho Android 8–12 hoặc thanh có màu nhấn riêng (Classic)
+    return this.drawBehind {
+        val radPx = cornerRadiusDp.toPx().coerceAtMost(min(mainHalfW, mainHalfH))
+        val topLeft = Offset(mainCenterX - mainHalfW, mainCenterY - mainHalfH)
+        val pillSize = Size(mainHalfW * 2f, mainHalfH * 2f)
+        val rimStroke = Stroke(width = 1.2.dp.toPx())
 
-    return this
-        .clip(shape)
-        .background(Color.White.copy(alpha = if (strongOptical) 0.08f else 0.05f))
-        .then(opticalFill)
-        .border(if (strongOptical) 1.dp else 0.75.dp, rimBrush, shape)
+        if (drop2RadiusPx > 1f) {
+            drawCircle(
+                color = if (solid) solidTint.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.14f * strength),
+                radius = drop2RadiusPx,
+                center = Offset(drop2X, drop2Y),
+            )
+            if (!solid) {
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.44f * strength),
+                    radius = drop2RadiusPx,
+                    center = Offset(drop2X, drop2Y),
+                    style = rimStroke,
+                )
+            }
+        }
+        if (drop1RadiusPx > 1f) {
+            val bridgeDist = hypot(mainCenterX - drop1X, mainCenterY - drop1Y)
+            if (bridgeDist > 4f && bridgeDist < (mainHalfW + drop1RadiusPx * 2.2f)) {
+                drawLine(
+                    color = if (solid) solidTint.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.16f * strength),
+                    start = Offset(drop1X, drop1Y),
+                    end = Offset(mainCenterX, mainCenterY),
+                    strokeWidth = (drop1RadiusPx * 1.15f).coerceAtLeast(3f),
+                )
+            }
+            drawCircle(
+                color = if (solid) solidTint.copy(alpha = 0.82f) else Color.White.copy(alpha = 0.10f * strength),
+                radius = drop1RadiusPx,
+                center = Offset(drop1X, drop1Y),
+            )
+            if (!solid) {
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.52f * strength),
+                    radius = drop1RadiusPx,
+                    center = Offset(drop1X, drop1Y),
+                    style = rimStroke,
+                )
+            }
+        }
+        if (solid) {
+            drawRoundRect(
+                color = solidTint,
+                topLeft = topLeft,
+                size = pillSize,
+                cornerRadius = CornerRadius(radPx, radPx),
+            )
+        } else {
+            // Lõi trong suốt như nước + viền sáng Fresnel trên/dưới
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.04f * strength),
+                topLeft = topLeft,
+                size = pillSize,
+                cornerRadius = CornerRadius(radPx, radPx),
+            )
+            drawRoundRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.62f * strength),
+                        Color.White.copy(alpha = 0.12f * strength),
+                        Color.White.copy(alpha = 0.36f * strength),
+                    ),
+                    startY = topLeft.y,
+                    endY = topLeft.y + pillSize.height,
+                ),
+                topLeft = topLeft,
+                size = pillSize,
+                cornerRadius = CornerRadius(radPx, radPx),
+                style = rimStroke,
+            )
+        }
+    }
 }

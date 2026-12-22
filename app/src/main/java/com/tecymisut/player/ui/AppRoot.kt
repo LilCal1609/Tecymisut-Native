@@ -1756,8 +1756,8 @@ fun AppRoot(
 }
 
 /**
- * Thanh công cụ dưới cùng với viên giọt nước quang học trượt đàn hồi (coupled-spring water drop):
- * biến dạng bảo toàn thể tích theo vận tốc, có giọt nước nhỏ đuổi theo khi lướt nhanh, hỗ trợ vuốt ngang 1:1.
+ * Thanh công cụ dưới cùng với trường giọt nước SDF metaball (1 pass GPU AGSL):
+ * kéo cầu nước, tách 2 giọt con khi lướt nhanh, gợn sóng hữu cơ khi chạm đích, lõi trong suốt đơn sắc.
  */
 @Composable
 private fun BottomNavBar(
@@ -1793,13 +1793,18 @@ private fun BottomNavBar(
     }
 
     val iconImpulse = remember { Animatable(0f) }
+    val wobbleAnim = remember { Animatable(0f) }
     var prevTab by remember { mutableStateOf(current) }
     LaunchedEffect(current, lowSpec) {
-        if (prevTab != current && !lowSpec) {
+        val jump = kotlin.math.abs(current.ordinal - prevTab.ordinal)
+        if (jump > 0 && !lowSpec) {
             iconImpulse.snapTo(1f)
-            iconImpulse.animateTo(0f, animationSpec = LiquidMotionSpecs.navStretchSpring)
+            wobbleAnim.snapTo(1f)
+            launch { iconImpulse.animateTo(0f, animationSpec = LiquidMotionSpecs.navStretchSpring) }
+            launch { wobbleAnim.animateTo(0f, animationSpec = tween(durationMillis = 560, easing = FastOutSlowInEasing)) }
         } else {
             iconImpulse.snapTo(0f)
+            wobbleAnim.snapTo(0f)
         }
         prevTab = current
     }
@@ -1853,9 +1858,11 @@ private fun BottomNavBar(
             val density = LocalDensity.current
             val slotWidth = maxWidth / tabs.size
             val slotWidthPx = with(density) { slotWidth.toPx().coerceAtLeast(1f) }
+            val pillHeightPx = with(density) { 48.dp.toPx() }
+            val padPx = with(density) { 5.dp.toPx() }
             val targetSlot = dragSlot ?: current.ordinal.toFloat()
 
-            // Lò xo chính kéo giọt nước + lò xo đuôi tạo vận tốc tương đối & giọt nước con bám sau
+            // 3 lò xo khớp nối: giọt chính + giọt kéo 1 + giọt con 2 tạo cầu nước & tách giọt thật
             val mainSlot by animateFloatAsState(
                 targetValue = targetSlot,
                 animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecFastTween
@@ -1863,129 +1870,154 @@ private fun BottomNavBar(
                 else LiquidMotionSpecs.waterDropSpring,
                 label = "navDropMain",
             )
-            val trailSlot by animateFloatAsState(
+            val trail1Slot by animateFloatAsState(
                 targetValue = targetSlot,
                 animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecFastTween else LiquidMotionSpecs.waterDropTrailSpring,
-                label = "navDropTrail",
+                label = "navDropTrail1",
             )
-            val velocityProxy = (mainSlot - trailSlot) * slotWidthPx * 4.8f
+            val trail2Slot by animateFloatAsState(
+                targetValue = targetSlot,
+                animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecFastTween else LiquidMotionSpecs.waterDropMicroTrailSpring,
+                label = "navDropTrail2",
+            )
+
+            val mainCx = (mainSlot + 0.5f) * slotWidthPx
+            val drop1Cx = (trail1Slot + 0.5f) * slotWidthPx
+            val drop2Cx = (trail2Slot + 0.5f) * slotWidthPx
+            val centerY = pillHeightPx * 0.5f
+
+            val velocityProxy = (mainSlot - trail1Slot) * slotWidthPx * 5.0f
             val deform = LiquidDropPhysics.computeDeform(
                 velocityPxPerSec = velocityProxy,
-                maxVelocityRef = slotWidthPx * 3.6f,
+                maxVelocityRef = slotWidthPx * 3.4f,
                 horizontal = true,
+                lowSpec = lowSpec,
+            )
+            val baseHalfW = ((slotWidthPx - padPx * 2f) * 0.5f).coerceAtLeast(10f)
+            val baseHalfH = (pillHeightPx * 0.5f).coerceAtLeast(10f)
+            val radii = LiquidDropPhysics.computeMetaballRadii(
+                sep1Px = kotlin.math.abs(mainCx - drop1Cx),
+                sep2Px = kotlin.math.abs(mainCx - drop2Cx),
+                minHalfExtentPx = minOf(baseHalfW, baseHalfH),
                 lowSpec = lowSpec,
             )
 
             val pillRadius = if (isLiquid26) 24.dp else if (isClassic) 18.dp else 15.dp
             val pillShape = RoundedCornerShape(pillRadius)
+            val wobblePx = if (lowSpec) 0f else wobbleAnim.value * with(density) { 2.8.dp.toPx() }
+            val phaseRad = (1f - wobbleAnim.value) * 14f
 
-            // Giọt nước con tách nhẹ phía sau khi trượt nhanh rồi hòa nhập trở lại vào viên chính
-            if (!lowSpec && deform.trailAlpha > 0.02f) {
-                val trailDiameter = 22.dp
-                val trailOffsetX = (trailSlot * slotWidthPx + (slotWidthPx - with(density) { trailDiameter.toPx() }) * 0.5f).roundToInt()
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .offset { IntOffset(trailOffsetX, 0) }
-                        .size(trailDiameter)
-                        .graphicsLayer {
-                            alpha = deform.trailAlpha * if (isGlass) 0.92f else 0.55f
-                            scaleX = deform.trailScale * 1.18f
-                            scaleY = deform.trailScale * 0.86f
-                        }
-                        .liquidWaterDropPill(
-                            cornerRadius = 11.dp,
-                            sheenShift = deform.sheenShift,
-                            strongOptical = isGlass,
-                        ),
+            val fieldModifier = if (lowSpec) {
+                Modifier
+            } else if (isClassic) {
+                Modifier.liquidWaterMetaballField(
+                    mainCenterX = mainCx,
+                    mainCenterY = centerY,
+                    mainHalfW = baseHalfW * deform.scaleX,
+                    mainHalfH = baseHalfH * deform.scaleY,
+                    cornerRadiusDp = pillRadius,
+                    drop1X = drop1Cx,
+                    drop1Y = centerY,
+                    drop1RadiusPx = radii.drop1RadiusPx,
+                    drop2X = drop2Cx,
+                    drop2Y = centerY,
+                    drop2RadiusPx = radii.drop2RadiusPx,
+                    mergeKDp = 15.dp,
+                    wobblePx = wobblePx,
+                    phaseRad = phaseRad,
+                    solid = true,
+                    strength = 0.9f,
+                    solidTint = OledColors.Accent.copy(alpha = 0.18f),
+                )
+            } else {
+                Modifier.liquidWaterMetaballField(
+                    mainCenterX = mainCx,
+                    mainCenterY = centerY,
+                    mainHalfW = baseHalfW * deform.scaleX,
+                    mainHalfH = baseHalfH * deform.scaleY,
+                    cornerRadiusDp = pillRadius,
+                    drop1X = drop1Cx,
+                    drop1Y = centerY,
+                    drop1RadiusPx = radii.drop1RadiusPx,
+                    drop2X = drop2Cx,
+                    drop2Y = centerY,
+                    drop2RadiusPx = radii.drop2RadiusPx,
+                    mergeKDp = 17.dp,
+                    wobblePx = wobblePx,
+                    phaseRad = phaseRad,
+                    solid = false,
+                    strength = if (isLiquid26) 1.0f else if (isGlass) 0.85f else 0.65f,
                 )
             }
 
-            // Viên giọt nước chính (đơn sắc quang học, không màu mè)
-            Box(
-                modifier = Modifier
-                    .offset { IntOffset((mainSlot * slotWidthPx).roundToInt(), 0) }
-                    .width(slotWidth)
-                    .height(48.dp)
-                    .padding(horizontal = 5.dp)
-                    .graphicsLayer {
-                        scaleX = deform.scaleX
-                        scaleY = deform.scaleY
-                    }
-                    .let { m ->
-                        when {
-                            isLiquid26 || isGlass -> m.liquidWaterDropPill(
-                                cornerRadius = pillRadius,
-                                sheenShift = deform.sheenShift,
-                                strongOptical = isLiquid26,
-                            )
-                            isClassic -> m
+            Box(modifier = Modifier.fillMaxWidth().height(48.dp).then(fieldModifier)) {
+                if (lowSpec) {
+                    Box(
+                        modifier = Modifier
+                            .offset { IntOffset((mainSlot * slotWidthPx).roundToInt(), 0) }
+                            .width(slotWidth)
+                            .height(48.dp)
+                            .padding(horizontal = 5.dp)
+                            .clip(pillShape)
+                            .background(if (isClassic) OledColors.Accent.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.10f)),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    tabs.forEach { tab ->
+                        val selected = tab == current
+                        val label = tabLabel(tab)
+                        val tint = when {
+                            selected && isClassic -> OledColors.Accent
+                            selected -> OledColors.TextPrimary
+                            else -> OledColors.TextSecondary
+                        }
+                        val fx = LiquidDropPhysics.computeTabIconFx(
+                            tabOrdinal = tab.ordinal,
+                            selected = selected,
+                            impulse = if (selected) iconImpulse.value else 0f,
+                            lowSpec = lowSpec,
+                        )
+                        val iconScale by animateFloatAsState(
+                            targetValue = fx.scale,
+                            animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecFastTween else LiquidMotionSpecs.pressSpring,
+                            label = "navIconPop",
+                        )
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
                                 .clip(pillShape)
-                                .background(OledColors.Accent.copy(alpha = 0.16f))
-                                .border(0.8.dp, OledColors.Accent.copy(alpha = 0.35f), pillShape)
-                            else -> m.liquidWaterDropPill(
-                                cornerRadius = pillRadius,
-                                sheenShift = deform.sheenShift,
-                                strongOptical = false,
+                                .liquidPress(scaleDown = 0.92f) { onSelect(tab) },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(
+                                tab.icon,
+                                contentDescription = label,
+                                tint = tint,
+                                modifier = Modifier
+                                    .size(21.dp)
+                                    .graphicsLayer {
+                                        scaleX = iconScale
+                                        scaleY = iconScale
+                                        translationY = fx.translationY
+                                        rotationZ = fx.rotationZ
+                                    },
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = label,
+                                color = tint,
+                                fontSize = 10.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
-                    },
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                tabs.forEach { tab ->
-                    val selected = tab == current
-                    val label = tabLabel(tab)
-                    val tint = when {
-                        selected && isClassic -> OledColors.Accent
-                        selected -> OledColors.TextPrimary
-                        else -> OledColors.TextSecondary
-                    }
-                    val fx = LiquidDropPhysics.computeTabIconFx(
-                        tabOrdinal = tab.ordinal,
-                        selected = selected,
-                        impulse = if (selected) iconImpulse.value else 0f,
-                        lowSpec = lowSpec,
-                    )
-                    val iconScale by animateFloatAsState(
-                        targetValue = fx.scale,
-                        animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecFastTween else LiquidMotionSpecs.pressSpring,
-                        label = "navIconPop",
-                    )
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .clip(pillShape)
-                            .liquidPress(scaleDown = 0.92f) { onSelect(tab) },
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(
-                            tab.icon,
-                            contentDescription = label,
-                            tint = tint,
-                            modifier = Modifier
-                                .size(21.dp)
-                                .graphicsLayer {
-                                    scaleX = iconScale
-                                    scaleY = iconScale
-                                    translationY = fx.translationY
-                                    rotationZ = fx.rotationZ
-                                },
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = label,
-                            color = tint,
-                            fontSize = 10.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                        )
                     }
                 }
             }
@@ -1994,7 +2026,7 @@ private fun BottomNavBar(
 }
 
 /**
- * Thanh điều hướng dọc gọn gàng bên trái khi xoay ngang màn hình với viên giọt nước trượt dọc mượt.
+ * Thanh điều hướng dọc gọn gàng bên trái khi xoay ngang màn hình với trường giọt nước SDF trượt dọc.
  */
 @Composable
 private fun LandscapeNavRail(
@@ -2017,20 +2049,26 @@ private fun LandscapeNavRail(
     val density = LocalDensity.current
     val slotHeight = 56.dp
     val slotGap = 8.dp
+    val slotHeightPx = with(density) { slotHeight.toPx() }
     val stepPx = with(density) { (slotHeight + slotGap).toPx().coerceAtLeast(1f) }
     val mainSlot by animateFloatAsState(
         targetValue = current.ordinal.toFloat(),
         animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecFastTween else LiquidMotionSpecs.waterDropSpring,
         label = "railDropMain",
     )
-    val trailSlot by animateFloatAsState(
+    val trail1Slot by animateFloatAsState(
         targetValue = current.ordinal.toFloat(),
         animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecFastTween else LiquidMotionSpecs.waterDropTrailSpring,
-        label = "railDropTrail",
+        label = "railDropTrail1",
+    )
+    val trail2Slot by animateFloatAsState(
+        targetValue = current.ordinal.toFloat(),
+        animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecFastTween else LiquidMotionSpecs.waterDropMicroTrailSpring,
+        label = "railDropTrail2",
     )
     val deform = LiquidDropPhysics.computeDeform(
-        velocityPxPerSec = (mainSlot - trailSlot) * stepPx * 4.8f,
-        maxVelocityRef = stepPx * 3.6f,
+        velocityPxPerSec = (mainSlot - trail1Slot) * stepPx * 5.0f,
+        maxVelocityRef = stepPx * 3.4f,
         horizontal = false,
         lowSpec = lowSpec,
     )
@@ -2050,52 +2088,82 @@ private fun LandscapeNavRail(
             .padding(vertical = 10.dp, horizontal = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val railW = with(density) { maxWidth.toPx().coerceAtLeast(1f) }
+            val cx = railW * 0.5f
+            val mainCy = mainSlot * stepPx + slotHeightPx * 0.5f
+            val drop1Cy = trail1Slot * stepPx + slotHeightPx * 0.5f
+            val drop2Cy = trail2Slot * stepPx + slotHeightPx * 0.5f
+            val radii = LiquidDropPhysics.computeMetaballRadii(
+                sep1Px = kotlin.math.abs(mainCy - drop1Cy),
+                sep2Px = kotlin.math.abs(mainCy - drop2Cy),
+                minHalfExtentPx = minOf(railW * 0.5f, slotHeightPx * 0.5f),
+                lowSpec = lowSpec,
+            )
             Box(
                 modifier = Modifier
-                    .offset { IntOffset(0, (mainSlot * stepPx).roundToInt()) }
                     .fillMaxWidth()
-                    .height(slotHeight)
-                    .graphicsLayer {
-                        scaleX = deform.scaleX
-                        scaleY = deform.scaleY
-                    }
-                    .liquidWaterDropPill(
-                        cornerRadius = 15.dp,
-                        sheenShift = deform.sheenShift,
-                        strongOptical = isLiquid26 || isGlass,
-                    ),
-            )
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(slotGap),
+                    .let { m ->
+                        if (lowSpec) m
+                        else m.liquidWaterMetaballField(
+                            mainCenterX = cx,
+                            mainCenterY = mainCy,
+                            mainHalfW = (railW * 0.5f) * deform.scaleX,
+                            mainHalfH = (slotHeightPx * 0.5f) * deform.scaleY,
+                            cornerRadiusDp = 15.dp,
+                            drop1X = cx,
+                            drop1Y = drop1Cy,
+                            drop1RadiusPx = radii.drop1RadiusPx,
+                            drop2X = cx,
+                            drop2Y = drop2Cy,
+                            drop2RadiusPx = radii.drop2RadiusPx,
+                            mergeKDp = 15.dp,
+                            solid = false,
+                            strength = if (isLiquid26) 1.0f else if (isGlass) 0.85f else 0.65f,
+                        )
+                    },
             ) {
-                tabs.forEach { tab ->
-                    val selected = tab == current
-                    val label = tabLabel(tab)
-                    val tint = if (selected) OledColors.TextPrimary else OledColors.TextSecondary
-                    Column(
+                if (lowSpec) {
+                    Box(
                         modifier = Modifier
+                            .offset { IntOffset(0, (mainSlot * stepPx).roundToInt()) }
                             .fillMaxWidth()
                             .height(slotHeight)
                             .clip(RoundedCornerShape(15.dp))
-                            .liquidPress(scaleDown = 0.93f) { onSelect(tab) }
-                            .padding(horizontal = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(tab.icon, contentDescription = label, tint = tint, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            text = label,
-                            color = tint,
-                            fontSize = 10.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                            .background(Color.White.copy(alpha = 0.10f)),
+                    )
+                }
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(slotGap),
+                ) {
+                    tabs.forEach { tab ->
+                        val selected = tab == current
+                        val label = tabLabel(tab)
+                        val tint = if (selected) OledColors.TextPrimary else OledColors.TextSecondary
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(slotHeight)
+                                .clip(RoundedCornerShape(15.dp))
+                                .liquidPress(scaleDown = 0.93f) { onSelect(tab) }
+                                .padding(horizontal = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(tab.icon, contentDescription = label, tint = tint, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                text = label,
+                                color = tint,
+                                fontSize = 10.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             }

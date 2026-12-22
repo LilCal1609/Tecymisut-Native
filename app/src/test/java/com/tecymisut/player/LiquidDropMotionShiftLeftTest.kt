@@ -84,9 +84,21 @@ class LiquidDropMotionShiftLeftTest {
         ).first { it.exists() }
         val src = motionFile.readText()
         assertFalse("Surface shader must not pass 0.0 to pow()", src.contains("clamp(1.0 - uv.y * 1.45, 0.0, 1.0)"))
-        assertFalse("Water drop shader must not pass negative base to pow()", src.contains("pow((uv.y -"))
+        assertFalse("Water field shader must not pass negative base to pow()", src.contains("pow((uv.y -"))
         assertTrue("Surface shader must be cached via remember", src.contains("remember { LiquidGlassShader.newSurfaceShader() }"))
-        assertTrue("Water drop shader must be cached via remember", src.contains("remember { LiquidGlassShader.newWaterDropShader() }"))
+        assertTrue("Water field shader must be cached via remember", src.contains("remember { LiquidGlassShader.newWaterFieldShader() }"))
+        assertTrue("Water field shader must use smooth-min metaball fusion", src.contains("float smin(float a, float b, float k)"))
+
+        // Verify pure sminCubic smooth blending and metaball radii scaling
+        val blended = LiquidDropPhysics.sminCubic(2f, 2f, 16f)
+        assertTrue("sminCubic must blend smoothly below min(a,b)", blended < 2f)
+        val idleR = LiquidDropPhysics.computeMetaballRadii(0f, 0f, 24f, lowSpec = false)
+        assertEquals(0f, idleR.drop1RadiusPx, 0.001f)
+        assertEquals(0f, idleR.drop2RadiusPx, 0.001f)
+        val activeR = LiquidDropPhysics.computeMetaballRadii(64f, 120f, 24f, lowSpec = false)
+        assertTrue("Active metaball separation spawns drop1 & drop2", activeR.drop1RadiusPx > 8f && activeR.drop2RadiusPx > 4f)
+        val lowR = LiquidDropPhysics.computeMetaballRadii(64f, 120f, 24f, lowSpec = true)
+        assertEquals(0f, lowR.drop1RadiusPx, 0.001f)
     }
 
     @Test

@@ -1697,7 +1697,7 @@ body.liquid26:not(.low-spec) .side-btn.active {
 }
 
 /* ============================================================================
-   REAL WATER-DROP LIQUID PILLS (BottomNav, Desktop Sidebar, Library Tabs, SegBar)
+   REAL SDF METABALL WATER-DROP CANVAS (BottomNav, Sidebar, Library Tabs, SegBar)
    ============================================================================ */
 .lg-has-drop > .nav-item,
 .lg-has-drop > .side-btn,
@@ -1714,104 +1714,43 @@ body.liquid26:not(.low-spec) .side-btn.active {
   border-color: transparent !important;
   box-shadow: none !important;
 }
-.lg-drop-main,
-.lg-drop-trail {
+.lg-water-canvas {
   position: absolute;
-  top: 0; left: 0;
+  top: 0;
+  left: 0;
   z-index: 0;
   pointer-events: none;
-  will-change: transform, opacity;
-  transform-origin: center center;
-}
-.lg-drop-main {
-  border-radius: 14px;
-  overflow: hidden;
-}
-.bottom-nav .lg-drop-main { border-radius: 22px; }
-.lib-tabs .lg-drop-main { border-radius: 999px; }
-.seg-bar .lg-drop-main { border-radius: 8px; }
-.sidebar .lg-drop-main { border-radius: 11px; }
-
-.lg-drop-main.lg-drop-crystal {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.075) 52%, rgba(255, 255, 255, 0.14) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.34);
-  backdrop-filter: blur(14px) contrast(1.08) brightness(1.08);
-  -webkit-backdrop-filter: blur(14px) contrast(1.08) brightness(1.08);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.64),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.22),
-    0 6px 18px rgba(0, 0, 0, 0.30);
-}
-.lg-drop-main.lg-drop-glass {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.06) 55%, rgba(255, 255, 255, 0.10) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.44),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.14),
-    0 4px 14px rgba(0, 0, 0, 0.24);
-}
-.lg-drop-main.lg-drop-mono {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.065) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26);
-}
-.lg-drop-main.lg-drop-seg-solid {
-  background: var(--text);
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
-}
-.lg-drop-main.lg-drop-seg-glass {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(236, 236, 240, 0.88));
-  box-shadow: inset 0 1px 0 #ffffff, 0 4px 14px rgba(0, 0, 0, 0.28);
-}
-body.classic .lg-drop-main.lg-drop-seg-solid,
-body.classic .lg-drop-main.lg-drop-seg-glass {
-  background: var(--accent);
-}
-.lg-drop-main::before {
-  content: '';
-  position: absolute;
-  inset: 0;
+  display: block;
   border-radius: inherit;
-  pointer-events: none;
-  background: radial-gradient(
-    80% 55% at var(--lg-sheen, 50%) 8%,
-    rgba(255, 255, 255, 0.34) 0%,
-    rgba(255, 255, 255, 0.06) 55%,
-    transparent 80%
-  );
-}
-.lg-drop-main.lg-drop-seg-solid::before,
-.lg-drop-main.lg-drop-seg-glass::before {
-  opacity: 0.22;
-}
-
-.lg-drop-trail {
-  border-radius: 999px;
-  opacity: 0;
-  background: radial-gradient(circle at 38% 28%, rgba(255, 255, 255, 0.52), rgba(255, 255, 255, 0.14) 55%, rgba(255, 255, 255, 0.04) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.34);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.58);
-}
-.lg-drop-trail.lg-drop-seg-solid,
-.lg-drop-trail.lg-drop-seg-glass {
-  background: rgba(255, 255, 255, 0.72);
-  border-color: transparent;
 }
 
 @keyframes lgIcoPop {
   0% { transform: scale(1) translateY(0); }
-  45% { transform: scale(1.16) translateY(-1.5px); }
+  42% { transform: scale(1.18) translateY(-2px); }
   100% { transform: scale(1) translateY(0); }
 }
-.lg-ico-pop {
-  animation: lgIcoPop 0.36s var(--lg-spring) both;
+@keyframes lgIcoScan {
+  0% { transform: scale(1) rotate(0deg); }
+  35% { transform: scale(1.15) rotate(-14deg); }
+  70% { transform: scale(1.06) rotate(6deg); }
+  100% { transform: scale(1) rotate(0deg); }
 }
+@keyframes lgIcoBounce {
+  0% { transform: scale(1, 1) translateY(0); }
+  35% { transform: scale(1.16, 0.88) translateY(1px); }
+  70% { transform: scale(0.95, 1.12) translateY(-2px); }
+  100% { transform: scale(1, 1) translateY(0); }
+}
+.lg-ico-pop { animation: lgIcoPop 0.40s var(--lg-spring) both; }
+.lg-ico-scan { animation: lgIcoScan 0.44s var(--lg-spring) both; }
+.lg-ico-bounce { animation: lgIcoBounce 0.42s var(--lg-spring) both; }
 
 /* Reduced motion accessibility guard */
 @media (prefers-reduced-motion: reduce) {
-  .lg-drop-main,
-  .lg-drop-trail { display: none !important; }
+  .lg-water-canvas { display: none !important; }
   .lg-ico-pop,
+  .lg-ico-scan,
+  .lg-ico-bounce,
   .view-inner,
   .modal-card,
   .sheet-enter { animation: none !important; }
@@ -1826,8 +1765,7 @@ body.low-spec *::after {
   -webkit-backdrop-filter: none !important;
   transition-duration: 0.12s !important;
 }
-body.low-spec .lg-drop-main,
-body.low-spec .lg-drop-trail,
+body.low-spec .lg-water-canvas,
 body.low-spec .card::before,
 body.low-spec .set-group::before,
 body.low-spec .modal-card::before,

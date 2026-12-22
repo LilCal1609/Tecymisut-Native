@@ -14,6 +14,8 @@ import {
   computeLiquidDropDeform,
   computeSpringStep,
   shouldEnableLiquidMotion,
+  sminCubic,
+  WATER_DROP_FRAG_SRC,
 } from '../web/liquid_motion.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -122,6 +124,9 @@ assert.ok(!cssSrc.includes('filter: url(#lg-water-drop-refract)'), 'Avoid SVG fi
 
 const lmSrc = fs.readFileSync(path.join(__dirname, '..', 'web', 'liquid_motion.js'), 'utf8');
 assert.ok(lmSrc.includes('activePointerId') && lmSrc.includes('setPointerCapture'), 'BottomNav scrub must gate by pointerId and capture pointer');
+assert.ok(WATER_DROP_FRAG_SRC.includes('float smin(') && !WATER_DROP_FRAG_SRC.includes('pow('), 'WebGL water-drop SDF shader must use smin metaballs without undefined pow()');
+assert.ok(sminCubic(2, 2, 16) < 2, 'sminCubic must smoothly bridge overlapping SDF shapes');
+assert.equal(sminCubic(2, 30, 16), 2, 'sminCubic must cleanly pinch off separated droplets');
 
 assert.ok(swSrc.includes('res.status === 200'), 'ServiceWorker must only cache HTTP 200 OK responses');
 
