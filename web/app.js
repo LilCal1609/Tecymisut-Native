@@ -744,7 +744,10 @@ function buildOwnShowcasePayload() {
     cur.totalSec += e.listenedSec || 0;
     artMap.set(a, cur);
   }
-  const topArtists = [...artMap.values()].sort((a, b) => b.playCount - a.playCount || b.totalSec - a.totalSec).slice(0, 3);
+  const topArtists = [...artMap.values()]
+    .filter((a) => a.playCount > 0)
+    .sort((a, b) => (b.totalSec || 0) - (a.totalSec || 0) || b.playCount - a.playCount)
+    .slice(0, 3);
   const nowPlaying = player.track ? {
     trackId: player.track.id,
     title: player.track.title,
@@ -2331,7 +2334,9 @@ function buildRecap(period) {
     cur.totalSec += e.listenedSec || 0;
     byTrack.set(e.trackId, cur);
   }
-  const top = [...byTrack.values()].filter((x) => x.playCount > 0).sort((a, b) => b.playCount - a.playCount || b.totalSec - a.totalSec);
+  const top = [...byTrack.values()]
+    .filter((x) => x.playCount > 0)
+    .sort((a, b) => (b.totalSec || 0) - (a.totalSec || 0) || b.playCount - a.playCount);
   return { totalSec: events.reduce((a, b) => a + (b.listenedSec || 0), 0), totalPlays: events.filter((e) => e.completed).length, top: top.slice(0, 10) };
 }
 

@@ -332,8 +332,8 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
           ${recap.top.length ? recap.top.map((s, i) => `
             <div class="row between" style="padding:6px 0;border-bottom:1px solid rgba(255,255,255,0.05)">
               <span class="trunc"><strong>#${i + 1}</strong> ${esc(s.title)} <span class="track-sub">— ${esc(s.artist)}</span></span>
-              <span class="badge">${s.playCount} ${t('lượt', 'plays')}</span>
-            </div>`).join('') : `<div class="track-sub">${t('Nghe trọn bài để hiện bảng xếp hạng cá nhân.', 'Complete songs to see your personal Recap.')}</div>`}
+              <span class="badge">${fmtTotalLang(s.totalSec || 0, lang)}${s.playCount > 0 ? ` · ${s.playCount} ${t('lượt', 'plays')}` : ''}</span>
+            </div>`).join('') : `<div class="track-sub">${t('Nghe nhạc để hiện bảng xếp hạng theo thời gian nghe.', 'Listen to songs to see your personal Recap by listening time.')}</div>`}
         </div>` : ''}
 
       <!-- 4. 2x2 Quick Hub Grid (Compact horizontal tiles matching Android) -->
@@ -1347,7 +1347,7 @@ export function renderPublicProfileModal({ ui, authState, lang = 'VI' }) {
                 <div class="track-art" style="width:38px;height:38px;flex:0 0 38px">${s.thumbUrl ? `<img src="${esc(s.thumbUrl)}" alt=""/>` : tecyIcon('music_note', 18)}</div>
                 <div class="grow" style="min-width:0">
                   <div class="trunc" style="font-weight:700;font-size:13px">${esc(s.title)}</div>
-                  <div class="track-sub trunc">${esc(s.artist)} · ${s.playCount} ${t('lượt', 'plays')}</div>
+                  <div class="track-sub trunc">${esc(s.artist)} · ${fmtTotalLang(s.totalSec || 0, lang)}${s.playCount > 0 ? ` · ${s.playCount} ${t('lượt', 'plays')}` : ''}</div>
                 </div>
                 <span style="color:var(--accent)">▶</span>
               </div>`).join('')}
@@ -1360,7 +1360,7 @@ export function renderPublicProfileModal({ ui, authState, lang = 'VI' }) {
               <div class="card" style="flex:1;padding:10px 6px;text-align:center;min-width:0">
                 <div style="font-size:11px;font-weight:900;color:${idx === 0 ? '#ffd54f' : idx === 1 ? '#d0d7e2' : '#e09f67'}">#${idx + 1}</div>
                 <div class="trunc" style="font-weight:700;font-size:12.5px;margin-top:2px">${esc(a.artist)}</div>
-                <div class="track-sub" style="font-size:10.5px">${a.playCount} ${t('lượt', 'plays')}</div>
+                <div class="track-sub" style="font-size:10.5px">${fmtTotalLang(a.totalSec || 0, lang)}</div>
               </div>`).join('')}
           </div>` : ''}
 

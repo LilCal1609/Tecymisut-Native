@@ -2673,7 +2673,7 @@ fun PublicProfileDialog(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(stat.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
-                                    "${stat.artist} · ${stat.playCount} ${tr("lượt", "plays")} · ${formatListenTotal(stat.totalSec, lang)}",
+                                    "${stat.artist} · ${formatListenTotal(stat.totalSec, lang)} · ${stat.playCount} ${tr("lượt", "plays")}",
                                     color = OledColors.TextSecondary,
                                     fontSize = 11.sp,
                                     maxLines = 1,
@@ -2725,7 +2725,7 @@ fun PublicProfileDialog(
                                 }
                             }
                             Text(a.artist, color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-                            Text("${a.playCount} ${tr("lượt", "plays")}", color = OledColors.TextSecondary, fontSize = 10.sp, maxLines = 1)
+                            Text(formatListenTotal(a.totalSec, lang), color = OledColors.TextSecondary, fontSize = 10.sp, maxLines = 1)
                         }
                     }
                 }
@@ -4165,9 +4165,9 @@ fun RecapScreen(
                             item(key = "top_tracks_h") {
                                 Text("Top bài hát · $subtitle", color = OledColors.TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
                             }
-                            val maxTrackPlays = data.topTracks.first().playCount.coerceAtLeast(1)
+                            val maxTrackSec = data.topTracks.first().totalSec.coerceAtLeast(1)
                             itemsIndexed(data.topTracks, key = { _, s -> "rt:${s.trackId}" }) { idx, stat ->
-                                val ratio = (stat.playCount.toFloat() / maxTrackPlays.toFloat()).coerceIn(0.12f, 1f)
+                                val ratio = (stat.totalSec.toFloat() / maxTrackSec.toFloat()).coerceIn(0.12f, 1f)
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -4193,8 +4193,8 @@ fun RecapScreen(
                                                 Text(stat.artist, color = OledColors.TextSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             }
                                             Column(horizontalAlignment = Alignment.End) {
-                                                Text("${stat.playCount} lượt", color = OledColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                                Text(formatListenTotal(stat.totalSec), color = OledColors.TextSecondary, fontSize = 11.sp)
+                                                Text(formatListenTotal(stat.totalSec), color = OledColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                                Text("${stat.playCount} lượt", color = OledColors.TextSecondary, fontSize = 11.sp)
                                             }
                                         }
                                         Spacer(Modifier.height(7.dp))
@@ -4245,7 +4245,7 @@ fun RecapScreen(
                                         Spacer(Modifier.width(10.dp))
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(art.artist, color = OledColors.TextPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            Text("${art.playCount} lượt · ${formatListenTotal(art.totalSec)}", color = OledColors.TextSecondary, fontSize = 11.5.sp)
+                                            Text("${formatListenTotal(art.totalSec)} · ${art.playCount} lượt", color = OledColors.TextSecondary, fontSize = 11.5.sp)
                                         }
                                         Text(
                                             text = "$sharePct%",
@@ -4581,7 +4581,7 @@ private fun RecapStoryDialog(
                                 if (topArt != null) {
                                     Spacer(Modifier.height(8.dp))
                                     Text(
-                                        text = "${topArt.playCount} lượt · ${formatListenTotal(topArt.totalSec)} · chiếm ${summary.topArtistSharePct}% tổng thời gian",
+                                        text = "${formatListenTotal(topArt.totalSec)} · ${topArt.playCount} lượt · chiếm ${summary.topArtistSharePct}% tổng thời gian",
                                         color = Color.White.copy(alpha = 0.82f),
                                         fontSize = 13.5.sp,
                                         textAlign = TextAlign.Center,
@@ -4633,7 +4633,7 @@ private fun RecapStoryDialog(
                                     Text(topSong.artist, color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                                     Spacer(Modifier.height(8.dp))
                                     Text(
-                                        text = "${topSong.playCount} lượt nghe trọn bài · ${formatListenTotal(topSong.totalSec)}",
+                                        text = "${formatListenTotal(topSong.totalSec)} · ${topSong.playCount} lượt trọn bài",
                                         color = OledColors.Accent,
                                         fontSize = 13.5.sp,
                                         fontWeight = FontWeight.Bold,

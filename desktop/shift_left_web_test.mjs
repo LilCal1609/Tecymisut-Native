@@ -137,6 +137,12 @@ assert.ok(dcSrc.includes('tecymisut-keep-awake'), 'SetThreadExecutionState must 
 const libRsSrc = fs.readFileSync(path.join(__dirname, 'src-tauri', 'src', 'lib.rs'), 'utf8');
 assert.ok(libRsSrc.includes('!path.starts_with("/auth-callback")'), 'OAuth listener must ignore preconnect and favicon requests');
 
+const webAppSrc = fs.readFileSync(path.join(__dirname, '..', 'web', 'app.js'), 'utf8');
+assert.ok(
+  webAppSrc.includes('.sort((a, b) => (b.totalSec || 0) - (a.totalSec || 0) || b.playCount - a.playCount)'),
+  'Web Recap & topArtists must rank by listening time (totalSec) first',
+);
+
 const tauriConf = JSON.parse(fs.readFileSync(path.join(__dirname, 'src-tauri', 'tauri.conf.json'), 'utf8'));
 const args = tauriConf.app.windows[0].additionalBrowserArgs || '';
 assert.ok(args.includes('--disable-background-timer-throttling'));

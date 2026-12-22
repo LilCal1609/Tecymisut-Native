@@ -1768,7 +1768,7 @@ class LibraryStore(private val context: Context) {
                 )
             }
                 .filter { it.playCount > 0 }
-                .sortedWith(compareByDescending<TrackStat> { it.playCount }.thenByDescending { it.totalSec })
+                .sortedWith(compareByDescending<TrackStat> { it.totalSec }.thenByDescending { it.playCount })
 
             val byArtist = filtered
                 .groupBy { it.artist.split(",").firstOrNull()?.trim().orEmpty().ifBlank { "Không rõ" } }

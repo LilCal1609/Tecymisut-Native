@@ -11,10 +11,12 @@ import com.tecymisut.player.data.OfflineDownloadManager
 import com.tecymisut.player.data.StreamRouteProbe
 import com.tecymisut.player.data.SupabaseSync
 import com.tecymisut.player.model.AvatarFrame
+import com.tecymisut.player.model.ListenEvent
 import com.tecymisut.player.model.LyricLine
 import com.tecymisut.player.model.LyricsData
 import com.tecymisut.player.model.LyricsStyle
 import com.tecymisut.player.model.ProfileEconomy
+import com.tecymisut.player.model.RecapPeriod
 import com.tecymisut.player.model.SearchScope
 import com.tecymisut.player.model.StreamSourceMode
 import com.tecymisut.player.model.Track
@@ -374,5 +376,24 @@ class AppCoreResilienceTest {
         val snap = LibrarySnapshot(playlists = listOf(UserPlaylist("pl1", "Night", listOf(t1, t2, t3))))
         val reordered = LibraryStore.moveTrackInPlaylistSnapshot(snap, "pl1", fromIndex = 2, toIndex = 0)
         assertEquals(listOf("p3", "p1", "p2"), reordered.playlists.first().tracks.map { it.id })
+    }
+
+    @Test
+    fun recapRanksTopTracksAndArtistsByListeningTimeFirst() {
+        val now = 1_750_000_000_000L
+        val events = listOf(
+            // Bài A: 1 lượt nghe dài 600s -> phải xếp #1 theo thời gian nghe
+            ListenEvent("tA", "Long Song", "Artist A", null, timestampMs = now, listenedSec = 600, completed = true),
+            // Bài B: 4 lượt ngắn (mỗi lượt 60s = 240s) -> nhiều lượt hơn nhưng ít thời gian hơn -> xếp #3
+            ListenEvent("tB", "Short Song", "Artist B", null, timestampMs = now, listenedSec = 60, completed = true),
+            ListenEvent("tB", "Short Song", "Artist B", null, timestampMs = now + 1, listenedSec = 60, completed = true),
+            ListenEvent("tB", "Short Song", "Artist B", null, timestampMs = now + 2, listenedSec = 60, completed = true),
+            ListenEvent("tB", "Short Song", "Artist B", null, timestampMs = now + 3, listenedSec = 60, completed = true),
+            // Bài C: 1 lượt 360s -> xếp #2 theo thời gian nghe
+            ListenEvent("tC", "Medium Long", "Artist C", null, timestampMs = now + 4, listenedSec = 360, completed = true),
+        )
+        val recap = LibraryStore.buildRecap(events, RecapPeriod.ALL, nowMs = now)
+        assertEquals(listOf("tA", "tC", "tB"), recap.topTracks.map { it.trackId })
+        assertEquals(listOf("Artist A", "Artist C", "Artist B"), recap.topArtists.map { it.artist })
     }
 }
