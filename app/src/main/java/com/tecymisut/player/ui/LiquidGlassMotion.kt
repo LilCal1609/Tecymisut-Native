@@ -151,11 +151,11 @@ object LiquidDropPhysics {
         lowSpec: Boolean = false,
     ): MetaballRadii {
         if (lowSpec || minHalfExtentPx <= 0f) return MetaballRadii(0f, 0f)
-        val base1 = min(minHalfExtentPx * 0.62f, 36f)
-        val base2 = min(minHalfExtentPx * 0.40f, 22f)
-        val fade1 = if (sep1Px > 8f) 1f else (sep1Px / 8f).coerceIn(0f, 1f)
-        val r1 = min(base1, sep1Px * 0.26f) * fade1
-        val r2 = if (sep2Px > 18f) min(base2, (sep2Px - 18f) * 0.17f) else 0f
+        val base1 = min(minHalfExtentPx * 0.74f, 44f)
+        val base2 = min(minHalfExtentPx * 0.50f, 28f)
+        val fade1 = if (sep1Px > 4f) 1f else (sep1Px / 4f).coerceIn(0f, 1f)
+        val r1 = min(base1, sep1Px * 0.34f) * fade1
+        val r2 = if (sep2Px > 10f) min(base2, (sep2Px - 10f) * 0.24f) else 0f
         return MetaballRadii(r1.coerceAtLeast(0f), r2.coerceAtLeast(0f))
     }
 

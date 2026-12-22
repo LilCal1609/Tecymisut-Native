@@ -1409,8 +1409,8 @@ private fun SettingsSegmentBar(
     val lowSpec = LocalLowSpecMode.current
     val isLiquid26 = LocalUiStyle.current.isLiquid26()
     val safeIdx = selectedIndex.coerceIn(0, (labels.size - 1).coerceAtLeast(0))
-    val barShape = RoundedCornerShape(if (isLiquid26) 14.dp else 10.dp)
-    val pillShape = RoundedCornerShape(if (isLiquid26) 11.dp else 8.dp)
+    val barShape = RoundedCornerShape(if (isLiquid26 || LocalUiStyle.current.isAnyGlass()) 999.dp else 12.dp)
+    val pillShape = RoundedCornerShape(if (isLiquid26 || LocalUiStyle.current.isAnyGlass()) 999.dp else 10.dp)
 
     BoxWithConstraints(
         modifier = Modifier
@@ -1454,7 +1454,7 @@ private fun SettingsSegmentBar(
             minHalfExtentPx = minOf(slotWPx * 0.5f, barHPx * 0.5f),
             lowSpec = lowSpec,
         )
-        val segRadius = if (isLiquid26) 11.dp else 8.dp
+        val segRadius = if (isLiquid26 || LocalUiStyle.current.isAnyGlass()) 999.dp else 10.dp
         Box(
             modifier = Modifier
                 .fillMaxWidth()

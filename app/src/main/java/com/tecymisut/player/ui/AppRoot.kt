@@ -1789,7 +1789,7 @@ private fun BottomNavBar(
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = if (isLiquid26) 14.dp else 12.dp, vertical = if (isLiquid26) 8.dp else 6.dp)
-            .glassSurface(cornerRadius = if (isLiquid26) 30.dp else 22.dp, elevated = true, tint = accentTint)
+            .glassSurface(cornerRadius = if (isLiquid26) 999.dp else 28.dp, elevated = true, tint = accentTint)
     } else {
         Modifier
             .fillMaxWidth()
@@ -1907,7 +1907,7 @@ private fun BottomNavBar(
                 lowSpec = lowSpec,
             )
 
-            val pillRadius = if (isLiquid26) 24.dp else if (isClassic) 18.dp else 15.dp
+            val pillRadius = if (isLiquid26 || isGlass) 999.dp else if (isClassic) 999.dp else 999.dp
             val pillShape = RoundedCornerShape(pillRadius)
             val wobblePx = if (lowSpec) 0f else wobbleAnim.value * with(density) { 2.8.dp.toPx() }
             val phaseRad = (1f - wobbleAnim.value) * 14f
@@ -1947,7 +1947,7 @@ private fun BottomNavBar(
                     drop2X = drop2Cx,
                     drop2Y = centerY,
                     drop2RadiusPx = radii.drop2RadiusPx,
-                    mergeKDp = 17.dp,
+                    mergeKDp = 20.dp,
                     wobblePx = wobblePx,
                     phaseRad = phaseRad,
                     solid = false,
@@ -2087,8 +2087,8 @@ private fun LandscapeNavRail(
             .padding(start = 10.dp, top = 10.dp, bottom = 10.dp, end = 4.dp)
             .width(74.dp)
             .let { m ->
-                if (isGlass) m.glassSurface(cornerRadius = 24.dp, elevated = true, tint = accentTint)
-                else m.clip(RoundedCornerShape(24.dp)).background(Color(0xF209090C)).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(24.dp))
+                if (isGlass) m.glassSurface(cornerRadius = 36.dp, elevated = true, tint = accentTint)
+                else m.clip(RoundedCornerShape(36.dp)).background(Color(0xF209090C)).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(36.dp))
             }
             .padding(vertical = 10.dp, horizontal = 6.dp),
         contentAlignment = Alignment.Center,
@@ -2115,14 +2115,14 @@ private fun LandscapeNavRail(
                             mainCenterY = mainCy,
                             mainHalfW = (railW * 0.5f) * deform.scaleX,
                             mainHalfH = (slotHeightPx * 0.5f) * deform.scaleY,
-                            cornerRadiusDp = 15.dp,
+                            cornerRadiusDp = 999.dp,
                             drop1X = cx,
                             drop1Y = drop1Cy,
                             drop1RadiusPx = radii.drop1RadiusPx,
                             drop2X = cx,
                             drop2Y = drop2Cy,
                             drop2RadiusPx = radii.drop2RadiusPx,
-                            mergeKDp = 15.dp,
+                            mergeKDp = 18.dp,
                             solid = false,
                             strength = if (isLiquid26) 1.0f else if (isGlass) 0.85f else 0.65f,
                         )

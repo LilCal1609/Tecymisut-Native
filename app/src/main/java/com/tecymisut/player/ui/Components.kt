@@ -517,7 +517,7 @@ fun MiniPlayerBar(
             }
             .liquidPress(scaleDown = 0.97f, onClick = onOpenFull)
             .glassSurface(
-                cornerRadius = if (isLiquid26) 24.dp else if (isClassic) 18.dp else 14.dp,
+                cornerRadius = if (isLiquid26) 999.dp else if (isGlass) 28.dp else if (isClassic) 18.dp else 14.dp,
                 elevated = true,
                 tint = if (isGlass) playback.accentTint else Color.Transparent,
                 showBorderInDefault = !isClassic,
@@ -557,7 +557,7 @@ fun MiniPlayerBar(
                 .padding(horizontal = 10.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CoverArt(url = track.highResThumb(160), size = 42.dp, cornerRadius = 8.dp)
+            CoverArt(url = track.highResThumb(160), size = 42.dp, cornerRadius = if (isLiquid26) 21.dp else 8.dp)
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(

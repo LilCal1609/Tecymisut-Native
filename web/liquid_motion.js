@@ -413,8 +413,8 @@ function mountWaterCanvas(key, container, activeSelector, axis, opts, animate = 
   let phase = 0;
   let lastT = performance.now();
 
-  const baseDrop1R = Math.min(13.5, Math.min(thw, thh) * 0.62);
-  const baseDrop2R = Math.min(8.5, Math.min(thw, thh) * 0.40);
+  const baseDrop1R = Math.min(16.5, Math.min(thw, thh) * 0.74);
+  const baseDrop2R = Math.min(11.0, Math.min(thw, thh) * 0.50);
 
   const step = (now) => {
     if (!canvas.isConnected) {
@@ -449,11 +449,11 @@ function mountWaterCanvas(key, container, activeSelector, axis, opts, animate = 
     const velAxis = axis === 'y' ? vy : vx;
     const deform = computeLiquidDropDeform(velAxis, axis, false);
 
-    // Droplet radii bloom based on separation distance from main body, then melt cleanly to 0 upon merge
+    // Droplet radii bloom even on 1-tab hops and pinch off cleanly into round droplets on longer jumps
     const sep1 = Math.hypot(cx - d1x, cy - d1y);
     const sep2 = Math.hypot(cx - d2x, cy - d2y);
-    const d1r = Math.min(baseDrop1R, sep1 * 0.24) * (sep1 > 5 ? 1 : sep1 / 5);
-    const d2r = dist > 90 ? Math.min(baseDrop2R, Math.max(0, sep2 - 12) * 0.16) : 0;
+    const d1r = Math.min(baseDrop1R, sep1 * 0.34) * (sep1 > 4 ? 1 : sep1 / 4);
+    const d2r = dist > 52 ? Math.min(baseDrop2R, Math.max(0, sep2 - 8) * 0.24) : 0;
 
     // Organic landing ripple oscillation
     phase += dt * 19.0;
@@ -567,8 +567,8 @@ function bindBottomNavScrub(nav, handle, onSelectTab) {
       cx, cy,
       hw: hw * deform.scaleX,
       hh: hh * deform.scaleY,
-      d1x: trailX, d1y: cy, d1r: Math.min(13, sep1 * 0.28),
-      d2x: trail2X, d2y: cy, d2r: Math.min(8, Math.max(0, sep2 - 14) * 0.16),
+      d1x: trailX, d1y: cy, d1r: Math.min(16, sep1 * 0.35),
+      d2x: trail2X, d2y: cy, d2r: Math.min(10.5, Math.max(0, sep2 - 10) * 0.24),
       wobble: Math.min(2.6, Math.abs(vel) * 0.0018),
       phase,
     }, opts);
@@ -618,7 +618,7 @@ export function syncLiquidNavDrops({ lowSpec = false, glass = false, liquid26 = 
   if (bottomNav) {
     const handle = mountWaterCanvas(
       'bottom-nav', bottomNav, '.nav-item.active', 'x',
-      { radius: 22, mergeK: 16, solid: false, strength },
+      { radius: 999, mergeK: 20, solid: false, strength },
       animate,
     );
     bindBottomNavScrub(bottomNav, handle, onSelectTab);
@@ -628,7 +628,7 @@ export function syncLiquidNavDrops({ lowSpec = false, glass = false, liquid26 = 
   if (sidebar) {
     mountWaterCanvas(
       'sidebar', sidebar, '.side-btn.active', 'y',
-      { radius: 12, mergeK: 14, solid: false, strength },
+      { radius: 999, mergeK: 17, solid: false, strength },
       animate,
     );
   }
@@ -637,7 +637,7 @@ export function syncLiquidNavDrops({ lowSpec = false, glass = false, liquid26 = 
   if (libTabs) {
     mountWaterCanvas(
       'lib-tabs', libTabs, '.lib-tab.active', 'x',
-      { radius: 16, mergeK: 13, solid: true, strength: 1.0 },
+      { radius: 999, mergeK: 16, solid: true, strength: 1.0 },
       animate,
     );
   }
@@ -646,7 +646,7 @@ export function syncLiquidNavDrops({ lowSpec = false, glass = false, liquid26 = 
     const sig = [...bar.querySelectorAll('.seg-btn')].map((b) => b.id || b.textContent?.trim() || '').join('|');
     mountWaterCanvas(
       `seg-bar:${sig || i}`, bar, '.seg-btn.active', 'x',
-      { radius: 8, mergeK: 12, solid: true, strength: 1.0 },
+      { radius: 999, mergeK: 15, solid: true, strength: 1.0 },
       animate,
     );
   });
