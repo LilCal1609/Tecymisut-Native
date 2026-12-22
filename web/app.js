@@ -33,6 +33,7 @@ import {
   shouldAutoResumeAfterBackgroundPause, bindMediaSessionHandlers,
   syncMediaSessionMetadata, syncMediaSessionPlaybackState, syncDesktopKeepAwake,
 } from './bg_playback.js';
+import { syncLiquidNavDrops, clearLiquidNavState } from './liquid_motion.js';
 
 const SUPABASE_URL = 'https://ykekybcmliysyvqfyytx.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_WsvPSq1B93IpX_wMdnXKyA_ZiQ2vkqT';
@@ -462,6 +463,7 @@ function syncBodyThemeClasses() {
   clearLgSheen();
   const style = library.profile?.uiStyle || 'DEFAULT';
   const lowSpec = Boolean(library.profile?.lowSpecMode);
+  if (lowSpec) clearLiquidNavState();
   document.body.classList.toggle('glass', style === 'LIQUID_GLASS' || style === 'LIQUID_GLASS_26');
   document.body.classList.toggle('liquid26', style === 'LIQUID_GLASS_26');
   document.body.classList.toggle('classic', style === 'CLASSIC');
@@ -3083,7 +3085,10 @@ function renderMiniAndControls() {
   const bigHtml = ico(player.playing ? 'pause' : 'play', 22);
   for (const [id, html] of [['mini-play', iconHtml], ['desk-play', iconHtml], ['full-play', bigHtml]]) {
     const btn = document.getElementById(id);
-    if (btn) btn.innerHTML = html;
+    if (btn) {
+      btn.innerHTML = html;
+      btn.classList.toggle('is-playing', Boolean(player.playing));
+    }
   }
   for (const id of ['desk-shuf', 'full-shuf']) {
     document.getElementById(id)?.classList.toggle('on', Boolean(player.shuffle));
@@ -3235,7 +3240,7 @@ function render() {
           </div>
           <div class="row">
             ${player.track ? `<button class="pill-btn sm" id="hero-split">${ico('disc', 14)}<span>Lyrics</span></button>` : ''}
-            <button class="play-circle" id="hero-play" aria-label="${player.track && player.playing ? 'Tạm dừng' : 'Phát ngay'}">${ico(player.track && player.playing ? 'pause' : 'play', 16)}</button>
+            <button class="play-circle ${player.track && player.playing ? 'is-playing' : ''}" id="hero-play" aria-label="${player.track && player.playing ? 'Tạm dừng' : 'Phát ngay'}">${ico(player.track && player.playing ? 'pause' : 'play', 16)}</button>
           </div>
         </div>` : ''}`;
     mainHtml = `
@@ -3671,6 +3676,12 @@ function render() {
   if (lyrEl && prevLyrScroll > 0) lyrEl.scrollTop = prevLyrScroll;
 
   bindEvents(disSet);
+  syncLiquidNavDrops({
+    lowSpec: Boolean(library.profile?.lowSpecMode),
+    glass: library.profile?.uiStyle === 'LIQUID_GLASS' || library.profile?.uiStyle === 'LIQUID_GLASS_26',
+    liquid26: library.profile?.uiStyle === 'LIQUID_GLASS_26',
+    onSelectTab: switchTab,
+  });
   mountAaaVfxCanvases();
   if (ui.playerOpen) resetZenTimer();
   if (ui.exportModalOpen && player.track) renderExportPreviewLoop();
@@ -3773,7 +3784,7 @@ function renderDesktopBar(likedSet) {
         <div class="row" style="gap:10px">
           <button class="icon-btn ${player.shuffle ? 'on' : ''}" id="desk-shuf" aria-label="Trộn bài" title="Trộn bài">${ico('shuffle', 16)}</button>
           <button class="icon-btn" id="desk-prev" aria-label="Bài trước" title="Bài trước">${ico('prev', 18)}</button>
-          <button class="play-circle" id="desk-play" aria-label="Phát hoặc tạm dừng">${ico(player.playing ? 'pause' : 'play', 18)}</button>
+          <button class="play-circle ${player.playing ? 'is-playing' : ''}" id="desk-play" aria-label="Phát hoặc tạm dừng">${ico(player.playing ? 'pause' : 'play', 18)}</button>
           <button class="icon-btn" id="desk-next" aria-label="Bài tiếp" title="Bài tiếp">${ico('next', 18)}</button>
           <button class="icon-btn ${player.repeat !== 'OFF' ? 'on' : ''}" id="desk-rep" aria-label="Lặp lại" title="Lặp: ${player.repeat}">${ico(player.repeat === 'ONE' ? 'repeat1' : 'repeat', 16)}</button>
         </div>
@@ -3966,7 +3977,7 @@ function renderPlayerSheet(isLiked) {
         <div class="row" style="justify-content:center;gap:20px;margin-top:12px">
           <button class="icon-btn ${player.shuffle ? 'on' : ''}" id="full-shuf" aria-label="Trộn bài" title="Trộn bài">${ico('shuffle', 18)}</button>
           <button class="icon-btn" id="full-prev" aria-label="Bài trước">${ico('prev', 22)}</button>
-          <button class="play-circle lg" id="full-play" aria-label="Phát hoặc tạm dừng">${ico(player.playing ? 'pause' : 'play', 22)}</button>
+          <button class="play-circle lg ${player.playing ? 'is-playing' : ''}" id="full-play" aria-label="Phát hoặc tạm dừng">${ico(player.playing ? 'pause' : 'play', 22)}</button>
           <button class="icon-btn" id="full-next" aria-label="Bài tiếp">${ico('next', 22)}</button>
           <button class="icon-btn ${player.repeat !== 'OFF' ? 'on' : ''}" id="full-rep" aria-label="Lặp lại" title="Lặp lại">${ico(player.repeat === 'ONE' ? 'repeat1' : 'repeat', 18)}</button>
         </div>

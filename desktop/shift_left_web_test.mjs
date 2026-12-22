@@ -10,6 +10,11 @@ import {
   syncDesktopKeepAwake,
   resetDesktopKeepAwakeCacheForTest,
 } from '../web/bg_playback.js';
+import {
+  computeLiquidDropDeform,
+  computeSpringStep,
+  shouldEnableLiquidMotion,
+} from '../web/liquid_motion.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -82,9 +87,36 @@ assert.deepEqual(calls, [
   ['set_playback_keep_awake', false],
 ]);
 
-// 4. ServiceWorker cache manifest phải bao gồm bg_playback.js & tauri.conf.json phải chống ngủ WebView2
+// 4. ServiceWorker cache manifest phải bao gồm bg_playback.js + liquid_motion.js & tauri.conf.json phải chống ngủ WebView2
 const swSrc = fs.readFileSync(path.join(__dirname, '..', 'web', 'sw.js'), 'utf8');
 assert.ok(swSrc.includes('./bg_playback.js'), 'web/sw.js phải cache ./bg_playback.js');
+assert.ok(swSrc.includes('./liquid_motion.js'), 'web/sw.js phải cache ./liquid_motion.js');
+
+// 5. Monochrome Liquid Water-Drop physics & accessibility invariants (Shift-Left)
+assert.deepEqual(computeLiquidDropDeform(0, 'x', false), { scaleX: 1, scaleY: 1, trailAlpha: 0, trailScale: 0, sheenShift: 0 });
+assert.deepEqual(computeLiquidDropDeform(1400, 'x', true), { scaleX: 1, scaleY: 1, trailAlpha: 0, trailScale: 0, sheenShift: 0 });
+const hDrop = computeLiquidDropDeform(1200, 'x', false);
+assert.ok(hDrop.scaleX > 1.15 && hDrop.scaleX <= 1.25, 'Horizontal drop must stretch X');
+assert.ok(hDrop.scaleY >= 0.84 && hDrop.scaleY < 0.96, 'Horizontal drop must squash Y');
+assert.ok(hDrop.trailAlpha > 0.3 && hDrop.trailScale > 0.5, 'Trailing droplet must appear on fast glide');
+assert.ok(hDrop.sheenShift > 0.5, 'Sheen shift must follow velocity sign');
+const vDrop = computeLiquidDropDeform(-1300, 'y', false);
+assert.ok(vDrop.scaleY > 1.15 && vDrop.scaleX < 0.96, 'Vertical drop must stretch Y and squash X');
+assert.ok(vDrop.sheenShift < -0.5, 'Negative velocity must shift sheen backward');
+
+let spPos = 0; let spVel = 0;
+for (let i = 0; i < 120; i++) {
+  const next = computeSpringStep(spPos, spVel, 240, 1 / 60, 380, 26);
+  spPos = next.pos; spVel = next.vel;
+}
+assert.ok(Math.abs(spPos - 240) < 0.5, `Spring must converge to target, got ${spPos}`);
+assert.equal(shouldEnableLiquidMotion({ lowSpec: false, reducedMotion: false }), true);
+assert.equal(shouldEnableLiquidMotion({ lowSpec: true, reducedMotion: false }), false);
+assert.equal(shouldEnableLiquidMotion({ lowSpec: false, reducedMotion: true }), false);
+
+const cssSrc = fs.readFileSync(path.join(__dirname, '..', 'web', 'styles.css'), 'utf8');
+assert.ok(!cssSrc.includes('168, 228, 255'), 'web/styles.css must stay strictly monochrome (no cyan liquid26 tint)');
+assert.ok(cssSrc.includes('prefers-reduced-motion: reduce'), 'web/styles.css must honor prefers-reduced-motion');
 
 const tauriConf = JSON.parse(fs.readFileSync(path.join(__dirname, 'src-tauri', 'tauri.conf.json'), 'utf8'));
 const args = tauriConf.app.windows[0].additionalBrowserArgs || '';
@@ -93,4 +125,4 @@ assert.ok(args.includes('--disable-backgrounding-occluded-windows'));
 assert.ok(args.includes('--disable-renderer-backgrounding'));
 assert.ok(args.includes('--autoplay-policy=no-user-gesture-required'));
 
-console.log('SHIFT_LEFT_WEB_AND_DESKTOP_PLAYBACK_TESTS_PASSED');
+console.log('SHIFT_LEFT_WEB_AND_DESKTOP_TESTS_PASSED');

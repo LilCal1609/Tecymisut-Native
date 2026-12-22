@@ -1,0 +1,78 @@
+package com.tecymisut.player
+
+import com.tecymisut.player.ui.LiquidDropPhysics
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+class LiquidDropMotionShiftLeftTest {
+
+    @Test
+    fun `zero or invalid velocity produces exact identity deform`() {
+        assertEquals(LiquidDropPhysics.IdentityDeform, LiquidDropPhysics.computeDeform(0f))
+        assertEquals(LiquidDropPhysics.IdentityDeform, LiquidDropPhysics.computeDeform(12f))
+        assertEquals(LiquidDropPhysics.IdentityDeform, LiquidDropPhysics.computeDeform(-15f))
+        assertEquals(LiquidDropPhysics.IdentityDeform, LiquidDropPhysics.computeDeform(Float.NaN))
+        assertEquals(LiquidDropPhysics.IdentityDeform, LiquidDropPhysics.computeDeform(Float.POSITIVE_INFINITY))
+    }
+
+    @Test
+    fun `horizontal velocity stretches X, squashes Y, and activates trailing water drop`() {
+        val right = LiquidDropPhysics.computeDeform(1200f, maxVelocityRef = 1500f, horizontal = true)
+        assertTrue("scaleX must stretch > 1", right.scaleX in 1.15f..1.25f)
+        assertTrue("scaleY must squash < 1", right.scaleY in 0.84f..0.96f)
+        assertTrue("trailing droplet must appear during glide", right.trailAlpha > 0.3f && right.trailScale > 0.5f)
+        assertTrue("sheen must shift forward with positive velocity", right.sheenShift > 0.5f)
+
+        val left = LiquidDropPhysics.computeDeform(-1200f, maxVelocityRef = 1500f, horizontal = true)
+        assertEquals(right.scaleX, left.scaleX, 0.0001f)
+        assertEquals(right.scaleY, left.scaleY, 0.0001f)
+        assertTrue("sheen must shift backward with negative velocity", left.sheenShift < -0.5f)
+    }
+
+    @Test
+    fun `vertical axis swaps stretch to Y and squash to X`() {
+        val vert = LiquidDropPhysics.computeDeform(1400f, maxVelocityRef = 1500f, horizontal = false)
+        assertTrue("vertical scaleY must stretch > 1", vert.scaleY > 1.18f)
+        assertTrue("vertical scaleX must squash < 1", vert.scaleX < 0.95f)
+    }
+
+    @Test
+    fun `lowSpecMode forces identity deformation and identity icon fx`() {
+        assertEquals(
+            LiquidDropPhysics.IdentityDeform,
+            LiquidDropPhysics.computeDeform(2500f, maxVelocityRef = 1500f, horizontal = true, lowSpec = true),
+        )
+        assertEquals(
+            LiquidDropPhysics.IdentityIcon,
+            LiquidDropPhysics.computeTabIconFx(tabOrdinal = 1, selected = true, impulse = 1f, lowSpec = true),
+        )
+    }
+
+    @Test
+    fun `tab icon micro-motion stays bounded and monochrome-clean`() {
+        for (ord in 0..3) {
+            val fx = LiquidDropPhysics.computeTabIconFx(tabOrdinal = ord, selected = true, impulse = 0.8f, lowSpec = false)
+            assertTrue("scale bounded", fx.scale in 1.0f..1.20f)
+            assertTrue("lift bounded", fx.translationY in -3f..0f)
+            assertTrue("tilt bounded", fx.rotationZ in -10f..10f)
+        }
+    }
+
+    @Test
+    fun `liquid glass shaders and theme remain strictly monochrome without cyan or purple tints`() {
+        val candidates = listOf(
+            File("src/main/java/com/tecymisut/player/ui/LiquidGlassMotion.kt"),
+            File("app/src/main/java/com/tecymisut/player/ui/LiquidGlassMotion.kt"),
+        )
+        val motionFile = candidates.firstOrNull { it.exists() }
+        assertTrue("LiquidGlassMotion.kt should exist", motionFile != null)
+        val src = motionFile!!.readText()
+        assertFalse("No cyan rim color", src.contains("0x52A8E4FF"))
+        assertFalse("No purple rim color", src.contains("0x4AD4B8FF"))
+        assertFalse("No cyan shader dispersion", src.contains("float3(0.76, 0.92, 1.0)"))
+        assertFalse("No purple shader dispersion", src.contains("float3(0.95, 0.82, 1.0)"))
+    }
+}

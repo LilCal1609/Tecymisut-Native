@@ -79,19 +79,19 @@ fun Modifier.glassSurface(
         return this.liquidGlass26Surface(cornerRadius = cornerRadius, elevated = elevated, tint = tint)
     }
     return if (uiStyle.isAnyGlass()) {
-        val frostedBase = if (elevated) Color(0xBF0E141D) else Color(0x9C101620)
+        val frostedBase = if (elevated) Color(0xBD0D0D10) else Color(0x9C101014)
         val glassSheen = Brush.linearGradient(
             colors = listOf(
-                Color.White.copy(alpha = if (elevated) 0.16f else 0.12f),
-                tint.copy(alpha = if (tint == Color.Transparent) 0.05f else 0.14f),
-                Color.White.copy(alpha = 0.02f),
+                Color.White.copy(alpha = if (elevated) 0.14f else 0.10f),
+                Color.White.copy(alpha = 0.04f),
+                Color.White.copy(alpha = 0.01f),
             )
         )
         val glassRim = Brush.verticalGradient(
             colors = listOf(
-                Color.White.copy(alpha = if (elevated) 0.42f else 0.30f),
-                Color.White.copy(alpha = 0.08f),
-                Color.White.copy(alpha = if (elevated) 0.22f else 0.14f),
+                Color.White.copy(alpha = if (elevated) 0.38f else 0.28f),
+                Color.White.copy(alpha = 0.07f),
+                Color.White.copy(alpha = if (elevated) 0.18f else 0.12f),
             )
         )
         this

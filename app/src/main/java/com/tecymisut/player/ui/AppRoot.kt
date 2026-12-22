@@ -23,11 +23,17 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.platform.LocalDensity
+import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -1358,8 +1364,8 @@ fun AppRoot(
             // Màn Cài đặt (Ngôn ngữ, Máy yếu, Đồng hồ, Thông báo & Dynamic Island, Liên kết nhạc thật, Sao lưu, PIN, Nhạc ẩn)
             AnimatedVisibility(
                 visible = settingsOpen,
-                enter = if (lowSpec) fadeIn(tween(110)) else slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { it / 2 } + fadeIn(tween(180)),
-                exit = if (lowSpec) fadeOut(tween(90)) else slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) { it / 2 } + fadeOut(tween(140)),
+                enter = if (lowSpec) fadeIn(tween(110)) else slideInHorizontally(spring(dampingRatio = 0.86f, stiffness = 420f)) { it / 3 } + fadeIn(tween(180)),
+                exit = if (lowSpec) fadeOut(tween(90)) else slideOutHorizontally(tween(190, easing = FastOutSlowInEasing)) { it / 3 } + fadeOut(tween(140)),
             ) {
                 SettingsScreen(
                     library = library,
@@ -1618,8 +1624,20 @@ fun AppRoot(
             // Màn hình Player toàn màn (đĩa nhạc xoay + công cụ gom 1 nút Liquid + lyrics canh giữa quét sáng ngang + chỉnh ms)
             AnimatedVisibility(
                 visible = playerExpanded && playback.currentTrack != null,
-                enter = if (lowSpec) fadeIn(tween(120)) else slideInVertically(tween(250, easing = FastOutSlowInEasing)) { it / 2 } + fadeIn(tween(190)),
-                exit = if (lowSpec) fadeOut(tween(100)) else slideOutVertically(tween(200, easing = FastOutSlowInEasing)) { it / 2 } + fadeOut(tween(150)),
+                enter = if (lowSpec) {
+                    fadeIn(tween(120))
+                } else {
+                    slideInVertically(spring(dampingRatio = 0.84f, stiffness = 360f)) { it / 3 } +
+                        scaleIn(spring(dampingRatio = 0.84f, stiffness = 360f), initialScale = 0.96f) +
+                        fadeIn(tween(180))
+                },
+                exit = if (lowSpec) {
+                    fadeOut(tween(100))
+                } else {
+                    slideOutVertically(tween(210, easing = FastOutSlowInEasing)) { it / 3 } +
+                        scaleOut(tween(180), targetScale = 0.97f) +
+                        fadeOut(tween(150))
+                },
             ) {
                 FullPlayerSheet(
                     playback = playback,
@@ -1738,7 +1756,8 @@ fun AppRoot(
 }
 
 /**
- * Thanh công cụ dưới cùng với chỉ báo trượt ngang mượt (spring slide) khi chuyển qua lại giữa các tab!
+ * Thanh công cụ dưới cùng với viên giọt nước quang học trượt đàn hồi (coupled-spring water drop):
+ * biến dạng bảo toàn thể tích theo vận tốc, có giọt nước nhỏ đuổi theo khi lướt nhanh, hỗ trợ vuốt ngang 1:1.
  */
 @Composable
 private fun BottomNavBar(
@@ -1773,18 +1792,20 @@ private fun BottomNavBar(
             .navigationBarsPadding()
     }
 
-    val lensStretch = remember { Animatable(1f) }
+    val iconImpulse = remember { Animatable(0f) }
     var prevTab by remember { mutableStateOf(current) }
-    LaunchedEffect(current, lowSpec, isLiquid26) {
-        if (prevTab != current && !lowSpec && isLiquid26) {
-            lensStretch.snapTo(1.15f)
-            lensStretch.animateTo(1f, animationSpec = LiquidMotionSpecs.navStretchSpring)
+    LaunchedEffect(current, lowSpec) {
+        if (prevTab != current && !lowSpec) {
+            iconImpulse.snapTo(1f)
+            iconImpulse.animateTo(0f, animationSpec = LiquidMotionSpecs.navStretchSpring)
         } else {
-            lensStretch.snapTo(1f)
+            iconImpulse.snapTo(0f)
         }
         prevTab = current
     }
 
+    // Kéo ngang 1:1 liên tục như giọt nước bám ngón tay trước khi nhả về tab đích
+    var dragSlot by remember { mutableStateOf<Float?>(null) }
     val currentOnSelect by androidx.compose.runtime.rememberUpdatedState(onSelect)
     val currentTabState by androidx.compose.runtime.rememberUpdatedState(current)
 
@@ -1801,13 +1822,25 @@ private fun BottomNavBar(
                     else m.pointerInput(tabs) {
                         var lastPicked = -1
                         detectHorizontalDragGestures(
-                            onDragStart = { lastPicked = currentTabState.ordinal },
-                            onDragEnd = { lastPicked = -1 },
-                            onDragCancel = { lastPicked = -1 },
+                            onDragStart = { offset ->
+                                lastPicked = currentTabState.ordinal
+                                val w = size.width.toFloat().coerceAtLeast(1f)
+                                dragSlot = ((offset.x / w) * tabs.size - 0.5f).coerceIn(0f, tabs.lastIndex.toFloat())
+                            },
+                            onDragEnd = {
+                                dragSlot = null
+                                lastPicked = -1
+                            },
+                            onDragCancel = {
+                                dragSlot = null
+                                lastPicked = -1
+                            },
                             onHorizontalDrag = { change, _ ->
                                 change.consume()
                                 val w = size.width.toFloat().coerceAtLeast(1f)
-                                val idx = ((change.position.x / w) * tabs.size).toInt().coerceIn(0, tabs.lastIndex)
+                                val continuous = ((change.position.x / w) * tabs.size - 0.5f).coerceIn(0f, tabs.lastIndex.toFloat())
+                                dragSlot = continuous
+                                val idx = continuous.roundToInt().coerceIn(0, tabs.lastIndex)
                                 if (idx != lastPicked) {
                                     lastPicked = idx
                                     currentOnSelect(tabs[idx])
@@ -1817,45 +1850,86 @@ private fun BottomNavBar(
                     }
                 },
         ) {
+            val density = LocalDensity.current
             val slotWidth = maxWidth / tabs.size
-            val indicatorOffset by animateDpAsState(
-                targetValue = slotWidth * current.ordinal,
-                animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecDpTween
-                else if (isLiquid26) LiquidMotionSpecs.navSlideSpring
-                else spring(dampingRatio = 0.82f, stiffness = 460f),
-                label = "navSlide",
+            val slotWidthPx = with(density) { slotWidth.toPx().coerceAtLeast(1f) }
+            val targetSlot = dragSlot ?: current.ordinal.toFloat()
+
+            // Lò xo chính kéo giọt nước + lò xo đuôi tạo vận tốc tương đối & giọt nước con bám sau
+            val mainSlot by animateFloatAsState(
+                targetValue = targetSlot,
+                animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecFastTween
+                else if (dragSlot != null) spring(dampingRatio = 0.85f, stiffness = 900f)
+                else LiquidMotionSpecs.waterDropSpring,
+                label = "navDropMain",
             )
-            val pillShape = RoundedCornerShape(if (isLiquid26) 24.dp else if (isClassic) 18.dp else 14.dp)
+            val trailSlot by animateFloatAsState(
+                targetValue = targetSlot,
+                animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecFastTween else LiquidMotionSpecs.waterDropTrailSpring,
+                label = "navDropTrail",
+            )
+            val velocityProxy = (mainSlot - trailSlot) * slotWidthPx * 4.8f
+            val deform = LiquidDropPhysics.computeDeform(
+                velocityPxPerSec = velocityProxy,
+                maxVelocityRef = slotWidthPx * 3.6f,
+                horizontal = true,
+                lowSpec = lowSpec,
+            )
+
+            val pillRadius = if (isLiquid26) 24.dp else if (isClassic) 18.dp else 15.dp
+            val pillShape = RoundedCornerShape(pillRadius)
+
+            // Giọt nước con tách nhẹ phía sau khi trượt nhanh rồi hòa nhập trở lại vào viên chính
+            if (!lowSpec && deform.trailAlpha > 0.02f) {
+                val trailDiameter = 22.dp
+                val trailOffsetX = (trailSlot * slotWidthPx + (slotWidthPx - with(density) { trailDiameter.toPx() }) * 0.5f).roundToInt()
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .offset { IntOffset(trailOffsetX, 0) }
+                        .size(trailDiameter)
+                        .graphicsLayer {
+                            alpha = deform.trailAlpha * if (isGlass) 0.92f else 0.55f
+                            scaleX = deform.trailScale * 1.18f
+                            scaleY = deform.trailScale * 0.86f
+                        }
+                        .liquidWaterDropPill(
+                            cornerRadius = 11.dp,
+                            sheenShift = deform.sheenShift,
+                            strongOptical = isGlass,
+                        ),
+                )
+            }
+
+            // Viên giọt nước chính (đơn sắc quang học, không màu mè)
             Box(
                 modifier = Modifier
-                    .offset(x = indicatorOffset)
+                    .offset { IntOffset((mainSlot * slotWidthPx).roundToInt(), 0) }
                     .width(slotWidth)
                     .height(48.dp)
                     .padding(horizontal = 5.dp)
                     .graphicsLayer {
-                        scaleX = lensStretch.value
-                        scaleY = if (lensStretch.value > 1f) 1f - (lensStretch.value - 1f) * 0.35f else 1f
+                        scaleX = deform.scaleX
+                        scaleY = deform.scaleY
                     }
-                    .clip(pillShape)
-                    .background(
-                        when {
-                            isLiquid26 -> Color.White.copy(alpha = 0.19f)
-                            isClassic -> OledColors.Accent.copy(alpha = 0.16f)
-                            isGlass -> Color.White.copy(alpha = 0.14f)
-                            else -> Color.White.copy(alpha = 0.08f)
-                        }
-                    )
                     .let { m ->
                         when {
-                            isLiquid26 -> m.border(
-                                1.dp,
-                                Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.52f), Color.White.copy(alpha = 0.10f))),
-                                pillShape,
+                            isLiquid26 || isGlass -> m.liquidWaterDropPill(
+                                cornerRadius = pillRadius,
+                                sheenShift = deform.sheenShift,
+                                strongOptical = isLiquid26,
                             )
-                            isClassic -> m.border(0.8.dp, OledColors.Accent.copy(alpha = 0.35f), pillShape)
-                            else -> m
+                            isClassic -> m
+                                .clip(pillShape)
+                                .background(OledColors.Accent.copy(alpha = 0.16f))
+                                .border(0.8.dp, OledColors.Accent.copy(alpha = 0.35f), pillShape)
+                            else -> m.liquidWaterDropPill(
+                                cornerRadius = pillRadius,
+                                sheenShift = deform.sheenShift,
+                                strongOptical = false,
+                            )
                         }
-                    }
+                    },
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1869,8 +1943,14 @@ private fun BottomNavBar(
                         selected -> OledColors.TextPrimary
                         else -> OledColors.TextSecondary
                     }
+                    val fx = LiquidDropPhysics.computeTabIconFx(
+                        tabOrdinal = tab.ordinal,
+                        selected = selected,
+                        impulse = if (selected) iconImpulse.value else 0f,
+                        lowSpec = lowSpec,
+                    )
                     val iconScale by animateFloatAsState(
-                        targetValue = if (!lowSpec && selected) 1.10f else 1f,
+                        targetValue = fx.scale,
                         animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecFastTween else LiquidMotionSpecs.pressSpring,
                         label = "navIconPop",
                     )
@@ -1889,7 +1969,12 @@ private fun BottomNavBar(
                             tint = tint,
                             modifier = Modifier
                                 .size(21.dp)
-                                .graphicsLayer { scaleX = iconScale; scaleY = iconScale },
+                                .graphicsLayer {
+                                    scaleX = iconScale
+                                    scaleY = iconScale
+                                    translationY = fx.translationY
+                                    rotationZ = fx.rotationZ
+                                },
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
@@ -1909,8 +1994,7 @@ private fun BottomNavBar(
 }
 
 /**
- * Thanh điều hướng dọc gọn gàng bên trái khi xoay ngang màn hình,
- * nhường toàn bộ chiều cao cho nội dung Trang chủ / Thư viện / Tìm kiếm / Hồ sơ.
+ * Thanh điều hướng dọc gọn gàng bên trái khi xoay ngang màn hình với viên giọt nước trượt dọc mượt.
  */
 @Composable
 private fun LandscapeNavRail(
@@ -1918,7 +2002,10 @@ private fun LandscapeNavRail(
     accentTint: Color,
     onSelect: (NavTab) -> Unit,
 ) {
-    val isGlass = LocalUiStyle.current.isAnyGlass()
+    val uiStyle = LocalUiStyle.current
+    val isGlass = uiStyle.isAnyGlass()
+    val isLiquid26 = uiStyle.isLiquid26()
+    val lowSpec = LocalLowSpecMode.current
     val str = LocalStrings.current
     val tabs = NavTab.entries
     fun tabLabel(tab: NavTab): String = when (tab) {
@@ -1927,8 +2014,28 @@ private fun LandscapeNavRail(
         NavTab.LIBRARY -> str.tabLibrary
         NavTab.PROFILE -> str.tabProfile
     }
+    val density = LocalDensity.current
+    val slotHeight = 56.dp
+    val slotGap = 8.dp
+    val stepPx = with(density) { (slotHeight + slotGap).toPx().coerceAtLeast(1f) }
+    val mainSlot by animateFloatAsState(
+        targetValue = current.ordinal.toFloat(),
+        animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecFastTween else LiquidMotionSpecs.waterDropSpring,
+        label = "railDropMain",
+    )
+    val trailSlot by animateFloatAsState(
+        targetValue = current.ordinal.toFloat(),
+        animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecFastTween else LiquidMotionSpecs.waterDropTrailSpring,
+        label = "railDropTrail",
+    )
+    val deform = LiquidDropPhysics.computeDeform(
+        velocityPxPerSec = (mainSlot - trailSlot) * stepPx * 4.8f,
+        maxVelocityRef = stepPx * 3.6f,
+        horizontal = false,
+        lowSpec = lowSpec,
+    )
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxHeight()
             .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Start))
@@ -1941,37 +2048,56 @@ private fun LandscapeNavRail(
                 else m.clip(RoundedCornerShape(24.dp)).background(Color(0xF209090C)).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(24.dp))
             }
             .padding(vertical = 10.dp, horizontal = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+        contentAlignment = Alignment.Center,
     ) {
-        tabs.forEach { tab ->
-            val selected = tab == current
-            val label = tabLabel(tab)
-            val tint = if (selected) OledColors.TextPrimary else OledColors.TextSecondary
-            Column(
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Box(
                 modifier = Modifier
+                    .offset { IntOffset(0, (mainSlot * stepPx).roundToInt()) }
                     .fillMaxWidth()
-                    .liquidPress(scaleDown = 0.93f) { onSelect(tab) }
-                    .clip(RoundedCornerShape(14.dp))
-                    .let { m ->
-                        if (selected) m.background(Color.White.copy(alpha = if (isGlass) 0.14f else 0.09f))
-                        else m
+                    .height(slotHeight)
+                    .graphicsLayer {
+                        scaleX = deform.scaleX
+                        scaleY = deform.scaleY
                     }
-                    .padding(vertical = 10.dp, horizontal = 4.dp),
+                    .liquidWaterDropPill(
+                        cornerRadius = 15.dp,
+                        sheenShift = deform.sheenShift,
+                        strongOptical = isLiquid26 || isGlass,
+                    ),
+            )
+            Column(
+                modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
+                verticalArrangement = Arrangement.spacedBy(slotGap),
             ) {
-                Icon(tab.icon, contentDescription = label, tint = tint, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    text = label,
-                    color = tint,
-                    fontSize = 10.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                tabs.forEach { tab ->
+                    val selected = tab == current
+                    val label = tabLabel(tab)
+                    val tint = if (selected) OledColors.TextPrimary else OledColors.TextSecondary
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(slotHeight)
+                            .clip(RoundedCornerShape(15.dp))
+                            .liquidPress(scaleDown = 0.93f) { onSelect(tab) }
+                            .padding(horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(tab.icon, contentDescription = label, tint = tint, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = label,
+                            color = tint,
+                            fontSize = 10.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
         }
     }

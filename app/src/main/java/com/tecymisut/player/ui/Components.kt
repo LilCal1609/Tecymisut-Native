@@ -1720,14 +1720,14 @@ fun FullPlayerSheet(
                             Box(
                                 modifier = Modifier
                                     .size(40.dp)
+                                    .liquidPress(scaleDown = 0.90f, onClick = toggleLandscape)
                                     .clip(CircleShape)
-                                    .background(Color(0xA6121A26))
+                                    .background(Color(0xA6121216))
                                     .border(
                                         1.dp,
-                                        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.40f), Color.White.copy(alpha = 0.10f))),
+                                        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.36f), Color.White.copy(alpha = 0.09f))),
                                         CircleShape,
-                                    )
-                                    .clickable(onClick = toggleLandscape),
+                                    ),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
@@ -1740,14 +1740,14 @@ fun FullPlayerSheet(
                             Box(
                                 modifier = Modifier
                                     .size(40.dp)
+                                    .liquidPress(scaleDown = 0.90f) { toolsOpen = !toolsOpen }
                                     .clip(CircleShape)
-                                    .background(Color(0xA6121A26))
+                                    .background(Color(0xA6121216))
                                     .border(
                                         1.dp,
-                                        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.44f), Color.White.copy(alpha = 0.12f))),
+                                        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.40f), Color.White.copy(alpha = 0.11f))),
                                         CircleShape,
-                                    )
-                                    .clickable { toolsOpen = !toolsOpen },
+                                    ),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
@@ -2165,23 +2165,39 @@ fun FullPlayerSheet(
                         ) {
                             Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = OledColors.TextPrimary, modifier = Modifier.size(36.dp))
                         }
+                        val playCorner by animateDpAsState(
+                            targetValue = if (!lowSpec && playback.isPlaying) 21.dp else 32.dp,
+                            animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecDpTween else LiquidMotionSpecs.playMorphSpring,
+                            label = "playSquircleMorph",
+                        )
+                        val playShape = RoundedCornerShape(playCorner)
                         Box(
                             modifier = Modifier
                                 .size(64.dp)
                                 .liquidPress(scaleDown = 0.90f, onClick = onTogglePlay)
-                                .clip(CircleShape)
-                                .background(if (isGlass) Color.White.copy(alpha = 0.92f) else OledColors.TextPrimary),
+                                .clip(playShape)
+                                .background(if (isGlass) Color.White.copy(alpha = 0.94f) else OledColors.TextPrimary),
                             contentAlignment = Alignment.Center,
                         ) {
                             if (playback.isBuffering) {
                                 CircularProgressIndicator(color = Color.Black, strokeWidth = 2.8.dp, modifier = Modifier.size(26.dp))
                             } else {
-                                Icon(
-                                    imageVector = if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                    contentDescription = "Play/Pause",
-                                    tint = Color.Black,
-                                    modifier = Modifier.size(35.dp),
-                                )
+                                AnimatedContent(
+                                    targetState = playback.isPlaying,
+                                    transitionSpec = {
+                                        if (lowSpec) fadeIn(tween(80)) togetherWith fadeOut(tween(60))
+                                        else (scaleIn(LiquidMotionSpecs.pressSpring, initialScale = 0.72f) + fadeIn(tween(120))) togetherWith
+                                            (fadeOut(tween(90)))
+                                    },
+                                    label = "playIconMorph",
+                                ) { playing ->
+                                    Icon(
+                                        imageVector = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                        contentDescription = "Play/Pause",
+                                        tint = Color.Black,
+                                        modifier = Modifier.size(35.dp),
+                                    )
+                                }
                             }
                         }
                         Box(
@@ -2229,15 +2245,15 @@ fun FullPlayerSheet(
                 modifier = Modifier
                     .width(214.dp)
                     .clip(RoundedCornerShape(22.dp))
-                    .background(Color(0xCC0D131C))
+                    .background(Color(0xCC0D0D10))
                     .background(
                         Brush.linearGradient(
-                            listOf(Color.White.copy(alpha = 0.18f), tint.copy(alpha = 0.14f), Color.White.copy(alpha = 0.03f))
+                            listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.04f), Color.White.copy(alpha = 0.01f))
                         )
                     )
                     .border(
                         1.dp,
-                        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.48f), Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.22f))),
+                        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0.09f), Color.White.copy(alpha = 0.20f))),
                         RoundedCornerShape(22.dp),
                     )
                     .padding(vertical = 8.dp, horizontal = 8.dp),

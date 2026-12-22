@@ -112,6 +112,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
@@ -1420,16 +1421,31 @@ private fun SettingsSegmentBar(
     ) {
         val count = labels.size.coerceAtLeast(1)
         val slotW = maxWidth / count
-        val slideOffset by animateDpAsState(
-            targetValue = slotW * safeIdx,
-            animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecDpTween else LiquidMotionSpecs.navSlideSpring,
-            label = "segSlide",
+        val mainSlot by androidx.compose.animation.core.animateFloatAsState(
+            targetValue = safeIdx.toFloat(),
+            animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecFastTween else LiquidMotionSpecs.waterDropSpring,
+            label = "segDropMain",
+        )
+        val trailSlot by androidx.compose.animation.core.animateFloatAsState(
+            targetValue = safeIdx.toFloat(),
+            animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecFastTween else LiquidMotionSpecs.waterDropTrailSpring,
+            label = "segDropTrail",
+        )
+        val deform = LiquidDropPhysics.computeDeform(
+            velocityPxPerSec = (mainSlot - trailSlot) * 900f,
+            maxVelocityRef = 1400f,
+            horizontal = true,
+            lowSpec = lowSpec,
         )
         Box(
             modifier = Modifier
-                .offset(x = slideOffset)
+                .offset(x = slotW * mainSlot)
                 .width(slotW)
                 .height(34.dp)
+                .graphicsLayer {
+                    scaleX = deform.scaleX
+                    scaleY = deform.scaleY
+                }
                 .clip(pillShape)
                 .background(activeColor),
         )
