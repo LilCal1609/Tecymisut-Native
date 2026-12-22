@@ -1255,21 +1255,27 @@ fun FullPlayerSheet(
             .background(bgBrush)
             .pointerInput(mode) {
                 if (mode != PlayerMode.COVER) return@pointerInput
-                detectVerticalDragGestures(
-                    onDragStart = { isDragging = true },
-                    onDragEnd = {
-                        isDragging = false
-                        if (rawDragY > 170f) onDismiss()
-                        rawDragY = 0f
-                    },
-                    onDragCancel = {
-                        isDragging = false
-                        rawDragY = 0f
-                    },
-                    onVerticalDrag = { _, dragAmount ->
-                        rawDragY = (rawDragY + dragAmount).coerceAtLeast(0f)
-                    },
-                )
+                val dismissThresholdPx = 72.dp.toPx()
+                try {
+                    detectVerticalDragGestures(
+                        onDragStart = { isDragging = true },
+                        onDragEnd = {
+                            isDragging = false
+                            if (rawDragY > dismissThresholdPx) onDismiss()
+                            rawDragY = 0f
+                        },
+                        onDragCancel = {
+                            isDragging = false
+                            rawDragY = 0f
+                        },
+                        onVerticalDrag = { _, dragAmount ->
+                            rawDragY = (rawDragY + dragAmount).coerceAtLeast(0f)
+                        },
+                    )
+                } finally {
+                    isDragging = false
+                    rawDragY = 0f
+                }
             }
             .then(
                 if (isLandscape) Modifier

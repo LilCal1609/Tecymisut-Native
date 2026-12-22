@@ -75,4 +75,42 @@ class LiquidDropMotionShiftLeftTest {
         assertFalse("No cyan shader dispersion", src.contains("float3(0.76, 0.92, 1.0)"))
         assertFalse("No purple shader dispersion", src.contains("float3(0.95, 0.82, 1.0)"))
     }
+
+    @Test
+    fun `AGSL shaders avoid undefined pow on zero or negative bases and cache RuntimeShader via remember`() {
+        val motionFile = listOf(
+            File("src/main/java/com/tecymisut/player/ui/LiquidGlassMotion.kt"),
+            File("app/src/main/java/com/tecymisut/player/ui/LiquidGlassMotion.kt"),
+        ).first { it.exists() }
+        val src = motionFile.readText()
+        assertFalse("Surface shader must not pass 0.0 to pow()", src.contains("clamp(1.0 - uv.y * 1.45, 0.0, 1.0)"))
+        assertFalse("Water drop shader must not pass negative base to pow()", src.contains("pow((uv.y -"))
+        assertTrue("Surface shader must be cached via remember", src.contains("remember { LiquidGlassShader.newSurfaceShader() }"))
+        assertTrue("Water drop shader must be cached via remember", src.contains("remember { LiquidGlassShader.newWaterDropShader() }"))
+    }
+
+    @Test
+    fun `singleflight stream resolver and crossfade pause cancellation guards stay intact`() {
+        val rootPrefix = if (File("src/main/java").exists()) "src/main/java" else "app/src/main/java"
+        val innerTube = File("$rootPrefix/com/tecymisut/player/data/InnerTubeClient.kt").readText()
+        assertTrue(
+            "InnerTubeClient singleflight must resolve on independent SupervisorJob scope so prefetch cancel never poisons active playback",
+            innerTube.contains("streamResolveScope.launch"),
+        )
+        val service = File("$rootPrefix/com/tecymisut/player/player/PlaybackService.kt").readText()
+        assertTrue(
+            "PlaybackService must cancel crossfade when pausing mid-transition",
+            service.contains("override fun pause()") && service.contains("cancelCrossfadeInternal(keepActiveVolume = false)"),
+        )
+        val libraryStore = File("$rootPrefix/com/tecymisut/player/data/LibraryStore.kt").readText()
+        assertTrue(
+            "LibraryStore must serialize disk writes and capture target file per commit",
+            libraryStore.contains("limitedParallelism(1)") && libraryStore.contains("saveToDisk(withJoin, targetFile)"),
+        )
+        val offlineMgr = File("$rootPrefix/com/tecymisut/player/data/OfflineDownloadManager.kt").readText()
+        assertTrue(
+            "OfflineDownloadManager must guard index mutations with indexLock",
+            offlineMgr.contains("synchronized(indexLock)"),
+        )
+    }
 }

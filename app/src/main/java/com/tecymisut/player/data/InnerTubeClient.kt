@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.ConnectionPool
@@ -1089,6 +1090,10 @@ object InnerTubeClient {
         sorted
     }
 
+    private val streamResolveScope = kotlinx.coroutines.CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() + Dispatchers.IO,
+    )
+
     suspend fun resolveStream(videoId: String, forceExtractor: Boolean = false): ResolvedStream {
         val now = System.currentTimeMillis()
         if (!forceExtractor) {
@@ -1097,7 +1102,7 @@ object InnerTubeClient {
             }
         }
 
-        // Gộp các yêu cầu trùng lặp (vd prefetch đang tải bài kế thì người dùng bấm Next đúng bài đó → chờ chung 1 kết quả, không tải 2 lần!)
+        // Gộp các yêu cầu trùng lặp trên scope độc lập để việc huỷ prefetch/crossfade KHÔNG bao giờ làm lỗi người chờ đang phát!
         val flightKey = if (forceExtractor) "$videoId#np" else videoId
         val newDeferred = CompletableDeferred<ResolvedStream>()
         val existing = inFlightResolves.putIfAbsent(flightKey, newDeferred)
@@ -1105,17 +1110,18 @@ object InnerTubeClient {
             return existing.await()
         }
 
-        return try {
-            val resolved = withContext(Dispatchers.IO) { resolveStreamUncached(videoId, forceExtractor) }
-            putStreamCache(videoId, resolved)
-            newDeferred.complete(resolved)
-            resolved
-        } catch (t: Throwable) {
-            newDeferred.completeExceptionally(t)
-            throw t
-        } finally {
-            inFlightResolves.remove(flightKey, newDeferred)
+        streamResolveScope.launch {
+            try {
+                val resolved = resolveStreamUncached(videoId, forceExtractor)
+                putStreamCache(videoId, resolved)
+                newDeferred.complete(resolved)
+            } catch (t: Throwable) {
+                newDeferred.completeExceptionally(t)
+            } finally {
+                inFlightResolves.remove(flightKey, newDeferred)
+            }
         }
+        return newDeferred.await()
     }
 
     private fun resolveStreamUncached(videoId: String, forceExtractor: Boolean = false): ResolvedStream {

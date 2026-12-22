@@ -133,22 +133,42 @@ pub fn spawn_global_media_hotkeys<R: Runtime>(_app: AppHandle<R>) {}
 
 /// Giữ tiến trình âm thanh Windows không bị Modern Standby đóng băng khi tắt màn hình / khóa máy (Win+L),
 /// nhưng KHÔNG đặt ES_DISPLAY_REQUIRED để màn hình vẫn tự tắt tiết kiệm điện bình thường.
+/// Mọi lệnh SetThreadExecutionState chạy trên DUY NHẤT 1 luồng chuyên biệt để không bao giờ rò rỉ cờ ES_SYSTEM_REQUIRED sang luồng Tokio khác.
 #[cfg(windows)]
 pub fn set_playback_awake(is_playing: bool) {
+    use std::sync::{mpsc, OnceLock};
+
     #[link(name = "kernel32")]
     extern "system" {
         fn SetThreadExecutionState(es_flags: u32) -> u32;
     }
     const ES_CONTINUOUS: u32 = 0x8000_0000;
     const ES_SYSTEM_REQUIRED: u32 = 0x0000_0001;
-    let flags = if is_playing {
-        ES_CONTINUOUS | ES_SYSTEM_REQUIRED
-    } else {
-        ES_CONTINUOUS
-    };
-    unsafe {
-        let _ = SetThreadExecutionState(flags);
-    }
+
+    static AWAKE_TX: OnceLock<mpsc::Sender<bool>> = OnceLock::new();
+    let tx = AWAKE_TX.get_or_init(|| {
+        let (sender, receiver) = mpsc::channel::<bool>();
+        let _ = std::thread::Builder::new()
+            .name("tecymisut-keep-awake".to_string())
+            .spawn(move || {
+                while let Ok(playing) = receiver.recv() {
+                    let flags = if playing {
+                        ES_CONTINUOUS | ES_SYSTEM_REQUIRED
+                    } else {
+                        ES_CONTINUOUS
+                    };
+                    unsafe {
+                        let _ = SetThreadExecutionState(flags);
+                    }
+                }
+                // Dọn sạch cờ giữ thức khi kênh đóng
+                unsafe {
+                    let _ = SetThreadExecutionState(ES_CONTINUOUS);
+                }
+            });
+        sender
+    });
+    let _ = tx.send(is_playing);
 }
 
 #[cfg(not(windows))]

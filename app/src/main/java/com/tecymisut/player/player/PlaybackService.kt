@@ -459,14 +459,20 @@ class PlaybackService : MediaSessionService() {
                     if (playWhenReady) {
                         requestAudioFocusIfNeeded()
                         syncSessionLocks(true)
-                    } else if (
-                        !NotificationActionBridge.isSessionActive &&
-                        !NotificationActionBridge.isTransitioningTrack &&
-                        !NotificationActionBridge.isTransientFocusLoss &&
-                        !resumeOnFocusGain &&
-                        !crossfadeActive
-                    ) {
-                        syncSessionLocks(false)
+                    } else {
+                        // Tạm dừng giữa lúc đang crossfade (hoặc rút tai nghe ACTION_AUDIO_BECOMING_NOISY) -> tắt ngay deck cũ
+                        if (crossfadeActive) {
+                            cancelCrossfadeInternal(keepActiveVolume = false)
+                        }
+                        if (
+                            !NotificationActionBridge.isSessionActive &&
+                            !NotificationActionBridge.isTransitioningTrack &&
+                            !NotificationActionBridge.isTransientFocusLoss &&
+                            !resumeOnFocusGain &&
+                            !crossfadeActive
+                        ) {
+                            syncSessionLocks(false)
+                        }
                     }
                 }
             }
@@ -510,6 +516,13 @@ class PlaybackService : MediaSessionService() {
             requestAudioFocusIfNeeded()
             syncSessionLocks(true)
             super.play()
+        }
+
+        override fun pause() {
+            if (crossfadeActive) {
+                cancelCrossfadeInternal(keepActiveVolume = false)
+            }
+            super.pause()
         }
 
         override fun getMediaMetadata(): MediaMetadata {

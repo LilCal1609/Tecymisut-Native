@@ -468,46 +468,71 @@ async fn start_google_oauth(auth_url: String) -> Result<String, String> {
             .map_err(|e| format!("Không mở được trình duyệt: {e}"))?;
     }
 
-    let accept_res = tokio::select! {
-        _ = &mut cancel_rx => {
-            return Err("Đã huỷ phiên đăng nhập trước đó".to_string());
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(180);
+    let (code, err_msg) = loop {
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        if remaining.is_zero() {
+            if let Ok(mut guard) = slot.lock() { *guard = None; }
+            return Err("Hết thời gian chờ đăng nhập Google".to_string());
         }
-        res = tokio::time::timeout(Duration::from_secs(180), listener.accept()) => res,
+        let accept_res = tokio::select! {
+            _ = &mut cancel_rx => {
+                if let Ok(mut guard) = slot.lock() { *guard = None; }
+                return Err("Đã huỷ phiên đăng nhập trước đó".to_string());
+            }
+            res = tokio::time::timeout(remaining, listener.accept()) => res,
+        };
+        let (mut socket, _) = match accept_res {
+            Ok(Ok(pair)) => pair,
+            Ok(Err(e)) => {
+                if let Ok(mut guard) = slot.lock() { *guard = None; }
+                return Err(e.to_string());
+            }
+            Err(_) => {
+                if let Ok(mut guard) = slot.lock() { *guard = None; }
+                return Err("Hết thời gian chờ đăng nhập Google".to_string());
+            }
+        };
+
+        let mut buf = [0u8; 4096];
+        let n = tokio::time::timeout(Duration::from_secs(5), socket.read(&mut buf))
+            .await
+            .ok()
+            .and_then(|r| r.ok())
+            .unwrap_or(0);
+        if n == 0 {
+            continue; // Bỏ qua kết nối preconnect rỗng của Chrome/Edge
+        }
+        let req_str = String::from_utf8_lossy(&buf[..n]);
+        let first_line = req_str.lines().next().unwrap_or("");
+        let path = first_line.split_whitespace().nth(1).unwrap_or("");
+        if !path.starts_with("/auth-callback") {
+            let _ = socket.write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n").await;
+            continue; // Bỏ qua /favicon.ico hoặc các probe phụ
+        }
+
+        let query = path.split('?').nth(1).unwrap_or("");
+        let found_code = query
+            .split('&')
+            .find_map(|kv| kv.strip_prefix("code=").map(|v| v.to_string()));
+        let found_err = query
+            .split('&')
+            .find_map(|kv| kv.strip_prefix("error_description=").or_else(|| kv.strip_prefix("error=")).map(|v| v.replace('+', " ")));
+
+        let html = if found_code.is_some() {
+            "<!doctype html><html><meta charset='utf-8'><body style='background:#080b0e;color:#fff;font-family:sans-serif;text-align:center;padding:60px'><h2 style='color:#2ee6a6'>Đăng nhập thành công!</h2><p>Bạn có thể đóng tab này và quay lại ứng dụng Tecymisut.</p></body></html>"
+        } else {
+            "<!doctype html><html><meta charset='utf-8'><body style='background:#080b0e;color:#fff;font-family:sans-serif;text-align:center;padding:60px'><h2 style='color:#ff7a7a'>Đăng nhập chưa hoàn tất</h2><p>Hãy quay lại Tecymisut và thử lại.</p></body></html>"
+        };
+        let resp = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            html.len(),
+            html
+        );
+        let _ = socket.write_all(resp.as_bytes()).await;
+        if let Ok(mut guard) = slot.lock() { *guard = None; }
+        break (found_code, found_err);
     };
-
-    if let Ok(mut guard) = slot.lock() {
-        *guard = None;
-    }
-
-    let (mut socket, _) = accept_res
-        .map_err(|_| "Hết thời gian chờ đăng nhập Google".to_string())?
-        .map_err(|e| e.to_string())?;
-
-    let mut buf = [0u8; 4096];
-    let n = socket.read(&mut buf).await.unwrap_or(0);
-    let req_str = String::from_utf8_lossy(&buf[..n]);
-    let first_line = req_str.lines().next().unwrap_or("");
-    let path = first_line.split_whitespace().nth(1).unwrap_or("");
-    let query = path.split('?').nth(1).unwrap_or("");
-
-    let code = query
-        .split('&')
-        .find_map(|kv| kv.strip_prefix("code=").map(|v| v.to_string()));
-    let err_msg = query
-        .split('&')
-        .find_map(|kv| kv.strip_prefix("error_description=").or_else(|| kv.strip_prefix("error=")).map(|v| v.replace('+', " ")));
-
-    let html = if code.is_some() {
-        "<!doctype html><html><meta charset='utf-8'><body style='background:#080b0e;color:#fff;font-family:sans-serif;text-align:center;padding:60px'><h2 style='color:#2ee6a6'>Đăng nhập thành công!</h2><p>Bạn có thể đóng tab này và quay lại ứng dụng Tecymisut.</p></body></html>"
-    } else {
-        "<!doctype html><html><meta charset='utf-8'><body style='background:#080b0e;color:#fff;font-family:sans-serif;text-align:center;padding:60px'><h2 style='color:#ff7a7a'>Đăng nhập chưa hoàn tất</h2><p>Hãy quay lại Tecymisut và thử lại.</p></body></html>"
-    };
-    let resp = format!(
-        "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-        html.len(),
-        html
-    );
-    let _ = socket.write_all(resp.as_bytes()).await;
 
     if let Some(c) = code {
         Ok(c)

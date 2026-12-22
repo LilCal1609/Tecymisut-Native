@@ -117,6 +117,19 @@ assert.equal(shouldEnableLiquidMotion({ lowSpec: false, reducedMotion: true }), 
 const cssSrc = fs.readFileSync(path.join(__dirname, '..', 'web', 'styles.css'), 'utf8');
 assert.ok(!cssSrc.includes('168, 228, 255'), 'web/styles.css must stay strictly monochrome (no cyan liquid26 tint)');
 assert.ok(cssSrc.includes('prefers-reduced-motion: reduce'), 'web/styles.css must honor prefers-reduced-motion');
+assert.ok(cssSrc.includes('body.liquid26:not(.low-spec) .pill-btn.primary'), 'Liquid26 primary pill button must preserve high contrast');
+assert.ok(!cssSrc.includes('filter: url(#lg-water-drop-refract)'), 'Avoid SVG filter + backdrop-filter combo that breaks Safari/iOS PWA');
+
+const lmSrc = fs.readFileSync(path.join(__dirname, '..', 'web', 'liquid_motion.js'), 'utf8');
+assert.ok(lmSrc.includes('activePointerId') && lmSrc.includes('setPointerCapture'), 'BottomNav scrub must gate by pointerId and capture pointer');
+
+assert.ok(swSrc.includes('res.status === 200'), 'ServiceWorker must only cache HTTP 200 OK responses');
+
+const dcSrc = fs.readFileSync(path.join(__dirname, 'src-tauri', 'src', 'desktop_controls.rs'), 'utf8');
+assert.ok(dcSrc.includes('tecymisut-keep-awake'), 'SetThreadExecutionState must run on a single dedicated thread');
+
+const libRsSrc = fs.readFileSync(path.join(__dirname, 'src-tauri', 'src', 'lib.rs'), 'utf8');
+assert.ok(libRsSrc.includes('!path.starts_with("/auth-callback")'), 'OAuth listener must ignore preconnect and favicon requests');
 
 const tauriConf = JSON.parse(fs.readFileSync(path.join(__dirname, 'src-tauri', 'tauri.conf.json'), 'utf8'));
 const args = tauriConf.app.windows[0].additionalBrowserArgs || '';

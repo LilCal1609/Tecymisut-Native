@@ -49,6 +49,7 @@ class OfflineDownloadManager(private val context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     // Giới hạn tối đa 2 luồng tải song song để không nghẽn băng thông khi nghe nhạc đồng thời
     private val downloadSemaphore = Semaphore(2)
+    private val indexLock = Any()
 
     private val _state = MutableStateFlow(OfflineLibraryState(entries = loadIndex()))
     val state: StateFlow<OfflineLibraryState> = _state.asStateFlow()
@@ -101,13 +102,15 @@ class OfflineDownloadManager(private val context: Context) {
             runCatching { audioFile(trackId).delete() }
             runCatching { coverFile(trackId).delete() }
             runCatching { lyricsFile(trackId).delete() }
-            val updated = _state.value.entries.filterNot { it.track.id == trackId }
-            persistIndex(updated)
-            _state.update {
-                it.copy(
-                    entries = updated,
-                    downloadingProgress = it.downloadingProgress - trackId,
-                )
+            synchronized(indexLock) {
+                val updated = _state.value.entries.filterNot { it.track.id == trackId }
+                persistIndex(updated)
+                _state.update {
+                    it.copy(
+                        entries = updated,
+                        downloadingProgress = it.downloadingProgress - trackId,
+                    )
+                }
             }
         }
     }
@@ -180,14 +183,16 @@ class OfflineDownloadManager(private val context: Context) {
                 hasCover = hasCover,
                 hasLyrics = hasLyrics,
             )
-            val updated = listOf(entry) + _state.value.entries.filterNot { it.track.id == track.id }
-            persistIndex(updated)
-            _state.update {
-                it.copy(
-                    entries = updated,
-                    downloadingProgress = it.downloadingProgress - track.id,
-                    lastError = null,
-                )
+            synchronized(indexLock) {
+                val updated = listOf(entry) + _state.value.entries.filterNot { it.track.id == track.id }
+                persistIndex(updated)
+                _state.update {
+                    it.copy(
+                        entries = updated,
+                        downloadingProgress = it.downloadingProgress - track.id,
+                        lastError = null,
+                    )
+                }
             }
         } catch (e: Exception) {
             runCatching { partFile.delete() }

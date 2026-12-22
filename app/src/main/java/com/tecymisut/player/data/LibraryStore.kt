@@ -74,7 +74,8 @@ class LibraryStore(private val context: Context) {
     @Volatile
     private var file: File = resolveFile("guest")
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private val _state = MutableStateFlow(loadFromDisk(file))
     val state: StateFlow<LibrarySnapshot> = _state.asStateFlow()
 
@@ -935,9 +936,10 @@ class LibraryStore(private val context: Context) {
 
     /** Gộp dữ liệu tải về từ Supabase vào máy — giữ đồng bộ tuyệt đối giữa nhiều điện thoại đăng nhập cùng 1 tài khoản. */
     fun mergeFromCloud(cloud: LibrarySnapshot) {
+        val targetFile = file
         val next = mergeSnapshots(_state.value, cloud)
         _state.value = next
-        scope.launch { saveToDisk(next) }
+        scope.launch { saveToDisk(next, targetFile) }
     }
 
     /** Khôi phục / gộp thêm bản sao hồ sơ & ví Gem từ `tecymisut-social` (kênh dự phòng siêu nhanh khi đổi điện thoại). */
@@ -969,11 +971,12 @@ class LibraryStore(private val context: Context) {
     }
 
     private fun commit(next: LibrarySnapshot, urgent: Boolean = false) {
+        val targetFile = file
         val withJoin = if (next.profile.joinedAtMs <= 0L) {
             next.copy(profile = next.profile.copy(joinedAtMs = System.currentTimeMillis()))
         } else next
         _state.value = withJoin
-        scope.launch { saveToDisk(withJoin) }
+        scope.launch { saveToDisk(withJoin, targetFile) }
         onLocalChange?.invoke(urgent)
     }
 
@@ -991,9 +994,8 @@ class LibraryStore(private val context: Context) {
     }
 
     @Synchronized
-    private fun saveToDisk(snapshot: LibrarySnapshot) {
+    private fun saveToDisk(snapshot: LibrarySnapshot, target: File = file) {
         try {
-            val target = file
             val root = encodeSnapshot(snapshot)
             val tmp = File(target.parentFile, "${target.name}.tmp")
             tmp.writeText(root.toString())

@@ -1097,7 +1097,11 @@ function startWebOverlappingCrossfade(nextIdx, nextTrack, durationMs) {
     if (inDirect) {
       const aIn = localAudios[inIdx];
       if (!aIn) return false;
-      if (!aIn.src) aIn.src = nextTrack.source === 'COMMUNITY' ? (nextTrack.localUri || '') : (localFilesMap.get(nextTrack.id) || '');
+      const nextSrc = nextTrack.source === 'COMMUNITY' ? (nextTrack.localUri || '') : (localFilesMap.get(nextTrack.id) || '');
+      if (crossfadeState.preparedTrackId !== nextTrack.id || !aIn.src) {
+        aIn.src = nextSrc;
+        aIn.load?.();
+      }
       aIn.volume = 0;
       aIn.currentTime = 0;
       aIn.play().catch(() => {});
@@ -5348,10 +5352,25 @@ window.addEventListener('keydown', (e) => {
 });
 
 let resizeTimer = null;
+let lastDesktopBp = window.innerWidth >= 820;
 window.addEventListener('resize', () => {
-  if (!ui.playerOpen) return;
   clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(() => render(), 140);
+  resizeTimer = setTimeout(() => {
+    const nowDesktopBp = window.innerWidth >= 820;
+    const crossedBp = nowDesktopBp !== lastDesktopBp;
+    lastDesktopBp = nowDesktopBp;
+    if (ui.playerOpen || crossedBp) {
+      render();
+    } else {
+      syncLiquidNavDrops({
+        lowSpec: Boolean(library.profile?.lowSpecMode),
+        glass: library.profile?.uiStyle === 'LIQUID_GLASS' || library.profile?.uiStyle === 'LIQUID_GLASS_26',
+        liquid26: library.profile?.uiStyle === 'LIQUID_GLASS_26',
+        onSelectTab: switchTab,
+        animate: false,
+      });
+    }
+  }, 120);
 });
 
 function syncOsMediaAndKeepAwake() {

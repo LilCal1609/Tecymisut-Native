@@ -205,7 +205,7 @@ fun Modifier.liquidPress(
  */
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 internal object LiquidGlassShader {
-    private const val AGSL_SURFACE_SOURCE = """
+    internal const val AGSL_SURFACE_SOURCE = """
         uniform float2 iResolution;
         uniform float iElevated;
 
@@ -215,8 +215,8 @@ internal object LiquidGlassShader {
             float minEdge = min(edge.x, edge.y);
             // Viền khúc xạ Fresnel trắng trong dọc theo mép kính
             float rimMask = 1.0 - smoothstep(0.0, 0.14, minEdge);
-            // Vệt sáng phản xạ mặt kính phía trên-trái (meniscus specular)
-            float topArc = pow(clamp(1.0 - uv.y * 1.45, 0.0, 1.0), 2.6) * (0.14 + 0.06 * iElevated);
+            // Vệt sáng phản xạ mặt kính phía trên-trái (meniscus specular, tránh pow(0))
+            float topArc = pow(clamp(1.0 - uv.y * 1.45, 0.0001, 1.0), 2.6) * (0.14 + 0.06 * iElevated);
             float diagSpec = pow(clamp(1.0 - (uv.x * 0.55 + uv.y * 0.95), 0.0001, 1.0), 3.0) * (0.09 + 0.04 * iElevated);
             // Ánh sáng phản chiếu ngược rất mảnh ở đáy mép kính
             float bottomBounce = smoothstep(0.76, 1.0, uv.y) * rimMask * (0.10 + 0.05 * iElevated);
@@ -227,7 +227,7 @@ internal object LiquidGlassShader {
         }
     """
 
-    private const val AGSL_WATER_DROP_SOURCE = """
+    internal const val AGSL_WATER_DROP_SOURCE = """
         uniform float2 iResolution;
         uniform float iSheenShift;
         uniform float iIntensity;
@@ -239,11 +239,13 @@ internal object LiquidGlassShader {
             float r2 = clamp(dot(p * float2(0.82, 1.0), p * float2(0.82, 1.0)), 0.0, 1.4);
             // Độ cong thấu kính giọt nước (Fresnel nổi ở mép, trong suốt ở giữa)
             float fresnel = smoothstep(0.45, 1.0, r2) * 0.34;
-            // Dải sáng specular cong uốn theo cạnh trên của giọt nước & dịch nhẹ theo hướng trượt
+            // Dải sáng specular cong uốn theo cạnh trên của giọt nước (dùng bình phương tường minh, tránh pow số âm gây NaN trên GPU)
             float specX = (uv.x - (0.5 + iSheenShift * 0.22));
-            float topMeniscus = exp(-specX * specX * 3.6) * exp(-pow((uv.y - 0.16) * 5.2, 2.0)) * 0.44;
+            float dyTop = (uv.y - 0.16) * 5.2;
+            float topMeniscus = exp(-specX * specX * 3.6 - dyTop * dyTop) * 0.44;
             // Caustic đáy giọt nước (ánh sáng tụ lại ở cạnh dưới như giọt nước thật)
-            float bottomCaustic = exp(-specX * specX * 2.8) * exp(-pow((uv.y - 0.88) * 6.5, 2.0)) * 0.22;
+            float dyBot = (uv.y - 0.88) * 6.5;
+            float bottomCaustic = exp(-specX * specX * 2.8 - dyBot * dyBot) * 0.22;
             float innerFill = 0.09;
             float alpha = clamp((innerFill + fresnel + topMeniscus + bottomCaustic) * iIntensity, 0.0, 0.62);
             float3 pureCrystal = float3(0.98, 0.985, 1.0);
@@ -251,20 +253,8 @@ internal object LiquidGlassShader {
         }
     """
 
-    fun createSurfaceBrush(width: Float, height: Float, elevated: Boolean): ShaderBrush {
-        val shader = RuntimeShader(AGSL_SURFACE_SOURCE)
-        shader.setFloatUniform("iResolution", width.coerceAtLeast(1f), height.coerceAtLeast(1f))
-        shader.setFloatUniform("iElevated", if (elevated) 1f else 0f)
-        return ShaderBrush(shader)
-    }
-
-    fun createWaterDropBrush(width: Float, height: Float, sheenShift: Float, intensity: Float): ShaderBrush {
-        val shader = RuntimeShader(AGSL_WATER_DROP_SOURCE)
-        shader.setFloatUniform("iResolution", width.coerceAtLeast(1f), height.coerceAtLeast(1f))
-        shader.setFloatUniform("iSheenShift", sheenShift.coerceIn(-1f, 1f))
-        shader.setFloatUniform("iIntensity", intensity.coerceIn(0.2f, 1.3f))
-        return ShaderBrush(shader)
-    }
+    fun newSurfaceShader(): RuntimeShader = RuntimeShader(AGSL_SURFACE_SOURCE)
+    fun newWaterDropShader(): RuntimeShader = RuntimeShader(AGSL_WATER_DROP_SOURCE)
 }
 
 /**
@@ -296,10 +286,15 @@ internal fun Modifier.liquidGlass26Surface(
         ),
     )
     val opticalOverlay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val shader = remember { LiquidGlassShader.newSurfaceShader() }
+        val brush = remember(shader) { ShaderBrush(shader) }
         Modifier.drawWithCache {
-            val brush = LiquidGlassShader.createSurfaceBrush(size.width, size.height, elevated)
             val rad = cornerRadius.toPx()
+            val w = size.width.coerceAtLeast(1f)
+            val h = size.height.coerceAtLeast(1f)
             onDrawBehind {
+                shader.setFloatUniform("iResolution", w, h)
+                shader.setFloatUniform("iElevated", if (elevated) 1f else 0f)
                 drawRoundRect(
                     brush = brush,
                     cornerRadius = CornerRadius(rad, rad),
@@ -356,15 +351,16 @@ internal fun Modifier.liquidWaterDropPill(
     val shape = RoundedCornerShape(cornerRadius)
     val intensity = if (strongOptical) 1.0f else 0.56f
     val opticalFill = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val shader = remember { LiquidGlassShader.newWaterDropShader() }
+        val brush = remember(shader) { ShaderBrush(shader) }
         Modifier.drawWithCache {
-            val brush = LiquidGlassShader.createWaterDropBrush(
-                width = size.width,
-                height = size.height,
-                sheenShift = sheenShift,
-                intensity = intensity,
-            )
             val rad = cornerRadius.toPx()
+            val w = size.width.coerceAtLeast(1f)
+            val h = size.height.coerceAtLeast(1f)
             onDrawBehind {
+                shader.setFloatUniform("iResolution", w, h)
+                shader.setFloatUniform("iSheenShift", sheenShift.coerceIn(-1f, 1f))
+                shader.setFloatUniform("iIntensity", intensity.coerceIn(0.2f, 1.3f))
                 drawRoundRect(
                     brush = brush,
                     cornerRadius = CornerRadius(rad, rad),

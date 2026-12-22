@@ -645,7 +645,14 @@ class PlayerController(
             }
         } else {
             val newIdx = st.currentTrack?.let { cur -> newQueue.indexOfFirst { it.id == cur.id } } ?: -1
+            plannedNextIndex = null
+            if (standbyPreparedTrackId == trackId || standbyPreparedIndex != null) {
+                CrossfadeBridge.onCancelCrossfade?.invoke()
+                standbyPreparedTrackId = null
+                standbyPreparedIndex = null
+            }
             _uiState.update { it.copy(queue = newQueue, currentIndex = newIdx) }
+            prefetchNextTrack()
         }
     }
 
@@ -728,6 +735,7 @@ class PlayerController(
         }
         if (c.isPlaying) {
             userPaused = true
+            CrossfadeBridge.onCancelCrossfade?.invoke()
             NotificationActionBridge.isSessionActive = false
             NotificationActionBridge.isTransitioningTrack = false
             NotificationActionBridge.onKeepAliveRequested?.invoke(false)
@@ -752,6 +760,7 @@ class PlayerController(
             c.play()
         } else if (!play && c.isPlaying) {
             userPaused = true
+            CrossfadeBridge.onCancelCrossfade?.invoke()
             NotificationActionBridge.isSessionActive = false
             NotificationActionBridge.isTransitioningTrack = false
             NotificationActionBridge.onKeepAliveRequested?.invoke(false)
@@ -788,7 +797,14 @@ class PlayerController(
             }
         } else {
             val newIdx = st.currentTrack?.let { cur -> newQueue.indexOfFirst { it.id == cur.id } } ?: -1
+            plannedNextIndex = null
+            if (standbyPreparedTrackId == track.id || standbyPreparedIndex != null) {
+                CrossfadeBridge.onCancelCrossfade?.invoke()
+                standbyPreparedTrackId = null
+                standbyPreparedIndex = null
+            }
             _uiState.update { it.copy(queue = newQueue, currentIndex = newIdx) }
+            prefetchNextTrack()
         }
     }
 
@@ -970,6 +986,14 @@ class PlayerController(
                         NotificationActionBridge.isTransitioningTrack = false
                         NotificationActionBridge.onKeepAliveRequested?.invoke(false)
                     }
+                    return
+                }
+                val shuffledNext = if (st.shuffle && eligible.size > 1) {
+                    drawNextShuffleIndex(st.queue, st.currentIndex, eligible)
+                } else null
+                if (shuffledNext != null) {
+                    plannedNextIndex = null
+                    playAtIndex(shuffledNext)
                     return
                 }
                 val remaining = eligible.filter { it > st.currentIndex }
