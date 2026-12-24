@@ -2,6 +2,7 @@
 - **Kéo 4 trang liên mạch như 1 dải (`Trang chủ · Tìm kiếm · Thư viện · Hồ sơ`)**: Chuyển sang `HorizontalPager` trên Android và thanh panoramic GPU trên Windows/Web — kéo giọt nước trên thanh đáy trượt trang bám tay 1:1, không còn chớp fade hay tải lại giao diện.
 - **Liquid Glass 26 giọt nước thật & tách riêng theme Motion Pro**: Nâng cấp shader giọt nước SDF metaball đơn sắc với thanh điều hướng / MiniPlayer bo tròn viên thuốc đồng bộ; thêm lựa chọn theme **Motion Pro (Fluid Mesh)** riêng biệt trong Cài đặt.
 - **Xếp hạng Recap theo tổng thời gian nghe**: Top bài hát và Top nghệ sĩ trong Recap nay xếp chuẩn theo tổng giờ/phút nghe thay vì chỉ đếm lượt phát.
+- **Gợi ý thể loại nhạc trẻ chuẩn hơn & không còn mất mục Đề xuất khi bấm Dislike**: Làm mới toàn bộ 21 thể loại bằng nghệ sĩ hiện đại (2023–2026), tự lọc liên khúc/nhạc xưa/phòng trà dài quá 11 phút, tự nạp bài mới khi dislike gần hết và luôn giữ nút Tải bài mới / Đổi thể loại trên cả Android & Windows/Web.
 - **Thông báo cập nhật & "Có gì mới" tự động theo bản phát hành thật**: Xóa sạch nội dung Khung AVT cố định cũ; hộp thoại chỉ hiện đúng 1 lần khi có ghi chú mới, không còn ép mở cửa hàng Khung AVT, và tự nhắc ngay khi có bản build mới hơn trong cùng ngày (Android & Windows).
 
 ### Có gì mới — Chống tắt nhạc khi khóa màn hình (Shift-Left Hardening · Android & Windows/Web)

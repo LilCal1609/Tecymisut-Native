@@ -180,6 +180,7 @@ import com.tecymisut.player.model.ClockStyle
 import com.tecymisut.player.model.CommunityUpload
 import com.tecymisut.player.model.FriendEntry
 import com.tecymisut.player.model.GENRE_QUERIES
+import com.tecymisut.player.model.GenreFeedFilter
 import com.tecymisut.player.model.AutoMixEntry
 import com.tecymisut.player.model.HomeSection
 import com.tecymisut.player.model.LinkedCollection
@@ -529,20 +530,26 @@ fun AppRoot(
         }
     }
 
-    fun loadGenreMix(genres: List<String>, feedScope: SearchScope = library.profile.searchScope) {
+    fun loadGenreMix(
+        genres: List<String>,
+        feedScope: SearchScope = library.profile.searchScope,
+        rotateQueries: Boolean = false,
+    ) {
         if (genres.isEmpty()) {
             genreSections = emptyList()
             genreLoading = false
             return
         }
+        val dislikedSnapshot = library.dislikedIds
         scope.launch {
             genreLoading = true
             try {
-                // Tải đầy đủ TẤT CẢ thể loại người dùng đã chọn, mỗi thể loại gộp tối đa 3 cụm tìm kiếm (mở rộng tới 28 bài)
+                // Tải đầy đủ TẤT CẢ thể loại người dùng đã chọn, lọc sạch nhạc xưa/liên khúc/bài đã dislike
                 val built = coroutineScope {
                     genres.map { pick ->
                         async {
-                            val queries = (GENRE_QUERIES[pick] ?: listOf("$pick nhạc Việt", "$pick top songs", "$pick hits")).take(3)
+                            val baseQueries = GenreFeedFilter.queriesFor(pick)
+                            val queries = (if (rotateQueries && baseQueries.size > 1) baseQueries.drop(1) + baseQueries.first() else baseQueries).take(3)
                             val batches = queries.mapIndexed { idx, q ->
                                 async {
                                     runCatching { InnerTubeClient.searchSongs(q, extended = idx == 0, scope = feedScope) }
@@ -556,12 +563,15 @@ fun AppRoot(
                                         if (i < b.size) add(b[i])
                                     }
                                 }
-                            }.distinctBy { it.id }.take(28)
-                            if (merged.isNotEmpty()) HomeSection(title = "Đề xuất · $pick", tracks = merged) else null
+                            }.distinctBy { it.id }
+                            val filtered = GenreFeedFilter.filterForGenre(pick, merged, dislikedSnapshot).take(32)
+                            if (filtered.isNotEmpty()) HomeSection(title = "Đề xuất · $pick", tracks = filtered) else null
                         }
                     }.awaitAll().filterNotNull()
                 }
-                genreSections = built
+                if (built.isNotEmpty() || genreSections.isEmpty()) {
+                    genreSections = built
+                }
             } finally {
                 genreLoading = false
             }
@@ -804,12 +814,28 @@ fun AppRoot(
         label = "glassMid",
     )
 
-    // Khi người dùng đã chọn thể loại gu nhạc: CHỈ đề xuất đúng các thể loại đã chọn (không trộn feed linh tinh)
+    // Khi người dùng đã chọn thể loại gu nhạc: ưu tiên đúng các thể loại đã chọn; nếu bấm dislike làm cạn sạch thì tự dự phòng feed trẻ (không bao giờ mất trắng mục đề xuất)
     val visibleSections = remember(genreSections, homeSections, library.profile.selectedGenres, library.dislikedIds) {
-        val source = if (library.profile.selectedGenres.isNotEmpty()) genreSections else homeSections
-        source.mapNotNull { sec ->
+        val primary = (if (library.profile.selectedGenres.isNotEmpty()) genreSections else homeSections).mapNotNull { sec ->
             val kept = sec.tracks.filterNot { it.id in library.dislikedIds }
             if (kept.isEmpty()) null else sec.copy(tracks = kept)
+        }
+        if (primary.isNotEmpty() || library.profile.selectedGenres.isEmpty()) {
+            primary
+        } else {
+            homeSections.mapNotNull { sec ->
+                val kept = sec.tracks.filterNot { it.id in library.dislikedIds }
+                if (kept.isEmpty()) null else sec.copy(tracks = kept)
+            }
+        }
+    }
+    LaunchedEffect(library.dislikedIds.size) {
+        if (library.dislikedIds.isEmpty() || genreLoading || library.profile.selectedGenres.isEmpty()) return@LaunchedEffect
+        val needsRefill = genreSections.isEmpty() || genreSections.any { sec ->
+            sec.tracks.count { it.id !in library.dislikedIds } <= 3
+        }
+        if (needsRefill) {
+            loadGenreMix(library.profile.selectedGenres, library.profile.searchScope, rotateQueries = true)
         }
     }
     val visibleLocal = remember(localTracks, library.dislikedIds) {
@@ -1161,7 +1187,7 @@ fun AppRoot(
                             onTogglePlay = { playerController.togglePlayPause() },
                             onRefresh = {
                                 loadHome()
-                                loadGenreMix(library.profile.selectedGenres)
+                                loadGenreMix(library.profile.selectedGenres, rotateQueries = true)
                             },
                             onPlay = { t, list, origin ->
                                 val resolved = localTracks.firstOrNull { it.id == t.id } ?: t
@@ -2715,6 +2741,45 @@ private fun HomeScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = OledColors.Accent, contentColor = Color.Black),
                     ) {
                         Text("Thử lại", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        } else if (sections.isEmpty()) {
+            item(key = "empty_recs") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 18.dp)
+                        .glassSurface(cornerRadius = 16.dp, elevated = false)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = if (selectedGenres.isNotEmpty()) "Đề xuất theo gu nhạc đang trống" else "Chưa có đề xuất phù hợp",
+                        color = OledColors.TextPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "Bấm tải bài mới để đổi danh sách khác hoặc chọn lại thể loại bạn thích.",
+                        color = OledColors.TextSecondary,
+                        fontSize = 12.5.sp,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = onRefresh,
+                            colors = ButtonDefaults.buttonColors(containerColor = OledColors.TextPrimary, contentColor = Color.Black),
+                            shape = RoundedCornerShape(999.dp),
+                        ) {
+                            Text("Tải bài mới", fontWeight = FontWeight.Bold)
+                        }
+                        Button(
+                            onClick = onEditGenres,
+                            colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.10f), contentColor = OledColors.TextPrimary),
+                            shape = RoundedCornerShape(999.dp),
+                        ) {
+                            Text("Đổi thể loại", color = OledColors.TextPrimary, fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
             }

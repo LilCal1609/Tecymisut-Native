@@ -1850,30 +1850,158 @@ enum class RecapPeriod(val label: String, val labelEn: String = label) {
     fun label(lang: AppLanguage): String = if (lang == AppLanguage.EN) labelEn else label
 }
 
-// Danh sách thể loại hướng tới người nghe Việt Nam (lấy cảm hứng từ YouTube Music & Spotify VN)
+// Danh sách thể loại hiện đại cho người nghe trẻ Việt Nam (ưu tiên nghệ sĩ 2023-2026, tránh truy vấn chung dễ ra nhạc xưa/liên khúc)
 val GENRE_QUERIES: Map<String, List<String>> = mapOf(
-    "V-Pop" to listOf("V-Pop hit mới nhất", "nhạc trẻ Việt Nam hay nhất", "Sơn Tùng M-TP SOOBIN Wren Evans HIEUTHUHAI"),
-    "R&B Việt" to listOf("R&B Việt chill hay nhất", "tlinh VSTRA Grey D JustaTee Wren Evans", "nhạc R&B Việt Nam nhẹ nhàng"),
-    "R&B / Soul" to listOf("R&B Soul chill hits", "SZA The Weeknd Frank Ocean Daniel Caesar", "smooth R&B late night"),
-    "Rap Việt" to listOf("Rap Việt underground hip hop", "MCK Obito Wxrdie HIEUTHUHAI", "Low G B Ray Andree Right Hand Karik"),
-    "Indie Việt" to listOf("Indie Việt chill hay nhất", "Vũ Ngọt Chillies Cá Hồi Hoang", "Thịnh Suy Madihu nhạc indie Việt"),
-    "Ballad Việt" to listOf("Ballad Việt buồn hay nhất", "Hà Anh Tuấn Quân AP Phan Mạnh Quỳnh", "Hòa Minzy Erik Đức Phúc ballad"),
-    "Nhạc Buồn" to listOf("nhạc buồn tâm trạng đêm khuya Việt", "ballad suy lofi buồn Việt Nam", "nhạc Việt nghe lúc buồn"),
-    "New Wave" to listOf("Kiddi Lil Liem", "Hoo Eren nhạc", "BIG WIND Lil Liem", "new wave việt underground"),
-    "Cloud Rap" to listOf("Lil Liem Kiddi cloud rap", "Eren Hoo Dangrangto", "cloud rap việt", "melodic rap việt chill"),
-    "Bolero & Trữ Tình" to listOf("Bolero trữ tình hay nhất", "Lệ Quyên Quang Lê Mạnh Quỳnh Như Quỳnh", "nhạc vàng nhạc xưa trữ tình"),
-    "Remix / Vinahouse" to listOf("nhạc remix TikTok hot nhất Việt Nam", "Vinahouse cực căng remix hay nhất", "nhạc trẻ remix sôi động"),
-    "Acoustic" to listOf("Acoustic Việt cover hay nhất", "nhạc mộc guitar chill Việt Nam", "acoustic phòng trà nhẹ nhàng"),
-    "Jazz" to listOf("Laufey Norah Jones smooth jazz vocal", "jazz chill cafe saxophone piano night", "Frank Sinatra Chet Baker Bill Evans jazz"),
-    "Lo-Fi / Tập Trung" to listOf("Lo-Fi Việt chill beats", "lofi chill nhạc Việt học bài làm việc", "lofi hip hop study beats"),
-    "Nhạc Phim (OST)" to listOf("nhạc phim Việt Nam OST hay nhất", "OST phim Hàn Quốc hay nhất", "anime OST emotional hits"),
-    "K-Pop" to listOf("K-Pop top songs", "K-Pop hits mới nhất", "NewJeans aespa BLACKPINK BTS BIGBANG"),
-    "US-UK Pop" to listOf("US UK Pop hits", "The Weeknd Billie Eilish Taylor Swift Bruno Mars", "Billboard top pop songs"),
-    "EDM" to listOf("EDM dance hits", "Alan Walker Martin Garrix Avicii Illenium", "nhạc EDM sôi động hay nhất"),
-    "J-Pop / City Pop" to listOf("J-Pop anime hits", "YOASOBI Kenshi Yonezu Fujii Kaze", "Japanese city pop chill"),
-    "Rock" to listOf("Rock Việt alternative", "Bức Tường Ngọt Cá Hồi Hoang", "Linkin Park alternative rock hits"),
-    "Phonk / Gym" to listOf("Phonk drift", "Brazilian phonk bass boosted", "nhạc tập gym phonk cực cháy"),
+    "V-Pop" to listOf(
+        "Sơn Tùng M-TP SOOBIN Wren Evans",
+        "HIEUTHUHAI Dương Domic Quang Hùng MasterD",
+        "RHYDER AMEE Hoàng Dũng tlinh",
+    ),
+    "R&B Việt" to listOf(
+        "tlinh VSTRA Wren Evans R&B",
+        "GREY D marzuz Mỹ Anh T.R.I",
+        "buitruonglinh Hoàng Tôn JustaTee R&B",
+    ),
+    "R&B / Soul" to listOf(
+        "SZA Summer Walker Frank Ocean",
+        "Daniel Caesar Giveon Brent Faiyaz",
+        "The Weeknd Kali Uchis Bryson Tiller",
+    ),
+    "Rap Việt" to listOf(
+        "MCK Obito Wxrdie HIEUTHUHAI",
+        "Low G Dangrangto B Ray Andree Right Hand",
+        "24k.Right Pháp Kiều HURRYKNG Double2T",
+    ),
+    "Indie Việt" to listOf(
+        "Vũ Chillies Thắng Ngọt",
+        "Thịnh Suy Madihu Cá Hồi Hoang",
+        "Trang The Flob Minh Đinh Hoàng Dũng",
+    ),
+    "Ballad Việt" to listOf(
+        "Hoàng Dũng Quân AP Anh Tú Atus",
+        "buitruonglinh Vũ Cát Tường Trung Quân",
+        "Hòa Minzy Erik Đức Phúc ballad",
+    ),
+    "Nhạc Buồn" to listOf(
+        "Vũ Thịnh Suy buitruonglinh suy",
+        "Obito tlinh Đạt G nhạc buồn",
+        "Khói Madihu Low G chill buồn",
+    ),
+    "New Wave" to listOf(
+        "Kiddi Lil Liem",
+        "Hoo Eren nhạc",
+        "BIG WIND Lil Liem Dangrangto",
+    ),
+    "Cloud Rap" to listOf(
+        "Lil Liem Kiddi cloud rap",
+        "Eren Hoo Dangrangto",
+        "Khói Obito melodic rap việt",
+    ),
+    "Bolero & Trữ Tình" to listOf(
+        "Bolero trữ tình hay nhất",
+        "Lệ Quyên Quang Lê Mạnh Quỳnh Như Quỳnh",
+        "nhạc vàng trữ tình chọn lọc",
+    ),
+    "Remix / Vinahouse" to listOf(
+        "nhạc trẻ remix TikTok 2025 hot",
+        "Vinahouse remix HIEUTHUHAI SOOBIN",
+        "EDM remix nhạc trẻ Việt sôi động",
+    ),
+    "Acoustic" to listOf(
+        "Hoàng Dũng Thịnh Suy acoustic",
+        "Vũ Trang Madihu guitar mộc",
+        "buitruonglinh GREY D acoustic live",
+    ),
+    "Jazz" to listOf(
+        "Laufey Clairo Beabadoobee jazz pop",
+        "Grentperez Berlioz Alfa Mist modern jazz",
+        "Tom Misch FKJ Robert Glasper neo soul jazz",
+    ),
+    "Lo-Fi / Tập Trung" to listOf(
+        "Nujabes J Dilla chillhop beats",
+        "Lofi Girl chill beats study",
+        "Vũ Thịnh Suy lofi chill việt",
+    ),
+    "Nhạc Phim (OST)" to listOf(
+        "K-Drama OST 2024 2025 hits",
+        "Anime OST YOASOBI Kenshi Yonezu Ado",
+        "OST phim Việt hiện đại",
+    ),
+    "K-Pop" to listOf(
+        "NewJeans aespa LE SSERAFIM",
+        "ILLIT BABYMONSTER KISS OF LIFE",
+        "Jungkook Jennie Rosé G-Dragon",
+    ),
+    "US-UK Pop" to listOf(
+        "Sabrina Carpenter Billie Eilish Chappell Roan",
+        "The Weeknd SZA Olivia Rodrigo",
+        "Bruno Mars Dua Lipa Charlie Puth",
+    ),
+    "EDM" to listOf(
+        "Fred again Illenium Gryffin",
+        "Martin Garrix Calvin Harris Zedd",
+        "Alan Walker Porter Robinson Madeon",
+    ),
+    "J-Pop / City Pop" to listOf(
+        "YOASOBI Fujii Kaze Vaundy",
+        "Ado Kenshi Yonezu Creepy Nuts",
+        "imase King Gnu Official HIGE DANDism",
+    ),
+    "Rock" to listOf(
+        "Chillies Ngọt The Flob Cá Hồi Hoang",
+        "RADWIMPS ONE OK ROCK Linkin Park",
+        "Arctic Monkeys The 1975 Maneskin",
+    ),
+    "Phonk / Gym" to listOf(
+        "Phonk drift Kordhell DVRST",
+        "Brazilian phonk gym bass",
+        "PlayaPhonk Interworld phonk",
+    ),
 )
+
+/** Bộ lọc chất lượng cho đề xuất thể loại: loại liên khúc dài, nhạc xưa/bolero/karaoke khi người dùng không chọn Bolero. */
+object GenreFeedFilter {
+    private val OLD_OR_SPAM_REGEX = Regex(
+        """(liên\s*khúc|tuyển\s*tập|nhạc\s*xưa|nhạc\s*vàng|bolero|phòng\s*trà|karaoke|nhạc\s*sống|organ|cải\s*lương|quan\s*họ|1\s*giờ|2\s*giờ|3\s*giờ|full\s*album|nonstop\s*201|8x\s*9x|hoài\s*niệm)""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val LONG_OK_GENRES = setOf("Lo-Fi / Tập Trung", "Remix / Vinahouse")
+    private val LEGACY_GENRE_ALIASES = mapOf(
+        "Hip-Hop" to "Rap Việt",
+        "R&B" to "R&B Việt",
+        "Indie" to "Indie Việt",
+        "Ballad" to "Ballad Việt",
+        "US-UK" to "US-UK Pop",
+        "Lo-Fi" to "Lo-Fi / Tập Trung",
+        "J-Pop" to "J-Pop / City Pop",
+        "Phonk" to "Phonk / Gym",
+    )
+
+    fun canonicalGenre(genre: String): String = LEGACY_GENRE_ALIASES[genre] ?: genre
+
+    fun queriesFor(genre: String): List<String> {
+        val key = canonicalGenre(genre)
+        return GENRE_QUERIES[key] ?: listOf("$key 2025", "$key modern hits", "$key top tracks")
+    }
+
+    fun filterForGenre(
+        genre: String,
+        tracks: List<Track>,
+        dislikedIds: Set<String> = emptySet(),
+    ): List<Track> {
+        val canonical = canonicalGenre(genre)
+        val allowBolero = canonical.contains("Bolero", ignoreCase = true)
+        val allowLong = canonical in LONG_OK_GENRES
+        val cleaned = tracks.filter { t ->
+            if (t.id in dislikedIds) return@filter false
+            if (!allowLong && t.durationSec > 660) return@filter false
+            if (!allowBolero && OLD_OR_SPAM_REGEX.containsMatchIn("${t.title} ${t.artist}")) return@filter false
+            true
+        }
+        // Nếu lọc quá chặt làm rỗng hẳn danh sách thì chỉ bỏ bài đã dislike để không bao giờ mất trắng mục đề xuất
+        return if (cleaned.isNotEmpty()) cleaned else tracks.filterNot { it.id in dislikedIds }
+    }
+}
 
 val GENRE_LIST: List<String> = GENRE_QUERIES.keys.toList()
 

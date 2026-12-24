@@ -180,4 +180,36 @@ class LiquidDropMotionShiftLeftTest {
         val appRootSrc = File("$rootPrefix/com/tecymisut/player/ui/AppRoot.kt").readText()
         assertFalse("WhatsNewDialog must not force-open avatar store", appRootSrc.contains("onExploreNow = {"))
     }
+
+    @Test
+    fun `GenreFeedFilter rejects old bolero or long medleys for modern genres and never empties on dislike`() {
+        val fresh = com.tecymisut.player.model.Track(id = "t1", title = "Đừng Làm Trái Tim Anh Đau", artist = "Sơn Tùng M-TP", durationSec = 278)
+        val oldMedley = com.tecymisut.player.model.Track(id = "t2", title = "Liên Khúc Nhạc Xưa Phòng Trà 2 Giờ", artist = "Bolero Tuyển Tập", durationSec = 7200)
+        val longMix = com.tecymisut.player.model.Track(id = "t3", title = "Top V-Pop Mix 1 giờ", artist = "Various", durationSec = 3600)
+
+        val kept = com.tecymisut.player.model.GenreFeedFilter.filterForGenre(
+            genre = "V-Pop",
+            tracks = listOf(fresh, oldMedley, longMix),
+            dislikedIds = emptySet(),
+        )
+        assertEquals(listOf("t1"), kept.map { it.id })
+
+        // Bolero genre explicitly allows Bolero tracks
+        val boleroKept = com.tecymisut.player.model.GenreFeedFilter.filterForGenre(
+            genre = "Bolero & Trữ Tình",
+            tracks = listOf(com.tecymisut.player.model.Track(id = "b1", title = "Duyên Phận Bolero", artist = "Như Quỳnh", durationSec = 310)),
+            dislikedIds = emptySet(),
+        )
+        assertEquals(1, boleroKept.size)
+
+        // Legacy alias from Web maps cleanly to modern Android genre
+        assertEquals("Rap Việt", com.tecymisut.player.model.GenreFeedFilter.canonicalGenre("Hip-Hop"))
+        assertTrue(com.tecymisut.player.model.GenreFeedFilter.queriesFor("Jazz").first().contains("Laufey"))
+
+        // AppRoot must keep fallback & empty-recs UI so disliking tracks never wipes out recommendations
+        val rootPrefix = if (File("src/main/java").exists()) "src/main/java" else "app/src/main/java"
+        val appRootSrc = File("$rootPrefix/com/tecymisut/player/ui/AppRoot.kt").readText()
+        assertTrue("HomeScreen must render recovery card when sections are empty", appRootSrc.contains("key = \"empty_recs\""))
+        assertTrue("AppRoot must auto-refill genre mix when dislikes deplete a section", appRootSrc.contains("LaunchedEffect(library.dislikedIds.size)"))
+    }
 }

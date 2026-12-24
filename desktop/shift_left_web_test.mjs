@@ -158,6 +158,14 @@ assert.ok(
   webAppSrc.includes('`${today}:${bestRel.tag}`') && webAppSrc.includes("cache: 'no-store'") && webAppSrc.includes('checkWinUpdateIfStale'),
   'Windows updater must mute per-build (not block newer builds today), bypass cache, and re-check on focus',
 );
+assert.ok(
+  webAppSrc.includes('function filterGenreTracks(') && webAppSrc.includes('id="home-refill-recs"') && !webAppSrc.includes('Frank Sinatra'),
+  'Web genre recommendations must use modern artists, filter old medleys, and never vanish on dislike',
+);
+assert.ok(
+  !webAppSrc.includes('const [s, idx] = parseSrcIdx(btn.dataset.like)'),
+  'syncLikeButtonsDom must not call out-of-scope parseSrcIdx',
+);
 
 const tauriConf = JSON.parse(fs.readFileSync(path.join(__dirname, 'src-tauri', 'tauri.conf.json'), 'utf8'));
 const args = tauriConf.app.windows[0].additionalBrowserArgs || '';

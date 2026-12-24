@@ -89,24 +89,61 @@ function ico(name, size = 18) {
   return `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
 }
 
-// Bộ 14 thể loại đồng bộ 1:1 với Android Track.kt
+// Bộ 21 thể loại hiện đại đồng bộ 1:1 với Android Track.kt (tránh truy vấn chung dễ ra nhạc xưa/liên khúc)
 const GENRE_QUERIES = {
-  'V-Pop': ['V-Pop hit mới nhất', 'nhạc trẻ Việt Nam hay nhất', 'Sơn Tùng Wren Evans tlinh'],
-  'Hip-Hop': ['Rap Việt underground hip hop', 'MCK Obito Wxrdie', 'Low G B Ray Andree Right Hand'],
-  'New Wave': ['Kiddi Lil Liem', 'Hoo Eren nhạc', 'BIG WIND Lil Liem'],
-  'Cloud Rap': ['Lil Liem Kiddi cloud rap', 'Eren Hoo Dangrangto', 'melodic rap việt chill'],
-  'R&B': ['R&B Việt chill', 'tlinh VSTRA Grey D Wren Evans', 'Vietnamese R&B soul'],
-  'Indie': ['Indie Việt chill', 'Vũ Ngọt Chillies Cá Hồi Hoang', 'nhạc indie Việt hay nhất'],
-  'K-Pop': ['K-Pop top songs', 'K-Pop hits mới nhất', 'NewJeans aespa BLACKPINK BTS'],
-  'US-UK': ['US UK Pop hits', 'The Weeknd Billie Eilish SZA', 'Billboard top pop songs'],
-  'Lo-Fi': ['Lo-Fi Việt chill beats', 'lofi chill nhạc Việt nhẹ nhàng', 'lofi hip hop study beats'],
-  'Jazz': ['Laufey Norah Jones smooth jazz vocal', 'jazz chill cafe saxophone piano night', 'Frank Sinatra Chet Baker Bill Evans jazz'],
-  'Ballad': ['Ballad Việt buồn', 'nhạc ballad Việt Nam hay nhất', 'Quân AP Hà Anh Tuấn Phan Mạnh Quỳnh'],
-  'EDM': ['EDM Vinahouse remix', 'Alan Walker Martin Garrix Avicii', 'nhạc EDM remix hay nhất'],
-  'J-Pop': ['J-Pop anime hits', 'YOASOBI Kenshi Yonezu Fujii Kaze', 'Japanese city pop hits'],
-  'Phonk': ['Phonk drift', 'Brazilian phonk bass boosted', 'memphis phonk gym'],
-  'Rock': ['Rock Việt alternative', 'Bức Tường Ngọt Cá Hồi Hoang', 'alternative rock hits'],
+  'V-Pop': ['Sơn Tùng M-TP SOOBIN Wren Evans', 'HIEUTHUHAI Dương Domic Quang Hùng MasterD', 'RHYDER AMEE Hoàng Dũng tlinh'],
+  'R&B Việt': ['tlinh VSTRA Wren Evans R&B', 'GREY D marzuz Mỹ Anh T.R.I', 'buitruonglinh Hoàng Tôn JustaTee R&B'],
+  'R&B / Soul': ['SZA Summer Walker Frank Ocean', 'Daniel Caesar Giveon Brent Faiyaz', 'The Weeknd Kali Uchis Bryson Tiller'],
+  'Rap Việt': ['MCK Obito Wxrdie HIEUTHUHAI', 'Low G Dangrangto B Ray Andree Right Hand', '24k.Right Pháp Kiều HURRYKNG Double2T'],
+  'Indie Việt': ['Vũ Chillies Thắng Ngọt', 'Thịnh Suy Madihu Cá Hồi Hoang', 'Trang The Flob Minh Đinh Hoàng Dũng'],
+  'Ballad Việt': ['Hoàng Dũng Quân AP Anh Tú Atus', 'buitruonglinh Vũ Cát Tường Trung Quân', 'Hòa Minzy Erik Đức Phúc ballad'],
+  'Nhạc Buồn': ['Vũ Thịnh Suy buitruonglinh suy', 'Obito tlinh Đạt G nhạc buồn', 'Khói Madihu Low G chill buồn'],
+  'New Wave': ['Kiddi Lil Liem', 'Hoo Eren nhạc', 'BIG WIND Lil Liem Dangrangto'],
+  'Cloud Rap': ['Lil Liem Kiddi cloud rap', 'Eren Hoo Dangrangto', 'Khói Obito melodic rap việt'],
+  'Bolero & Trữ Tình': ['Bolero trữ tình hay nhất', 'Lệ Quyên Quang Lê Mạnh Quỳnh Như Quỳnh', 'nhạc vàng trữ tình chọn lọc'],
+  'Remix / Vinahouse': ['nhạc trẻ remix TikTok 2025 hot', 'Vinahouse remix HIEUTHUHAI SOOBIN', 'EDM remix nhạc trẻ Việt sôi động'],
+  'Acoustic': ['Hoàng Dũng Thịnh Suy acoustic', 'Vũ Trang Madihu guitar mộc', 'buitruonglinh GREY D acoustic live'],
+  'Jazz': ['Laufey Clairo Beabadoobee jazz pop', 'Grentperez Berlioz Alfa Mist modern jazz', 'Tom Misch FKJ Robert Glasper neo soul jazz'],
+  'Lo-Fi / Tập Trung': ['Nujabes J Dilla chillhop beats', 'Lofi Girl chill beats study', 'Vũ Thịnh Suy lofi chill việt'],
+  'Nhạc Phim (OST)': ['K-Drama OST 2024 2025 hits', 'Anime OST YOASOBI Kenshi Yonezu Ado', 'OST phim Việt hiện đại'],
+  'K-Pop': ['NewJeans aespa LE SSERAFIM', 'ILLIT BABYMONSTER KISS OF LIFE', 'Jungkook Jennie Rosé G-Dragon'],
+  'US-UK Pop': ['Sabrina Carpenter Billie Eilish Chappell Roan', 'The Weeknd SZA Olivia Rodrigo', 'Bruno Mars Dua Lipa Charlie Puth'],
+  'EDM': ['Fred again Illenium Gryffin', 'Martin Garrix Calvin Harris Zedd', 'Alan Walker Porter Robinson Madeon'],
+  'J-Pop / City Pop': ['YOASOBI Fujii Kaze Vaundy', 'Ado Kenshi Yonezu Creepy Nuts', 'imase King Gnu Official HIGE DANDism'],
+  'Rock': ['Chillies Ngọt The Flob Cá Hồi Hoang', 'RADWIMPS ONE OK ROCK Linkin Park', 'Arctic Monkeys The 1975 Maneskin'],
+  'Phonk / Gym': ['Phonk drift Kordhell DVRST', 'Brazilian phonk gym bass', 'PlayaPhonk Interworld phonk'],
 };
+
+const GENRE_ALIASES = {
+  'Hip-Hop': 'Rap Việt',
+  'R&B': 'R&B Việt',
+  'Indie': 'Indie Việt',
+  'Ballad': 'Ballad Việt',
+  'US-UK': 'US-UK Pop',
+  'Lo-Fi': 'Lo-Fi / Tập Trung',
+  'J-Pop': 'J-Pop / City Pop',
+  'Phonk': 'Phonk / Gym',
+};
+
+const OLD_GENRE_SPAM_RE = /(liên\s*khúc|tuyển\s*tập|nhạc\s*xưa|nhạc\s*vàng|bolero|phòng\s*trà|karaoke|nhạc\s*sống|organ|cải\s*lương|quan\s*họ|1\s*giờ|2\s*giờ|3\s*giờ|full\s*album|nonstop\s*201|8x\s*9x|hoài\s*niệm)/i;
+
+function resolveGenreQueries(genre) {
+  const canonical = GENRE_ALIASES[genre] || genre;
+  return GENRE_QUERIES[canonical] || [`${canonical} 2025`, `${canonical} modern hits`, `${canonical} top tracks`];
+}
+
+function filterGenreTracks(genre, tracks, disSet) {
+  const canonical = GENRE_ALIASES[genre] || genre;
+  const allowBolero = /bolero/i.test(canonical);
+  const allowLong = canonical === 'Lo-Fi / Tập Trung' || canonical === 'Remix / Vinahouse';
+  const cleaned = (tracks || []).filter((t) => {
+    if (!t || disSet.has(t.id)) return false;
+    if (!allowLong && Number(t.durationSec || 0) > 660) return false;
+    if (!allowBolero && OLD_GENRE_SPAM_RE.test(`${t.title || ''} ${t.artist || ''}`)) return false;
+    return true;
+  });
+  return cleaned.length ? cleaned : (tracks || []).filter((t) => t && !disSet.has(t.id));
+}
 
 const DEFAULT_YOUTH_SECTIONS = [
   { title: 'Thịnh hành · Rap & Nhạc trẻ Việt', queries: ['MCK B Ray Obito Wxrdie', 'tlinh Low G HIEUTHUHAI Wren Evans'] },
@@ -913,18 +950,35 @@ function mergeInterleaved(batches, limit = 18) {
   return out;
 }
 
-async function loadHomeFeed() {
+async function loadHomeFeed(rotateQueries = false) {
   ui.homeLoading = true; render();
+  const disSet = new Set((library.disliked || []).map((x) => x.id));
   const picked = library.profile.selectedGenres || [];
   const specs = picked.length
-    ? picked.map((g) => ({ title: `Đề xuất · ${g}`, queries: (GENRE_QUERIES[g] || [`${g} nhạc Việt`, `${g} hits`]).slice(0, 2) }))
-    : DEFAULT_YOUTH_SECTIONS;
+    ? picked.map((g) => {
+      const qs = resolveGenreQueries(g);
+      const ordered = rotateQueries && qs.length > 1 ? [...qs.slice(1), qs[0]] : qs;
+      return { genre: g, title: `Đề xuất · ${g}`, queries: ordered.slice(0, 3) };
+    })
+    : DEFAULT_YOUTH_SECTIONS.map((s) => ({ genre: '', ...s }));
   const built = await Promise.all(specs.map(async (sec) => {
     const batches = await Promise.all(sec.queries.map((q) => searchSongs(q).catch(() => [])));
-    const tracks = mergeInterleaved(batches, 18);
+    const merged = mergeInterleaved(batches, 30);
+    const tracks = sec.genre ? filterGenreTracks(sec.genre, merged, disSet).slice(0, 24) : merged.filter((t) => !disSet.has(t.id)).slice(0, 20);
     return tracks.length ? { title: sec.title, tracks } : null;
   }));
-  ui.homeSections = built.filter(Boolean);
+  let finalSections = built.filter(Boolean);
+  if (!finalSections.length && picked.length) {
+    const fallback = await Promise.all(DEFAULT_YOUTH_SECTIONS.map(async (sec) => {
+      const batches = await Promise.all(sec.queries.map((q) => searchSongs(q).catch(() => [])));
+      const tracks = mergeInterleaved(batches, 24).filter((t) => !disSet.has(t.id)).slice(0, 18);
+      return tracks.length ? { title: sec.title, tracks } : null;
+    }));
+    finalSections = fallback.filter(Boolean);
+  }
+  if (finalSections.length || !ui.homeSections.length) {
+    ui.homeSections = finalSections;
+  }
   ui.homeLoading = false;
   render();
 }
@@ -2172,10 +2226,10 @@ function syncLikeButtonsDom(trackId, liked) {
       }
     }
   }
-  document.querySelectorAll('[data-like]').forEach((btn) => {
-    const [s, idx] = parseSrcIdx(btn.dataset.like);
-    const tr = srcList(s)?.[idx];
-    if (tr?.id === trackId) {
+  document.querySelectorAll('.track-row[data-tid]').forEach((row) => {
+    if (row.dataset.tid !== trackId) return;
+    const btn = row.querySelector('[data-like]');
+    if (btn) {
       btn.classList.toggle('liked', liked);
       btn.classList.toggle('on', liked);
       btn.innerHTML = ico(liked ? 'heartFill' : 'heart', 16);
@@ -2205,6 +2259,10 @@ function dislikeTrack(t) {
   saveLibrary(true);
   if (player.track?.id === t.id) nextTrack();
   render();
+  // Tự nạp thêm bài mới nếu bấm dislike khiến một mục đề xuất sắp cạn (không bao giờ mất trắng phần Đề xuất)
+  const disSet = new Set((library.disliked || []).map((x) => x.id));
+  const needsRefill = !ui.homeLoading && ui.homeSections.some((sec) => sec.tracks.filter((x) => !disSet.has(x.id)).length <= 2);
+  if (needsRefill) loadHomeFeed(true);
 }
 function addTrackToPlaylist(track) {
   if (!library.playlists.length) {
@@ -3332,18 +3390,30 @@ function render() {
         </div>` : ''}
 
       ${ui.homeLoading && !ui.homeSections.length ? `<div class="track-sub" style="padding:24px 0">Đang tải đề xuất...</div>` : ''}
-      ${ui.homeSections.map((sec, sIdx) => {
-        const list = sec.tracks.filter((t) => !disSet.has(t.id));
-        if (!list.length) return '';
+      ${(() => {
+        const rendered = ui.homeSections.map((sec, sIdx) => {
+          const list = sec.tracks.filter((t) => !disSet.has(t.id));
+          if (!list.length) return '';
+          return `
+            <div class="sec-title">
+              <span>${esc(sec.title)}</span>
+              <button class="pill-btn sm" data-playsec="${sIdx}">${ico('play', 12)}<span>Phát tất cả</span></button>
+            </div>
+            <div class="track-grid">
+              ${list.map((t, i) => trackRowHtml(t, likedSet.has(t.id), `sec:${sIdx}`, i)).join('')}
+            </div>`;
+        }).filter(Boolean).join('');
+        if (rendered || ui.homeLoading) return rendered;
         return `
-          <div class="sec-title">
-            <span>${esc(sec.title)}</span>
-            <button class="pill-btn sm" data-playsec="${sIdx}">${ico('play', 12)}<span>Phát tất cả</span></button>
-          </div>
-          <div class="track-grid">
-            ${list.map((t, i) => trackRowHtml(t, likedSet.has(t.id), `sec:${sIdx}`, i)).join('')}
+          <div class="card" style="margin-top:16px">
+            <div style="font-weight:700;margin-bottom:4px">Đề xuất theo gu nhạc đang trống</div>
+            <div class="track-sub" style="margin-bottom:12px">Bấm tải bài mới để làm mới danh sách hoặc chọn lại thể loại bạn thích.</div>
+            <div class="row wrap">
+              <button class="pill-btn primary sm" id="home-refill-recs">${ico('refresh', 14)}<span>Tải bài mới</span></button>
+              <button class="pill-btn sm" id="home-edit-genres">Đổi thể loại</button>
+            </div>
           </div>`;
-      }).join('')}
+      })()}
     `;
   };
 
@@ -3894,7 +3964,7 @@ function trackRowHtml(t, liked, src, idx) {
   const c = playCountOf(t.id);
   const active = t.id === player.track?.id;
   return `
-    <div class="track-row ${active ? 'playing-row' : ''}" data-src="${src}" data-idx="${idx}">
+    <div class="track-row ${active ? 'playing-row' : ''}" data-tid="${esc(t.id)}" data-src="${src}" data-idx="${idx}">
       <div class="track-art">
         ${t.thumbUrl ? `<img src="${esc(t.thumbUrl)}" alt=""/>` : ico('music', 18)}
         <div class="art-play">${ico(active && player.playing ? 'pause' : 'play', 16)}</div>
@@ -4257,7 +4327,9 @@ function bindEvents(disSet) {
   });
   document.getElementById('play-liked-card')?.addEventListener('click', () => playTrack(library.liked[0], library.liked, '', { locked: true }));
   document.getElementById('open-prof')?.addEventListener('click', (e) => { e.stopPropagation(); switchTab('profile'); });
-  document.getElementById('btn-refresh-home')?.addEventListener('click', (e) => { e.stopPropagation(); loadHomeFeed(); });
+  document.getElementById('btn-refresh-home')?.addEventListener('click', (e) => { e.stopPropagation(); loadHomeFeed(true); });
+  document.getElementById('home-refill-recs')?.addEventListener('click', () => loadHomeFeed(true));
+  document.getElementById('home-edit-genres')?.addEventListener('click', () => { ui.genrePickerOpen = true; switchTab('profile'); render(); });
   document.getElementById('hero-play')?.addEventListener('click', (e) => {
     e.stopPropagation();
     if (player.track) togglePlay();
