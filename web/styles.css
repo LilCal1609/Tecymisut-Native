@@ -97,7 +97,9 @@ body.glass #ambient-bg {
   transition: transform 0.44s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .pager-track.scrubbing,
-body.low-spec .pager-track {
+.pager-track.scrubbing .pager-pane,
+body.low-spec .pager-track,
+body.low-spec .pager-pane {
   transition: none !important;
 }
 .pager-pane {
@@ -108,6 +110,9 @@ body.low-spec .pager-track {
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
   padding: 16px 16px 168px;
+  transform-origin: center 32%;
+  will-change: transform, opacity;
+  transition: transform 0.44s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.36s ease;
 }
 
 /* Smooth GPU-accelerated sliding scene transitions */
@@ -322,7 +327,7 @@ body.glass .modal-card {
 .trunc { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wrap { flex-wrap: wrap; }
 
-.page-title { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; margin: 0; }
+.page-title { font-size: 21px; font-weight: 700; letter-spacing: -0.02em; margin: 0; }
 .sec-title {
   font-size: 15.5px; font-weight: 700; letter-spacing: -0.01em; margin: 20px 0 10px;
   display: flex; align-items: center; justify-content: space-between; gap: 10px;

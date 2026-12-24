@@ -3375,7 +3375,7 @@ fun ProfileScreen(
         contentPadding = PaddingValues(
             start = if (isCompact) 14.dp else 16.dp,
             end = if (isCompact) 14.dp else 16.dp,
-            top = if (isCompact) 8.dp else 12.dp,
+            top = 12.dp,
             bottom = bottomInset,
         ),
         verticalArrangement = Arrangement.spacedBy(if (isCompact) 9.dp else 11.dp),
@@ -3390,8 +3390,8 @@ fun ProfileScreen(
                 Text(
                     text = tr("Hồ sơ", "Profile"),
                     color = OledColors.TextPrimary,
-                    fontSize = if (isCompact) 22.sp else 25.sp,
-                    fontWeight = FontWeight.Black,
+                    fontSize = 23.sp,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),

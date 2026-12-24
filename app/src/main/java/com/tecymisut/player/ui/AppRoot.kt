@@ -1093,6 +1093,7 @@ fun AppRoot(
                 }
         ) {
             // Nền Fluid Mesh chuyển động riêng cho Motion Pro; Liquid 26 giữ đơn sắc obsidian thuần khiết
+            // Lớp ánh sáng nền trượt parallax nhẹ theo vị trí trang để 4 tab hoà thành 1 không gian liền mạch
             if (uiStyle.isMotionPro() && !lowSpec) {
                 MotionProFluidMeshBackground(
                     accentTint = activeAccent,
@@ -1101,25 +1102,38 @@ fun AppRoot(
             } else if (isGlass && !uiStyle.isLiquid26() && !lowSpec) {
                 Box(
                     modifier = Modifier
-                        .size(300.dp)
-                        .align(Alignment.TopStart)
-                        .background(
-                            Brush.radialGradient(listOf(activeAccent.copy(alpha = 0.42f), Color.Transparent))
-                        )
-                )
-                Box(
-                    modifier = Modifier
-                        .size(320.dp)
-                        .align(Alignment.BottomEnd)
-                        .background(
-                            Brush.radialGradient(listOf(OledColors.Accent.copy(alpha = 0.24f), Color.Transparent))
-                        )
-                )
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val p = (tabPagerState.currentPage + tabPagerState.currentPageOffsetFraction).coerceIn(0f, 3f)
+                            translationX = -(p - 1.5f) * 28.dp.toPx()
+                        }
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(300.dp)
+                            .align(Alignment.TopStart)
+                            .background(
+                                Brush.radialGradient(listOf(activeAccent.copy(alpha = 0.42f), Color.Transparent))
+                            )
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(320.dp)
+                            .align(Alignment.BottomEnd)
+                            .background(
+                                Brush.radialGradient(listOf(OledColors.Accent.copy(alpha = 0.24f), Color.Transparent))
+                            )
+                    )
+                }
             } else if (!lowSpec && !uiStyle.isLiquid26()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(240.dp)
+                        .graphicsLayer {
+                            val p = (tabPagerState.currentPage + tabPagerState.currentPageOffsetFraction).coerceIn(0f, 3f)
+                            translationX = -(p - 1.5f) * 18.dp.toPx()
+                        }
                         .background(Brush.verticalGradient(listOf(topGlow, Color.Transparent)))
                 )
             }
@@ -1134,14 +1148,29 @@ fun AppRoot(
                 }
 
                 Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    // Cả 4 trang xếp liền nhau thành 1 dải trượt ngang liên tục (không chớp, không tạo lại cây UI khi kéo giọt nước!)
+                    // Cả 4 trang xếp liền nhau thành 1 dải trượt ngang có chiều sâu, khoảng thở & hoà mờ mượt (0 recomposition khi kéo)
                     HorizontalPager(
                         state = tabPagerState,
+                        pageSpacing = if (lowSpec) 0.dp else 12.dp,
                         beyondViewportPageCount = if (lowSpec) 1 else 3,
                         userScrollEnabled = !lowSpec,
                         key = { NavTab.entries[it].name },
                         modifier = Modifier.fillMaxSize(),
                     ) { pageIndex ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    if (!lowSpec) {
+                                        val offset = (tabPagerState.currentPage - pageIndex) + tabPagerState.currentPageOffsetFraction
+                                        val vis = LiquidDropPhysics.computePagerPageVisuals(offset, lowSpec = false)
+                                        scaleX = vis.scale
+                                        scaleY = vis.scale
+                                        alpha = vis.alpha
+                                        translationX = size.width * vis.parallaxFraction
+                                    }
+                                },
+                        ) {
                         when (NavTab.entries[pageIndex]) {
                     NavTab.HOME -> {
                         val topTracks = remember(library.listenEvents) {
@@ -1322,6 +1351,7 @@ fun AppRoot(
                         bottomInset = effectiveBottomInset,
                     )
                 }
+                        }
             }
 
             Column(
@@ -2914,9 +2944,9 @@ private fun SearchScreen(
         Text(
             text = str.tabSearch,
             color = OledColors.TextPrimary,
-            fontSize = 26.sp,
-            fontWeight = FontWeight.ExtraBold,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 10.dp),
+            fontSize = 23.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 10.dp),
         )
 
         OutlinedTextField(
@@ -3300,18 +3330,18 @@ private fun LibraryScreen(
             .fillMaxSize()
             .statusBarsPadding(),
     ) {
-        // Header Thư viện (Tối giản 1 hàng; hiện thêm Đồng hồ + Bento khi bật Theme Giao diện cũ)
+        // Header Thư viện đồng bộ chiều cao & cỡ chữ với Trang chủ · Tìm kiếm · Hồ sơ
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
                 text = str.libraryTitle,
                 color = OledColors.TextPrimary,
-                fontSize = 24.sp,
+                fontSize = 23.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
             )

@@ -14,6 +14,7 @@ import {
   computeLiquidDropDeform,
   computeSpringStep,
   computeContinuousNavSlot,
+  computePagerPaneVisuals,
   shouldEnableLiquidMotion,
   sminCubic,
   WATER_DROP_FRAG_SRC,
@@ -133,6 +134,10 @@ assert.equal(computeContinuousNavSlot(150, 400, 4), 1, 'Center of tab 1 maps to 
 assert.equal(computeContinuousNavSlot(350, 400, 4), 3, 'Center of tab 3 maps to slot 3');
 assert.equal(computeContinuousNavSlot(-20, 400, 4), 0, 'Negative relX clamps to 0');
 assert.equal(computeContinuousNavSlot(500, 400, 4), 3, 'Overflow relX clamps to count-1');
+assert.deepEqual(computePagerPaneVisuals(1, 1, false), { scale: 1, opacity: 1 });
+assert.deepEqual(computePagerPaneVisuals(0, 1, true), { scale: 1, opacity: 1 });
+const midVis = computePagerPaneVisuals(0, 0.5, false);
+assert.ok(midVis.scale > 0.97 && midVis.scale < 0.99 && midVis.opacity > 0.80 && midVis.opacity < 0.90, 'Mid-slide pane must gently blend scale and opacity');
 assert.ok(WATER_DROP_FRAG_SRC.includes('float smin(') && !WATER_DROP_FRAG_SRC.includes('pow('), 'WebGL water-drop SDF shader must use smin metaballs without undefined pow()');
 assert.ok(sminCubic(2, 2, 16) < 2, 'sminCubic must smoothly bridge overlapping SDF shapes');
 assert.equal(sminCubic(2, 30, 16), 2, 'sminCubic must cleanly pinch off separated droplets');

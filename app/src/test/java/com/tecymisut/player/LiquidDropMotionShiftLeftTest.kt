@@ -212,4 +212,16 @@ class LiquidDropMotionShiftLeftTest {
         assertTrue("HomeScreen must render recovery card when sections are empty", appRootSrc.contains("key = \"empty_recs\""))
         assertTrue("AppRoot must auto-refill genre mix when dislikes deplete a section", appRootSrc.contains("LaunchedEffect(library.dislikedIds.size)"))
     }
+
+    @Test
+    fun `computePagerPageVisuals harmonizes scale, opacity and parallax smoothly across seams`() {
+        assertEquals(LiquidDropPhysics.IdentityPagerVisuals, LiquidDropPhysics.computePagerPageVisuals(0f, lowSpec = false))
+        assertEquals(LiquidDropPhysics.IdentityPagerVisuals, LiquidDropPhysics.computePagerPageVisuals(0.75f, lowSpec = true))
+        val half = LiquidDropPhysics.computePagerPageVisuals(0.5f, lowSpec = false)
+        assertTrue("mid-transition scale gently retreats", half.scale in 0.97f..0.99f)
+        assertTrue("mid-transition opacity stays bright and blended", half.alpha in 0.80f..0.90f)
+        assertTrue("parallax pulls gently inward", half.parallaxFraction < 0f)
+        val full = LiquidDropPhysics.computePagerPageVisuals(1f, lowSpec = false)
+        assertTrue("off-center page softens smoothly", full.alpha in 0.42f..0.50f && full.scale < half.scale)
+    }
 }

@@ -124,6 +124,30 @@ object LiquidDropPhysics {
         val drop2RadiusPx: Float,
     )
 
+    data class PagerPageVisuals(
+        val scale: Float,
+        val alpha: Float,
+        val parallaxFraction: Float,
+    )
+
+    val IdentityPagerVisuals = PagerPageVisuals(scale = 1f, alpha = 1f, parallaxFraction = 0f)
+
+    /**
+     * Đồng bộ chiều sâu thị giác giữa 2 trang kề nhau khi kéo HorizontalPager:
+     * thu nhẹ 3.6%, hoà độ mờ mượt theo đường cong bậc 2 và kéo parallax nhẹ để 4 trang liền thành 1 không gian.
+     */
+    fun computePagerPageVisuals(pageOffset: Float, lowSpec: Boolean = false): PagerPageVisuals {
+        if (lowSpec || !pageOffset.isFinite()) return IdentityPagerVisuals
+        val clamped = pageOffset.coerceIn(-1f, 1f)
+        val d = abs(clamped)
+        if (d < 0.002f) return IdentityPagerVisuals
+        return PagerPageVisuals(
+            scale = 1f - 0.036f * d,
+            alpha = (1f - 0.56f * d * d).coerceIn(0.42f, 1f),
+            parallaxFraction = -clamped * 0.055f,
+        )
+    }
+
     val IdentityDeform = DropDeform(
         scaleX = 1f,
         scaleY = 1f,

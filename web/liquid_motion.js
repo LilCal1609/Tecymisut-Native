@@ -503,6 +503,18 @@ export function computeContinuousNavSlot(relX, navWidth, count) {
   return Math.max(0, Math.min(count - 1, raw));
 }
 
+export function computePagerPaneVisuals(paneIndex, activeSlot, lowSpec = false) {
+  if (lowSpec || !Number.isFinite(paneIndex) || !Number.isFinite(activeSlot)) {
+    return { scale: 1, opacity: 1 };
+  }
+  const d = Math.min(1, Math.abs(paneIndex - activeSlot));
+  if (d < 0.002) return { scale: 1, opacity: 1 };
+  return {
+    scale: Number((1 - 0.036 * d).toFixed(4)),
+    opacity: Number(Math.max(0.42, 1 - 0.56 * d * d).toFixed(4)),
+  };
+}
+
 function bindBottomNavScrub(nav, handle, onSelectTab, onScrubProgress) {
   if (!nav || !handle || typeof onSelectTab !== 'function') return;
   navDropHandles.set(nav, { handle, onSelectTab, onScrubProgress });

@@ -33,7 +33,7 @@ import {
   shouldAutoResumeAfterBackgroundPause, bindMediaSessionHandlers,
   syncMediaSessionMetadata, syncMediaSessionPlaybackState, syncDesktopKeepAwake,
 } from './bg_playback.js';
-import { syncLiquidNavDrops, clearLiquidNavState } from './liquid_motion.js';
+import { syncLiquidNavDrops, clearLiquidNavState, computePagerPaneVisuals } from './liquid_motion.js';
 
 const SUPABASE_URL = 'https://ykekybcmliysyvqfyytx.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_WsvPSq1B93IpX_wMdnXKyA_ZiQ2vkqT';
@@ -3828,6 +3828,7 @@ function render() {
   if (lyrEl && prevLyrScroll > 0) lyrEl.scrollTop = prevLyrScroll;
 
   bindEvents(disSet);
+  if (isCorePager) syncCorePagerDepth(coreIdx);
   syncLiquidNavDrops({
     lowSpec: Boolean(library.profile?.lowSpecMode),
     glass: ['LIQUID_GLASS', 'LIQUID_GLASS_26', 'MOTION_PRO'].includes(library.profile?.uiStyle),
@@ -4166,6 +4167,22 @@ function renderQueueDrawer() {
     </div>`;
 }
 
+function syncCorePagerDepth(activeSlot) {
+  const lowSpec = Boolean(library.profile?.lowSpecMode);
+  const track = document.getElementById('core-pager-track');
+  if (!track) return;
+  const clamped = Math.max(0, Math.min(CORE_PAGER_TABS.length - 1, Number.isFinite(activeSlot) ? activeSlot : 0));
+  track.querySelectorAll('.pager-pane').forEach((pane, idx) => {
+    const vis = computePagerPaneVisuals(idx, clamped, lowSpec);
+    pane.style.opacity = String(vis.opacity);
+    pane.style.transform = vis.scale === 1 ? 'scale(1)' : `scale(${vis.scale})`;
+  });
+  const amb = document.getElementById('ambient-bg');
+  if (amb && !lowSpec) {
+    amb.style.transform = `translate3d(${(-(clamped - 1.5) * 1.8).toFixed(2)}%, 0, 0) scale(1.06)`;
+  }
+}
+
 function scrubCorePager(continuousSlot, scrubbing) {
   const track = document.getElementById('core-pager-track');
   if (!track) return;
@@ -4173,6 +4190,7 @@ function scrubCorePager(continuousSlot, scrubbing) {
     const clamped = Math.max(0, Math.min(CORE_PAGER_TABS.length - 1, continuousSlot));
     track.classList.add('scrubbing');
     track.style.transform = `translate3d(${(-clamped * 100).toFixed(3)}%, 0, 0)`;
+    syncCorePagerDepth(clamped);
   } else {
     track.classList.remove('scrubbing');
   }
@@ -4186,6 +4204,7 @@ function switchTab(nextTab) {
     lastRenderedTab = nextTab;
     track.classList.remove('scrubbing');
     track.style.transform = `translate3d(-${coreNextIdx * 100}%, 0, 0)`;
+    syncCorePagerDepth(coreNextIdx);
     document.querySelectorAll('.bottom-nav .nav-item[data-tab], .sidebar .side-btn[data-tab]').forEach((b) => {
       b.classList.toggle('active', b.dataset.tab === nextTab);
     });
