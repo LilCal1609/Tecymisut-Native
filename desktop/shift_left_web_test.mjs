@@ -13,6 +13,7 @@ import {
 import {
   computeLiquidDropDeform,
   computeSpringStep,
+  computeContinuousNavSlot,
   shouldEnableLiquidMotion,
   sminCubic,
   WATER_DROP_FRAG_SRC,
@@ -125,6 +126,13 @@ assert.ok(!cssSrc.includes('filter: url(#lg-water-drop-refract)'), 'Avoid SVG fi
 
 const lmSrc = fs.readFileSync(path.join(__dirname, '..', 'web', 'liquid_motion.js'), 'utf8');
 assert.ok(lmSrc.includes('activePointerId') && lmSrc.includes('setPointerCapture'), 'BottomNav scrub must gate by pointerId and capture pointer');
+assert.ok(lmSrc.includes('onScrubProgress'), 'BottomNav scrub must emit continuous scrub progress for panoramic pager');
+assert.equal(computeContinuousNavSlot(50, 400, 4), 0, 'Center of tab 0 maps to slot 0');
+assert.equal(computeContinuousNavSlot(100, 400, 4), 0.5, 'Boundary between tab 0 and 1 maps to slot 0.5');
+assert.equal(computeContinuousNavSlot(150, 400, 4), 1, 'Center of tab 1 maps to slot 1');
+assert.equal(computeContinuousNavSlot(350, 400, 4), 3, 'Center of tab 3 maps to slot 3');
+assert.equal(computeContinuousNavSlot(-20, 400, 4), 0, 'Negative relX clamps to 0');
+assert.equal(computeContinuousNavSlot(500, 400, 4), 3, 'Overflow relX clamps to count-1');
 assert.ok(WATER_DROP_FRAG_SRC.includes('float smin(') && !WATER_DROP_FRAG_SRC.includes('pow('), 'WebGL water-drop SDF shader must use smin metaballs without undefined pow()');
 assert.ok(sminCubic(2, 2, 16) < 2, 'sminCubic must smoothly bridge overlapping SDF shapes');
 assert.equal(sminCubic(2, 30, 16), 2, 'sminCubic must cleanly pinch off separated droplets');
@@ -141,6 +149,10 @@ const webAppSrc = fs.readFileSync(path.join(__dirname, '..', 'web', 'app.js'), '
 assert.ok(
   webAppSrc.includes('.sort((a, b) => (b.totalSec || 0) - (a.totalSec || 0) || b.playCount - a.playCount)'),
   'Web Recap & topArtists must rank by listening time (totalSec) first',
+);
+assert.ok(
+  webAppSrc.includes('id="core-pager-track"') && webAppSrc.includes('function scrubCorePager('),
+  'Web app must mount continuous 4-pane panoramic pager linked to water-drop scrub',
 );
 
 const tauriConf = JSON.parse(fs.readFileSync(path.join(__dirname, 'src-tauri', 'tauri.conf.json'), 'utf8'));

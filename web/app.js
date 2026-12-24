@@ -945,6 +945,8 @@ let prevTrackSwapDir = 'next';
 let prevTrackSwapAt = 0;
 const PLAYBACK_STORAGE_KEY = 'tecymisut_playback_v1';
 const TAB_ORDER = ['home', 'search', 'library', 'audiolab', 'friends', 'leaderboard', 'shop', 'community', 'profile', 'customize', 'quests'];
+const CORE_PAGER_TABS = ['home', 'search', 'library', 'profile'];
+const paneScrollMap = Object.create(null);
 const isDirectAudio = (t) => Boolean(t && (t.source === 'LOCAL' || t.source === 'COMMUNITY'));
 
 function savePlaybackState(force = false) {
@@ -3123,6 +3125,9 @@ function render() {
 
   // Lưu vị trí cuộn hiện tại để chọn bài / thích bài KHÔNG bao giờ bị giựt lên đầu trang
   const sameTab = ui.tab === lastRenderedTab;
+  document.querySelectorAll('.pager-pane[data-pane]').forEach((pane) => {
+    paneScrollMap[pane.dataset.pane] = pane.scrollTop || 0;
+  });
   const prevMainScroll = sameTab ? (document.querySelector('.main-scroll')?.scrollTop || 0) : 0;
   const hadRecentStrip = sameTab && Boolean(document.querySelector('.h-scroll'));
   const prevSideScroll = document.querySelector('.sidebar')?.scrollTop || 0;
@@ -3191,8 +3196,7 @@ function render() {
   const fullHistory = buildFullHistory(library);
   const autoTopMix = buildAutoTopMix(library);
 
-  let mainHtml = '';
-  if (ui.tab === 'home') {
+  const buildHomePaneHtml = () => {
     const hero = player.track || homePool[0] || fullHistory[0];
     const top50Cover = autoTopMix[0]?.track?.thumbUrl || '';
     const radioMixes = buildRadioMixes([...autoTopMix.map((e) => e.track), ...fullHistory, ...(library.liked || []), ...homePool], autoTopMix, 7);
@@ -3254,7 +3258,7 @@ function render() {
             <button class="play-circle ${player.track && player.playing ? 'is-playing' : ''}" id="hero-play" aria-label="${player.track && player.playing ? 'Tạm dừng' : 'Phát ngay'}">${ico(player.track && player.playing ? 'pause' : 'play', 16)}</button>
           </div>
         </div>` : ''}`;
-    mainHtml = `
+    return `
       ${homeHeaderHtml}
 
       ${(library.liked.length || autoTopMix.length || fullHistory.length) ? `
@@ -3307,8 +3311,9 @@ function render() {
           </div>`;
       }).join('')}
     `;
-  } else if (ui.tab === 'search') {
-    mainHtml = `
+  };
+
+  const buildSearchPaneHtml = () => `
       <h2 class="page-title" style="margin-bottom:14px">Tìm kiếm</h2>
       <div class="search-wrap">
         <form id="search-form" class="search-field">
@@ -3350,7 +3355,8 @@ function render() {
         </div>
       `}
     `;
-  } else if (ui.tab === 'library') {
+
+  const buildLibraryPaneHtml = () => {
     const localList = [...localFilesMap.keys()].map((id) => library.recent.find((x) => x.id === id) || { id, title: id.replace('local:', ''), artist: 'Trên máy', source: 'LOCAL' });
     const artists = collectArtists();
 
@@ -3466,7 +3472,7 @@ function render() {
     const now = new Date();
     const hm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const ss = `:${String(now.getSeconds()).padStart(2, '0')}`;
-    mainHtml = `
+    return `
       <div class="row between" style="margin-bottom:14px">
         <h2 class="page-title">Thư viện</h2>
         <div class="row">
@@ -3493,10 +3499,23 @@ function render() {
         </div>`}
       ${bodyHtml}
     `;
-  } else if (ui.tab === 'audiolab') {
-    const p = library.profile;
-    const bands = Array.isArray(p.eqBands) && p.eqBands.length === 5 ? p.eqBands : [0, 0, 0, 0, 0];
-    mainHtml = `
+  };
+
+  const totalSec = (library.listenEvents || []).reduce((a, b) => a + (b.listenedSec || 0), 0);
+  const totalDone = (library.listenEvents || []).filter((e) => e.completed).length;
+  ui.pinOn = hasPin(accountKey);
+  ui.recapData = ui.recapOpen ? buildRecap(ui.recapPeriod) : null;
+  ui.genreKeys = Object.keys(GENRE_QUERIES);
+
+  const isCorePager = CORE_PAGER_TABS.includes(ui.tab);
+  const coreIdx = isCorePager ? CORE_PAGER_TABS.indexOf(ui.tab) : 0;
+
+  let mainHtml = '';
+  if (!isCorePager) {
+    if (ui.tab === 'audiolab') {
+      const p = library.profile;
+      const bands = Array.isArray(p.eqBands) && p.eqBands.length === 5 ? p.eqBands : [0, 0, 0, 0, 0];
+      mainHtml = `
       <div class="row between" style="margin-bottom:16px">
         <div>
           <h2 class="page-title">Audio Lab · EQ & Bass</h2>
@@ -3540,20 +3559,30 @@ function render() {
         </div>
       </div>
     `;
-  } else {
-    const totalSec = (library.listenEvents || []).reduce((a, b) => a + (b.listenedSec || 0), 0);
-    const totalDone = (library.listenEvents || []).filter((e) => e.completed).length;
-    ui.pinOn = hasPin(accountKey);
-    ui.recapData = ui.recapOpen ? buildRecap(ui.recapPeriod) : null;
-    ui.genreKeys = Object.keys(GENRE_QUERIES);
-    if (ui.tab === 'shop') mainHtml = renderShopTab({ library, ui });
+    } else if (ui.tab === 'shop') mainHtml = renderShopTab({ library, ui });
     else if (ui.tab === 'customize') mainHtml = renderCustomizeTab({ library, ui, totalSec });
     else if (ui.tab === 'quests') mainHtml = renderQuestsTab({ library });
     else if (ui.tab === 'friends') mainHtml = renderFriendsTab({ library, authState, ui, player });
     else if (ui.tab === 'leaderboard') mainHtml = renderLeaderboardTab({ library, authState, ui });
     else if (ui.tab === 'community') mainHtml = renderCommunityTab({ library, authState, ui, player });
-    else mainHtml = renderProfileTab({ library, authState, player, ui, ico, totalSec, totalDone });
   }
+
+  const viewAnim = !sameTab && lastRenderedTab
+    ? (TAB_ORDER.indexOf(ui.tab) >= TAB_ORDER.indexOf(lastRenderedTab) ? 'anim-next' : 'anim-prev')
+    : '';
+
+  const mainViewportHtml = isCorePager ? `
+      <main class="main-scroll pager-mode">
+        <div class="pager-viewport" id="core-pager-viewport">
+          <div class="pager-track" id="core-pager-track" style="transform:translate3d(-${coreIdx * 100}%,0,0)">
+            <section class="pager-pane" data-pane="home">${buildHomePaneHtml()}</section>
+            <section class="pager-pane" data-pane="search">${buildSearchPaneHtml()}</section>
+            <section class="pager-pane" data-pane="library">${buildLibraryPaneHtml()}</section>
+            <section class="pager-pane" data-pane="profile">${renderProfileTab({ library, authState, player, ui, ico, totalSec, totalDone })}</section>
+          </div>
+        </div>
+      </main>` : `
+      <main class="main-scroll"><div class="view-inner ${viewAnim}">${mainHtml}</div></main>`;
 
   const lang = library.profile.language || 'VI';
   const navCore = [
@@ -3575,10 +3604,6 @@ function render() {
     <button class="side-btn ${ui.tab === k || (k === 'profile' && ['customize', 'quests'].includes(ui.tab)) ? 'active' : ''}" data-tab="${k}">
       ${ico(ic, 17)}<span>${lb}</span>
     </button>`).join('');
-
-  const viewAnim = !sameTab && lastRenderedTab
-    ? (TAB_ORDER.indexOf(ui.tab) >= TAB_ORDER.indexOf(lastRenderedTab) ? 'anim-next' : 'anim-prev')
-    : '';
 
   root.innerHTML = `
     <div class="app-body">
@@ -3612,7 +3637,7 @@ function render() {
           </button>
         </div>
       </aside>
-      <main class="main-scroll"><div class="view-inner ${viewAnim}">${mainHtml}</div></main>
+      ${mainViewportHtml}
     </div>
 
     ${renderDesktopBar(likedSet)}
@@ -3671,11 +3696,19 @@ function render() {
 
   lastRenderedTab = ui.tab;
   if (IS_TAURI && tauriInvoke()) syncDiscordPresenceDesktop(tauriInvoke(), library.profile, player, false);
-  const mainEl = document.querySelector('.main-scroll');
-  if (mainEl && prevMainScroll > 0) {
-    const newRecentStrip = document.querySelector('.h-scroll');
-    const addedH = !hadRecentStrip && newRecentStrip ? (newRecentStrip.offsetHeight + 56) : 0;
-    mainEl.scrollTop = prevMainScroll + addedH;
+  const panes = document.querySelectorAll('.pager-pane[data-pane]');
+  if (panes.length) {
+    panes.forEach((pane) => {
+      const saved = paneScrollMap[pane.dataset.pane] || 0;
+      if (saved > 0) pane.scrollTop = saved;
+    });
+  } else {
+    const mainEl = document.querySelector('.main-scroll');
+    if (mainEl && prevMainScroll > 0) {
+      const newRecentStrip = document.querySelector('.h-scroll');
+      const addedH = !hadRecentStrip && newRecentStrip ? (newRecentStrip.offsetHeight + 56) : 0;
+      mainEl.scrollTop = prevMainScroll + addedH;
+    }
   }
   const sideEl = document.querySelector('.sidebar');
   if (sideEl && prevSideScroll > 0) sideEl.scrollTop = prevSideScroll;
@@ -3692,6 +3725,7 @@ function render() {
     glass: ['LIQUID_GLASS', 'LIQUID_GLASS_26', 'MOTION_PRO'].includes(library.profile?.uiStyle),
     liquid26: library.profile?.uiStyle === 'LIQUID_GLASS_26',
     onSelectTab: switchTab,
+    onScrubProgress: scrubCorePager,
   });
   mountAaaVfxCanvases();
   if (ui.playerOpen) resetZenTimer();
@@ -4024,7 +4058,38 @@ function renderQueueDrawer() {
     </div>`;
 }
 
+function scrubCorePager(continuousSlot, scrubbing) {
+  const track = document.getElementById('core-pager-track');
+  if (!track) return;
+  if (scrubbing && Number.isFinite(continuousSlot)) {
+    const clamped = Math.max(0, Math.min(CORE_PAGER_TABS.length - 1, continuousSlot));
+    track.classList.add('scrubbing');
+    track.style.transform = `translate3d(${(-clamped * 100).toFixed(3)}%, 0, 0)`;
+  } else {
+    track.classList.remove('scrubbing');
+  }
+}
+
 function switchTab(nextTab) {
+  const coreNextIdx = CORE_PAGER_TABS.indexOf(nextTab);
+  const track = document.getElementById('core-pager-track');
+  if (track && CORE_PAGER_TABS.includes(ui.tab) && coreNextIdx >= 0) {
+    ui.tab = nextTab;
+    lastRenderedTab = nextTab;
+    track.classList.remove('scrubbing');
+    track.style.transform = `translate3d(-${coreNextIdx * 100}%, 0, 0)`;
+    document.querySelectorAll('.bottom-nav .nav-item[data-tab], .sidebar .side-btn[data-tab]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.tab === nextTab);
+    });
+    syncLiquidNavDrops({
+      lowSpec: Boolean(library.profile?.lowSpecMode),
+      glass: ['LIQUID_GLASS', 'LIQUID_GLASS_26', 'MOTION_PRO'].includes(library.profile?.uiStyle),
+      liquid26: library.profile?.uiStyle === 'LIQUID_GLASS_26',
+      onSelectTab: switchTab,
+      onScrubProgress: scrubCorePager,
+    });
+    return;
+  }
   ui.tab = nextTab;
   if (nextTab === 'profile' || nextTab === 'customize' || nextTab === 'shop') ui.flexNonce += 1;
   if (nextTab === 'friends') loadFriendsData();
@@ -4153,7 +4218,7 @@ function bindEvents(disSet) {
     el.onclick = () => s && playTrack(s, allTop, '', { locked: true });
   });
   document.getElementById('play-liked-card')?.addEventListener('click', () => playTrack(library.liked[0], library.liked, '', { locked: true }));
-  document.getElementById('open-prof')?.addEventListener('click', (e) => { e.stopPropagation(); ui.tab = 'profile'; render(); });
+  document.getElementById('open-prof')?.addEventListener('click', (e) => { e.stopPropagation(); switchTab('profile'); });
   document.getElementById('btn-refresh-home')?.addEventListener('click', (e) => { e.stopPropagation(); loadHomeFeed(); });
   document.getElementById('hero-play')?.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -4689,6 +4754,53 @@ function bindEvents(disSet) {
     localStorage.setItem('tecymisut_win_upd_hide', new Date().toISOString().slice(0, 10));
     ui.updateModalOpen = false; render();
   });
+
+  const pagerViewport = document.getElementById('core-pager-viewport');
+  if (pagerViewport && !library.profile?.lowSpecMode) {
+    let swipePid = null;
+    let swipeStartX = 0;
+    let swipeStartY = 0;
+    let swipeBaseIdx = 0;
+    let swipeLocked = false;
+    let swipeCanceled = false;
+    let swipeLastSlot = 0;
+    pagerViewport.addEventListener('pointerdown', (ev) => {
+      if (ev.pointerType !== 'touch' || ev.target.closest('.h-scroll, .sp-radio-row, input, textarea, select')) return;
+      swipePid = ev.pointerId;
+      swipeStartX = ev.clientX;
+      swipeStartY = ev.clientY;
+      swipeBaseIdx = Math.max(0, CORE_PAGER_TABS.indexOf(ui.tab));
+      swipeLocked = false;
+      swipeCanceled = false;
+      swipeLastSlot = swipeBaseIdx;
+    }, { passive: true });
+    pagerViewport.addEventListener('pointermove', (ev) => {
+      if (swipePid === null || ev.pointerId !== swipePid || swipeCanceled) return;
+      const dx = ev.clientX - swipeStartX;
+      const dy = ev.clientY - swipeStartY;
+      if (!swipeLocked) {
+        if (Math.abs(dy) > 12 && Math.abs(dy) >= Math.abs(dx)) { swipeCanceled = true; return; }
+        if (Math.abs(dx) < 16 || Math.abs(dx) < Math.abs(dy) * 1.3) return;
+        swipeLocked = true;
+      }
+      const w = Math.max(1, pagerViewport.clientWidth);
+      swipeLastSlot = Math.max(0, Math.min(CORE_PAGER_TABS.length - 1, swipeBaseIdx - dx / w));
+      scrubCorePager(swipeLastSlot, true);
+    }, { passive: true });
+    const endViewportSwipe = (ev) => {
+      if (swipePid === null || ev.pointerId !== swipePid) return;
+      const wasLocked = swipeLocked;
+      swipePid = null;
+      swipeLocked = false;
+      swipeCanceled = false;
+      if (!wasLocked) return;
+      scrubCorePager(null, false);
+      const targetIdx = Math.max(0, Math.min(CORE_PAGER_TABS.length - 1, Math.round(swipeLastSlot)));
+      switchTab(CORE_PAGER_TABS[targetIdx]);
+    };
+    pagerViewport.addEventListener('pointerup', endViewportSwipe, { passive: true });
+    pagerViewport.addEventListener('pointercancel', endViewportSwipe, { passive: true });
+  }
 
   bindCosmeticsAndSocialEvents();
 }
@@ -5375,6 +5487,7 @@ window.addEventListener('resize', () => {
         glass: ['LIQUID_GLASS', 'LIQUID_GLASS_26', 'MOTION_PRO'].includes(library.profile?.uiStyle),
         liquid26: library.profile?.uiStyle === 'LIQUID_GLASS_26',
         onSelectTab: switchTab,
+        onScrubProgress: scrubCorePager,
         animate: false,
       });
     }

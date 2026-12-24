@@ -134,4 +134,23 @@ class LiquidDropMotionShiftLeftTest {
         assertFalse(com.tecymisut.player.model.UiStyle.LIQUID_GLASS_26.isMotionPro())
         assertFalse(com.tecymisut.player.model.UiStyle.DEFAULT.isMotionPro())
     }
+
+    @Test
+    fun `continuousSlotToPager maps continuous drag slots into valid Compose PagerState range without jumps`() {
+        val samples = listOf(0f, 0.25f, 0.49f, 0.5f, 0.51f, 1.0f, 1.5f, 2.35f, 2.99f, 3.0f)
+        for (slot in samples) {
+            val (page, frac) = LiquidDropPhysics.continuousSlotToPager(slot, pageCount = 4)
+            assertTrue("page in 0..3 for slot=$slot", page in 0..3)
+            assertTrue("offsetFraction in -0.5..0.5 for slot=$slot, got $frac", frac in -0.5f..0.5f)
+            assertEquals("round-trip continuous position for slot=$slot", slot, page + frac, 0.0001f)
+        }
+        assertEquals(0 to 0f, LiquidDropPhysics.continuousSlotToPager(-2f, pageCount = 4))
+        assertEquals(3 to 0f, LiquidDropPhysics.continuousSlotToPager(9f, pageCount = 4))
+        assertEquals(0 to 0f, LiquidDropPhysics.continuousSlotToPager(Float.NaN, pageCount = 4))
+
+        val rootPrefix = if (File("src/main/java").exists()) "src/main/java" else "app/src/main/java"
+        val appRootSrc = File("$rootPrefix/com/tecymisut/player/ui/AppRoot.kt").readText()
+        assertTrue("AppRoot must use HorizontalPager for continuous 4-tab sliding", appRootSrc.contains("HorizontalPager("))
+        assertTrue("BottomNavBar must scrub HorizontalPager continuously via onScrubPage", appRootSrc.contains("onScrubPage = { continuous -> navScrubSlot = continuous }"))
+    }
 }

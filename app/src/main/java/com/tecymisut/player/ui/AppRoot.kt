@@ -67,6 +67,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -409,7 +411,38 @@ fun AppRoot(
         }
     }
 
+    val scope = rememberCoroutineScope()
     var currentTab by rememberSaveable { mutableStateOf(NavTab.HOME) }
+    val tabPagerState = rememberPagerState(
+        initialPage = currentTab.ordinal,
+        pageCount = { NavTab.entries.size },
+    )
+    var navScrubSlot by remember { mutableStateOf<Float?>(null) }
+    val selectTab: (NavTab) -> Unit = { target ->
+        navScrubSlot = null
+        currentTab = target
+        scope.launch {
+            if (library.profile.lowSpecMode) {
+                tabPagerState.scrollToPage(target.ordinal)
+            } else {
+                tabPagerState.animateScrollToPage(
+                    page = target.ordinal,
+                    animationSpec = spring(dampingRatio = 0.86f, stiffness = 360f),
+                )
+            }
+        }
+    }
+    LaunchedEffect(tabPagerState.settledPage) {
+        if (navScrubSlot == null) {
+            val settled = NavTab.entries.getOrNull(tabPagerState.settledPage) ?: NavTab.HOME
+            if (currentTab != settled) currentTab = settled
+        }
+    }
+    LaunchedEffect(navScrubSlot) {
+        val s = navScrubSlot ?: return@LaunchedEffect
+        val (page, frac) = LiquidDropPhysics.continuousSlotToPager(s, NavTab.entries.size)
+        tabPagerState.scrollToPage(page, frac)
+    }
     var libraryFilter by rememberSaveable { mutableStateOf(LibraryFilter.LIKED) }
     var playerExpanded by rememberSaveable { mutableStateOf(false) }
     var recapOpen by rememberSaveable { mutableStateOf(false) }
@@ -471,8 +504,6 @@ fun AppRoot(
             libraryStore.assignRandomGuestName()
         }
     }
-
-    val scope = rememberCoroutineScope()
 
     fun toggleLikeSynced(t: Track) {
         libraryStore.toggleLike(t)
@@ -729,7 +760,7 @@ fun AppRoot(
             onDismiss = { appUpdater.dismissWhatsNew() },
             onExploreNow = {
                 appUpdater.dismissWhatsNew()
-                currentTab = NavTab.PROFILE
+                selectTab(NavTab.PROFILE)
                 storeOpen = true
             },
         )
@@ -1074,27 +1105,20 @@ fun AppRoot(
                     LandscapeNavRail(
                         current = currentTab,
                         accentTint = activeAccent,
-                        onSelect = { currentTab = it },
+                        onSelect = selectTab,
                     )
                 }
 
                 Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    AnimatedContent(
-                targetState = currentTab,
-                transitionSpec = {
-                    if (lowSpec) {
-                        fadeIn(tween(90)) togetherWith fadeOut(tween(70))
-                    } else {
-                        val forward = targetState.ordinal >= initialState.ordinal
-                        val enterSlide = slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { if (forward) it / 12 else -it / 12 }
-                        val exitSlide = slideOutHorizontally(tween(180, easing = FastOutSlowInEasing)) { if (forward) -it / 14 else it / 14 }
-                        (enterSlide + fadeIn(tween(190))) togetherWith (exitSlide + fadeOut(tween(140)))
-                    }
-                },
-                label = "tabTransition",
-                modifier = Modifier.fillMaxSize(),
-            ) { tab ->
-                when (tab) {
+                    // Cả 4 trang xếp liền nhau thành 1 dải trượt ngang liên tục (không chớp, không tạo lại cây UI khi kéo giọt nước!)
+                    HorizontalPager(
+                        state = tabPagerState,
+                        beyondViewportPageCount = if (lowSpec) 1 else 3,
+                        userScrollEnabled = !lowSpec,
+                        key = { NavTab.entries[it].name },
+                        modifier = Modifier.fillMaxSize(),
+                    ) { pageIndex ->
+                        when (NavTab.entries[pageIndex]) {
                     NavTab.HOME -> {
                         val topTracks = remember(library.listenEvents) {
                             LibraryStore.buildRecap(library.listenEvents, RecapPeriod.ALL).topTracks.take(5)
@@ -1124,14 +1148,14 @@ fun AppRoot(
                             likedIds = library.likedIds,
                             playCountOf = library::playCountOf,
                             bottomInset = effectiveBottomInset,
-                            onOpenProfile = { currentTab = NavTab.PROFILE },
+                            onOpenProfile = { selectTab(NavTab.PROFILE) },
                             onOpenHistory = {
                                 libraryFilter = LibraryFilter.HISTORY
-                                currentTab = NavTab.LIBRARY
+                                selectTab(NavTab.LIBRARY)
                             },
                             onOpenAutoTopMix = {
                                 libraryFilter = LibraryFilter.COLLECTIONS
-                                currentTab = NavTab.LIBRARY
+                                selectTab(NavTab.LIBRARY)
                             },
                             onEditGenres = { editingGenres = true },
                             onOpenPlayer = { if (playback.currentTrack != null) playerExpanded = true },
@@ -1354,10 +1378,15 @@ fun AppRoot(
                     onNext = { playerController.next() },
                 )
                 if (!isLandscape) {
+                    val livePagerPos = (tabPagerState.currentPage + tabPagerState.currentPageOffsetFraction)
+                        .coerceIn(0f, NavTab.entries.lastIndex.toFloat())
                     BottomNavBar(
                         current = currentTab,
+                        pagerPosition = livePagerPos,
+                        isPagerScrolling = tabPagerState.isScrollInProgress,
                         accentTint = activeAccent,
-                        onSelect = { currentTab = it },
+                        onScrubPage = { continuous -> navScrubSlot = continuous },
+                        onSelect = selectTab,
                     )
                 } else {
                     Spacer(Modifier.height(6.dp))
@@ -1767,7 +1796,10 @@ fun AppRoot(
 @Composable
 private fun BottomNavBar(
     current: NavTab,
+    pagerPosition: Float,
+    isPagerScrolling: Boolean,
     accentTint: Color,
+    onScrubPage: (Float) -> Unit,
     onSelect: (NavTab) -> Unit,
 ) {
     val uiStyle = LocalUiStyle.current
@@ -1814,9 +1846,10 @@ private fun BottomNavBar(
         prevTab = current
     }
 
-    // Kéo ngang 1:1 liên tục như giọt nước bám ngón tay trước khi nhả về tab đích
+    // Kéo ngang 1:1 liên tục: đẩy thẳng vị trí phân số sang HorizontalPager để cả 4 trang trượt liền mạch như 1 tấm duy nhất
     var dragSlot by remember { mutableStateOf<Float?>(null) }
     val currentOnSelect by androidx.compose.runtime.rememberUpdatedState(onSelect)
+    val currentOnScrub by androidx.compose.runtime.rememberUpdatedState(onScrubPage)
     val currentTabState by androidx.compose.runtime.rememberUpdatedState(current)
 
     Column(modifier = containerMod) {
@@ -1830,31 +1863,32 @@ private fun BottomNavBar(
                 .let { m ->
                     if (lowSpec) m
                     else m.pointerInput(tabs) {
-                        var lastPicked = -1
+                        var lastContinuous = currentTabState.ordinal.toFloat()
                         detectHorizontalDragGestures(
                             onDragStart = { offset ->
-                                lastPicked = currentTabState.ordinal
                                 val w = size.width.toFloat().coerceAtLeast(1f)
-                                dragSlot = ((offset.x / w) * tabs.size - 0.5f).coerceIn(0f, tabs.lastIndex.toFloat())
+                                val continuous = ((offset.x / w) * tabs.size - 0.5f).coerceIn(0f, tabs.lastIndex.toFloat())
+                                lastContinuous = continuous
+                                dragSlot = continuous
+                                currentOnScrub(continuous)
                             },
                             onDragEnd = {
+                                val targetIdx = lastContinuous.roundToInt().coerceIn(0, tabs.lastIndex)
                                 dragSlot = null
-                                lastPicked = -1
+                                currentOnSelect(tabs[targetIdx])
                             },
                             onDragCancel = {
+                                val targetIdx = lastContinuous.roundToInt().coerceIn(0, tabs.lastIndex)
                                 dragSlot = null
-                                lastPicked = -1
+                                currentOnSelect(tabs[targetIdx])
                             },
                             onHorizontalDrag = { change, _ ->
                                 change.consume()
                                 val w = size.width.toFloat().coerceAtLeast(1f)
                                 val continuous = ((change.position.x / w) * tabs.size - 0.5f).coerceIn(0f, tabs.lastIndex.toFloat())
+                                lastContinuous = continuous
                                 dragSlot = continuous
-                                val idx = continuous.roundToInt().coerceIn(0, tabs.lastIndex)
-                                if (idx != lastPicked) {
-                                    lastPicked = idx
-                                    currentOnSelect(tabs[idx])
-                                }
+                                currentOnScrub(continuous)
                             },
                         )
                     }
@@ -1865,26 +1899,27 @@ private fun BottomNavBar(
             val slotWidthPx = with(density) { slotWidth.toPx().coerceAtLeast(1f) }
             val pillHeightPx = with(density) { 48.dp.toPx() }
             val padPx = with(density) { 5.dp.toPx() }
-            val targetSlot = dragSlot ?: current.ordinal.toFloat()
+            val isDirectScrub = dragSlot != null || isPagerScrolling
+            val targetSlot = dragSlot ?: if (isPagerScrolling) pagerPosition else current.ordinal.toFloat()
 
-            // 3 lò xo khớp nối: giọt chính + giọt kéo 1 + giọt con 2 tạo cầu nước & tách giọt thật
-            val mainSlot by animateFloatAsState(
+            // Giọt chính bám 1:1 theo tay/pager khi đang kéo, hoặc lướt lò xo mượt khi bấm tab; 2 giọt đuôi luôn kéo cầu nước
+            val animatedMainSlot by animateFloatAsState(
                 targetValue = targetSlot,
-                animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecFastTween
-                else if (dragSlot != null) spring(dampingRatio = 0.85f, stiffness = 900f)
-                else LiquidMotionSpecs.waterDropSpring,
+                animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecFastTween else LiquidMotionSpecs.waterDropSpring,
                 label = "navDropMain",
             )
+            val mainSlot = if (!lowSpec && isDirectScrub) targetSlot else animatedMainSlot
             val trail1Slot by animateFloatAsState(
-                targetValue = targetSlot,
+                targetValue = mainSlot,
                 animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecFastTween else LiquidMotionSpecs.waterDropTrailSpring,
                 label = "navDropTrail1",
             )
             val trail2Slot by animateFloatAsState(
-                targetValue = targetSlot,
+                targetValue = mainSlot,
                 animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecFastTween else LiquidMotionSpecs.waterDropMicroTrailSpring,
                 label = "navDropTrail2",
             )
+            val visualActiveIdx = mainSlot.roundToInt().coerceIn(0, tabs.lastIndex)
 
             val mainCx = (mainSlot + 0.5f) * slotWidthPx
             val drop1Cx = (trail1Slot + 0.5f) * slotWidthPx
@@ -1972,7 +2007,7 @@ private fun BottomNavBar(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     tabs.forEach { tab ->
-                        val selected = tab == current
+                        val selected = tab.ordinal == visualActiveIdx
                         val label = tabLabel(tab)
                         val tint = when {
                             selected && isClassic -> OledColors.Accent

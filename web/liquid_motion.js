@@ -495,9 +495,17 @@ function mountWaterCanvas(key, container, activeSelector, axis, opts, animate = 
   return { canvas, cssW, cssH, target, opts };
 }
 
-function bindBottomNavScrub(nav, handle, onSelectTab) {
+export function computeContinuousNavSlot(relX, navWidth, count) {
+  if (!Number.isFinite(relX) || !Number.isFinite(navWidth) || navWidth <= 0 || !Number.isFinite(count) || count <= 1) {
+    return 0;
+  }
+  const raw = (relX / navWidth) * count - 0.5;
+  return Math.max(0, Math.min(count - 1, raw));
+}
+
+function bindBottomNavScrub(nav, handle, onSelectTab, onScrubProgress) {
   if (!nav || !handle || typeof onSelectTab !== 'function') return;
-  navDropHandles.set(nav, { handle, onSelectTab });
+  navDropHandles.set(nav, { handle, onSelectTab, onScrubProgress });
   if (boundNavs.has(nav)) return;
   boundNavs.add(nav);
 
@@ -574,7 +582,12 @@ function bindBottomNavScrub(nav, handle, onSelectTab) {
     }, opts);
     prevStates.set('bottom-nav', { cx, cy, hw, hh });
 
-    const idx = Math.max(0, Math.min(items.length - 1, Math.floor((relX / Math.max(1, navRect.width)) * items.length)));
+    const continuousSlot = computeContinuousNavSlot(relX, navRect.width, items.length);
+    if (typeof state.onScrubProgress === 'function') {
+      state.onScrubProgress(continuousSlot, true);
+    }
+
+    const idx = Math.max(0, Math.min(items.length - 1, Math.round(continuousSlot)));
     const hoveredTab = items[idx]?.dataset?.tab;
     if (hoveredTab && hoveredTab !== activeKey) {
       activeKey = hoveredTab;
@@ -591,6 +604,9 @@ function bindBottomNavScrub(nav, handle, onSelectTab) {
     try { if (nav.hasPointerCapture?.(pid)) nav.releasePointerCapture(pid); } catch {}
     if (!wasDragging) return;
     const state = navDropHandles.get(nav);
+    if (typeof state?.onScrubProgress === 'function') {
+      state.onScrubProgress(null, false);
+    }
     const current = nav.querySelector('.nav-item.active')?.dataset?.tab;
     if (current && state?.onSelectTab) state.onSelectTab(current);
   };
@@ -604,7 +620,7 @@ function bindBottomNavScrub(nav, handle, onSelectTab) {
   }, true);
 }
 
-export function syncLiquidNavDrops({ lowSpec = false, glass = false, liquid26 = false, onSelectTab = null, animate = true } = {}) {
+export function syncLiquidNavDrops({ lowSpec = false, glass = false, liquid26 = false, onSelectTab = null, onScrubProgress = null, animate = true } = {}) {
   if (typeof document === 'undefined' || typeof window === 'undefined') return;
   const reducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
   if (!shouldEnableLiquidMotion({ lowSpec, reducedMotion })) {
@@ -621,7 +637,7 @@ export function syncLiquidNavDrops({ lowSpec = false, glass = false, liquid26 = 
       { radius: 999, mergeK: 20, solid: false, strength },
       animate,
     );
-    bindBottomNavScrub(bottomNav, handle, onSelectTab);
+    bindBottomNavScrub(bottomNav, handle, onSelectTab, onScrubProgress);
   }
 
   const sidebar = document.querySelector('.sidebar');

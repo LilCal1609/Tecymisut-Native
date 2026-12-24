@@ -144,6 +144,19 @@ object LiquidDropPhysics {
         return min(a, b) - h * h * h * k * (1f / 6f)
     }
 
+    /**
+     * Quy đổi vị trí kéo liên tục (0f..last) sang cặp (page, offsetFraction trong -0.5f..0.5f)
+     * để HorizontalPager.scrollToPage trượt 1:1 mượt tuyệt đối không nhảy bậc ở mốc 0.5.
+     */
+    fun continuousSlotToPager(slot: Float, pageCount: Int): Pair<Int, Float> {
+        val last = (pageCount - 1).coerceAtLeast(0)
+        if (last == 0 || !slot.isFinite()) return 0 to 0f
+        val clamped = slot.coerceIn(0f, last.toFloat())
+        val nearest = kotlin.math.round(clamped).toInt().coerceIn(0, last)
+        val frac = (clamped - nearest.toFloat()).coerceIn(-0.5f, 0.5f)
+        return nearest to frac
+    }
+
     fun computeMetaballRadii(
         sep1Px: Float,
         sep2Px: Float,
