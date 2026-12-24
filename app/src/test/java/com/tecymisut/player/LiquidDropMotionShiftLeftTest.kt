@@ -153,4 +153,31 @@ class LiquidDropMotionShiftLeftTest {
         assertTrue("AppRoot must use HorizontalPager for continuous 4-tab sliding", appRootSrc.contains("HorizontalPager("))
         assertTrue("BottomNavBar must scrub HorizontalPager continuously via onScrubPage", appRootSrc.contains("onScrubPage = { continuous -> navScrubSlot = continuous }"))
     }
+
+    @Test
+    fun `AppUpdater extracts only latest release section and never mutes newer builds on the same day`() {
+        val sampleMd = """
+            ### Có gì mới — Kéo 4 trang liên mạch
+            - **Kéo 4 trang**: Mượt 1:1 không chớp.
+            - **Sửa thông báo**: Tự đọc ghi chú mới.
+
+            ### Có gì mới ở bản cũ v1.2.34
+            - **Khung AVT cũ**: Không được hiển thị nữa.
+        """.trimIndent()
+        val parsed = com.tecymisut.player.data.AppUpdater.extractLatestSection(sampleMd)
+        assertEquals("Kéo 4 trang liên mạch", parsed.headline)
+        assertEquals(2, parsed.items.size)
+        assertEquals("Kéo 4 trang", parsed.items[0].title)
+        assertFalse("Old release section must be excluded", parsed.plainBody.contains("Khung AVT cũ"))
+
+        assertTrue("Same day + same build stays muted", com.tecymisut.player.data.AppUpdater.isMutedForBuild("2026-12-24", 113, "2026-12-24", 113))
+        assertFalse("Same day + newer build must pop up immediately", com.tecymisut.player.data.AppUpdater.isMutedForBuild("2026-12-24", 113, "2026-12-24", 114))
+        assertFalse("Next day must unmute", com.tecymisut.player.data.AppUpdater.isMutedForBuild("2026-12-24", 113, "2026-12-25", 113))
+
+        val rootPrefix = if (File("src/main/java").exists()) "src/main/java" else "app/src/main/java"
+        val econSrc = File("$rootPrefix/com/tecymisut/player/model/ProfileEconomy.kt").readText()
+        assertFalse("Stale hardcoded Avatar Frame changelog must be removed", econSrc.contains("Remake AAA 10 Khung AVT"))
+        val appRootSrc = File("$rootPrefix/com/tecymisut/player/ui/AppRoot.kt").readText()
+        assertFalse("WhatsNewDialog must not force-open avatar store", appRootSrc.contains("onExploreNow = {"))
+    }
 }

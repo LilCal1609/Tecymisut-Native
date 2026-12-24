@@ -36,12 +36,26 @@ data class UpdateInfo(
 }
 
 @Immutable
+data class ReleaseNoteItem(
+    val title: String,
+    val detail: String,
+)
+
+@Immutable
+data class ParsedReleaseNotes(
+    val headline: String,
+    val items: List<ReleaseNoteItem>,
+    val plainBody: String,
+)
+
+@Immutable
 data class UpdateUiState(
     val currentVersion: String = BuildConfig.VERSION_NAME,
     val currentBuild: Int = BuildConfig.VERSION_CODE,
     val available: UpdateInfo? = null,
     val showStartupDialog: Boolean = false,
     val showWhatsNewDialog: Boolean = false,
+    val whatsNew: ParsedReleaseNotes = ParsedReleaseNotes("", emptyList(), ""),
     val checking: Boolean = false,
     val downloading: Boolean = false,
     val progress: Float = 0f,
@@ -64,23 +78,34 @@ class AppUpdater(private val context: Context) {
     @Volatile private var lastCheckMs: Long = 0L
 
     init {
-        val seenBuild = readSeenWhatsNewBuild()
-        if (seenBuild < BuildConfig.VERSION_CODE) {
-            _state.update { it.copy(showWhatsNewDialog = true) }
+        val parsed = extractLatestSection(BuildConfig.WHATS_NEW_MARKDOWN)
+        val notesSig = releaseNotesSignature(BuildConfig.WHATS_NEW_MARKDOWN)
+        val seenSig = readSeenWhatsNewSig()
+        val shouldShowWhatsNew = parsed.items.isNotEmpty() && notesSig.isNotBlank() && seenSig != notesSig
+        _state.update {
+            it.copy(
+                whatsNew = parsed,
+                showWhatsNewDialog = shouldShowWhatsNew,
+            )
         }
         checkForUpdate(manual = false)
     }
 
     fun dismissWhatsNew() {
-        savePrefs(dismissedDate = readDismissedDate(), seenWhatsNewBuild = BuildConfig.VERSION_CODE)
+        val prefs = readPrefs()
+        savePrefs(
+            dismissedDate = prefs.dismissedDate,
+            dismissedBuild = prefs.dismissedBuild,
+            seenWhatsNewSig = releaseNotesSignature(BuildConfig.WHATS_NEW_MARKDOWN),
+        )
         _state.update { it.copy(showWhatsNewDialog = false) }
     }
 
-    /** Kiểm tra lại khi mở app từ nền (nếu đã quá 45s từ lần kiểm tra gần nhất). */
+    /** Kiểm tra lại khi mở app từ nền (nếu đã quá 25s từ lần kiểm tra gần nhất). */
     fun checkOnResumeIfStale() {
         val st = _state.value
         if (st.checking || st.downloading || st.showStartupDialog) return
-        if (System.currentTimeMillis() - lastCheckMs > 45_000L) {
+        if (System.currentTimeMillis() - lastCheckMs > 25_000L) {
             checkForUpdate(manual = false)
         }
     }
@@ -90,9 +115,15 @@ class AppUpdater(private val context: Context) {
         _state.update { it.copy(showStartupDialog = false) }
     }
 
-    /** Ẩn thông báo cập nhật trong hết ngày hôm nay (sang ngày mai sẽ hiện lại nếu chưa cập nhật). */
+    /** Ẩn thông báo cập nhật cho đúng bản hiện tại trong hết ngày hôm nay (có bản mới hơn vẫn nhắc ngay). */
     fun dismissForToday() {
-        saveDismissedDate(todayKey())
+        val prefs = readPrefs()
+        val availBuild = _state.value.available?.buildNumber ?: 0
+        savePrefs(
+            dismissedDate = todayKey(),
+            dismissedBuild = maxOf(prefs.dismissedBuild, availBuild),
+            seenWhatsNewSig = prefs.seenWhatsNewSig,
+        )
         _state.update { it.copy(showStartupDialog = false) }
     }
 
@@ -135,12 +166,18 @@ class AppUpdater(private val context: Context) {
                     }
                 }
                 if (info != null && info.buildNumber > BuildConfig.VERSION_CODE) {
-                    val mutedToday = isDismissedToday(readDismissedDate(), todayKey())
+                    val prefs = readPrefs()
+                    val muted = isMutedForBuild(
+                        savedDate = prefs.dismissedDate,
+                        savedBuild = prefs.dismissedBuild,
+                        today = todayKey(),
+                        candidateBuild = info.buildNumber,
+                    )
                     _state.update {
                         it.copy(
                             checking = false,
                             available = info,
-                            showStartupDialog = manual || !mutedToday,
+                            showStartupDialog = manual || !muted,
                             statusMessage = null,
                             error = null,
                         )
@@ -272,25 +309,32 @@ class AppUpdater(private val context: Context) {
         }
     }
 
-    private fun readDismissedDate(): String? {
-        if (!prefsFile.exists()) return null
-        return runCatching { JSONObject(prefsFile.readText()).optString("dismissedDate").takeIf { it.isNotBlank() } }.getOrNull()
+    private data class StoredPrefs(
+        val dismissedDate: String? = null,
+        val dismissedBuild: Int = 0,
+        val seenWhatsNewSig: String = "",
+    )
+
+    private fun readPrefs(): StoredPrefs {
+        if (!prefsFile.exists()) return StoredPrefs()
+        return runCatching {
+            val obj = JSONObject(prefsFile.readText())
+            StoredPrefs(
+                dismissedDate = obj.optString("dismissedDate").takeIf { it.isNotBlank() },
+                dismissedBuild = obj.optInt("dismissedBuild", 0),
+                seenWhatsNewSig = obj.optString("seenWhatsNewSig", ""),
+            )
+        }.getOrDefault(StoredPrefs())
     }
 
-    private fun readSeenWhatsNewBuild(): Int {
-        if (!prefsFile.exists()) return 0
-        return runCatching { JSONObject(prefsFile.readText()).optInt("seenWhatsNewBuild", 0) }.getOrDefault(0)
-    }
+    private fun readSeenWhatsNewSig(): String = readPrefs().seenWhatsNewSig
 
-    private fun saveDismissedDate(dateKey: String) {
-        savePrefs(dismissedDate = dateKey, seenWhatsNewBuild = readSeenWhatsNewBuild())
-    }
-
-    private fun savePrefs(dismissedDate: String?, seenWhatsNewBuild: Int) {
+    private fun savePrefs(dismissedDate: String?, dismissedBuild: Int, seenWhatsNewSig: String) {
         runCatching {
             val obj = JSONObject()
             if (!dismissedDate.isNullOrBlank()) obj.put("dismissedDate", dismissedDate)
-            if (seenWhatsNewBuild > 0) obj.put("seenWhatsNewBuild", seenWhatsNewBuild)
+            if (dismissedBuild > 0) obj.put("dismissedBuild", dismissedBuild)
+            if (seenWhatsNewSig.isNotBlank()) obj.put("seenWhatsNewSig", seenWhatsNewSig)
             prefsFile.writeText(obj.toString())
         }
     }
@@ -314,6 +358,83 @@ class AppUpdater(private val context: Context) {
 
         fun isDismissedToday(savedDate: String?, today: String): Boolean =
             !savedDate.isNullOrBlank() && savedDate == today
+
+        /** Chỉ ẩn thông báo hôm nay cho đúng build đã bấm ẩn; có build mới hơn trong cùng ngày vẫn bật ngay. */
+        fun isMutedForBuild(
+            savedDate: String?,
+            savedBuild: Int,
+            today: String,
+            candidateBuild: Int,
+        ): Boolean = isDismissedToday(savedDate, today) && savedBuild >= candidateBuild
+
+        fun releaseNotesSignature(markdown: String): String {
+            val clean = markdown.trim()
+            if (clean.isEmpty()) return ""
+            return clean.hashCode().toUInt().toString(16) + ":" + clean.length
+        }
+
+        /** Trích duy nhất mục cập nhật mới nhất (phần `### ...` đầu tiên) để hiển thị gọn, không lẫn lịch sử cũ. */
+        fun extractLatestSection(rawMarkdown: String): ParsedReleaseNotes {
+            val trimmed = rawMarkdown.trim()
+            if (trimmed.isEmpty()) return ParsedReleaseNotes("", emptyList(), "")
+            val sectionLines = mutableListOf<String>()
+            var started = false
+            for (rawLine in trimmed.lines()) {
+                val line = rawLine.trim()
+                if (line.startsWith("### ")) {
+                    if (started) break
+                    started = true
+                    sectionLines += line
+                } else if (line == "---") {
+                    if (started) break
+                } else if (started || line.isNotEmpty()) {
+                    sectionLines += rawLine
+                }
+            }
+            var headline = ""
+            val items = mutableListOf<ReleaseNoteItem>()
+            for (rawLine in sectionLines) {
+                val line = rawLine.trim()
+                if (line.isEmpty()) continue
+                if (line.startsWith("#")) {
+                    if (headline.isEmpty()) {
+                        headline = line
+                            .removePrefix("###")
+                            .removePrefix("##")
+                            .removePrefix("#")
+                            .trim()
+                            .replace(Regex("^Có gì mới\\s*[—–:-]?\\s*", RegexOption.IGNORE_CASE), "")
+                            .trim()
+                    }
+                    continue
+                }
+                if (line.startsWith("- ") || line.startsWith("* ")) {
+                    val body = line.drop(2).trim()
+                    val boldMatch = Regex("^\\*\\*(.+?)\\*\\*\\s*[:—–-]?\\s*(.*)$").find(body)
+                    if (boldMatch != null) {
+                        val title = boldMatch.groupValues[1].trim()
+                        val detail = boldMatch.groupValues[2].replace("**", "").replace("`", "").trim()
+                        items += ReleaseNoteItem(title = title, detail = detail)
+                    } else {
+                        val clean = body.replace("**", "").replace("`", "").trim()
+                        if (clean.isNotEmpty()) items += ReleaseNoteItem(title = clean, detail = "")
+                    }
+                }
+            }
+            val plain = buildString {
+                if (headline.isNotBlank()) append(headline)
+                items.forEach { it ->
+                    if (isNotEmpty()) append('\n')
+                    append("• ").append(it.title)
+                    if (it.detail.isNotBlank()) append(": ").append(it.detail)
+                }
+            }.trim()
+            return ParsedReleaseNotes(
+                headline = headline.ifBlank { "Cập nhật mới" },
+                items = items.take(6),
+                plainBody = plain,
+            )
+        }
 
         /** Quy tắc đánh phiên bản: 1..35 → 1.0.1..1.0.35; 36..71 → 1.2.0..1.2.35; 72..107 → 1.3.0..1.3.35... */
         fun versionNameForBuild(buildNumber: Int): String {

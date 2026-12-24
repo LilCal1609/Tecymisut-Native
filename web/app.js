@@ -3017,9 +3017,33 @@ function stopVideoExport() {
   try { exportRecorder.stop(); } catch {}
 }
 
+let lastWinUpdateCheckMs = 0;
+
+function extractLatestNotesText(raw) {
+  const lines = String(raw || '').split(/\r?\n/);
+  const out = [];
+  let started = false;
+  for (const rawLine of lines) {
+    const t = rawLine.trim();
+    if (t.startsWith('### ')) {
+      if (started) break;
+      started = true;
+      const head = t.replace(/^#+\s*/, '').replace(/^Có gì mới\s*[—–:-]?\s*/i, '').trim();
+      if (head && !/^Download\s+(Windows|Android)/i.test(head)) out.push(head);
+    } else if (t === '---') {
+      if (started) break;
+    } else if (started && (t.startsWith('- ') || t.startsWith('* '))) {
+      const clean = t.slice(2).replace(/\*\*/g, '').replace(/`/g, '').trim();
+      if (clean) out.push(`• ${clean}`);
+    }
+  }
+  return out.slice(0, 6).join('\n');
+}
+
 // ---- Cập nhật Windows 1 chạm (Kiểm tra + Tải trực tiếp + Khởi chạy NSIS & tự thoát app) ----
 async function checkWindowsUpdate(manual = false) {
   if (ui.updateChecking) return;
+  lastWinUpdateCheckMs = Date.now();
   ui.updateChecking = true;
   if (manual) { ui.updateMsg = 'Đang kiểm tra bản mới trên GitHub...'; render(); }
   try {
@@ -3027,12 +3051,16 @@ async function checkWindowsUpdate(manual = false) {
       ui.myBuildNum = Number(await tauriInvoke()('get_build_number')) || 0;
     }
     const myBuild = ui.myBuildNum ?? 0;
-    const r = await fetch('https://api.github.com/repos/LilCal1609/Tecymisut-Native/releases?per_page=20');
+    const r = await fetch('https://api.github.com/repos/LilCal1609/Tecymisut-Native/releases?per_page=30', { cache: 'no-store' });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const rels = await r.json();
     let bestNum = 0;
     let bestRel = null;
+    let latestSharedNotes = '';
     for (const x of rels || []) {
+      if (!latestSharedNotes && /^native-build-\d+$/.test(x.tag_name || '') && x.body) {
+        latestSharedNotes = extractLatestNotesText(x.body);
+      }
       const m = /^windows-build-(\d+)$/.exec(x.tag_name || '');
       if (!m) continue;
       const num = Number(m[1]);
@@ -3044,14 +3072,20 @@ async function checkWindowsUpdate(manual = false) {
           num,
           sizeMb: (exe.size / (1024 * 1024)).toFixed(2),
           url: exe.browser_download_url,
+          notes: extractLatestNotesText(x.body),
         };
       }
+    }
+    if (bestRel && !bestRel.notes && latestSharedNotes) {
+      bestRel.notes = latestSharedNotes;
     }
     if (bestRel && (bestNum > myBuild || myBuild === 999)) {
       ui.desktopUpdate = bestRel;
       ui.updateMsg = `Đã có bản mới ${bestRel.tag} (${bestRel.sizeMb} MB)`;
       const today = new Date().toISOString().slice(0, 10);
-      if (manual || (IS_TAURI && localStorage.getItem('tecymisut_win_upd_hide') !== today && bestNum > myBuild)) {
+      const hiddenKey = localStorage.getItem('tecymisut_win_upd_hide') || '';
+      const mutedForThisBuild = hiddenKey === `${today}:${bestRel.tag}`;
+      if (manual || (IS_TAURI && !mutedForThisBuild && bestNum > myBuild)) {
         ui.updateModalOpen = true;
       }
     } else if (manual) {
@@ -3667,9 +3701,13 @@ function render() {
             <div style="color:var(--accent)">${ico('download', 22)}</div>
             <div style="font-size:18px;font-weight:800">Có bản cập nhật mới (${esc(ui.desktopUpdate.tag)})</div>
           </div>
-          <p class="track-sub" style="margin:0 0 14px;line-height:1.55">
+          <p class="track-sub" style="margin:0 0 12px;line-height:1.55">
             ${esc(ui.updateMsg || `Dung lượng ${ui.desktopUpdate.sizeMb} MB · Tự động tải về và mở bộ cài đè trực tiếp không mất dữ liệu.`)}
           </p>
+          ${ui.desktopUpdate.notes ? `
+            <div style="margin:0 0 14px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.09);font-size:12px;line-height:1.55;white-space:pre-line;max-height:160px;overflow-y:auto;color:var(--text)">
+              ${esc(ui.desktopUpdate.notes)}
+            </div>` : ''}
           <div class="row wrap" style="justify-content:flex-end">
             <button class="pill-btn sm" id="upd-today" ${ui.updateInstalling ? 'disabled' : ''}>Ẩn hôm nay</button>
             <button class="pill-btn sm" id="upd-later" ${ui.updateInstalling ? 'disabled' : ''}>Để sau</button>
@@ -4751,7 +4789,9 @@ function bindEvents(disSet) {
   document.getElementById('upd-go')?.addEventListener('click', runWindowsUpdateInstall);
   document.getElementById('upd-later')?.addEventListener('click', () => { ui.updateModalOpen = false; render(); });
   document.getElementById('upd-today')?.addEventListener('click', () => {
-    localStorage.setItem('tecymisut_win_upd_hide', new Date().toISOString().slice(0, 10));
+    const today = new Date().toISOString().slice(0, 10);
+    const tag = ui.desktopUpdate?.tag || '';
+    localStorage.setItem('tecymisut_win_upd_hide', tag ? `${today}:${tag}` : today);
     ui.updateModalOpen = false; render();
   });
 
@@ -5571,6 +5611,14 @@ async function boot() {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
   checkWindowsUpdate(false);
+  if (IS_TAURI) {
+    const checkWinUpdateIfStale = () => {
+      if (document.visibilityState === 'hidden' || ui.updateModalOpen || ui.updateInstalling) return;
+      if (Date.now() - lastWinUpdateCheckMs > 60_000) checkWindowsUpdate(false);
+    };
+    window.addEventListener('focus', checkWinUpdateIfStale);
+    document.addEventListener('visibilitychange', checkWinUpdateIfStale);
+  }
   const params = new URLSearchParams(window.location.search);
   const code = params.get('code');
   const verifier = sessionStorage.getItem('tecymisut_pkce_verifier');

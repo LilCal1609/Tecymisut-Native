@@ -154,6 +154,10 @@ assert.ok(
   webAppSrc.includes('id="core-pager-track"') && webAppSrc.includes('function scrubCorePager('),
   'Web app must mount continuous 4-pane panoramic pager linked to water-drop scrub',
 );
+assert.ok(
+  webAppSrc.includes('`${today}:${bestRel.tag}`') && webAppSrc.includes("cache: 'no-store'") && webAppSrc.includes('checkWinUpdateIfStale'),
+  'Windows updater must mute per-build (not block newer builds today), bypass cache, and re-check on focus',
+);
 
 const tauriConf = JSON.parse(fs.readFileSync(path.join(__dirname, 'src-tauri', 'tauri.conf.json'), 'utf8'));
 const args = tauriConf.app.windows[0].additionalBrowserArgs || '';

@@ -248,27 +248,3 @@ object QuestEngine {
         )
     }
 }
-
-@Immutable
-data class WhatsNewHighlight(
-    val icon: String,
-    val title: String,
-    val desc: String,
-)
-
-object AppChangelog {
-    val LATEST_HIGHLIGHTS: List<WhatsNewHighlight> = listOf(
-        WhatsNewHighlight("flame", "Remake AAA 10 Khung AVT Chủ Lực — Chuyển Động Bộ Phận Thật", "Tách riêng khung kim loại đứng yên & lớp lửa cháy sóng, đầu lâu há-đóng hàm phun lửa, hàm cá mập đớp cơ khí, cánh Lôi Thần rung phóng sét & tai Mèo Cyber giật vẩy 60fps."),
-        WhatsNewHighlight("card_vfx", "6 Hiệu Ứng Thẻ Profile VFX AAA & Flex Điện Ảnh Rung Thẻ", "Cây hoa anh đào vẽ tay đung đưa rụng cánh 3D, lửa Hỏa Ngục đa lớp, bão sấm rẽ nhánh, nhát chém Katana & Flex mở màn có chớp sáng + rung impact."),
-        WhatsNewHighlight("sparkles", "Giao diện Tùy chỉnh 3 Tab Lưới 2 Cột Gọn Sạch Mới", "Gom gọn từ 6 tab thành 3 tab chính (Khung & Thẻ · Tên & Danh hiệu · Hồ sơ & Màu) kèm thẻ xem trước ghim sẵn & nút ▶ Thử Flex 1 chạm."),
-    )
-
-    val LATEST_HIGHLIGHTS_EN: List<WhatsNewHighlight> = listOf(
-        WhatsNewHighlight("flame", "AAA Remake: 10 Hero Avatar Frames with Real Part Animation", "Separated rigid metal rings & waving outer flames, hinged roaring skull jaws, hydraulic snapping shark jaws, flexing Thunder wings & twitching Cyber Neko ears at 60fps."),
-        WhatsNewHighlight("card_vfx", "6 Multi-Layer AAA Profile Card VFX & Cinematic Impact Flex", "Hand-painted swaying Sakura tree shedding 3D petals, layered Inferno flames, branching lightning storms, Katana slashes & Flex impact card shake."),
-        WhatsNewHighlight("sparkles", "Clean 3-Tab 2-Column Grid Customize Studio", "Streamlined from 6 tabs into 3 clean sections (Frames & VFX · Name & Titles · Profile & Color) with pinned live preview & 1-tap ▶ Test Flex."),
-    )
-
-    fun highlights(lang: AppLanguage): List<WhatsNewHighlight> =
-        if (lang == AppLanguage.EN) LATEST_HIGHLIGHTS_EN else LATEST_HIGHLIGHTS
-}

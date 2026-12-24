@@ -67,7 +67,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.tecymisut.player.data.LibrarySnapshot
 import com.tecymisut.player.data.LibraryStore
-import com.tecymisut.player.model.AppChangelog
+import com.tecymisut.player.data.ParsedReleaseNotes
 import com.tecymisut.player.model.AppLanguage
 import com.tecymisut.player.model.AvatarFrame
 import com.tecymisut.player.model.CosmeticCombo
@@ -2622,88 +2622,78 @@ private data class StoreActionSpec(
 )
 
 /**
- * Hộp thoại "Có gì mới" hiện tự động 1 lần ngay sau khi người dùng cập nhật lên phiên bản mới.
+ * Hộp thoại "Có gì mới" hiện tự động 1 lần khi cài bản có nội dung RELEASE_NOTES.md mới thật sự.
  */
 @Composable
 fun WhatsNewDialog(
     versionName: String,
+    notes: ParsedReleaseNotes,
     onDismiss: () -> Unit,
-    onExploreNow: () -> Unit,
 ) {
-    val lang = LocalAppLanguage.current
+    if (notes.items.isEmpty()) return
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .heightIn(max = 620.dp)
-                .clip(RoundedCornerShape(26.dp))
-                .background(Color(0xFF0E131D))
-                .border(
-                    1.2.dp,
-                    Brush.linearGradient(listOf(OledColors.Accent.copy(alpha = 0.6f), Color(0xFF38BDF8).copy(alpha = 0.35f))),
-                    RoundedCornerShape(26.dp),
-                )
+                .fillMaxWidth(0.90f)
+                .heightIn(max = 560.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(OledColors.SurfaceElevated)
+                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
                 .verticalScroll(rememberScrollState())
                 .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         TecyIcon(TecyGlyph.SPARKLES, size = 14.dp)
-                        Text(tr("CÓ GÌ MỚI Ở BẢN v$versionName", "WHAT'S NEW IN v$versionName"), color = OledColors.Accent, fontSize = 11.5.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                        Text(
+                            text = tr("CÓ GÌ MỚI · v$versionName", "WHAT'S NEW · v$versionName"),
+                            color = OledColors.Accent,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 0.8.sp,
+                        )
                     }
-                    Text(tr("Bộ Icon Tự Vẽ & Lyrics Chuẩn Nhịp!", "Custom Vector Icons & Synced Lyrics!"), color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(
+                        text = notes.headline,
+                        color = OledColors.TextPrimary,
+                        fontSize = 17.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
                 }
                 IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
                     Icon(Icons.Rounded.Close, contentDescription = tr("Đóng", "Close"), tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
                 }
             }
 
-            AppChangelog.highlights(lang).forEach { item ->
-                Row(
+            notes.items.forEach { item ->
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(14.dp))
                         .background(Color.White.copy(alpha = 0.05f))
-                        .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(16.dp))
+                        .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
                         .padding(12.dp),
-                    verticalAlignment = Alignment.Top,
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
-                    TecyIcon(item.icon, size = 22.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(item.title, color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold)
-                        Text(item.desc, color = OledColors.TextSecondary, fontSize = 11.5.sp)
+                    Text(item.title, color = OledColors.TextPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                    if (item.detail.isNotBlank()) {
+                        Text(item.detail, color = OledColors.TextSecondary, fontSize = 12.sp, lineHeight = 17.sp)
                     }
                 }
             }
 
-            Row(
+            Button(
+                onClick = onDismiss,
+                colors = ButtonDefaults.buttonColors(containerColor = OledColors.TextPrimary, contentColor = Color.Black),
+                shape = RoundedCornerShape(999.dp),
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Button(
-                    onClick = onDismiss,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.12f), contentColor = Color.White),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(tr("Để sau", "Later"), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                }
-                Button(
-                    onClick = onExploreNow,
-                    colors = ButtonDefaults.buttonColors(containerColor = OledColors.Accent, contentColor = Color.Black),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1.3f),
-                ) {
-                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(tr("Khám phá ngay", "Explore now"), fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
-                }
+                Text(tr("Đã hiểu", "Got it"), fontWeight = FontWeight.ExtraBold)
             }
         }
     }

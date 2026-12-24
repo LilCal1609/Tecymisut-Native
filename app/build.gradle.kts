@@ -34,6 +34,35 @@ android {
         }
         versionName = if (isTecyTest) "$baseVersionName-tecytest" else baseVersionName
 
+        // Tự động trích mục mới nhất từ RELEASE_NOTES.md vào BuildConfig để "Có gì mới" luôn khớp bản vừa cập nhật
+        val latestReleaseSection = run {
+            val notesFile = rootProject.file("RELEASE_NOTES.md")
+            if (!notesFile.exists()) ""
+            else {
+                val lines = notesFile.readLines(Charsets.UTF_8)
+                val out = mutableListOf<String>()
+                var started = false
+                for (line in lines) {
+                    val trimmed = line.trim()
+                    if (trimmed.startsWith("### ")) {
+                        if (started) break
+                        started = true
+                        out += trimmed
+                    } else if (started) {
+                        if (trimmed == "---") break
+                        out += line
+                    }
+                }
+                out.joinToString("\n").trim()
+            }
+        }
+        val escapedNotes = latestReleaseSection
+            .replace("\\", "\\\\")
+            .replace("\"", "\\\"")
+            .replace("\r", "")
+            .replace("\n", "\\n")
+        buildConfigField("String", "WHATS_NEW_MARKDOWN", "\"$escapedNotes\"")
+
         // Chỉ đóng gói arm64-v8a cho điện thoại Android hiện đại để APK siêu nhẹ
         ndk {
             abiFilters += listOf("arm64-v8a")

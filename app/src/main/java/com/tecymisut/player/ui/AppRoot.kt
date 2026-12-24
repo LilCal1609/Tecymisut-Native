@@ -633,7 +633,10 @@ fun AppRoot(
                         color = OledColors.TextSecondary,
                         fontSize = 13.5.sp,
                     )
-                    if (startupUpdate.releaseNotes.isNotBlank()) {
+                    val latestNotes = remember(startupUpdate.releaseNotes) {
+                        AppUpdater.extractLatestSection(startupUpdate.releaseNotes)
+                    }
+                    if (latestNotes.plainBody.isNotBlank()) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -652,11 +655,10 @@ fun AppRoot(
                                 Text("Có gì mới:", color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
                             }
                             Text(
-                                text = startupUpdate.releaseNotes
-                                    .replace(Regex("(?m)^#+\\s*"), "")
-                                    .replace("**", ""),
+                                text = latestNotes.plainBody,
                                 color = OledColors.TextPrimary.copy(alpha = 0.9f),
                                 fontSize = 11.5.sp,
+                                lineHeight = 16.sp,
                             )
                         }
                     }
@@ -753,16 +755,12 @@ fun AppRoot(
         return
     }
 
-    // Hộp thoại "Có gì mới" hiện 1 lần ngay sau khi mở phiên bản mới cài đặt
-    if (updateState.showWhatsNewDialog && !(startupUpdate != null && updateState.showStartupDialog)) {
+    // Hộp thoại "Có gì mới" hiện 1 lần khi bản vừa cài có nội dung RELEASE_NOTES.md mới thật sự
+    if (updateState.showWhatsNewDialog && updateState.whatsNew.items.isNotEmpty() && !(startupUpdate != null && updateState.showStartupDialog)) {
         WhatsNewDialog(
             versionName = updateState.currentVersion,
+            notes = updateState.whatsNew,
             onDismiss = { appUpdater.dismissWhatsNew() },
-            onExploreNow = {
-                appUpdater.dismissWhatsNew()
-                selectTab(NavTab.PROFILE)
-                storeOpen = true
-            },
         )
     }
 

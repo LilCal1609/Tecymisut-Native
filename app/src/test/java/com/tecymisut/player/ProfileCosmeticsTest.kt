@@ -13,7 +13,6 @@ import com.tecymisut.player.model.NowPlayingStatus
 import com.tecymisut.player.model.ProfileCardEffect
 import com.tecymisut.player.model.ProfileCosmetics
 import com.tecymisut.player.model.ProfileEconomy
-import com.tecymisut.player.model.AppChangelog
 import com.tecymisut.player.model.ProfileTitle
 import com.tecymisut.player.model.PublicProfileShowcase
 import com.tecymisut.player.model.QuestEngine
@@ -301,10 +300,6 @@ class ProfileCosmeticsTest {
         (daily + weekly).forEach { q ->
             assertTrue("Expected ASCII key for quest ${q.claimKey}, got '${q.icon}'", validKeyPattern.matches(q.icon))
             assertNotNull(TecyGlyph.fromKey(q.icon))
-        }
-        (AppChangelog.LATEST_HIGHLIGHTS + AppChangelog.LATEST_HIGHLIGHTS_EN).forEach { h ->
-            assertTrue("Expected ASCII key for changelog, got '${h.icon}'", validKeyPattern.matches(h.icon))
-            assertNotNull(TecyGlyph.fromKey(h.icon))
         }
     }
 

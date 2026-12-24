@@ -1,3 +1,9 @@
+### Có gì mới — Kéo 4 trang liên mạch, Liquid Glass 26 & Sửa thông báo cập nhật
+- **Kéo 4 trang liên mạch như 1 dải (`Trang chủ · Tìm kiếm · Thư viện · Hồ sơ`)**: Chuyển sang `HorizontalPager` trên Android và thanh panoramic GPU trên Windows/Web — kéo giọt nước trên thanh đáy trượt trang bám tay 1:1, không còn chớp fade hay tải lại giao diện.
+- **Liquid Glass 26 giọt nước thật & tách riêng theme Motion Pro**: Nâng cấp shader giọt nước SDF metaball đơn sắc với thanh điều hướng / MiniPlayer bo tròn viên thuốc đồng bộ; thêm lựa chọn theme **Motion Pro (Fluid Mesh)** riêng biệt trong Cài đặt.
+- **Xếp hạng Recap theo tổng thời gian nghe**: Top bài hát và Top nghệ sĩ trong Recap nay xếp chuẩn theo tổng giờ/phút nghe thay vì chỉ đếm lượt phát.
+- **Thông báo cập nhật & "Có gì mới" tự động theo bản phát hành thật**: Xóa sạch nội dung Khung AVT cố định cũ; hộp thoại chỉ hiện đúng 1 lần khi có ghi chú mới, không còn ép mở cửa hàng Khung AVT, và tự nhắc ngay khi có bản build mới hơn trong cùng ngày (Android & Windows).
+
 ### Có gì mới — Chống tắt nhạc khi khóa màn hình (Shift-Left Hardening · Android & Windows/Web)
 - **Ghim cứng Foreground Service xuyên bài & chống `ForegroundServiceStartNotAllowedException` (Android 12–16 / OriginOS / HyperOS)**:
   - Đăng ký `addSession` ngay từ `PlaybackService.onCreate()`, chủ động nâng `PlaybackService` lên Foreground ngay khi bấm phát và ghim liên tục `ServiceCompat.startForeground(..., FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)` xuyên suốt lúc chuyển bài (`STATE_ENDED`), đang giải mã link YouTube, thử lại lỗi mạng (`STATE_IDLE`) hoặc cập nhật ảnh bìa ngầm — chặn triệt để việc Media3 tự hạ `stopForeground` lúc tắt màn hình khiến hệ thống chặn bật lại và đóng băng tiến trình.
