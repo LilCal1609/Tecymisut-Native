@@ -1507,6 +1507,7 @@ fun AppRoot(
                     },
                     onRestoreDisliked = { libraryStore.toggleDislike(it) },
                     onSyncNow = { supabaseSync.syncNow() },
+                    onSignInGoogle = onSignInGoogle,
                     onSignOutAllDevices = { supabaseSync.signOut(globalAllDevices = true) },
                     onSetPin = { pin ->
                         val ok = securityManager.setPin(accountKey, pin, enableBiometric = true)

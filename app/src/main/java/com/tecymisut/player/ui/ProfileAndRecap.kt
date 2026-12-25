@@ -58,6 +58,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoGraph
@@ -3367,6 +3368,32 @@ fun ProfileScreen(
         val ok = chosen != null && (chosen.id in profile.economy.claimedTitleIds || (chosen == ProfileTitle.NEWBIE && chosen in eligibleTitles))
         if (ok) chosen else null
     }
+    var showSignOutConfirm by remember { mutableStateOf(false) }
+
+    if (showSignOutConfirm) {
+        AlertDialog(
+            onDismissRequest = { showSignOutConfirm = false },
+            containerColor = OledColors.SurfaceElevated,
+            title = { Text(tr("Đăng xuất tài khoản?", "Sign out?"), color = OledColors.TextPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    tr("Bạn có thể đăng nhập lại bằng Google bất cứ lúc nào để khôi phục toàn bộ thư viện & lịch sử.", "You can sign back in with Google anytime to restore your library and history."),
+                    color = OledColors.TextSecondary,
+                    fontSize = 13.5.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showSignOutConfirm = false; onSignOut() }) {
+                    Text(tr("Đăng xuất", "Sign Out"), color = Color(0xFFFF7A7A), fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSignOutConfirm = false }) {
+                    Text(tr("Hủy", "Cancel"), color = OledColors.TextSecondary)
+                }
+            },
+        )
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -3511,15 +3538,29 @@ fun ProfileScreen(
                                     Text(syncTxt, color = Color.White.copy(alpha = 0.66f), fontSize = if (isCompact) 10.5.sp else 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             } else {
-                                Text(
-                                    text = tr("Tài khoản khách · Đăng nhập Google →", "Guest · Sign in with Google →"),
-                                    color = Color(0xFF7DD3FC),
-                                    fontSize = if (isCompact) 10.5.sp else 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.clickable(onClick = onSignInGoogle),
-                                )
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(Color.White)
+                                        .clickable(onClick = onSignInGoogle)
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AccountCircle,
+                                        contentDescription = null,
+                                        tint = Color.Black,
+                                        modifier = Modifier.size(15.dp),
+                                    )
+                                    Text(
+                                        text = tr("Đăng nhập Google", "Sign in with Google"),
+                                        color = Color.Black,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                    )
+                                }
                             }
                         }
                     }
@@ -3682,14 +3723,22 @@ fun ProfileScreen(
                     trailing = if (profile.selectedGenres.isEmpty()) tr("Chưa chọn", "None") else "${profile.selectedGenres.size}",
                     onClick = onEditGenres,
                 )
+                Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(OledColors.Divider))
                 if (cloud.session != null) {
-                    Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(OledColors.Divider))
                     ProfileCompactRow(
                         icon = Icons.Rounded.Logout,
                         title = tr("Đăng xuất tài khoản", "Sign Out"),
                         trailing = null,
                         tint = Color(0xFFFF7A7A),
-                        onClick = onSignOut,
+                        onClick = { showSignOutConfirm = true },
+                    )
+                } else {
+                    ProfileCompactRow(
+                        icon = Icons.Rounded.AccountCircle,
+                        title = tr("Đăng nhập bằng Google", "Sign in with Google"),
+                        trailing = tr("Khôi phục dữ liệu", "Restore data"),
+                        trailingAccent = true,
+                        onClick = onSignInGoogle,
                     )
                 }
             }

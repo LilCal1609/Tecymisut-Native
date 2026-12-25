@@ -314,6 +314,7 @@ fun SettingsScreen(
     onChangeSearchScope: (SearchScope) -> Unit = {},
     onRestoreDisliked: (Track) -> Unit,
     onSyncNow: () -> Unit,
+    onSignInGoogle: () -> Unit = {},
     onSignOutAllDevices: () -> Unit,
     onSetPin: (String) -> Boolean,
     onVerifyPin: (String) -> PinVerifyResult,
@@ -1305,8 +1306,8 @@ fun SettingsScreen(
                             }
                         }
 
+                        SettingsInnerDivider()
                         if (cloud.session != null) {
-                            SettingsInnerDivider()
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1315,6 +1316,18 @@ fun SettingsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(tr("Đăng xuất khỏi mọi thiết bị", "Sign out all devices"), color = Color(0xFFFF7A7A), fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(onClick = onSignInGoogle)
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(tr("Đăng nhập bằng Google", "Sign in with Google"), color = OledColors.TextPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                                Text(tr("Đồng bộ Cloud →", "Sync Cloud →"), color = OledColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }

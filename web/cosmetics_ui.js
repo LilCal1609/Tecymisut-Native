@@ -288,10 +288,14 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
               <div class="row wrap" style="gap:8px">
                 ${activeTitleId ? renderTitleBadge(activeTitleId, lang) : ''}
               </div>
-              <div class="prof-sync-line" id="${authState.session ? 'btn-sync' : 'btn-prof-gg'}">
-                <span class="dot" style="background:${authState.session ? syncDot : '#7dd3fc'}"></span>
-                <span>${esc(syncTxt)}</span>
-              </div>
+              ${authState.session ? `
+                <div class="prof-sync-line" id="btn-sync">
+                  <span class="dot" style="background:${syncDot}"></span>
+                  <span>${esc(syncTxt)}</span>
+                </div>` : `
+                <div class="row" style="margin-top:2px">
+                  <button class="pill-btn primary sm" id="btn-prof-gg" data-gg-login="1">${t('Đăng nhập Google', 'Sign in with Google')}</button>
+                </div>`}
             </div>
           </div>
 
@@ -386,7 +390,10 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
         ${authState.session ? `
           <button class="menu-row danger" id="btn-out">
             <span class="menu-ico">${tecyIcon('door_out', 18)}</span><span class="grow">${t('Đăng xuất tài khoản', 'Sign Out')}</span><span class="menu-chev">›</span>
-          </button>` : ''}
+          </button>` : `
+          <button class="menu-row" data-gg-login="1">
+            <span class="menu-ico">${tecyIcon('sparkles', 18)}</span><span class="grow" style="font-weight:700">${t('Đăng nhập bằng Google', 'Sign in with Google')}</span><span class="menu-trail on">${t('Khôi phục dữ liệu', 'Restore')}</span><span class="menu-chev">›</span>
+          </button>`}
       </div>
 
       ${ui.genrePickerOpen ? `
@@ -612,7 +619,11 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
               <div class="set-row inline">
                 <span class="set-row-title" style="color:#ff7a7a">${t('Đăng xuất mọi thiết bị', 'Sign out all devices')}</span>
                 <button class="pill-btn danger sm" id="btn-out-all">${t('Đăng xuất', 'Sign out')}</button>
-              </div>` : ''}
+              </div>` : `
+              <div class="set-row inline">
+                <span class="set-row-title">${t('Tài khoản Google', 'Google Account')}</span>
+                <button class="pill-btn primary sm" data-gg-login="1">${t('Đăng nhập Google', 'Sign in')}</button>
+              </div>`}
           </div>
         </div>` : ''}
     </div>

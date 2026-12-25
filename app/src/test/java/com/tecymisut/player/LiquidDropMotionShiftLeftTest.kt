@@ -223,5 +223,12 @@ class LiquidDropMotionShiftLeftTest {
         assertTrue("parallax pulls gently inward", half.parallaxFraction < 0f)
         val full = LiquidDropPhysics.computePagerPageVisuals(1f, lowSpec = false)
         assertTrue("off-center page softens smoothly", full.alpha in 0.42f..0.50f && full.scale < half.scale)
+
+        val rootPrefix = if (File("src/main/java").exists()) "src/main/java" else "app/src/main/java"
+        val profileSrc = File("$rootPrefix/com/tecymisut/player/ui/ProfileAndRecap.kt").readText()
+        assertTrue("ProfileScreen must show Google Sign-In menu row when signed out", profileSrc.contains("Đăng nhập bằng Google"))
+        assertTrue("ProfileScreen must confirm before signing out", profileSrc.contains("showSignOutConfirm"))
+        val settingsSrc = File("$rootPrefix/com/tecymisut/player/ui/SettingsAndSocial.kt").readText()
+        assertTrue("SettingsScreen must expose Google Sign-In when signed out", settingsSrc.contains("onSignInGoogle: () -> Unit"))
     }
 }

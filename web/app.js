@@ -4577,9 +4577,10 @@ function bindEvents(disSet) {
   document.getElementById('btn-recap')?.addEventListener('click', () => { ui.recapOpen = !ui.recapOpen; render(); });
   document.querySelectorAll('[data-rp]').forEach((b) => { b.onclick = () => { ui.recapPeriod = b.dataset.rp; render(); }; });
   document.getElementById('btn-sync')?.addEventListener('click', () => pullAndSyncCloud());
-  document.getElementById('btn-out')?.addEventListener('click', () => signOut(false));
+  document.getElementById('btn-out')?.addEventListener('click', () => { if (confirm('Đăng xuất khỏi tài khoản Google? Bạn có thể đăng nhập lại bất cứ lúc nào.')) signOut(false); });
   document.getElementById('btn-out-all')?.addEventListener('click', () => { if (confirm('Đăng xuất tất cả thiết bị?')) signOut(true); });
   document.getElementById('btn-prof-gg')?.addEventListener('click', startGoogleLogin);
+  document.querySelectorAll('[data-gg-login]').forEach((b) => { if (b.id !== 'btn-prof-gg') b.onclick = startGoogleLogin; });
   document.getElementById('btn-disliked')?.addEventListener('click', () => { ui.dislikedOpen = !ui.dislikedOpen; render(); });
   document.querySelectorAll('[data-undis]').forEach((b) => { b.onclick = () => { library.disliked.splice(Number(b.dataset.undis), 1); saveLibrary(true); render(); }; });
   document.getElementById('btn-export')?.addEventListener('click', () => {

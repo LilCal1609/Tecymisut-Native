@@ -171,6 +171,11 @@ assert.ok(
   !webAppSrc.includes('const [s, idx] = parseSrcIdx(btn.dataset.like)'),
   'syncLikeButtonsDom must not call out-of-scope parseSrcIdx',
 );
+const cosUiSrc = fs.readFileSync(path.join(__dirname, '..', 'web', 'cosmetics_ui.js'), 'utf8');
+assert.ok(
+  cosUiSrc.includes('data-gg-login="1"') && cosUiSrc.includes("t('Đăng nhập bằng Google'") && webAppSrc.includes("querySelectorAll('[data-gg-login]')"),
+  'Signed-out profile & settings must show prominent Google Sign-In buttons bound to startGoogleLogin',
+);
 
 const tauriConf = JSON.parse(fs.readFileSync(path.join(__dirname, 'src-tauri', 'tauri.conf.json'), 'utf8'));
 const args = tauriConf.app.windows[0].additionalBrowserArgs || '';
