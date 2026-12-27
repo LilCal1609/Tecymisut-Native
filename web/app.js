@@ -1026,8 +1026,8 @@ let prevTrackThumbUrl = '';
 let prevTrackSwapDir = 'next';
 let prevTrackSwapAt = 0;
 const PLAYBACK_STORAGE_KEY = 'tecymisut_playback_v1';
-const TAB_ORDER = ['home', 'search', 'library', 'audiolab', 'friends', 'leaderboard', 'shop', 'community', 'profile', 'customize', 'quests'];
-const CORE_PAGER_TABS = ['home', 'search', 'library', 'profile'];
+const TAB_ORDER = ['home', 'search', 'rank', 'library', 'audiolab', 'friends', 'leaderboard', 'shop', 'community', 'xmas', 'namegacha', 'profile', 'customize', 'quests'];
+const CORE_PAGER_TABS = ['home', 'search', 'rank', 'library', 'profile'];
 const paneScrollMap = Object.create(null);
 const isDirectAudio = (t) => Boolean(t && (t.source === 'LOCAL' || t.source === 'COMMUNITY'));
 
@@ -3146,13 +3146,12 @@ function extractLatestNotesText(raw) {
 
 // ---- Cập nhật Windows 1 chạm (Kiểm tra + Dự phòng Atom không giới hạn API + Tải trực tiếp) ----
 const WEB_WHATS_NEW = {
-  sig: 'v2026_xmas_discord_gacha_rank',
-  title: 'Có gì mới — Hồ sơ Discord, Giáng Sinh 2026 LIMIT & Gacha Font',
+  sig: 'v2026_xmas_rebalance_rankbar_profile_v2',
+  title: 'Có gì mới — Tab Rank đáy, Hồ sơ Discord bỏ viền & Mini-game 60fps',
   bullets: [
-    'Hồ sơ kiểu Discord rộng rãi: có Nền ảnh động 60fps, avatar chèn banner và khu "Đã đạt được" (Danh hiệu · Khung AVT · Rank đĩa).',
-    'Sự kiện Giáng Sinh 2026 (LIMIT · Đông 2026): làm nhiệm vụ nhận Vé, chơi hứng Bóng Tuyết 20s đổi 4 Khung 3D LIMIT, 3 Nền động LIMIT, Danh hiệu & Font LIMIT.',
-    'Gacha Font Tên & Hiệu ứng Tên: giảm 50% bể & tỉ lệ Thần Thoại / Huyền Thoại / Sử Thi, có pity 60/20 và quay miễn phí bằng Vé Gacha.',
-    'Phòng trưng bày đĩa nhạc (Thư viện → Phòng đĩa): chỉ hiển thị các bài đã lên hạng (>= 10p) kèm huy hiệu kiểu Valorant.',
+    'Đưa tab Rank (Phòng trưng bày đĩa nhạc) thẳng ra thanh công cụ chính (Trang chủ · Tìm kiếm · Rank · Thư viện · Hồ sơ).',
+    'Mini-game Hứng Tuyết viết lại 60–120fps siêu mượt (Canvas DPR tối ưu, bỏ shadowBlur lag) & cân bằng lại giá đổi quà LIMIT (260–1.200❄) xứng tầm hàng hiếm.',
+    'Gom lại thành 1 Hồ sơ Discord sạch lỗi: nền động mờ dần nối thân thẻ, hiển thị rõ số Khung AVT (X/70) · Danh hiệu (Y/89) · Rank (cả trên hồ sơ công khai) và xóa sạch viền hộp quanh khung/danh hiệu.',
   ],
 };
 
@@ -3543,9 +3542,7 @@ function render() {
       `}
     `;
 
-  const buildLibraryPaneHtml = () => {
-    const localList = [...localFilesMap.keys()].map((id) => library.recent.find((x) => x.id === id) || { id, title: id.replace('local:', ''), artist: 'Trên máy', source: 'LOCAL' });
-    const artists = collectArtists();
+  const buildShowcaseSectionHtml = () => {
     const langLib = library.profile?.language || 'VI';
     const showcasePool = (() => {
       const byId = new Map();
@@ -3566,13 +3563,12 @@ function render() {
       ? showcasePool
       : showcasePool.filter((x) => x.tier?.id === ui.showcaseTier)
     ).slice(0, 60);
-
-    let bodyHtml = '';
-    if (ui.libFilter === 'showcase') {
-      const counts = Object.fromEntries(TRACK_MASTERY_TIERS.map((t) => [t.id, 0]));
-      for (const item of showcasePool) if (item.tier) counts[item.tier.id] += 1;
-      const shown = ui.lastShowcaseTracks;
-      bodyHtml = `
+    const counts = Object.fromEntries(TRACK_MASTERY_TIERS.map((t) => [t.id, 0]));
+    for (const item of showcasePool) if (item.tier) counts[item.tier.id] += 1;
+    const shown = ui.lastShowcaseTracks;
+    return {
+      rankedCount: showcaseRankedCount,
+      html: `
         <div class="row between wrap" style="margin-bottom:8px;gap:8px">
           <div>
             <div style="font-weight:700;font-size:15px">Phòng trưng bày đĩa nhạc</div>
@@ -3618,7 +3614,29 @@ function render() {
                   <div class="vinyl-song-artist trunc">${esc(t.artist)}</div>
                 </div>`;
             }).join('')}
-          </div>` : '<div class="track-sub" style="padding:24px 0">Chưa có đĩa nào đạt rank này — nghe thêm để lấp đầy kệ đĩa nhé.</div>'}`;
+          </div>` : '<div class="track-sub" style="padding:24px 0">Chưa có đĩa nào đạt rank này — nghe thêm 10 phút 1 bài để lên hạng Sắt nhé.</div>'}`,
+    };
+  };
+
+  const buildRankPaneHtml = () => {
+    const sc = buildShowcaseSectionHtml();
+    return `
+      <div class="row between" style="margin-bottom:10px">
+        <h2 class="page-title" style="margin:0">Rank đĩa nhạc</h2>
+        <span class="badge">${sc.rankedCount} đĩa</span>
+      </div>
+      ${sc.html}`;
+  };
+
+  const buildLibraryPaneHtml = () => {
+    const localList = [...localFilesMap.keys()].map((id) => library.recent.find((x) => x.id === id) || { id, title: id.replace('local:', ''), artist: 'Trên máy', source: 'LOCAL' });
+    const artists = collectArtists();
+    const scSection = buildShowcaseSectionHtml();
+    const showcaseRankedCount = scSection.rankedCount;
+
+    let bodyHtml = '';
+    if (ui.libFilter === 'showcase') {
+      bodyHtml = scSection.html;
     } else if (ui.libFilter === 'artists') {
       if (ui.selectedArtist) {
         const list = artists.find(([n]) => n === ui.selectedArtist)?.[1] || [];
@@ -3842,6 +3860,7 @@ function render() {
           <div class="pager-track" id="core-pager-track" style="transform:translate3d(-${coreIdx * 100}%,0,0)">
             <section class="pager-pane" data-pane="home">${buildHomePaneHtml()}</section>
             <section class="pager-pane" data-pane="search">${buildSearchPaneHtml()}</section>
+            <section class="pager-pane" data-pane="rank">${buildRankPaneHtml()}</section>
             <section class="pager-pane" data-pane="library">${buildLibraryPaneHtml()}</section>
             <section class="pager-pane" data-pane="profile">${renderProfileTab({ library, authState, player, ui, ico, totalSec, totalDone })}</section>
           </div>
@@ -3853,6 +3872,7 @@ function render() {
   const navCore = [
     ['home', 'home', trOf(lang, 'Trang chủ', 'Home')],
     ['search', 'search', trOf(lang, 'Tìm kiếm', 'Search')],
+    ['rank', 'trophy', 'Rank'],
     ['library', 'library', trOf(lang, 'Thư viện', 'Library')],
   ];
   const navSocial = [
@@ -3922,7 +3942,7 @@ function render() {
           <div class="mini-bar"><div id="mini-progress" style="width:${player.durMs ? (player.posMs / player.durMs) * 100 : 0}%"></div></div>
         </div>` : ''}
       <nav class="bottom-nav">
-        ${[['home','home','Trang chủ'],['search','search','Tìm kiếm'],['library','library','Thư viện'],['profile','user','Hồ sơ']].map(([k, ic, lb]) =>
+        ${[['home','home','Trang chủ'],['search','search','Tìm kiếm'],['rank','trophy','Rank'],['library','library','Thư viện'],['profile','user','Hồ sơ']].map(([k, ic, lb]) =>
           `<button class="nav-item ${ui.tab === k ? 'active' : ''}" data-tab="${k}">${ico(ic, 19)}<span>${lb}</span></button>`).join('')}
       </nav>
     </div>
@@ -4584,7 +4604,7 @@ function bindEvents(disSet) {
       if (t) playTrack(t, list, '', { locked: true });
     };
   });
-  document.getElementById('menu-showcase')?.addEventListener('click', () => { ui.libFilter = 'showcase'; ui.tab = 'library'; render(); });
+  document.getElementById('menu-showcase')?.addEventListener('click', () => switchTab('rank'));
   document.querySelectorAll('[data-artist]').forEach((el) => { el.onclick = () => { ui.selectedArtist = el.dataset.artist; render(); }; });
   document.getElementById('art-back')?.addEventListener('click', () => { ui.selectedArtist = null; render(); });
   document.querySelectorAll('[data-pl]').forEach((el) => { el.onclick = () => { ui.selectedPlaylistId = el.dataset.pl; render(); }; });
@@ -5331,7 +5351,7 @@ function bindCosmeticsAndSocialEvents() {
   document.getElementById('goto-xmas-from-cust')?.addEventListener('click', () => { ui.xmasTab = 'shop'; switchTab('xmas'); });
   document.getElementById('prof-open-gacha')?.addEventListener('click', () => switchTab('namegacha'));
   document.getElementById('menu-name-gacha')?.addEventListener('click', () => switchTab('namegacha'));
-  document.getElementById('ach-open-showcase')?.addEventListener('click', () => { ui.libFilter = 'showcase'; switchTab('library'); });
+  document.getElementById('ach-open-showcase')?.addEventListener('click', () => switchTab('rank'));
   document.querySelectorAll('[data-achtab]').forEach((b) => { b.onclick = () => { ui.profAchTab = b.dataset.achtab; render(); }; });
   document.getElementById('prof-avatar-edit')?.addEventListener('click', () => { ui.custTab = 'info'; switchTab('customize'); });
   document.getElementById('prof-toggle-settings')?.addEventListener('click', () => { ui.settingsOpen = !ui.settingsOpen; render(); });

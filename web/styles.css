@@ -706,8 +706,9 @@ body.glass .bottom-nav {
 }
 .nav-item {
   display: flex; flex-direction: column; align-items: center; gap: 3px;
-  padding: 6px 14px; border-radius: 12px; color: var(--muted); font-size: 10.5px; font-weight: 500;
-  cursor: pointer; background: none; border: none;
+  flex: 1; min-width: 0;
+  padding: 6px 4px; border-radius: 12px; color: var(--muted); font-size: 10px; font-weight: 500;
+  cursor: pointer; background: none; border: none; white-space: nowrap;
 }
 .nav-item.active { color: var(--text); background: rgba(255, 255, 255, 0.08); font-weight: 600; }
 .nav-item.active .ico { color: var(--text); }
@@ -2159,17 +2160,26 @@ body.low-spec .view-inner {
   position: relative;
   border-radius: 22px;
   overflow: hidden;
-  background: linear-gradient(180deg, rgba(16, 19, 27, 0.96), rgba(10, 12, 18, 0.98));
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #0c0f16;
+  border: 1px solid rgba(255, 255, 255, 0.10);
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
   margin-bottom: 14px;
 }
 .discord-banner {
   position: relative;
   width: 100%;
-  height: 158px;
+  height: 148px;
   overflow: hidden;
   background: #0a0f18;
+}
+.discord-banner::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 64px;
+  background: linear-gradient(180deg, rgba(12, 15, 22, 0) 0%, #0c0f16 100%);
+  pointer-events: none;
+  z-index: 2;
 }
 .profile-banner-canvas {
   display: block;
@@ -2207,43 +2217,82 @@ body.low-spec .view-inner {
   z-index: 3;
   padding: 0 20px 20px;
 }
+.discord-body-inner {
+  position: relative;
+  z-index: 2;
+}
 .discord-avatar-row {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 12px;
+  gap: 14px;
   flex-wrap: wrap;
-  margin-top: -54px;
+  margin-top: -48px;
   margin-bottom: 12px;
 }
 .discord-avatar-anchor {
   position: relative;
-  padding: 5px;
+  padding: 4px;
   border-radius: 999px;
-  background: #0d1017;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  background: #0c0f16;
+  flex: 0 0 auto;
 }
 .discord-status-dot {
   position: absolute;
-  right: 8px;
-  bottom: 8px;
-  width: 18px;
-  height: 18px;
+  right: 6px;
+  bottom: 6px;
+  width: 16px;
+  height: 16px;
   border-radius: 999px;
   background: #23a55a;
-  border: 3.5px solid #0d1017;
+  border: 3px solid #0c0f16;
   z-index: 5;
 }
 .discord-status-dot.playing {
   background: #2ee6a6;
   box-shadow: 0 0 10px rgba(46, 230, 166, 0.85);
 }
+.discord-collection-counters {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding-bottom: 6px;
+}
+.coll-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  background: none;
+  border: none;
+  padding: 0;
+  color: #fff;
+  cursor: pointer;
+  text-align: left;
+}
+.coll-stat strong {
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.15;
+}
+.coll-stat strong span {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.coll-stat em {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--muted);
+}
+.discord-identity-clean {
+  padding: 0;
+}
 .discord-quick-actions {
   display: flex;
   align-items: center;
   gap: 7px;
   flex-wrap: wrap;
-  padding-top: 56px;
+  margin-top: 12px;
 }
 .xmas-cta-btn {
   background: linear-gradient(135deg, rgba(14, 165, 233, 0.24), rgba(168, 85, 247, 0.24));
@@ -2256,46 +2305,36 @@ body.low-spec .view-inner {
   padding: 1px 6px;
   font-size: 10px;
 }
-.discord-identity-panel {
-  padding: 14px 16px;
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.035);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  margin-bottom: 12px;
-}
 .discord-stats-bar {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-top: 12px;
-  padding-top: 12px;
+  margin-top: 14px;
+  padding: 12px 0;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   cursor: pointer;
 }
-.discord-ach-card {
-  padding: 14px 16px;
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+.discord-ach-section {
+  padding-top: 14px;
 }
 .discord-ach-tabs {
   display: flex;
-  gap: 6px;
+  gap: 14px;
   flex-wrap: wrap;
 }
 .ach-tab {
-  padding: 6px 12px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.04);
+  padding: 4px 2px 6px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
   color: var(--muted);
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
 }
 .ach-tab.active {
-  background: rgba(255, 255, 255, 0.16);
-  border-color: rgba(255, 255, 255, 0.42);
+  border-bottom-color: #fff;
   color: #fff;
 }
 .ach-pill-grid {
@@ -2305,19 +2344,22 @@ body.low-spec .view-inner {
 }
 .ach-title-btn {
   background: transparent;
-  border: 1px solid transparent;
+  border: none;
   border-radius: 999px;
   padding: 2px;
   cursor: pointer;
+  opacity: 0.88;
+  transition: transform 0.14s ease, opacity 0.14s ease;
 }
+.ach-title-btn:hover,
 .ach-title-btn.active {
-  border-color: var(--accent);
-  background: rgba(255, 255, 255, 0.08);
+  opacity: 1;
+  transform: translateY(-1px);
 }
 .ach-frame-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 12px 8px;
 }
 .ach-frame-tile {
   position: relative;
@@ -2325,50 +2367,52 @@ body.low-spec .view-inner {
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  padding: 10px 8px;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.035);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  color: #fff;
+  padding: 6px 4px;
+  border-radius: 12px;
+  background: transparent;
+  border: none;
+  color: rgba(255, 255, 255, 0.84);
   cursor: pointer;
+  transition: transform 0.14s ease, color 0.14s ease;
+}
+.ach-frame-tile:hover {
+  transform: translateY(-2px);
+  color: #fff;
 }
 .ach-frame-tile.active {
-  border-color: var(--accent);
-  background: rgba(46, 230, 166, 0.10);
+  color: var(--accent);
 }
 .ach-frame-lbl {
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   max-width: 100%;
 }
 .ach-rank-summary {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
-  gap: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
   margin-bottom: 10px;
 }
 .ach-rank-chip {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.035);
-  border: 1px solid color-mix(in srgb, var(--tc, #fff) 32%, transparent);
+  gap: 7px;
+  padding: 4px 2px;
+  background: transparent;
+  border: none;
 }
 .ach-ranked-list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 8px;
+  gap: 6px 14px;
 }
 .ach-ranked-row {
   display: flex;
   align-items: center;
   gap: 9px;
-  padding: 8px 10px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.035);
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  padding: 6px 2px;
+  background: transparent;
+  border: none;
 }
 
 /* Christmas 2026 Event & Mini-Game */

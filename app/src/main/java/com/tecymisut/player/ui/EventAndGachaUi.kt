@@ -44,13 +44,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -262,13 +262,20 @@ fun AnimatedProfileBannerCanvas(
 
 private enum class FallingKind { SNOW, GIFT, STAR, COAL }
 
-private data class FallingSnowTarget(
-    val id: Int,
+private class MutableSnowTarget(
     val kind: FallingKind,
-    val xFrac: Float,
-    val yFrac: Float,
+    var xFrac: Float,
+    var yFrac: Float,
     val speedFrac: Float,
     val driftFrac: Float,
+    var rot: Float = 0f,
+)
+
+private class HitRippleBurst(
+    val xFrac: Float,
+    val yFrac: Float,
+    val color: Color,
+    var life: Float = 0f,
 )
 
 /**
@@ -293,66 +300,81 @@ fun ChristmasEventDialog(
     val claimableCount = quests.count { it.canClaim }
     var activeTab by rememberSaveable { mutableIntStateOf(0) } // 0: Game, 1: Quests, 2: LIMIT Shop
 
-    // Mini-game state
+    // Zero-recomposition 60-120fps vsync mini-game state
     var gameRunning by remember { mutableStateOf(false) }
-    var timeLeft by remember { mutableFloatStateOf(20f) }
+    var timeLeftSec by remember { mutableIntStateOf(20) }
     var score by remember { mutableIntStateOf(0) }
     var comboCount by remember { mutableIntStateOf(0) }
     var lastEarned by remember { mutableIntStateOf(-1) }
     var canvasPx by remember { mutableStateOf(IntSize(1, 1)) }
-    val targets = remember { mutableStateListOf<FallingSnowTarget>() }
-    var nextTargetId by remember { mutableIntStateOf(1) }
+    val targets = remember { ArrayList<MutableSnowTarget>(32) }
+    val bursts = remember { ArrayList<HitRippleBurst>(24) }
+    val starPath = remember { Path() }
+    var frameTick by remember { mutableLongStateOf(0L) }
 
     LaunchedEffect(gameRunning) {
         if (!gameRunning) return@LaunchedEffect
         targets.clear()
+        bursts.clear()
         score = 0
         comboCount = 0
-        timeLeft = 20f
-        var spawnAcc = 0f
-        while (gameRunning && timeLeft > 0f) {
-            delay(33L)
-            val dt = 0.033f
-            timeLeft = (timeLeft - dt).coerceAtLeast(0f)
-            spawnAcc += dt
-            if (spawnAcc >= 0.44f) {
-                spawnAcc = 0f
-                val r = Random.nextFloat()
-                val kind = when {
-                    r < 0.14f -> FallingKind.STAR
-                    r < 0.36f -> FallingKind.GIFT
-                    r < 0.54f -> FallingKind.COAL
-                    else -> FallingKind.SNOW
+        timeLeftSec = 20
+        var elapsed = 0f
+        var spawnAcc = 0.42f
+        var prevNanos = 0L
+        while (gameRunning && elapsed < 20f) {
+            withFrameNanos { nowNanos ->
+                val dt = if (prevNanos == 0L) 0.016f else ((nowNanos - prevNanos) / 1_000_000_000f).coerceIn(0.001f, 0.033f)
+                prevNanos = nowNanos
+                elapsed += dt
+                val remSec = (20f - elapsed).coerceAtLeast(0f).toInt()
+                if (remSec != timeLeftSec) timeLeftSec = remSec
+                spawnAcc += dt
+                if (spawnAcc >= 0.42f) {
+                    spawnAcc -= 0.42f
+                    val r = Random.nextFloat()
+                    val kind = when {
+                        r < 0.11f -> FallingKind.STAR
+                        r < 0.30f -> FallingKind.GIFT
+                        r < 0.52f -> FallingKind.COAL
+                        else -> FallingKind.SNOW
+                    }
+                    targets.add(
+                        MutableSnowTarget(
+                            kind = kind,
+                            xFrac = 0.10f + Random.nextFloat() * 0.80f,
+                            yFrac = -0.06f,
+                            speedFrac = when (kind) {
+                                FallingKind.STAR -> 0.48f
+                                FallingKind.GIFT -> 0.35f
+                                FallingKind.COAL -> 0.33f
+                                FallingKind.SNOW -> 0.29f
+                            } + Random.nextFloat() * 0.10f,
+                            driftFrac = (Random.nextFloat() - 0.5f) * 0.08f,
+                        )
+                    )
                 }
-                targets += FallingSnowTarget(
-                    id = nextTargetId++,
-                    kind = kind,
-                    xFrac = 0.10f + Random.nextFloat() * 0.80f,
-                    yFrac = -0.06f,
-                    speedFrac = when (kind) {
-                        FallingKind.STAR -> 0.46f
-                        FallingKind.GIFT -> 0.34f
-                        FallingKind.COAL -> 0.32f
-                        FallingKind.SNOW -> 0.28f
-                    } + Random.nextFloat() * 0.10f,
-                    driftFrac = (Random.nextFloat() - 0.5f) * 0.10f,
-                )
-            }
-            for (i in targets.lastIndex downTo 0) {
-                val it = targets[i]
-                val ny = it.yFrac + it.speedFrac * dt
-                val nx = (it.xFrac + it.driftFrac * dt).coerceIn(0.08f, 0.92f)
-                if (ny > 1.08f) {
-                    if (it.kind != FallingKind.COAL) comboCount = 0
-                    targets.removeAt(i)
-                } else {
-                    targets[i] = it.copy(xFrac = nx, yFrac = ny)
+                for (i in targets.lastIndex downTo 0) {
+                    val it = targets[i]
+                    it.yFrac += it.speedFrac * dt
+                    it.xFrac = (it.xFrac + it.driftFrac * dt).coerceIn(0.08f, 0.92f)
+                    it.rot += dt * 1.6f
+                    if (it.yFrac > 1.08f) {
+                        if (it.kind != FallingKind.COAL) comboCount = 0
+                        targets.removeAt(i)
+                    }
                 }
+                for (i in bursts.lastIndex downTo 0) {
+                    val b = bursts[i]
+                    b.life += dt * 2.6f
+                    if (b.life >= 1f) bursts.removeAt(i)
+                }
+                frameTick = nowNanos
             }
         }
         if (gameRunning) {
             gameRunning = false
-            val earned = score.coerceAtLeast(5)
+            val earned = score.coerceAtLeast(3)
             lastEarned = earned
             onFinishGame(earned, earned)
             Toast.makeText(ctx, "Hoàn thành! Nhận +$earned ❄ Bóng tuyết", Toast.LENGTH_SHORT).show()
@@ -439,7 +461,7 @@ fun ChristmasEventDialog(
 
             when (activeTab) {
                 0 -> {
-                    val mult = if (comboCount >= 8) 3 else if (comboCount >= 4) 2 else 1
+                    val mult = if (comboCount >= 10) 2 else 1
                     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
                             modifier = Modifier
@@ -450,7 +472,7 @@ fun ChristmasEventDialog(
                                 .padding(vertical = 10.dp),
                             horizontalArrangement = Arrangement.SpaceEvenly,
                         ) {
-                            MiniHudCell("Thời gian", "${timeLeft.toInt()}s", Color.White)
+                            MiniHudCell("Thời gian", "${timeLeftSec}s", Color.White)
                             MiniHudCell("Bóng tuyết", "$score ❄", Color(0xFF7DD3FC))
                             MiniHudCell("Combo", "x$mult", Color(0xFFFDE047))
                             MiniHudCell("Kỷ lục", "${eco.eventBestScore} ❄", Color(0xFF2EE6A6))
@@ -474,20 +496,27 @@ fun ChristmasEventDialog(
                                             val it = targets[i]
                                             val tx = it.xFrac * w
                                             val ty = it.yFrac * h
-                                            if (hypot(offset.x - tx, offset.y - ty) <= 78f) {
+                                            if (hypot(offset.x - tx, offset.y - ty) <= 84f) {
                                                 targets.removeAt(i)
                                                 if (it.kind == FallingKind.COAL) {
-                                                    score = (score - 4).coerceAtLeast(0)
+                                                    score = (score - 3).coerceAtLeast(0)
                                                     comboCount = 0
+                                                    bursts.add(HitRippleBurst(it.xFrac, it.yFrac, Color(0xFFF87171)))
                                                 } else {
                                                     val pts = when (it.kind) {
-                                                        FallingKind.STAR -> 15
-                                                        FallingKind.GIFT -> 8
-                                                        else -> 3
+                                                        FallingKind.STAR -> 6
+                                                        FallingKind.GIFT -> 3
+                                                        else -> 1
                                                     }
-                                                    val m = if (comboCount >= 8) 3 else if (comboCount >= 4) 2 else 1
+                                                    val m = if (comboCount >= 10) 2 else 1
                                                     score += pts * m
                                                     comboCount += 1
+                                                    val col = when (it.kind) {
+                                                        FallingKind.STAR -> Color(0xFFFDE047)
+                                                        FallingKind.GIFT -> Color(0xFF38F9FF)
+                                                        else -> Color(0xFFE0F2FE)
+                                                    }
+                                                    bursts.add(HitRippleBurst(it.xFrac, it.yFrac, col))
                                                 }
                                                 break
                                             }
@@ -496,37 +525,50 @@ fun ChristmasEventDialog(
                                 },
                         ) {
                             Canvas(modifier = Modifier.fillMaxSize()) {
-                                targets.forEach { it ->
+                                val tickRead = frameTick // chỉ kích vẽ lại Canvas, không recompose cây UI!
+                                if (tickRead < 0L) return@Canvas
+                                val snowR = 21.dp.toPx()
+                                val giftSz = 34.dp.toPx()
+                                val starR = 20.dp.toPx()
+                                val coalR = 20.dp.toPx()
+                                for (i in 0 until targets.size) {
+                                    val it = targets[i]
                                     val cx = it.xFrac * size.width
                                     val cy = it.yFrac * size.height
                                     when (it.kind) {
                                         FallingKind.SNOW -> {
-                                            drawCircle(Brush.radialGradient(listOf(Color.White, Color(0xFF38BDF8)), Offset(cx - 5f, cy - 5f), 26.dp.toPx()), 24.dp.toPx(), Offset(cx, cy))
+                                            drawCircle(Color(0x3D38BDF8), snowR + 5.dp.toPx(), Offset(cx, cy))
+                                            drawCircle(Color(0xFFE0F2FE), snowR, Offset(cx, cy))
+                                            drawCircle(Color.White, snowR * 0.42f, Offset(cx - 4.dp.toPx(), cy - 4.dp.toPx()))
                                         }
                                         FallingKind.GIFT -> {
-                                            val sz = 36.dp.toPx()
-                                            drawRoundRect(Color(0xFFEF4444), Offset(cx - sz / 2, cy - sz / 2), Size(sz, sz), CornerRadius(8.dp.toPx()))
-                                            drawRect(Color(0xFFFDE047), Offset(cx - 4.dp.toPx(), cy - sz / 2), Size(8.dp.toPx(), sz))
-                                            drawRect(Color(0xFFFDE047), Offset(cx - sz / 2, cy - 4.dp.toPx()), Size(sz, 8.dp.toPx()))
+                                            drawRoundRect(Color(0xFFEF4444), Offset(cx - giftSz / 2, cy - giftSz / 2), Size(giftSz, giftSz), CornerRadius(7.dp.toPx()))
+                                            drawRect(Color(0xFFFDE047), Offset(cx - 3.5.dp.toPx(), cy - giftSz / 2), Size(7.dp.toPx(), giftSz))
+                                            drawRect(Color(0xFFFDE047), Offset(cx - giftSz / 2, cy - 3.5.dp.toPx()), Size(giftSz, 7.dp.toPx()))
                                         }
                                         FallingKind.STAR -> {
-                                            val r = 22.dp.toPx()
-                                            val p = Path().apply {
-                                                for (k in 0 until 10) {
-                                                    val rad = if (k % 2 == 0) r else r * 0.42f
-                                                    val a = (k / 10f) * (PI.toFloat() * 2f)
-                                                    if (k == 0) moveTo(cx + cos(a) * rad, cy + sin(a) * rad)
-                                                    else lineTo(cx + cos(a) * rad, cy + sin(a) * rad)
-                                                }
-                                                close()
+                                            drawCircle(Color(0x40FACC15), starR + 6.dp.toPx(), Offset(cx, cy))
+                                            starPath.reset()
+                                            for (k in 0 until 10) {
+                                                val rad = if (k % 2 == 0) starR else starR * 0.42f
+                                                val a = it.rot + (k / 10f) * (PI.toFloat() * 2f)
+                                                if (k == 0) starPath.moveTo(cx + cos(a) * rad, cy + sin(a) * rad)
+                                                else starPath.lineTo(cx + cos(a) * rad, cy + sin(a) * rad)
                                             }
-                                            drawPath(p, Color(0xFFFDE047))
+                                            starPath.close()
+                                            drawPath(starPath, Color(0xFFFDE047))
                                         }
                                         FallingKind.COAL -> {
-                                            drawCircle(Color(0xFF1E293B), 21.dp.toPx(), Offset(cx, cy))
-                                            drawCircle(Color(0xFFEF4444), 21.dp.toPx(), Offset(cx, cy), style = Stroke(3.dp.toPx()))
+                                            drawCircle(Color(0xFF1E293B), coalR, Offset(cx, cy))
+                                            drawCircle(Color(0xFFEF4444), coalR, Offset(cx, cy), style = Stroke(2.6.dp.toPx()))
                                         }
                                     }
+                                }
+                                for (i in 0 until bursts.size) {
+                                    val b = bursts[i]
+                                    val a = (1f - b.life).coerceIn(0f, 1f)
+                                    val r = (12.dp.toPx() + b.life * 32.dp.toPx())
+                                    drawCircle(b.color.copy(alpha = a * 0.8f), r, Offset(b.xFrac * size.width, b.yFrac * size.height), style = Stroke(2.2.dp.toPx()))
                                 }
                             }
 
@@ -548,7 +590,7 @@ fun ChristmasEventDialog(
                                         LimitPillBadge(XmasEventEngine.LIMIT_TAG)
                                         Text("Hứng Bóng Tuyết Đêm Noel", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black)
                                         Text(
-                                            "Chạm vào Bóng Tuyết (+3❄), Hộp Quà (+8❄), Sao Vàng (+15❄). Né cục Than Đen (-4❄) để giữ Combo x3!",
+                                            "Chạm vào Bóng Tuyết (+1❄), Hộp Quà (+3❄), Sao Vàng (+6❄). Né cục Than Đen (-3❄) để giữ Combo ×2!",
                                             color = OledColors.TextSecondary, fontSize = 12.5.sp, textAlign = TextAlign.Center,
                                         )
                                         if (lastEarned >= 0) {

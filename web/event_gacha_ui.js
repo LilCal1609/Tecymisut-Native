@@ -50,8 +50,8 @@ export function renderChristmasEventTab({ library, ui }) {
               <div style="font-size:20px;font-weight:900;margin-bottom:6px">${t('Hứng Bóng Tuyết Đêm Noel', 'Christmas Snowball Catch')}</div>
               <div class="track-sub" style="line-height:1.5;margin-bottom:14px">
                 ${t(
-                  'Bấm trực tiếp vào <b>Bóng Tuyết (+3❄)</b>, <b>Quà Vàng (+8❄)</b> và <b>Sao Băng (+15❄)</b> trước khi rơi mất. Tránh <b>Than Đen (-4❄)</b> để giữ chuỗi Combo x3!',
-                  'Tap falling <b>Snowballs (+3❄)</b>, <b>Gold Gifts (+8❄)</b> & <b>Stars (+15❄)</b>. Avoid <b>Frozen Coal (-4❄)</b> to build x3 Combo!'
+                  'Bấm vào <b>Bóng Tuyết (+1❄)</b>, <b>Quà Vàng (+3❄)</b> và <b>Sao Băng (+6❄)</b>. Tránh <b>Than Đen (-3❄)</b> để giữ chuỗi Combo ×2 (~25–55❄/ván)!',
+                  'Tap falling <b>Snowballs (+1❄)</b>, <b>Gold Gifts (+3❄)</b> & <b>Stars (+6❄)</b>. Avoid <b>Frozen Coal (-3❄)</b> to keep ×2 Combo!'
                 )}
               </div>
               ${lastRun ? `
@@ -286,7 +286,7 @@ export function renderNameGachaTab({ library, ui }) {
   `;
 }
 
-// ---- Interactive 20-second Christmas Snowball Catch Mini-Game ----
+// ---- Silky 60fps Interactive 20-second Christmas Snowball Catch Mini-Game (Zero shadowBlur, DPR-scaled, Dirty-checked HUD) ----
 let activeGameStop = null;
 
 export function stopSnowballMiniGame() {
@@ -296,40 +296,61 @@ export function stopSnowballMiniGame() {
 export function startSnowballMiniGame({ canvas, onHud, onComplete }) {
   stopSnowballMiniGame();
   if (!canvas) return;
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) return;
-  const W = canvas.width;
-  const H = canvas.height;
+
+  const rect0 = canvas.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const W = Math.max(360, Math.round((rect0.width || 760)));
+  const H = Math.max(240, Math.round((rect0.height || 360)));
+  canvas.width = Math.round(W * dpr);
+  canvas.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+  bgGrad.addColorStop(0, '#071427');
+  bgGrad.addColorStop(1, '#122944');
+
   const DURATION = 20;
   let score = 0;
-  let combo = 1;
+  let streak = 0;
   let maxCombo = 1;
   let elapsed = 0;
   let spawnTimer = 0;
   let running = true;
   let lastTs = performance.now();
   let rafId = 0;
+  let hudTime = -1, hudScore = -1, hudCombo = -1;
 
   const items = [];
-  const pops = [];
-  const bgFlakes = Array.from({ length: 32 }, (_, i) => ({
-    x: (i * 53) % W, y: (i * 37) % H, r: 1 + (i % 3), sp: 18 + (i % 4) * 10,
+  const bursts = [];
+  const bgFlakes = Array.from({ length: 24 }, (_, i) => ({
+    x: ((i * 71) % W), y: ((i * 43) % H), r: 1 + (i % 2) * 0.9, sp: 16 + (i % 4) * 9,
   }));
+
+  function pushHud(force = false) {
+    const tLeft = Math.max(0, Math.ceil(DURATION - elapsed));
+    const mult = streak >= 10 ? 2 : 1;
+    if (force || tLeft !== hudTime || score !== hudScore || mult !== hudCombo) {
+      hudTime = tLeft; hudScore = score; hudCombo = mult;
+      onHud?.({ timeLeft: tLeft, score, combo: mult });
+    }
+  }
 
   function spawnItem() {
     const r = Math.random();
     let kind = 'snow';
-    let radius = 25;
-    let speed = 105 + Math.random() * 55;
-    let pts = 3;
-    if (r < 0.14) { kind = 'star'; radius = 22; speed = 175 + Math.random() * 50; pts = 15; }
-    else if (r < 0.36) { kind = 'gift'; radius = 26; speed = 130 + Math.random() * 45; pts = 8; }
-    else if (r < 0.54) { kind = 'coal'; radius = 24; speed = 125 + Math.random() * 45; pts = -4; }
+    let radius = 21;
+    let speed = 115 + Math.random() * 55;
+    let pts = 1;
+    if (r < 0.11) { kind = 'star'; radius = 19; speed = 185 + Math.random() * 50; pts = 6; }
+    else if (r < 0.30) { kind = 'gift'; radius = 22; speed = 135 + Math.random() * 45; pts = 3; }
+    else if (r < 0.52) { kind = 'coal'; radius = 21; speed = 130 + Math.random() * 45; pts = -3; }
     items.push({
       kind, radius, speed, pts,
-      x: 42 + Math.random() * (W - 84),
+      x: 34 + Math.random() * (W - 68),
       y: -radius,
-      drift: (Math.random() - 0.5) * 34,
+      drift: (Math.random() - 0.5) * 28,
       rot: Math.random() * Math.PI * 2,
     });
   }
@@ -341,94 +362,93 @@ export function startSnowballMiniGame({ canvas, onHud, onComplete }) {
     const py = ((e.clientY - rect.top) / rect.height) * H;
     for (let i = items.length - 1; i >= 0; i--) {
       const it = items[i];
-      const dist = Math.hypot(px - it.x, py - it.y);
-      if (dist <= it.radius + 14) {
+      const dx = px - it.x;
+      const dy = py - it.y;
+      const hitR = it.radius + 14;
+      if (dx * dx + dy * dy <= hitR * hitR) {
         items.splice(i, 1);
         if (it.kind === 'coal') {
-          score = Math.max(0, score - 4);
-          combo = 1;
-          pops.push({ x: it.x, y: it.y, txt: '-4', col: '#f87171', life: 0 });
+          score = Math.max(0, score - 3);
+          streak = 0;
+          bursts.push({ x: it.x, y: it.y, txt: '-3', col: '#f87171', life: 0 });
         } else {
-          const mult = combo >= 8 ? 3 : combo >= 4 ? 2 : 1;
+          const mult = streak >= 10 ? 2 : 1;
           const gain = it.pts * mult;
           score += gain;
-          combo += 1;
+          streak += 1;
           if (mult > maxCombo) maxCombo = mult;
-          pops.push({
+          bursts.push({
             x: it.x, y: it.y,
-            txt: `+${gain}❄${mult > 1 ? ` x${mult}` : ''}`,
+            txt: `+${gain}❄${mult > 1 ? ' ×2' : ''}`,
             col: it.kind === 'star' ? '#fde047' : it.kind === 'gift' ? '#38f9ff' : '#e0f2fe',
             life: 0,
           });
         }
-        onHud?.({ timeLeft: Math.max(0, Math.ceil(DURATION - elapsed)), score, combo: combo >= 8 ? 3 : combo >= 4 ? 2 : 1 });
+        pushHud();
         break;
       }
     }
   }
 
-  canvas.addEventListener('pointerdown', handlePointer);
+  canvas.addEventListener('pointerdown', handlePointer, { passive: true });
+  pushHud(true);
 
   function frame(now) {
     if (!running) return;
-    const dt = Math.min(0.05, (now - lastTs) / 1000);
+    const dt = Math.min(0.033, Math.max(0.001, (now - lastTs) / 1000));
     lastTs = now;
     elapsed += dt;
     spawnTimer += dt;
-    if (spawnTimer >= 0.44) {
-      spawnTimer = 0;
+    if (spawnTimer >= 0.42) {
+      spawnTimer -= 0.42;
       spawnItem();
     }
 
-    // Background sky
-    const bg = ctx.createLinearGradient(0, 0, 0, H);
-    bg.addColorStop(0, '#071529');
-    bg.addColorStop(1, '#132a46');
-    ctx.fillStyle = bg;
+    ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, W, H);
 
-    // Subtle ambient snow
-    ctx.fillStyle = 'rgba(255,255,255,0.28)';
-    for (const fl of bgFlakes) {
-      fl.y = (fl.y + fl.sp * dt) % H;
-      ctx.beginPath(); ctx.arc(fl.x, fl.y, fl.r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    for (let i = 0; i < bgFlakes.length; i++) {
+      const fl = bgFlakes[i];
+      fl.y += fl.sp * dt;
+      if (fl.y > H) fl.y -= H;
+      ctx.fillRect(fl.x, fl.y, fl.r * 2, fl.r * 2);
     }
 
-    // Update & draw falling targets
     for (let i = items.length - 1; i >= 0; i--) {
       const it = items[i];
       it.y += it.speed * dt;
-      it.x = Math.max(30, Math.min(W - 30, it.x + it.drift * dt));
-      it.rot += dt * 1.6;
+      it.x = Math.max(26, Math.min(W - 26, it.x + it.drift * dt));
+      it.rot += dt * 1.5;
       if (it.y > H + it.radius + 10) {
-        if (it.kind !== 'coal') combo = 1;
+        if (it.kind !== 'coal') streak = 0;
         items.splice(i, 1);
         continue;
       }
       ctx.save();
       ctx.translate(it.x, it.y);
       if (it.kind === 'snow') {
-        const g = ctx.createRadialGradient(-5, -5, 3, 0, 0, it.radius);
-        g.addColorStop(0, '#ffffff');
-        g.addColorStop(0.7, '#bae6fd');
-        g.addColorStop(1, '#38bdf8');
-        ctx.fillStyle = g;
+        ctx.fillStyle = 'rgba(56,189,248,0.25)';
+        ctx.beginPath(); ctx.arc(0, 0, it.radius + 5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#e0f2fe';
         ctx.beginPath(); ctx.arc(0, 0, it.radius, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.arc(-5, -5, it.radius * 0.42, 0, Math.PI * 2); ctx.fill();
       } else if (it.kind === 'gift') {
         ctx.rotate(Math.sin(it.rot) * 0.14);
         ctx.fillStyle = '#ef4444';
-        ctx.beginPath(); ctx.roundRect(-20, -20, 40, 40, 8); ctx.fill();
+        ctx.fillRect(-17, -17, 34, 34);
         ctx.fillStyle = '#fde047';
-        ctx.fillRect(-5, -20, 10, 40);
-        ctx.fillRect(-20, -5, 40, 10);
+        ctx.fillRect(-4, -17, 8, 34);
+        ctx.fillRect(-17, -4, 34, 8);
       } else if (it.kind === 'star') {
+        ctx.fillStyle = 'rgba(250,204,21,0.26)';
+        ctx.beginPath(); ctx.arc(0, 0, 26, 0, Math.PI * 2); ctx.fill();
         ctx.rotate(it.rot);
         ctx.fillStyle = '#fde047';
-        ctx.shadowColor = '#facc15';
-        ctx.shadowBlur = 14;
         ctx.beginPath();
         for (let k = 0; k < 10; k++) {
-          const rad = k % 2 === 0 ? 22 : 9;
+          const rad = k % 2 === 0 ? 19 : 8;
           const a = (k / 10) * Math.PI * 2;
           if (k === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
           else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
@@ -437,33 +457,36 @@ export function startSnowballMiniGame({ canvas, onHud, onComplete }) {
       } else {
         ctx.fillStyle = '#1e293b';
         ctx.strokeStyle = '#ef4444';
-        ctx.lineWidth = 2.5;
+        ctx.lineWidth = 2.4;
         ctx.beginPath(); ctx.arc(0, 0, it.radius - 2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.strokeStyle = '#f87171';
-        ctx.beginPath(); ctx.moveTo(-7, -7); ctx.lineTo(7, 7); ctx.moveTo(7, -7); ctx.lineTo(-7, 7); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(-6, -6); ctx.lineTo(6, 6); ctx.moveTo(6, -6); ctx.lineTo(-6, 6); ctx.stroke();
       }
       ctx.restore();
     }
 
-    // Floating hit popups
-    for (let i = pops.length - 1; i >= 0; i--) {
-      const po = pops[i];
-      po.life += dt * 1.8;
-      if (po.life >= 1) { pops.splice(i, 1); continue; }
-      ctx.save();
-      ctx.globalAlpha = 1 - po.life;
+    ctx.font = 'bold 15px "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    for (let i = bursts.length - 1; i >= 0; i--) {
+      const po = bursts[i];
+      po.life += dt * 2.2;
+      if (po.life >= 1) { bursts.splice(i, 1); continue; }
+      const alpha = 1 - po.life;
+      ctx.strokeStyle = po.col;
+      ctx.globalAlpha = alpha * 0.65;
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(po.x, po.y, 12 + po.life * 28, 0, Math.PI * 2); ctx.stroke();
+      ctx.globalAlpha = alpha;
       ctx.fillStyle = po.col;
-      ctx.font = 'bold 17px "Segoe UI", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(po.txt, po.x, po.y - po.life * 34);
-      ctx.restore();
+      ctx.fillText(po.txt, po.x, po.y - po.life * 32);
     }
+    ctx.globalAlpha = 1;
 
-    onHud?.({ timeLeft: Math.max(0, Math.ceil(DURATION - elapsed)), score, combo: combo >= 8 ? 3 : combo >= 4 ? 2 : 1 });
+    pushHud();
 
     if (elapsed >= DURATION) {
       cleanup();
-      onComplete?.({ earned: Math.max(5, score), maxCombo });
+      onComplete?.({ earned: Math.max(3, score), maxCombo });
       return;
     }
     rafId = requestAnimationFrame(frame);

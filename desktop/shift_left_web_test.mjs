@@ -218,8 +218,9 @@ assert.equal(xmasFrames.length, 4, 'Must define 4 seasonal Christmas 2026 LIMIT 
 assert.ok(xmasFrames.every((f) => f.isLimit && f.eventOnly && !isFrameUnlocked(f, 999999, {})), 'Christmas LIMIT frames must stay locked until redeemed');
 assert.ok(PROFILE_BANNERS.filter((b) => b.isLimit).length === 3, 'Must define 3 seasonal animated Christmas 2026 LIMIT banners');
 assert.ok(XMAS_2026_SHOP_ITEMS.every((x) => String(x.limitTag || '').includes('LIMIT')), 'Every Christmas shop reward must carry LIMIT tag');
+assert.ok(XMAS_2026_SHOP_ITEMS[0].snowballCost >= 1000, 'Rebalanced Christmas Mythic LIMIT reward must require meaningful grinding (>= 1000 snowballs)');
 const xQuests = evaluateXmasQuests({ listenEvents: [], profile: { economy: {} } });
-assert.ok(xQuests.length >= 5 && xQuests[0].canClaim && xQuests[0].ticketReward >= 2, 'Daily Christmas check-in quest must immediately grant event tickets');
+assert.ok(xQuests.length >= 5 && xQuests[0].canClaim && xQuests[0].ticketReward === 1, 'Daily Christmas check-in quest must grant balanced 1 ticket');
 
 // Name Font & Effect Gacha: halved Mythic/Legendary/Epic pool & rates
 const gachaPool = getNameGachaPool('ALL');
@@ -235,7 +236,8 @@ const gachaFontMythic = NAME_FONTS.find((x) => x.id === 'GACHA_FONT_SOVEREIGN');
 assert.ok(gachaFontMythic && !isNameFontUnlocked(gachaFontMythic, {}), 'Gacha Name Font must require ownership');
 const ticketPull = runNameStyleGachaPull({ gems: 0, gachaTickets: 1, ownedNameEffects: [], ownedNameFonts: [] }, 1, 'ALL', true, () => 0.001);
 assert.ok(ticketPull.success && ticketPull.results.length === 1 && ticketPull.patch.gachaTickets === 0 && ticketPull.results[0].rarity === 'MYTHIC');
-assert.ok(cosUiSrc.includes('discord-profile-card') && cosUiSrc.includes('discord-ach-card') && cosUiSrc.includes('data-achtab="ranks"'), 'Discord Profile must include animated banner and Achievements showcase');
+assert.ok(cosUiSrc.includes('discord-profile-card') && cosUiSrc.includes('discord-ach-section') && cosUiSrc.includes('discord-collection-counters') && cosUiSrc.includes('data-achtab="ranks"'), 'Discord Profile must include animated banner, visible collection counts, and borderless Achievements showcase');
+assert.ok(webAppSrc.includes("CORE_PAGER_TABS = ['home', 'search', 'rank', 'library', 'profile']"), 'Bottom nav & core pager must expose Rank as a dedicated core tab');
 assert.ok(webAppSrc.includes('fetch_latest_windows_release') && webAppSrc.includes('WEB_WHATS_NEW'), 'Windows/Web updater must include rate-limit-free Atom fallback and What\'s New popup');
 
 const tauriConf = JSON.parse(fs.readFileSync(path.join(__dirname, 'src-tauri', 'tauri.conf.json'), 'utf8'));

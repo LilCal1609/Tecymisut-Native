@@ -84,6 +84,7 @@ import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
@@ -212,6 +213,7 @@ import java.util.Calendar
 private enum class NavTab(val icon: ImageVector) {
     HOME(Icons.Rounded.Home),
     SEARCH(Icons.Rounded.Search),
+    RANK(Icons.Rounded.EmojiEvents),
     LIBRARY(Icons.Rounded.LibraryMusic),
     PROFILE(Icons.Rounded.Person),
 }
@@ -1275,6 +1277,52 @@ fun AppRoot(
                         onOpenDislikedSettings = { settingsOpen = true },
                     )
 
+                    NavTab.RANK -> {
+                        val rankEntries = remember(library.recent, library.liked, visibleLocal, library.listenSecondsByTrack) {
+                            (library.recent + library.liked + visibleLocal)
+                                .distinctBy { it.id }
+                                .mapNotNull { t ->
+                                    val sec = library.listenSecOf(t.id)
+                                    val tier = com.tecymisut.player.model.TrackMasteryTier.fromListenSeconds(sec) ?: return@mapNotNull null
+                                    TrackShowcaseEntry(track = t, listenSec = sec, tier = tier)
+                                }
+                                .sortedByDescending { it.listenSec }
+                        }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .statusBarsPadding()
+                                .padding(top = 6.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = tr("Rank đĩa nhạc", "Vinyl Rank"),
+                                    color = OledColors.TextPrimary,
+                                    fontSize = 22.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                )
+                                Text(
+                                    text = "${rankEntries.size} ${tr("đĩa", "discs")}",
+                                    color = OledColors.TextSecondary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                            VinylShowcaseGallery(
+                                entries = rankEntries,
+                                activeTrackId = playback.currentTrack?.id,
+                                bottomInset = effectiveBottomInset,
+                                onPlay = { t, list -> playerController.playTrack(t, list, QueueOrigin.PLAYLIST, "Phòng trưng bày đĩa nhạc") },
+                            )
+                        }
+                    }
+
                     NavTab.LIBRARY -> LibraryScreen(
                         library = library,
                         offlineState = offlineState,
@@ -1353,8 +1401,7 @@ fun AppRoot(
                         onOpenFriends = { friendsOpen = true },
                         onOpenAudioLab = { audioLabOpen = true },
                         onOpenShowcase = {
-                            libraryFilter = LibraryFilter.SHOWCASE
-                            selectTab(NavTab.LIBRARY)
+                            selectTab(NavTab.RANK)
                         },
                         onOpenXmasEvent = { xmasEventOpen = true },
                         onOpenNameGacha = { nameGachaOpen = true },
@@ -1935,6 +1982,7 @@ private fun BottomNavBar(
     fun tabLabel(tab: NavTab): String = when (tab) {
         NavTab.HOME -> str.tabHome
         NavTab.SEARCH -> str.tabSearch
+        NavTab.RANK -> "Rank"
         NavTab.LIBRARY -> str.tabLibrary
         NavTab.PROFILE -> str.tabProfile
     }
@@ -2206,6 +2254,7 @@ private fun LandscapeNavRail(
     fun tabLabel(tab: NavTab): String = when (tab) {
         NavTab.HOME -> str.tabHome
         NavTab.SEARCH -> str.tabSearch
+        NavTab.RANK -> "Rank"
         NavTab.LIBRARY -> str.tabLibrary
         NavTab.PROFILE -> str.tabProfile
     }

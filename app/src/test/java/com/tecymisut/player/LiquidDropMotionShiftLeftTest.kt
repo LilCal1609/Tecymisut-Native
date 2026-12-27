@@ -262,8 +262,15 @@ class LiquidDropMotionShiftLeftTest {
         assertEquals(4, xmasFrames.size)
         assertTrue(xmasFrames.all { it.isLimit && it.eventOnly && !it.isUnlocked(totalListenSec = 999_999, ownedFrames = emptySet()) })
         assertTrue(com.tecymisut.player.model.XmasEventEngine.SHOP_ITEMS.all { it.limitTag.contains("LIMIT") })
+        assertTrue("Rebalanced Christmas Mythic LIMIT reward must cost >= 1000 snowballs", com.tecymisut.player.model.XmasEventEngine.SHOP_ITEMS.first().snowballCost >= 1000)
         val xQuests = com.tecymisut.player.model.XmasEventEngine.evaluateQuests(emptyList(), com.tecymisut.player.model.ProfileEconomy())
-        assertTrue("Daily Christmas check-in must be immediately claimable", xQuests.first().canClaim && xQuests.first().ticketReward >= 2)
+        assertTrue("Daily Christmas check-in must be immediately claimable", xQuests.first().canClaim && xQuests.first().ticketReward == 1)
+
+        val rootPrefixCheck = if (File("src/main/java").exists()) "src/main/java" else "app/src/main/java"
+        val appRootSrc = File("$rootPrefixCheck/com/tecymisut/player/ui/AppRoot.kt").readText()
+        assertTrue("Bottom nav bar must include dedicated Rank tab", appRootSrc.contains("RANK(Icons.Rounded.EmojiEvents)"))
+        val eventUiSrc = File("$rootPrefixCheck/com/tecymisut/player/ui/EventAndGachaUi.kt").readText()
+        assertTrue("Snowball mini-game must use vsync withFrameNanos for 60-120fps smoothness", eventUiSrc.contains("withFrameNanos"))
 
         val pool = com.tecymisut.player.model.NameStyleGachaEngine.pool(com.tecymisut.player.model.NameGachaBannerMode.ALL)
         assertEquals(3, pool.count { it.rarity == com.tecymisut.player.model.CosmeticRarity.MYTHIC })

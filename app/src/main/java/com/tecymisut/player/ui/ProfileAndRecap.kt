@@ -2532,6 +2532,21 @@ fun PublicProfileDialog(
                         if (activeTitle != null) {
                             ProfileTitleBadge(title = activeTitle)
                         }
+                        val pubTotalFrames = AvatarFrame.entries.size - 1
+                        val pubFrameCount = remember(showcase.totalSeconds, showcase.economy) {
+                            val owned = showcase.economy?.ownedFrames ?: emptySet()
+                            val secInt = showcase.totalSeconds.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                            AvatarFrame.entries.count { it != AvatarFrame.NONE && it.isUnlocked(secInt, owned) }
+                        }
+                        val pubTitleCount = remember(showcase.economy, showcase.titleId) {
+                            showcase.economy?.claimedTitleIds?.size ?: if (showcase.titleId != null) 1 else 0
+                        }
+                        Text(
+                            text = "$pubFrameCount/$pubTotalFrames ${tr("Khung AVT", "Frames")} · $pubTitleCount/${ProfileTitle.entries.size} ${tr("Danh hiệu", "Titles")}",
+                            color = Color.White.copy(alpha = 0.78f),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -3419,7 +3434,8 @@ fun ProfileScreen(
             }
             .sortedByDescending { it.listenSec }
     }
-    var achTab by rememberSaveable { mutableIntStateOf(0) } // 0: Danh hiệu, 1: Khung AVT, 2: Rank đĩa
+    val totalUnlockableFrames = AvatarFrame.entries.size - 1
+    var achTab by rememberSaveable { mutableIntStateOf(0) } // 0: Khung AVT, 1: Danh hiệu, 2: Rank đĩa
     var showSignOutConfirm by remember { mutableStateOf(false) }
 
     if (showSignOutConfirm) {
@@ -3509,13 +3525,15 @@ fun ProfileScreen(
             }
         }
 
-        // 2. Thẻ Hồ Sơ Kiểu Discord (Nền ảnh động + Avatar chèn banner + Danh hiệu + Đã đạt được)
+        // 2. MỘT thẻ Hồ Sơ Kiểu Discord hợp nhất (Nền động mờ dần + Avatar gọn + Tổng số Khung/DH/Rank + Đã đạt được bỏ viền)
         item(key = "card_profile_hero") {
             val cardTint = Color(profile.profileCardColorHex)
             val banner = remember(profile.profileBanner) { ProfileBanner.byId(profile.profileBanner) }
             val frameAccent = remember(profile.avatarFrame) { Color(profile.avatarFrame.colors.first()) }
             val isSupremeEquipped = profile.avatarFrame == AvatarFrame.ETERNAL_SOVEREIGN
             val session = cloud.session
+            val bannerH = if (isCompact) 118.dp else 136.dp
+            val avatarSize = if (isCompact) 76.dp else 86.dp
 
             val heroFlexTheme = remember(profile.avatarFrame, profile.profileCardEffect) {
                 resolveProfileFlexTheme(profile.avatarFrame, profile.profileCardEffect)
@@ -3527,54 +3545,59 @@ fun ProfileScreen(
                     .clip(RoundedCornerShape(24.dp))
                     .background(Color(0xFF0C0F16))
                     .border(
-                        1.2.dp,
-                        Brush.linearGradient(listOf(frameAccent.copy(alpha = 0.52f), Color.White.copy(alpha = 0.16f), Color.Transparent)),
+                        1.dp,
+                        Brush.linearGradient(listOf(frameAccent.copy(alpha = 0.44f), Color.White.copy(alpha = 0.14f), Color.Transparent)),
                         RoundedCornerShape(24.dp),
                     ),
             ) {
-                ProfileCardEffectOverlay(effect = profile.profileCardEffect, modifier = Modifier.matchParentSize())
-
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    // Discord Top Animated Banner
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(if (isCompact) 118.dp else 136.dp),
-                    ) {
-                        AnimatedProfileBannerCanvas(banner = banner, cardTint = cardTint, modifier = Modifier.fillMaxSize())
-                        Row(
+                    // Discord Top Animated Banner + Smooth Bottom Scrim + Clean Overlapping Avatar
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Box(
                             modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                                .fillMaxWidth()
+                                .height(bannerH),
                         ) {
-                            if (banner.isLimit) LimitPillBadge(banner.seasonTag ?: "LIMIT", compact = true)
+                            AnimatedProfileBannerCanvas(banner = banner, cardTint = cardTint, modifier = Modifier.fillMaxSize())
+                            // Scrim mờ dần nối liền mượt vào nền thẻ #0C0F16 (không bị vạch cứng)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(54.dp)
+                                    .align(Alignment.BottomCenter)
+                                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xFF0C0F16)))),
+                            )
                             Row(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(Color(0xA6080B12))
-                                    .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(999.dp))
-                                    .clickable(onClick = onOpenBannerPicker)
-                                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                                    .align(Alignment.TopEnd)
+                                    .padding(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
-                                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
-                                Text(tr("Đổi nền động", "Banner"), color = Color.White, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                                if (banner.isLimit) LimitPillBadge(banner.seasonTag ?: "LIMIT", compact = true)
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(Color(0xA6080B12))
+                                        .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(999.dp))
+                                        .clickable(onClick = onOpenBannerPicker)
+                                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
+                                    Text(tr("Đổi nền động", "Banner"), color = Color.White, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
-                    }
 
-                    // Overlapping Avatar + Quick Chips
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
+                        // Hàng Avatar nổi trên mép banner + Bộ đếm số Khung / Danh hiệu / Rank nhìn phát biết ngay
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = bannerH - avatarSize * 0.48f, start = 14.dp, end = 14.dp),
+                            verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Box(
                                 modifier = Modifier
@@ -3585,7 +3608,7 @@ fun ProfileScreen(
                                 AvatarCircle(
                                     avatarPath = profile.avatarPath,
                                     name = profile.name,
-                                    size = if (isCompact) 78.dp else 88.dp,
+                                    size = avatarSize,
                                     onClick = { onOpenCustomize(5) },
                                     frame = profile.avatarFrame,
                                 )
@@ -3593,13 +3616,54 @@ fun ProfileScreen(
                                     modifier = Modifier
                                         .align(Alignment.BottomEnd)
                                         .padding(4.dp)
-                                        .size(15.dp)
+                                        .size(14.dp)
                                         .clip(CircleShape)
                                         .background(if (isPlaying) Color(0xFF2EE6A6) else Color(0xFF23A55A))
                                         .border(2.5.dp, Color(0xFF0C0F16), CircleShape),
                                 )
                             }
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                modifier = Modifier.padding(bottom = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(
+                                    modifier = Modifier.clickable { achTab = 0 },
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Text("${unlockedFramesList.size}/$totalUnlockableFrames", color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold)
+                                    Text(tr("Khung", "Frames"), color = OledColors.TextSecondary, fontSize = 10.sp)
+                                }
+                                Column(
+                                    modifier = Modifier.clickable { achTab = 1 },
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Text("${unlockedTitlesList.size}/${ProfileTitle.entries.size}", color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold)
+                                    Text(tr("Danh hiệu", "Titles"), color = OledColors.TextSecondary, fontSize = 10.sp)
+                                }
+                                Column(
+                                    modifier = Modifier.clickable { achTab = 2 },
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Text("${rankedTracksList.size}", color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold)
+                                    Text("Rank", color = OledColors.TextSecondary, fontSize = 10.sp)
+                                }
+                            }
+                        }
+                    }
+
+                    // Body bên dưới banner (Card VFX chỉ nằm ở đây để không xung đột với nền động!)
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        ProfileCardEffectOverlay(effect = profile.profileCardEffect, modifier = Modifier.matchParentSize())
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 15.dp, end = 15.dp, top = 8.dp, bottom = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(11.dp),
+                        ) {
+                            // Tên, danh hiệu & trạng thái đồng bộ
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 if (isSupremeEquipped) {
                                     Text(
                                         text = tr("✦ 10.000 GIỜ · TỐI THƯỢNG ✦", "✦ 10,000H · SUPREME ✦"),
@@ -3609,10 +3673,10 @@ fun ProfileScreen(
                                 StyledProfileName(
                                     text = profile.name,
                                     effect = profile.nameEffect,
-                                    fontSize = if (isCompact) 19.sp else 22.sp,
+                                    fontSize = if (isCompact) 20.sp else 23.sp,
                                     font = profile.nameFont,
                                 )
-                                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                     if (activeTitle != null) ProfileTitleBadge(title = activeTitle, compact = true)
                                     if (activeTitle?.isLimit == true || profile.avatarFrame.isLimit) LimitPillBadge("LIMIT", compact = true)
                                 }
@@ -3645,202 +3709,227 @@ fun ProfileScreen(
                                     }
                                 }
                             }
-                        }
 
-                        // Live Now Playing Discord Activity
-                        if (currentTrack != null && isPlaying) {
-                            ProfileNowPlayingCard(
-                                title = currentTrack.title,
-                                artist = currentTrack.artist,
-                                thumbUrl = currentTrack.thumbUrl,
-                                actionLabel = tr("Mở", "Open"),
-                                onClick = onOpenNowPlaying,
-                            )
-                        }
-
-                        // Discord Action Grid (Sự kiện Noel LIMIT · Gacha Tên & Font · Tùy chỉnh · Cửa hàng)
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            Row(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(11.dp))
-                                    .background(Brush.linearGradient(listOf(Color(0x440EA5E9), Color(0x44A855F7))))
-                                    .border(1.dp, Color(0x887DD3FC), RoundedCornerShape(11.dp))
-                                    .clickable(onClick = onOpenXmasEvent)
-                                    .padding(vertical = 9.dp, horizontal = 8.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text("❄ Noel 2026", color = Color(0xFFE0F2FE), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                                Spacer(Modifier.width(4.dp))
-                                LimitPillBadge(if (xmasClaimableCount > 0) "+$xmasClaimableCount" else "LIMIT", compact = true)
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(11.dp))
-                                    .background(Color(0x33C084FC))
-                                    .border(1.dp, Color(0x77C084FC), RoundedCornerShape(11.dp))
-                                    .clickable(onClick = onOpenNameGacha)
-                                    .padding(vertical = 9.dp, horizontal = 8.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color(0xFFE9D5FF), modifier = Modifier.size(14.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Gacha Tên", color = Color(0xFFF5D0FE), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                            }
-                        }
-
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color.White.copy(alpha = 0.09f))
-                                    .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(10.dp))
-                                    .clickable { onOpenCustomize(0) }
-                                    .padding(vertical = 8.5.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
-                                Spacer(Modifier.width(5.dp))
-                                Text(tr("Tùy chỉnh", "Customize"), color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (isClassic) OledColors.Accent else OledColors.TextPrimary)
-                                    .clickable(onClick = onOpenStore)
-                                    .padding(vertical = 8.5.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(Icons.Rounded.Storefront, contentDescription = null, tint = Color.Black, modifier = Modifier.size(14.dp))
-                                Spacer(Modifier.width(5.dp))
-                                Text(tr("Cửa hàng", "Shop"), color = Color.Black, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
-
-                        // Mục "Đã đạt được" (Danh hiệu · Khung AVT · Rank đĩa)
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(Color.White.copy(alpha = 0.035f))
-                                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
-                                .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(9.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(tr("Đã đạt được", "Achievements"), color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
-                                Text(
-                                    "${unlockedTitlesList.size} DH · ${unlockedFramesList.size} Khung · ${rankedTracksList.size} Rank",
-                                    color = OledColors.TextSecondary, fontSize = 10.5.sp,
+                            // Live Now Playing Discord Activity
+                            if (currentTrack != null && isPlaying) {
+                                ProfileNowPlayingCard(
+                                    title = currentTrack.title,
+                                    artist = currentTrack.artist,
+                                    thumbUrl = currentTrack.thumbUrl,
+                                    actionLabel = tr("Mở", "Open"),
+                                    onClick = onOpenNowPlaying,
                                 )
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf(
-                                    0 to "Danh hiệu (${unlockedTitlesList.size})",
-                                    1 to "Khung (${unlockedFramesList.size})",
-                                    2 to "Rank (${rankedTracksList.size})",
-                                ).forEach { (idx, lb) ->
-                                    val sel = achTab == idx
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(999.dp))
-                                            .background(if (sel) Color.White.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.04f))
-                                            .border(1.dp, if (sel) Color.White.copy(alpha = 0.42f) else OledColors.Divider, RoundedCornerShape(999.dp))
-                                            .clickable { achTab = idx }
-                                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                                    ) {
-                                        Text(lb, color = if (sel) Color.White else OledColors.TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                    }
+
+                            // 4 nút thao tác gọn trong 2 hàng
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(11.dp))
+                                        .background(Brush.linearGradient(listOf(Color(0x440EA5E9), Color(0x44A855F7))))
+                                        .border(1.dp, Color(0x887DD3FC), RoundedCornerShape(11.dp))
+                                        .clickable(onClick = onOpenXmasEvent)
+                                        .padding(vertical = 8.5.dp, horizontal = 8.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text("❄ Noel 2026", color = Color(0xFFE0F2FE), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                    Spacer(Modifier.width(4.dp))
+                                    LimitPillBadge(if (xmasClaimableCount > 0) "+$xmasClaimableCount" else "LIMIT", compact = true)
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(11.dp))
+                                        .background(Color(0x33C084FC))
+                                        .border(1.dp, Color(0x77C084FC), RoundedCornerShape(11.dp))
+                                        .clickable(onClick = onOpenNameGacha)
+                                        .padding(vertical = 8.5.dp, horizontal = 8.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color(0xFFE9D5FF), modifier = Modifier.size(14.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Gacha Tên", color = Color(0xFFF5D0FE), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                                 }
                             }
-                            when (achTab) {
-                                0 -> {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                                    ) {
-                                        unlockedTitlesList.take(15).forEach { tl ->
-                                            Row(
+
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color.White.copy(alpha = 0.09f))
+                                        .clickable { onOpenCustomize(0) }
+                                        .padding(vertical = 8.5.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(tr("Tùy chỉnh", "Customize"), color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (isClassic) OledColors.Accent else OledColors.TextPrimary)
+                                        .clickable(onClick = onOpenStore)
+                                        .padding(vertical = 8.5.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(Icons.Rounded.Storefront, contentDescription = null, tint = Color.Black, modifier = Modifier.size(14.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(tr("Cửa hàng", "Shop"), color = Color.Black, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+
+                            // Thanh 3 chỉ số Recap gộp liền trong thẻ (không vẽ thêm hộp ngoài)
+                            Box(modifier = Modifier.fillMaxWidth().height(0.8.dp).background(Color.White.copy(alpha = 0.08f)))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(onClick = onOpenRecap)
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(formatListenTotal(library.totalListenSec, profLang), color = OledColors.TextPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(tr("Tổng nghe", "Total"), color = OledColors.TextSecondary, fontSize = 10.sp)
+                                }
+                                Box(modifier = Modifier.width(1.dp).height(20.dp).background(Color.White.copy(alpha = 0.08f)))
+                                Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("${library.totalCompletedPlays}", color = OledColors.TextPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                    Text(tr("Lượt nghe", "Plays"), color = OledColors.TextSecondary, fontSize = 10.sp)
+                                }
+                                Box(modifier = Modifier.width(1.dp).height(20.dp).background(Color.White.copy(alpha = 0.08f)))
+                                Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("${library.liked.size}", color = OledColors.TextPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                    Text(tr("Yêu thích", "Likes"), color = OledColors.TextSecondary, fontSize = 10.sp)
+                                }
+                                Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = OledColors.TextSecondary, modifier = Modifier.size(16.dp))
+                            }
+                            Box(modifier = Modifier.fillMaxWidth().height(0.8.dp).background(Color.White.copy(alpha = 0.08f)))
+
+                            // Mục "Đã đạt được" KHÔNG VIỀN (xóa sạch viền khung thừa, nhìn thoáng & rõ số lượng!)
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(9.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(tr("Đã đạt được", "Collection"), color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        "${unlockedFramesList.size}/$totalUnlockableFrames Khung · ${unlockedTitlesList.size}/${ProfileTitle.entries.size} DH",
+                                        color = OledColors.TextSecondary, fontSize = 11.sp,
+                                    )
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                    listOf(
+                                        0 to "Khung (${unlockedFramesList.size})",
+                                        1 to "Danh hiệu (${unlockedTitlesList.size})",
+                                        2 to "Rank (${rankedTracksList.size})",
+                                    ).forEach { (idx, lb) ->
+                                        val sel = achTab == idx
+                                        Column(
+                                            modifier = Modifier.clickable { achTab = idx },
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                        ) {
+                                            Text(lb, color = if (sel) Color.White else OledColors.TextSecondary, fontSize = 11.5.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium)
+                                            Spacer(Modifier.height(4.dp))
+                                            Box(
                                                 modifier = Modifier
-                                                    .clip(RoundedCornerShape(999.dp))
-                                                    .border(1.dp, if (profile.selectedTitleId == tl.id) Color(0xFF2EE6A6) else Color.Transparent, RoundedCornerShape(999.dp))
-                                                    .clickable { onEquipTitle(tl.id) }
-                                                    .padding(2.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                            ) {
-                                                ProfileTitleBadge(title = tl, compact = true)
-                                                if (tl.isLimit) LimitPillBadge("LIMIT", compact = true)
-                                            }
+                                                    .width(36.dp)
+                                                    .height(2.dp)
+                                                    .background(if (sel) Color.White else Color.Transparent, RoundedCornerShape(99.dp)),
+                                            )
                                         }
                                     }
                                 }
-                                1 -> {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        unlockedFramesList.take(12).forEach { f ->
-                                            Column(
-                                                modifier = Modifier
-                                                    .width(86.dp)
-                                                    .clip(RoundedCornerShape(12.dp))
-                                                    .background(Color.White.copy(alpha = 0.04f))
-                                                    .border(1.dp, if (profile.avatarFrame == f) Color(0xFF2EE6A6) else OledColors.Divider, RoundedCornerShape(12.dp))
-                                                    .clickable { onEquipFrame(f) }
-                                                    .padding(7.dp),
-                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                                            ) {
-                                                if (f.isLimit) LimitPillBadge("LIMIT", compact = true)
-                                                AvatarCircle(profile.avatarPath, profile.name, 48.dp, frame = f)
-                                                Text(f.label(profLang), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                when (achTab) {
+                                    0 -> {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            unlockedFramesList.take(18).forEach { f ->
+                                                val equipped = profile.avatarFrame == f
+                                                Column(
+                                                    modifier = Modifier
+                                                        .width(74.dp)
+                                                        .clickable { onEquipFrame(f) }
+                                                        .padding(vertical = 4.dp),
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                                                ) {
+                                                    Box(contentAlignment = Alignment.TopEnd) {
+                                                        AvatarCircle(profile.avatarPath, profile.name, 54.dp, frame = f)
+                                                        if (f.isLimit) LimitPillBadge("LIMIT", compact = true)
+                                                    }
+                                                    Text(
+                                                        text = (if (equipped) "● " else "") + f.label(profLang),
+                                                        color = if (equipped) OledColors.Accent else Color.White.copy(alpha = 0.84f),
+                                                        fontSize = 10.sp,
+                                                        fontWeight = if (equipped) FontWeight.Bold else FontWeight.Medium,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                }
                                             }
                                         }
                                     }
-                                }
-                                else -> {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                                    ) {
-                                        TrackMasteryTier.entries.reversed().forEach { tier ->
-                                            val cnt = rankedTracksList.count { it.tier == tier }
-                                            Row(
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(10.dp))
-                                                    .background(Color.White.copy(alpha = 0.04f))
-                                                    .border(1.dp, Color(tier.colorHex).copy(alpha = 0.35f), RoundedCornerShape(10.dp))
-                                                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                            ) {
-                                                ValorantRankEmblem(tier = tier, size = 18.dp)
-                                                Text("${tier.label(profLang)} $cnt", color = Color(tier.colorHex), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    1 -> {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            unlockedTitlesList.take(20).forEach { tl ->
+                                                Row(
+                                                    modifier = Modifier
+                                                        .clickable { onEquipTitle(tl.id) }
+                                                        .padding(vertical = 3.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                ) {
+                                                    ProfileTitleBadge(title = tl, compact = true)
+                                                    if (tl.isLimit) LimitPillBadge("LIMIT", compact = true)
+                                                }
                                             }
                                         }
                                     }
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(Color.White.copy(alpha = 0.08f))
-                                            .clickable(onClick = onOpenShowcase)
-                                            .padding(vertical = 8.dp),
-                                        horizontalArrangement = Arrangement.Center,
-                                    ) {
-                                        Text(tr("Mở Phòng trưng bày đĩa nhạc →", "Open Vinyl Rank Showcase →"), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    else -> {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            TrackMasteryTier.entries.reversed().forEach { tier ->
+                                                val cnt = rankedTracksList.count { it.tier == tier }
+                                                Row(
+                                                    modifier = Modifier.padding(vertical = 4.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                                ) {
+                                                    ValorantRankEmblem(tier = tier, size = 18.dp)
+                                                    Text("${tier.label(profLang)} $cnt", color = Color(tier.colorHex), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                                }
+                                            }
+                                        }
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(Color.White.copy(alpha = 0.08f))
+                                                .clickable(onClick = onOpenShowcase)
+                                                .padding(vertical = 8.dp),
+                                            horizontalArrangement = Arrangement.Center,
+                                        ) {
+                                            Text(tr("Mở tab Rank đĩa nhạc →", "Open Rank Tab →"), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        }
                                     }
                                 }
                             }
@@ -3851,97 +3940,43 @@ fun ProfileScreen(
             }
         }
 
-        // 3. Thanh 3 chỉ số thống kê tối giản (chạm để mở Recap)
-        item(key = "card_compact_stats") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(OledColors.Surface)
-                    .border(1.dp, OledColors.Divider, RoundedCornerShape(14.dp))
-                    .clickable(onClick = onOpenRecap)
-                    .padding(horizontal = 12.dp, vertical = if (isCompact) 10.dp else 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(formatListenTotal(library.totalListenSec, profLang), color = OledColors.TextPrimary, fontSize = if (isCompact) 14.5.sp else 15.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(tr("Tổng nghe", "Total Time"), color = OledColors.TextSecondary, fontSize = if (isCompact) 10.sp else 11.sp, maxLines = 1)
-                }
-                Box(modifier = Modifier.width(1.dp).height(22.dp).background(OledColors.Divider))
-                Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("${library.totalCompletedPlays}", color = OledColors.TextPrimary, fontSize = if (isCompact) 14.5.sp else 15.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    Text(tr("Lượt nghe", "Plays"), color = OledColors.TextSecondary, fontSize = if (isCompact) 10.sp else 11.sp, maxLines = 1)
-                }
-                Box(modifier = Modifier.width(1.dp).height(22.dp).background(OledColors.Divider))
-                Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("${library.liked.size}", color = OledColors.TextPrimary, fontSize = if (isCompact) 14.5.sp else 15.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    Text(tr("Yêu thích", "Favorites"), color = OledColors.TextSecondary, fontSize = if (isCompact) 10.sp else 11.sp, maxLines = 1)
-                }
-                Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = OledColors.TextSecondary, modifier = Modifier.size(16.dp))
-            }
-        }
-
-        // 4. Lưới 2×2 tính năng chính (thẻ ngang siêu gọn — tiết kiệm ~70dp chiều cao trên mọi điện thoại!)
-        item(key = "card_hub_grid") {
-            Column(verticalArrangement = Arrangement.spacedBy(if (isCompact) 8.dp else 9.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (isCompact) 8.dp else 10.dp)) {
-                    ProfileQuickTile(
-                        glyph = TecyGlyph.TARGET,
-                        title = tr("Nhiệm vụ", "Quests"),
-                        sub = if (claimableQuestsCount > 0) tr("$claimableQuestsCount quà chờ nhận", "$claimableQuestsCount ready") else tr("Kiếm Gem mỗi ngày", "Earn daily Gems"),
-                        accent = Color(0xFF1ED760),
-                        badgeCount = claimableQuestsCount,
-                        onClick = onOpenQuests,
-                        modifier = Modifier.weight(1f),
-                    )
-                    ProfileQuickTile(
-                        glyph = TecyGlyph.TROPHY,
-                        title = tr("Danh hiệu", "Titles"),
-                        sub = if (unclaimedTitlesCount > 0) tr("$unclaimedTitlesCount danh hiệu mới!", "$unclaimedTitlesCount new!") else "${profile.economy.claimedTitleIds.size}/${ProfileTitle.entries.size}",
-                        accent = Color(0xFFFFD54F),
-                        badgeCount = unclaimedTitlesCount,
-                        onClick = { onOpenCustomize(3) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (isCompact) 8.dp else 10.dp)) {
-                    ProfileQuickTile(
-                        glyph = TecyGlyph.USERS,
-                        title = tr("Bạn bè & Chat", "Friends & Chat"),
-                        sub = tr("Xem bạn đang nghe gì", "See friends listening"),
-                        accent = Color(0xFF38BDF8),
-                        badgeCount = 0,
-                        onClick = onOpenFriends,
-                        modifier = Modifier.weight(1f),
-                    )
-                    ProfileQuickTile(
-                        glyph = TecyGlyph.MEDAL,
-                        title = tr("Bảng xếp hạng", "Leaderboard"),
-                        sub = tr("Đua top nghe nhạc", "Top listeners"),
-                        accent = Color(0xFFC084FC),
-                        badgeCount = 0,
-                        onClick = onOpenLeaderboard,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-        }
-
-        // 5. Khối menu phụ gom gọn 1 thẻ tối giản (Cộng đồng · Audio Lab · Gu nhạc · Tài khoản)
+        // 3. Một khối menu gọn duy nhất bên dưới (bỏ lưới 2×2 trùng lặp)
         item(key = "card_clean_menu") {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(16.dp))
                     .background(OledColors.Surface)
-                    .border(1.dp, OledColors.Divider, RoundedCornerShape(14.dp)),
+                    .border(1.dp, OledColors.Divider, RoundedCornerShape(16.dp)),
             ) {
                 ProfileCompactRow(
+                    icon = Icons.Rounded.AutoGraph,
+                    title = tr("Nhiệm vụ Gem hàng ngày", "Daily Gem Quests"),
+                    trailing = if (claimableQuestsCount > 0) "+$claimableQuestsCount" else tr("Kiếm Gem", "Earn"),
+                    trailingAccent = claimableQuestsCount > 0,
+                    onClick = onOpenQuests,
+                )
+                Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(OledColors.Divider))
+                ProfileCompactRow(
                     icon = Icons.Rounded.EmojiEvents,
-                    title = tr("Phòng trưng bày đĩa nhạc", "Vinyl Rank Showcase"),
-                    trailing = "Rank",
-                    trailingAccent = true,
-                    onClick = onOpenShowcase,
+                    title = tr("Bộ sưu tập Danh hiệu", "Title Collection"),
+                    trailing = if (unclaimedTitlesCount > 0) "+$unclaimedTitlesCount" else "${profile.economy.claimedTitleIds.size}/${ProfileTitle.entries.size}",
+                    trailingAccent = unclaimedTitlesCount > 0,
+                    onClick = { onOpenCustomize(3) },
+                )
+                Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(OledColors.Divider))
+                ProfileCompactRow(
+                    icon = Icons.Rounded.Group,
+                    title = tr("Bạn bè & Chat nhạc", "Friends & Music Chat"),
+                    trailing = null,
+                    onClick = onOpenFriends,
+                )
+                Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(OledColors.Divider))
+                ProfileCompactRow(
+                    icon = Icons.Rounded.LocalFireDepartment,
+                    title = tr("Bảng xếp hạng nghe nhạc", "Listening Leaderboard"),
+                    trailing = null,
+                    onClick = onOpenLeaderboard,
                 )
                 Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(OledColors.Divider))
                 ProfileCompactRow(

@@ -1,3 +1,8 @@
+### Có gì mới — Tab Rank ở thanh công cụ, Hồ sơ Discord 1 khối bỏ viền & Mini-game 60–120fps
+- **Đưa tab `Rank` (Phòng trưng bày đĩa nhạc) thẳng xuống thanh công cụ đáy & thanh bên**: Không còn phải vào sâu trong Thư viện — chuyển 1 chạm giữa `Trang chủ · Tìm kiếm · Rank · Thư viện · Hồ sơ` kèm trượt trang liên mạch.
+- **Tối ưu Mini-game Hứng Tuyết 60–120fps siêu mượt & cân bằng lại giá quà SK Noel**: Viết lại vòng lặp game bằng `withFrameNanos` (không recompose Compose từng khung hình) trên Android và Canvas DPR không `shadowBlur` trên Windows/Web; nâng giá đồ `LIMIT` (`260–1.200❄`), cân bằng điểm hứng (`+1/+3/+6/-3`, max Combo ×2) và nhiệm vụ nhận Vé cho xứng tầm hàng hiếm.
+- **Gom lại thành 1 Hồ sơ Discord gọn gàng, hết lỗi đè khung & xóa sạch viền thừa**: Căn lại banner mờ dần nối nền + avatar không còn lệch đè, bỏ lưới nút trùng lặp, hiển thị rõ bộ đếm **số Khung AVT (`X/70`), Danh hiệu (`Y/89`), Rank đĩa** (kể cả khi người khác bấm xem hồ sơ công khai) và **xóa toàn bộ khung viền hộp** quanh các mục khung/danh hiệu/rank đã đạt được.
+
 ### Có gì mới — Hồ sơ kiểu Discord, Sự kiện Giáng Sinh 2026 LIMIT, Gacha Font & Phòng đĩa Rank Valorant
 - **Hồ sơ kiểu Discord rộng rãi + Mục "Đã đạt được"**: Nâng cấp thẻ Hồ sơ với **Nền ảnh động 60fps** ở đỉnh thẻ, avatar lớn chèn banner kèm chấm trạng thái xanh và khu **Đã đạt được** gồm 3 tab trực quan (**Danh hiệu đạt được**, **Khung AVT đạt được**, **Rank đĩa đạt được**).
 - **Sự kiện Giáng Sinh 2026 (`LIMIT · Đông 2026`) + Mini-game Hứng Bóng Tuyết**: Làm nhiệm vụ ngày nhận Vé Sự Kiện, chơi mini-game 20 giây hứng Bóng Tuyết / Quà Vàng / Sao Băng (Combo ×3) để đổi **4 Khung AVT 3D LIMIT**, **3 Nền ảnh động LIMIT**, **2 Danh hiệu LIMIT**, **Hiệu ứng & Font Tên LIMIT** và Vé Gacha.
