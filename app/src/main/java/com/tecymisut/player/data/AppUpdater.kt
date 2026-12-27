@@ -152,7 +152,7 @@ class AppUpdater(private val context: Context) {
                     }
                 }.getOrNull()
 
-                val info = latestInfo ?: run {
+                val info = latestInfo ?: runCatching {
                     val req = Request.Builder()
                         .url(RELEASES_LIST_API)
                         .cacheControl(CacheControl.FORCE_NETWORK)
@@ -160,10 +160,29 @@ class AppUpdater(private val context: Context) {
                         .header("Accept", "application/vnd.github+json")
                         .build()
                     http.newCall(req).execute().use { resp ->
-                        val raw = resp.body?.string().orEmpty()
-                        if (!resp.isSuccessful) error("Không kiểm tra được cập nhật (${resp.code})")
-                        parseLatestAndroidRelease(JSONArray(raw))
+                        if (resp.isSuccessful) parseLatestAndroidRelease(JSONArray(resp.body?.string().orEmpty())) else null
                     }
+                }.getOrNull() ?: run {
+                    // Dự phòng không giới hạn rate-limit qua Atom feed khi GitHub API 60 req/h bị 403
+                    val reqAtom = Request.Builder()
+                        .url(RELEASES_ATOM_URL)
+                        .cacheControl(CacheControl.FORCE_NETWORK)
+                        .header("User-Agent", "Tecymisut-Android/${BuildConfig.VERSION_NAME}")
+                        .build()
+                    val atomInfo = http.newCall(reqAtom).execute().use { resp ->
+                        if (!resp.isSuccessful) error("Không kiểm tra được cập nhật (${resp.code})")
+                        parseLatestAndroidReleaseFromAtom(resp.body?.string().orEmpty())
+                    }
+                    if (atomInfo != null && atomInfo.releaseNotes.isBlank()) {
+                        val notes = runCatching {
+                            val reqNotes = Request.Builder()
+                                .url(RAW_RELEASE_NOTES_URL)
+                                .cacheControl(CacheControl.FORCE_NETWORK)
+                                .build()
+                            http.newCall(reqNotes).execute().use { r -> if (r.isSuccessful) r.body?.string().orEmpty().trim() else "" }
+                        }.getOrDefault("")
+                        atomInfo.copy(releaseNotes = notes)
+                    } else atomInfo
                 }
                 if (info != null && info.buildNumber > BuildConfig.VERSION_CODE) {
                     val prefs = readPrefs()
@@ -344,6 +363,10 @@ class AppUpdater(private val context: Context) {
             "https://api.github.com/repos/LilCal1609/Tecymisut-Native/releases/latest"
         private const val RELEASES_LIST_API =
             "https://api.github.com/repos/LilCal1609/Tecymisut-Native/releases?per_page=30"
+        private const val RELEASES_ATOM_URL =
+            "https://github.com/LilCal1609/Tecymisut-Native/releases.atom"
+        private const val RAW_RELEASE_NOTES_URL =
+            "https://raw.githubusercontent.com/LilCal1609/Tecymisut-Native/main/RELEASE_NOTES.md"
 
         fun todayKey(nowMs: Long = System.currentTimeMillis()): String {
             val cal = Calendar.getInstance().apply { timeInMillis = nowMs }
@@ -462,6 +485,29 @@ class AppUpdater(private val context: Context) {
                 }
             }
             return best
+        }
+
+        /** Dự phòng phân tích Atom feed công khai (không giới hạn rate-limit GitHub API) để lấy bản Android mới nhất. */
+        fun parseLatestAndroidReleaseFromAtom(xml: String): UpdateInfo? {
+            if (xml.isBlank()) return null
+            val tagRegex = Regex("releases/tag/(native-build-(\\d+))")
+            var bestBuild = 0
+            var bestTag = ""
+            tagRegex.findAll(xml).forEach { m ->
+                val b = m.groupValues[2].toIntOrNull() ?: 0
+                if (b > bestBuild) {
+                    bestBuild = b
+                    bestTag = m.groupValues[1]
+                }
+            }
+            if (bestBuild <= 0) return null
+            return UpdateInfo(
+                buildNumber = bestBuild,
+                tagName = bestTag,
+                apkUrl = "https://github.com/LilCal1609/Tecymisut-Native/releases/download/$bestTag/Tecymisut.apk",
+                sizeBytes = 0L,
+                releaseNotes = "",
+            )
         }
 
         fun parseLatestRelease(root: JSONObject): UpdateInfo? {

@@ -550,6 +550,71 @@ fn get_build_number() -> u32 {
         .unwrap_or(999)
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LatestWindowsRelease {
+    tag: String,
+    num: u32,
+    size_mb: String,
+    url: String,
+    notes: String,
+}
+
+fn parse_latest_windows_build_from_atom(xml: &str) -> Option<u32> {
+    let needle = "releases/tag/windows-build-";
+    let mut best: u32 = 0;
+    let mut rest = xml;
+    while let Some(idx) = rest.find(needle) {
+        let after = &rest[idx + needle.len()..];
+        let digits: String = after.chars().take_while(|c| c.is_ascii_digit()).collect();
+        if let Ok(n) = digits.parse::<u32>() {
+            if n > best {
+                best = n;
+            }
+        }
+        rest = after;
+    }
+    if best > 0 { Some(best) } else { None }
+}
+
+#[tauri::command]
+async fn fetch_latest_windows_release() -> Result<Option<LatestWindowsRelease>, String> {
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(12))
+        .user_agent("Tecymisut-Desktop")
+        .build()
+        .map_err(|e| e.to_string())?;
+    let atom = client
+        .get("https://github.com/LilCal1609/Tecymisut-Native/releases.atom")
+        .send()
+        .await
+        .map_err(|e| e.to_string())?
+        .text()
+        .await
+        .map_err(|e| e.to_string())?;
+    let Some(num) = parse_latest_windows_build_from_atom(&atom) else {
+        return Ok(None);
+    };
+    let notes = client
+        .get("https://raw.githubusercontent.com/LilCal1609/Tecymisut-Native/main/RELEASE_NOTES.md")
+        .send()
+        .await
+        .ok()
+        .and_then(|r| if r.status().is_success() { Some(r) } else { None });
+    let notes_text = match notes {
+        Some(r) => r.text().await.unwrap_or_default(),
+        None => String::new(),
+    };
+    let tag = format!("windows-build-{num}");
+    Ok(Some(LatestWindowsRelease {
+        url: format!("https://github.com/LilCal1609/Tecymisut-Native/releases/download/{tag}/Tecymisut-Windows-Setup.exe"),
+        tag,
+        num,
+        size_mb: "~4.8".to_string(),
+        notes: notes_text,
+    }))
+}
+
 #[tauri::command]
 fn open_url(url: String) -> Result<(), String> {
     if !url.starts_with("https://") {
@@ -1557,6 +1622,7 @@ pub fn run() {
             yt_suggest,
             start_google_oauth,
             get_build_number,
+            fetch_latest_windows_release,
             open_url,
             download_and_install_update,
             fetch_image_data_url,

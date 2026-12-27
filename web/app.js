@@ -3144,7 +3144,18 @@ function extractLatestNotesText(raw) {
   return out.slice(0, 6).join('\n');
 }
 
-// ---- Cập nhật Windows 1 chạm (Kiểm tra + Tải trực tiếp + Khởi chạy NSIS & tự thoát app) ----
+// ---- Cập nhật Windows 1 chạm (Kiểm tra + Dự phòng Atom không giới hạn API + Tải trực tiếp) ----
+const WEB_WHATS_NEW = {
+  sig: 'v2026_xmas_discord_gacha_rank',
+  title: 'Có gì mới — Hồ sơ Discord, Giáng Sinh 2026 LIMIT & Gacha Font',
+  bullets: [
+    'Hồ sơ kiểu Discord rộng rãi: có Nền ảnh động 60fps, avatar chèn banner và khu "Đã đạt được" (Danh hiệu · Khung AVT · Rank đĩa).',
+    'Sự kiện Giáng Sinh 2026 (LIMIT · Đông 2026): làm nhiệm vụ nhận Vé, chơi hứng Bóng Tuyết 20s đổi 4 Khung 3D LIMIT, 3 Nền động LIMIT, Danh hiệu & Font LIMIT.',
+    'Gacha Font Tên & Hiệu ứng Tên: giảm 50% bể & tỉ lệ Thần Thoại / Huyền Thoại / Sử Thi, có pity 60/20 và quay miễn phí bằng Vé Gacha.',
+    'Phòng trưng bày đĩa nhạc (Thư viện → Phòng đĩa): chỉ hiển thị các bài đã lên hạng (>= 10p) kèm huy hiệu kiểu Valorant.',
+  ],
+};
+
 async function checkWindowsUpdate(manual = false) {
   if (ui.updateChecking) return;
   lastWinUpdateCheckMs = Date.now();
@@ -3155,34 +3166,60 @@ async function checkWindowsUpdate(manual = false) {
       ui.myBuildNum = Number(await tauriInvoke()('get_build_number')) || 0;
     }
     const myBuild = ui.myBuildNum ?? 0;
-    const r = await fetch('https://api.github.com/repos/LilCal1609/Tecymisut-Native/releases?per_page=30', { cache: 'no-store' });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    const rels = await r.json();
     let bestNum = 0;
     let bestRel = null;
     let latestSharedNotes = '';
-    for (const x of rels || []) {
-      if (!latestSharedNotes && /^native-build-\d+$/.test(x.tag_name || '') && x.body) {
-        latestSharedNotes = extractLatestNotesText(x.body);
+
+    // 1. Ưu tiên GitHub Releases API; nếu bị rate-limit 403 thì tự chuyển sang Atom feed qua Tauri (0 giới hạn)
+    try {
+      const r = await fetch('https://api.github.com/repos/LilCal1609/Tecymisut-Native/releases?per_page=30', { cache: 'no-store' });
+      if (r.ok) {
+        const rels = await r.json();
+        for (const x of rels || []) {
+          if (!latestSharedNotes && /^native-build-\d+$/.test(x.tag_name || '') && x.body) {
+            latestSharedNotes = extractLatestNotesText(x.body);
+          }
+          const m = /^windows-build-(\d+)$/.exec(x.tag_name || '');
+          if (!m) continue;
+          const num = Number(m[1]);
+          const exe = (x.assets || []).find((a) => (a.name || '').endsWith('.exe'));
+          if (num > bestNum && exe?.browser_download_url) {
+            bestNum = num;
+            bestRel = {
+              tag: x.tag_name,
+              num,
+              sizeMb: (exe.size / (1024 * 1024)).toFixed(2),
+              url: exe.browser_download_url,
+              notes: extractLatestNotesText(x.body),
+            };
+          }
+        }
       }
-      const m = /^windows-build-(\d+)$/.exec(x.tag_name || '');
-      if (!m) continue;
-      const num = Number(m[1]);
-      const exe = (x.assets || []).find((a) => (a.name || '').endsWith('.exe'));
-      if (num > bestNum && exe?.browser_download_url) {
-        bestNum = num;
+    } catch { /* fallback below */ }
+
+    if (!bestRel && IS_TAURI && tauriInvoke()) {
+      const atomRel = await tauriInvoke()('fetch_latest_windows_release').catch(() => null);
+      if (atomRel?.num) {
+        bestNum = Number(atomRel.num);
         bestRel = {
-          tag: x.tag_name,
-          num,
-          sizeMb: (exe.size / (1024 * 1024)).toFixed(2),
-          url: exe.browser_download_url,
-          notes: extractLatestNotesText(x.body),
+          tag: atomRel.tag,
+          num: bestNum,
+          sizeMb: atomRel.sizeMb || '~4.8',
+          url: atomRel.url,
+          notes: extractLatestNotesText(atomRel.notes || ''),
         };
       }
     }
-    if (bestRel && !bestRel.notes && latestSharedNotes) {
-      bestRel.notes = latestSharedNotes;
+    if (bestRel && !bestRel.notes) {
+      if (!latestSharedNotes) {
+        try {
+          const rn = await fetch('https://raw.githubusercontent.com/LilCal1609/Tecymisut-Native/main/RELEASE_NOTES.md', { cache: 'no-store' });
+          if (rn.ok) latestSharedNotes = extractLatestNotesText(await rn.text());
+        } catch { /* ignore */ }
+      }
+      if (latestSharedNotes) bestRel.notes = latestSharedNotes;
     }
+
     if (bestRel && (bestNum > myBuild || myBuild === 999)) {
       ui.desktopUpdate = bestRel;
       ui.updateMsg = `Đã có bản mới ${bestRel.tag} (${bestRel.sizeMb} MB)`;
@@ -3889,6 +3926,25 @@ function render() {
           `<button class="nav-item ${ui.tab === k ? 'active' : ''}" data-tab="${k}">${ico(ic, 19)}<span>${lb}</span></button>`).join('')}
       </nav>
     </div>
+
+    ${ui.whatsNewOpen && !ui.updateModalOpen ? `
+      <div class="modal-backdrop" id="wn-backdrop">
+        <div class="modal-card">
+          <div class="row between" style="margin-bottom:10px">
+            <div class="row" style="gap:8px">
+              <div style="color:var(--accent)">${ico('sparkles', 20)}</div>
+              <div style="font-size:17px;font-weight:800">${esc(WEB_WHATS_NEW.title)}</div>
+            </div>
+            <button class="icon-btn" id="wn-close" aria-label="Đóng">${ico('close', 16)}</button>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:16px">
+            ${WEB_WHATS_NEW.bullets.map((b) => `<div style="padding:9px 11px;border-radius:11px;background:rgba(255,255,255,0.045);border:1px solid rgba(255,255,255,0.08);font-size:12.5px;line-height:1.5;color:var(--text)">• ${esc(b)}</div>`).join('')}
+          </div>
+          <div class="row" style="justify-content:flex-end">
+            <button class="pill-btn primary sm" id="wn-ok">Đã hiểu</button>
+          </div>
+        </div>
+      </div>` : ''}
 
     ${ui.updateModalOpen && ui.desktopUpdate ? `
       <div class="modal-backdrop" id="upd-backdrop">
@@ -5017,6 +5073,18 @@ function bindEvents(disSet) {
     };
   });
 
+  // What's New modal (once per release)
+  const dismissWhatsNew = () => {
+    localStorage.setItem('tecymisut_seen_whats_new', WEB_WHATS_NEW.sig);
+    ui.whatsNewOpen = false;
+    render();
+  };
+  document.getElementById('wn-ok')?.addEventListener('click', dismissWhatsNew);
+  document.getElementById('wn-close')?.addEventListener('click', dismissWhatsNew);
+  document.getElementById('wn-backdrop')?.addEventListener('click', (e) => {
+    if (e.target.id === 'wn-backdrop') dismissWhatsNew();
+  });
+
   // Update modal
   document.getElementById('upd-go')?.addEventListener('click', runWindowsUpdateInstall);
   document.getElementById('upd-later')?.addEventListener('click', () => { ui.updateModalOpen = false; render(); });
@@ -5947,6 +6015,9 @@ async function boot() {
   }
   if ('serviceWorker' in navigator && !IS_TAURI) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+  if (localStorage.getItem('tecymisut_seen_whats_new') !== WEB_WHATS_NEW.sig) {
+    ui.whatsNewOpen = true;
   }
   checkWindowsUpdate(false);
   if (IS_TAURI) {

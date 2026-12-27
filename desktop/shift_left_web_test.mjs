@@ -236,6 +236,7 @@ assert.ok(gachaFontMythic && !isNameFontUnlocked(gachaFontMythic, {}), 'Gacha Na
 const ticketPull = runNameStyleGachaPull({ gems: 0, gachaTickets: 1, ownedNameEffects: [], ownedNameFonts: [] }, 1, 'ALL', true, () => 0.001);
 assert.ok(ticketPull.success && ticketPull.results.length === 1 && ticketPull.patch.gachaTickets === 0 && ticketPull.results[0].rarity === 'MYTHIC');
 assert.ok(cosUiSrc.includes('discord-profile-card') && cosUiSrc.includes('discord-ach-card') && cosUiSrc.includes('data-achtab="ranks"'), 'Discord Profile must include animated banner and Achievements showcase');
+assert.ok(webAppSrc.includes('fetch_latest_windows_release') && webAppSrc.includes('WEB_WHATS_NEW'), 'Windows/Web updater must include rate-limit-free Atom fallback and What\'s New popup');
 
 const tauriConf = JSON.parse(fs.readFileSync(path.join(__dirname, 'src-tauri', 'tauri.conf.json'), 'utf8'));
 const args = tauriConf.app.windows[0].additionalBrowserArgs || '';

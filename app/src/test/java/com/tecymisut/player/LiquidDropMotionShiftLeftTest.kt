@@ -280,5 +280,18 @@ class LiquidDropMotionShiftLeftTest {
         )
         assertTrue(out.success && out.results.size == 10)
         assertTrue("x10 pull must guarantee at least one Epic+", out.results.any { it.entry.rarity != com.tecymisut.player.model.CosmeticRarity.UNCOMMON })
+
+        // Verify rate-limit-free GitHub Atom fallback parses latest Android build accurately
+        val sampleAtom = """
+            <feed>
+              <entry><link href="https://github.com/LilCal1609/Tecymisut-Native/releases/tag/windows-build-64"/></entry>
+              <entry><link href="https://github.com/LilCal1609/Tecymisut-Native/releases/tag/native-build-122"/></entry>
+              <entry><link href="https://github.com/LilCal1609/Tecymisut-Native/releases/tag/native-build-121"/></entry>
+            </feed>
+        """.trimIndent()
+        val parsed = com.tecymisut.player.data.AppUpdater.parseLatestAndroidReleaseFromAtom(sampleAtom)
+        assertEquals(122, parsed?.buildNumber)
+        assertEquals("native-build-122", parsed?.tagName)
+        assertTrue(parsed?.apkUrl?.endsWith("/native-build-122/Tecymisut.apk") == true)
     }
 }

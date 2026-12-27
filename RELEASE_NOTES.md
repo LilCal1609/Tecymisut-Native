@@ -1,3 +1,10 @@
+### Có gì mới — Hồ sơ kiểu Discord, Sự kiện Giáng Sinh 2026 LIMIT, Gacha Font & Phòng đĩa Rank Valorant
+- **Hồ sơ kiểu Discord rộng rãi + Mục "Đã đạt được"**: Nâng cấp thẻ Hồ sơ với **Nền ảnh động 60fps** ở đỉnh thẻ, avatar lớn chèn banner kèm chấm trạng thái xanh và khu **Đã đạt được** gồm 3 tab trực quan (**Danh hiệu đạt được**, **Khung AVT đạt được**, **Rank đĩa đạt được**).
+- **Sự kiện Giáng Sinh 2026 (`LIMIT · Đông 2026`) + Mini-game Hứng Bóng Tuyết**: Làm nhiệm vụ ngày nhận Vé Sự Kiện, chơi mini-game 20 giây hứng Bóng Tuyết / Quà Vàng / Sao Băng (Combo ×3) để đổi **4 Khung AVT 3D LIMIT**, **3 Nền ảnh động LIMIT**, **2 Danh hiệu LIMIT**, **Hiệu ứng & Font Tên LIMIT** và Vé Gacha.
+- **Gacha Font Tên & Hiệu Ứng Tên (Phân cấp hiếm chuẩn mới)**: Giảm 50% cả số lượng bể lẫn tỉ lệ Thần Thoại (`0.75%`), Huyền Thoại (`3.25%`) và Sử Thi (`13.5%`) — chất lượng hiệu ứng & phông chữ đi xứng độ hiếm, có pity 60/20 và hỗ trợ quay bằng Vé Gacha.
+- **Huy hiệu Rank kiểu Valorant & Phòng trưng bày đĩa nhạc**: Rút gọn thành 1 ô huy hiệu lục giác tinh gọn ngay cạnh tên nghệ sĩ (10p Sắt → 25h Kim Cương) và mở riêng **Thư viện → Phòng đĩa** chỉ trưng bày các bài đã lên hạng trên kệ đĩa than.
+- **Thông báo cập nhật chống giới hạn API GitHub**: Bổ sung dự phòng trực tiếp qua `releases.atom` (không bị chặn 60 lượt/giờ) và hiển thị "Có gì mới" đồng bộ trên cả Android lẫn Windows/Web.
+
 ### Có gì mới — Kéo 4 trang liên mạch, Liquid Glass 26 & Sửa thông báo cập nhật
 - **Kéo 4 trang liên mạch như 1 dải (`Trang chủ · Tìm kiếm · Thư viện · Hồ sơ`)**: Chuyển sang `HorizontalPager` trên Android và thanh panoramic GPU trên Windows/Web — kéo giọt nước trên thanh đáy trượt trang bám tay 1:1, không còn chớp fade hay tải lại giao diện.
 - **Liquid Glass 26 giọt nước thật & tách riêng theme Motion Pro**: Nâng cấp shader giọt nước SDF metaball đơn sắc với thanh điều hướng / MiniPlayer bo tròn viên thuốc đồng bộ; thêm lựa chọn theme **Motion Pro (Fluid Mesh)** riêng biệt trong Cài đặt.
