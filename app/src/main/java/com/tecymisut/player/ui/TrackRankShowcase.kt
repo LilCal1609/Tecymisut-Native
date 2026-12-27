@@ -193,13 +193,14 @@ fun VinylShowcaseGallery(
 ) {
     val lang = LocalAppLanguage.current
     var selectedTierName by rememberSaveable { mutableStateOf("ALL") }
-    val tierCounts = remember(entries) {
-        TrackMasteryTier.entries.associateWith { tier -> entries.count { it.tier == tier } }
+    val rankedEntries = remember(entries) { entries.filter { it.tier != null } }
+    val tierCounts = remember(rankedEntries) {
+        TrackMasteryTier.entries.associateWith { tier -> rankedEntries.count { it.tier == tier } }
     }
-    val rankedTotal = remember(entries) { entries.count { it.tier != null } }
-    val visibleEntries = remember(entries, selectedTierName) {
-        if (selectedTierName == "ALL") entries
-        else entries.filter { it.tier?.name == selectedTierName }
+    val rankedTotal = rankedEntries.size
+    val visibleEntries = remember(rankedEntries, selectedTierName) {
+        if (selectedTierName == "ALL") rankedEntries
+        else rankedEntries.filter { it.tier?.name == selectedTierName }
     }
     val playQueue = remember(visibleEntries) { visibleEntries.map { it.track } }
 

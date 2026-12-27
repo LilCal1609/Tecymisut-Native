@@ -253,5 +253,32 @@ class LiquidDropMotionShiftLeftTest {
         val rootPrefix = if (File("src/main/java").exists()) "src/main/java" else "app/src/main/java"
         val showcaseSrc = File("$rootPrefix/com/tecymisut/player/ui/TrackRankShowcase.kt").readText()
         assertTrue("Android must provide Valorant-style rank emblem & Vinyl Showcase room", showcaseSrc.contains("fun ValorantRankEmblem(") && showcaseSrc.contains("fun VinylShowcaseGallery("))
+        assertTrue("VinylShowcaseGallery must filter to ranked tracks only", showcaseSrc.contains("entries.filter { it.tier != null }"))
+    }
+
+    @Test
+    fun `Christmas 2026 LIMIT event and halved Name Style Gacha engine enforce rarity and unlock rules`() {
+        val xmasFrames = com.tecymisut.player.model.AvatarFrame.entries.filter { it.name.startsWith("XMAS_2026_") }
+        assertEquals(4, xmasFrames.size)
+        assertTrue(xmasFrames.all { it.isLimit && it.eventOnly && !it.isUnlocked(totalListenSec = 999_999, ownedFrames = emptySet()) })
+        assertTrue(com.tecymisut.player.model.XmasEventEngine.SHOP_ITEMS.all { it.limitTag.contains("LIMIT") })
+        val xQuests = com.tecymisut.player.model.XmasEventEngine.evaluateQuests(emptyList(), com.tecymisut.player.model.ProfileEconomy())
+        assertTrue("Daily Christmas check-in must be immediately claimable", xQuests.first().canClaim && xQuests.first().ticketReward >= 2)
+
+        val pool = com.tecymisut.player.model.NameStyleGachaEngine.pool(com.tecymisut.player.model.NameGachaBannerMode.ALL)
+        assertEquals(3, pool.count { it.rarity == com.tecymisut.player.model.CosmeticRarity.MYTHIC })
+        assertEquals(5, pool.count { it.rarity == com.tecymisut.player.model.CosmeticRarity.LEGENDARY })
+        assertEquals(10, pool.count { it.rarity == com.tecymisut.player.model.CosmeticRarity.EPIC })
+        assertEquals(10, pool.count { it.rarity == com.tecymisut.player.model.CosmeticRarity.UNCOMMON })
+
+        val out = com.tecymisut.player.model.NameStyleGachaEngine.pull(
+            eco = com.tecymisut.player.model.ProfileEconomy(gems = 1080),
+            count = 10,
+            mode = com.tecymisut.player.model.NameGachaBannerMode.ALL,
+            useTicket = false,
+            rng = kotlin.random.Random(42),
+        )
+        assertTrue(out.success && out.results.size == 10)
+        assertTrue("x10 pull must guarantee at least one Epic+", out.results.any { it.entry.rarity != com.tecymisut.player.model.CosmeticRarity.UNCOMMON })
     }
 }

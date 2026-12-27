@@ -4,8 +4,12 @@ import {
   RARITY_META, FRAME_BY_ID, CARD_EFFECT_BY_ID, NAME_EFFECT_BY_ID, NAME_FONT_BY_ID, TITLE_BY_ID,
   argbToHex, isFrameUnlocked, isCardEffectUnlocked, isNameEffectUnlocked, isNameFontUnlocked,
   comboOriginalPrice, comboIsOwned, comboEffectivePrice, resolveFlexTheme,
-  evaluateUnlockedTitleIds, evaluateQuests,
+  evaluateUnlockedTitleIds, evaluateQuests, TRACK_MASTERY_TIERS, getTrackMasteryTier,
+  formatTrackMasteryDuration, renderValorantRankSvg,
 } from './cosmetics.js';
+import {
+  PROFILE_BANNERS, BANNER_BY_ID, isBannerUnlocked, evaluateXmasQuests, SEASON_EVENT_META,
+} from './event_gacha.js';
 import { friendCodeOf, isNowPlayingLive } from './social.js';
 import { tecyIcon } from './icons.js';
 import { AAA_RIGGED_FRAMES, AAA_BADGE_FRAMES, AAA_CARD_EFFECTS } from './vfx_aaa.js';
@@ -151,20 +155,24 @@ export function renderFramedAvatar({ avatarUrl, name = 'T', frameId = 'NONE', si
   `;
 }
 
-// ---- 2. Styled Profile Name (15 Effects + 8 Fonts) ----
+// ---- 2. Styled Profile Name (Effects + Gacha VFX + Fonts + LIMIT support) ----
 export function renderStyledName({ text, effectId = 'DEFAULT', fontId = 'DEFAULT', sizePx = 20, extraClass = '' }) {
   const fx = NAME_EFFECT_BY_ID[effectId] || NAME_EFFECT_BY_ID.DEFAULT;
   const fn = NAME_FONT_BY_ID[fontId] || NAME_FONT_BY_ID.DEFAULT;
   const scaled = Math.round(sizePx * (fn?.scale || 1));
   const fam = fn?.cssFamily ? `font-family:'${fn.cssFamily}','Segoe UI Variable','Segoe UI',sans-serif;` : '';
+  const lSp = fn?.letterSpacing ? `letter-spacing:${fn.letterSpacing};` : '';
+  const tTr = fn?.textTransform ? `text-transform:${fn.textTransform};` : '';
+  const fSt = fn?.fontStyle ? `font-style:${fn.fontStyle};` : '';
   const colors = fx?.colors || ['#FFFFFF'];
   const isGrad = colors.length > 1;
   const grad = isGrad ? `background-image:linear-gradient(90deg,${[...colors, colors[0]].join(',')});` : `color:${colors[0]};`;
   const glow = fx?.glow ? `filter:drop-shadow(0 0 8px ${fx.glow}99);` : '';
+  const glitchCls = fx?.specialStyle === 'glitch' ? 'name-glitch' : fx?.specialStyle === 'prism' ? 'name-prism' : '';
   const vfxGlyph = fx?.vfx && fx.vfx !== 'NONE'
     ? ({ SPARKLE: 'sparkles', FLAME: 'flame', THUNDER: 'lightning', PETALS: 'sakura', FROST: 'snowflake', PRISM: 'card_vfx' }[fx.vfx] || '')
     : '';
-  return `<span class="styled-name ${isGrad ? 'grad' : ''} ${fx?.animated ? 'anim' : ''} ${extraClass}" style="font-size:${scaled}px;${fam}${grad}${glow}">${esc(text)}${vfxGlyph ? ` <span class="name-vfx-glyph">${tecyIcon(vfxGlyph, Math.max(12, Math.round(scaled * 0.62)))}</span>` : ''}</span>`;
+  return `<span class="styled-name ${isGrad ? 'grad' : ''} ${fx?.animated ? 'anim' : ''} ${glitchCls} ${extraClass}" style="font-size:${scaled}px;${fam}${lSp}${tTr}${fSt}${grad}${glow}">${esc(text)}${vfxGlyph ? ` <span class="name-vfx-glyph">${tecyIcon(vfxGlyph, Math.max(12, Math.round(scaled * 0.62)))}</span>` : ''}</span>`;
 }
 
 // ---- 3. Title Badge ----
@@ -178,7 +186,8 @@ export function renderTitleBadge(titleId, lang = 'VI', compact = false, revealed
     ? trOf(lang, '??? · Bí Ẩn Tối Thượng', '??? · Supreme Mystery')
     : (lang === 'EN' ? t.badgeEn : t.badge);
   const cls = isSupreme ? 'title-badge supreme' : isMythic ? 'title-badge mythic' : 'title-badge';
-  return `<span class="${cls} ${compact ? 'compact' : ''}" style="--tc:${secretLocked ? '#C084FC' : t.color}">${tecyIcon(secretLocked ? 'mystery' : t.icon, compact ? 12 : 14)}<span>${esc(label)}</span></span>`;
+  const limitHtml = t.isLimit ? `<span class="limit-pill mini">LIMIT</span>` : '';
+  return `<span class="${cls} ${compact ? 'compact' : ''}" style="--tc:${secretLocked ? '#C084FC' : t.color}">${tecyIcon(secretLocked ? 'mystery' : t.icon, compact ? 12 : 14)}<span>${esc(label)}</span>${limitHtml}</span>`;
 }
 
 // ---- 4. Card Effect Overlay (32 Effects, 6 AAA 60fps Canvas VFX) & Cinematic Profile Flex Overlay ----
@@ -229,13 +238,15 @@ export function renderNowPlayingCard({ title, artist, thumbUrl, actionLabel, btn
   `;
 }
 
-// ---- 6. Clean Redesigned Profile View (matching Android v1.2.31) ----
+// ---- 6. Discord-Style Rich Profile View (Animated Banner + Achievements Showcase: Titles / Frames / Ranks) ----
 export function renderProfileTab({ library, authState, player, ui, ico, totalSec, totalDone }) {
   const p = library.profile;
   const lang = p.language || 'VI';
   const t = (vi, en) => trOf(lang, vi, en);
   const eco = p.economy || {};
   const cardHex = argbToHex(p.profileCardColorHex, '#142E27');
+  const bannerId = p.profileBanner || 'BANNER_DEFAULT';
+  const bannerObj = BANNER_BY_ID[bannerId] || BANNER_BY_ID.BANNER_DEFAULT;
   const frameObj = FRAME_BY_ID[p.avatarFrame] || FRAME_BY_ID.NONE;
   const frameAccent = frameObj.colors[0] || '#2ee6a6';
   const eligible = evaluateUnlockedTitleIds(library);
@@ -243,86 +254,187 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
   const unclaimedTitles = [...eligible].filter((id) => !claimedSet.has(id)).length;
   const quests = evaluateQuests(library, lang);
   const claimableQuests = quests.daily.filter((q) => q.canClaim).length + quests.weekly.filter((q) => q.canClaim).length;
+  const xmasQuests = evaluateXmasQuests(library, lang);
+  const xmasClaimable = xmasQuests.filter((q) => q.canClaim).length;
   const activeTitleId = p.selectedTitleId && (claimedSet.has(p.selectedTitleId) || (p.selectedTitleId === 'newbie' && eligible.has('newbie')))
     ? p.selectedTitleId : null;
   const isSupreme = p.avatarFrame === 'ETERNAL_SOVEREIGN';
   const pinOn = Boolean(ui.pinOn);
   const recap = ui.recapData || { top: [] };
 
-  const syncDot = ui.syncStatus === 'error' ? '#ffb74d' : '#2ee6a6';
+  // Compute achieved Titles, Frames & Ranked Vinyl Tracks for Discord "Đã đạt được" Showcase
+  const unlockedTitles = PROFILE_TITLES.filter((tl) => claimedSet.has(tl.id) || (tl.id === 'newbie' && eligible.has('newbie')));
+  const unlockedFrames = AVATAR_FRAMES.filter((f) => f.id !== 'NONE' && isFrameUnlocked(f, totalSec, eco));
+  const listenByTrack = new Map();
+  const trackMeta = new Map();
+  for (const tk of [...(library.recent || []), ...(library.liked || [])]) {
+    if (tk?.id && !trackMeta.has(tk.id)) trackMeta.set(tk.id, tk);
+  }
+  for (const ev of (library.listenEvents || [])) {
+    if (!ev?.trackId) continue;
+    listenByTrack.set(ev.trackId, (listenByTrack.get(ev.trackId) || 0) + Math.max(0, Number(ev.listenedSec || 0)));
+    if (!trackMeta.has(ev.trackId)) {
+      trackMeta.set(ev.trackId, { id: ev.trackId, title: ev.title || 'Track', artist: ev.artist || '', thumbUrl: ev.thumbUrl || null });
+    }
+  }
+  const rankedTracks = [];
+  const rankCounts = Object.fromEntries(TRACK_MASTERY_TIERS.map((tr) => [tr.id, 0]));
+  for (const [tid, sec] of listenByTrack.entries()) {
+    const tier = getTrackMasteryTier(sec);
+    if (!tier) continue;
+    rankCounts[tier.id] += 1;
+    rankedTracks.push({ track: trackMeta.get(tid), listenSec: sec, tier });
+  }
+  rankedTracks.sort((a, b) => b.listenSec - a.listenSec);
+  const achTab = ui.profAchTab || 'titles';
+
+  const syncDot = ui.syncStatus === 'error' ? '#ffb74d' : '#23a55a';
   const syncTxt = authState.session
     ? (ui.syncStatus === 'syncing' ? t('Đang đồng bộ...', 'Syncing...')
-      : ui.syncStatus === 'error' ? t('Lỗi đồng bộ · Chạm thử lại', 'Sync error · Retry')
-      : `${t('Đã đồng bộ', 'Synced')} · ${(authState.session.email || '').split('@')[0]}`)
-    : t('Chế độ khách · Bấm đăng nhập Google →', 'Guest mode · Sign in with Google →');
+      : ui.syncStatus === 'error' ? t('Lỗi đồng bộ · Thử lại', 'Sync error · Retry')
+      : `${t('Trực tuyến', 'Online')} · ${(authState.session.email || '').split('@')[0]}`)
+    : t('Chế độ khách · Đăng nhập Google', 'Guest · Sign in with Google');
 
   return `
-    <div class="prof-shell">
-      <!-- 1. Minimal Top Bar -->
-      <div class="row between" style="margin-bottom:14px">
-        <div>
-          <h2 class="page-title">${t('Hồ sơ', 'Profile')}</h2>
-          <div class="track-sub">${esc(friendCodeOf(authState.session?.userId))}</div>
+    <div class="prof-shell discord-prof-shell">
+      <!-- 1. Top Bar -->
+      <div class="row between wrap" style="margin-bottom:12px;gap:8px">
+        <div class="row" style="gap:8px">
+          <h2 class="page-title" style="margin:0">${t('Hồ sơ', 'Profile')}</h2>
+          <span class="badge">${esc(friendCodeOf(authState.session?.userId))}</span>
         </div>
-        <div class="row">
+        <div class="row wrap" style="gap:6px">
           ${isAdminEmail(authState.session?.email) ? `<button class="pill-btn sm" id="prof-open-admin" style="background:rgba(255,213,79,0.20);border-color:rgba(255,213,79,0.72);color:#ffe57f;font-weight:900">ADMIN</button>` : ''}
+          <button class="xmas-currency-pill sm" id="prof-open-xmas-pill" title="${t('Sự kiện Giáng Sinh 2026', 'Christmas 2026 Event')}">❄ <strong>${Number(eco.snowballs || 0)}</strong></button>
           <button class="gem-pill" id="prof-open-store" title="${t('Mở Cửa hàng Gem', 'Open Gem Shop')}">${tecyIcon('gem', 15)} <span>${Number(eco.gems || 0).toLocaleString()}</span></button>
-          <button class="pill-btn sm" id="prof-toggle-settings">${ico('sliders', 15)}<span>${ui.settingsOpen ? t('Đóng cài đặt', 'Close Settings') : t('Cài đặt', 'Settings')}</span></button>
+          <button class="pill-btn sm" id="prof-toggle-settings">${ico('sliders', 15)}<span>${ui.settingsOpen ? t('Đóng', 'Close') : t('Cài đặt', 'Settings')}</span></button>
         </div>
       </div>
 
-      <!-- 2. Hero VIP Profile Card -->
-      <div class="vip-hero-card" style="--card-tint:${cardHex};--frame-accent:${frameAccent}">
+      <!-- 2. Spacious Discord-Style Profile Card (Animated Banner + Overlapping Avatar + Rich Bio/Activity) -->
+      <div class="discord-profile-card" style="--card-tint:${cardHex};--frame-accent:${frameAccent}">
         ${renderCardEffectLayer(p.profileCardEffect)}
         ${renderFlexOverlay(p.avatarFrame, p.profileCardEffect, ui.flexNonce)}
-        <div class="vip-hero-inner">
-          <div class="row" style="gap:${isSupreme ? 28 : 22}px;align-items:center">
-            <div style="${isSupreme ? 'padding:12px 10px' : 'padding:4px 2px'}">
-              ${renderFramedAvatar({ avatarUrl: p.avatarPath, name: p.name, frameId: p.avatarFrame, size: 104, clickId: 'prof-avatar-edit' })}
-            </div>
-            <div class="grow" style="min-width:0;display:flex;flex-direction:column;gap:6px">
-              ${isSupreme ? `<div style="font-size:10px;font-weight:900;letter-spacing:1.3px;color:#ffe57f">${t('✦ 10.000 GIỜ · TỐI THƯỢNG ✦', '✦ 10,000H · SUPREME ✦')}</div>` : ''}
-              <div class="row wrap" style="gap:8px">
-                ${renderStyledName({ text: p.name, effectId: p.nameEffect, fontId: p.nameFont, sizePx: 25 })}
-              </div>
-              <div class="row wrap" style="gap:8px">
-                ${activeTitleId ? renderTitleBadge(activeTitleId, lang) : ''}
-              </div>
-              ${authState.session ? `
-                <div class="prof-sync-line" id="btn-sync">
-                  <span class="dot" style="background:${syncDot}"></span>
-                  <span>${esc(syncTxt)}</span>
-                </div>` : `
-                <div class="row" style="margin-top:2px">
-                  <button class="pill-btn primary sm" id="btn-prof-gg" data-gg-login="1">${t('Đăng nhập Google', 'Sign in with Google')}</button>
-                </div>`}
-            </div>
-          </div>
 
-          ${player.track && player.playing ? renderNowPlayingCard({
-            title: player.track.title,
-            artist: player.track.artist,
-            thumbUrl: player.track.thumbUrl,
-            actionLabel: t('Mở', 'Open'),
-            btnId: 'prof-open-np',
-            lang,
-          }) : ''}
-
-          <div class="prof-cta-row">
-            <button class="pill-btn" style="flex:1;justify-content:center;padding:11px" id="prof-open-cust">${tecyIcon('sparkles', 16)} ${t('Tùy chỉnh Hồ sơ', 'Customize Profile')}</button>
-            <button class="pill-btn primary" style="flex:1;justify-content:center;padding:11px" id="prof-open-store-2">${tecyIcon('shop', 16)} ${t('Cửa hàng', 'Shop')}</button>
+        <div class="discord-banner">
+          <canvas class="profile-banner-canvas" data-banner-id="${esc(bannerId)}" data-banner-tint="${esc(cardHex)}"></canvas>
+          <div class="discord-banner-top-pills">
+            ${bannerObj.isLimit ? `<span class="limit-pill">${esc(bannerObj.seasonTag || 'LIMIT')}</span>` : ''}
+            <button class="discord-banner-edit" id="prof-edit-banner">${tecyIcon('sparkles', 13)} ${t('Đổi nền động', 'Change Banner')}</button>
           </div>
         </div>
-      </div>
 
-      <!-- 3. Compact 3-Stat Strip (tap to toggle Recap) -->
-      <div class="stat-strip" id="btn-recap" title="${t('Chạm để xem Recap chi tiết', 'Click to view Recap')}">
-        <div class="stat-cell"><div class="stat-val">${fmtTotalLang(totalSec, lang)}</div><div class="stat-lbl">${t('Tổng nghe', 'Total Time')}</div></div>
-        <div class="stat-div"></div>
-        <div class="stat-cell"><div class="stat-val">${totalDone}</div><div class="stat-lbl">${t('Lượt nghe', 'Plays')}</div></div>
-        <div class="stat-div"></div>
-        <div class="stat-cell"><div class="stat-val">${(library.liked || []).length}</div><div class="stat-lbl">${t('Yêu thích', 'Favorites')}</div></div>
-        <span style="color:var(--muted);font-size:16px">›</span>
+        <div class="discord-body">
+          <div class="discord-avatar-row">
+            <div class="discord-avatar-anchor">
+              ${renderFramedAvatar({ avatarUrl: p.avatarPath, name: p.name, frameId: p.avatarFrame, size: 102, clickId: 'prof-avatar-edit' })}
+              <span class="discord-status-dot ${player.playing ? 'playing' : ''}" title="${player.playing ? t('Đang nghe nhạc', 'Listening') : t('Trực tuyến', 'Online')}"></span>
+            </div>
+            <div class="discord-quick-actions">
+              <button class="pill-btn sm xmas-cta-btn" id="prof-open-xmas">
+                ❄ ${t('Sự kiện Noel', 'Xmas Event')} <span class="limit-pill mini">LIMIT</span>${xmasClaimable > 0 ? `<span class="hub-badge inline">+${xmasClaimable}</span>` : ''}
+              </button>
+              <button class="pill-btn sm" id="prof-open-gacha">${tecyIcon('sparkles', 14)} ${t('Gacha Tên & Font', 'Name Gacha')}</button>
+              <button class="pill-btn sm" id="prof-open-cust">${tecyIcon('frame', 14)} ${t('Tùy chỉnh', 'Customize')}</button>
+              <button class="pill-btn primary sm" id="prof-open-store-2">${tecyIcon('shop', 14)} ${t('Cửa hàng', 'Shop')}</button>
+            </div>
+          </div>
+
+          <div class="discord-identity-panel">
+            <div class="row wrap" style="gap:8px;align-items:center">
+              ${renderStyledName({ text: p.name, effectId: p.nameEffect, fontId: p.nameFont, sizePx: 26 })}
+              ${isSupreme ? `<span class="badge" style="color:#ffe57f;border-color:#ffe57f66">✦ 10.000H SUPREME</span>` : ''}
+            </div>
+            <div class="row wrap" style="gap:8px;align-items:center;margin-top:6px">
+              ${activeTitleId ? renderTitleBadge(activeTitleId, lang) : ''}
+              ${frameObj.isLimit ? `<span class="limit-pill">${esc(frameObj.seasonTag || 'LIMIT')}</span>` : ''}
+              ${authState.session ? `
+                <button class="prof-sync-line" id="btn-sync" style="background:none;border:0;padding:0;cursor:pointer">
+                  <span class="dot" style="background:${syncDot}"></span>
+                  <span>${esc(syncTxt)}</span>
+                </button>` : `
+                <button class="pill-btn primary sm" id="btn-prof-gg" data-gg-login="1">${t('Đăng nhập Google', 'Sign in with Google')}</button>`}
+            </div>
+
+            ${player.track && player.playing ? `<div style="margin-top:12px">${renderNowPlayingCard({
+              title: player.track.title,
+              artist: player.track.artist,
+              thumbUrl: player.track.thumbUrl,
+              actionLabel: t('Mở', 'Open'),
+              btnId: 'prof-open-np',
+              lang,
+            })}</div>` : ''}
+
+            <div class="discord-stats-bar" id="btn-recap" title="${t('Chạm để xem Recap chi tiết', 'Click to view Recap')}">
+              <div class="stat-cell"><div class="stat-val">${fmtTotalLang(totalSec, lang)}</div><div class="stat-lbl">${t('Tổng nghe', 'Total Time')}</div></div>
+              <div class="stat-div"></div>
+              <div class="stat-cell"><div class="stat-val">${totalDone}</div><div class="stat-lbl">${t('Lượt nghe', 'Plays')}</div></div>
+              <div class="stat-div"></div>
+              <div class="stat-cell"><div class="stat-val">${rankedTracks.length}</div><div class="stat-lbl">${t('Đĩa có Rank', 'Ranked Discs')}</div></div>
+              <div class="stat-div"></div>
+              <div class="stat-cell"><div class="stat-val">${(library.liked || []).length}</div><div class="stat-lbl">${t('Yêu thích', 'Favorites')}</div></div>
+              <span style="color:var(--muted);font-size:16px">›</span>
+            </div>
+          </div>
+
+          <!-- 3. Discord "Đã đạt được" Showcase Section (Danh hiệu · Khung AVT · Rank) -->
+          <div class="discord-ach-card">
+            <div class="row between wrap" style="gap:8px;margin-bottom:10px">
+              <div>
+                <div style="font-weight:800;font-size:14.5px">${t('Đã đạt được', 'Achievements & Collection')}</div>
+                <div class="track-sub" style="font-size:11.5px">${unlockedTitles.length} ${t('danh hiệu', 'titles')} · ${unlockedFrames.length} ${t('khung AVT', 'frames')} · ${rankedTracks.length} ${t('đĩa có rank', 'ranked tracks')}</div>
+              </div>
+              <div class="discord-ach-tabs">
+                <button class="ach-tab ${achTab === 'titles' ? 'active' : ''}" data-achtab="titles">${t('Danh hiệu', 'Titles')} (${unlockedTitles.length})</button>
+                <button class="ach-tab ${achTab === 'frames' ? 'active' : ''}" data-achtab="frames">${t('Khung AVT', 'Frames')} (${unlockedFrames.length})</button>
+                <button class="ach-tab ${achTab === 'ranks' ? 'active' : ''}" data-achtab="ranks">${t('Rank đĩa', 'Ranks')} (${rankedTracks.length})</button>
+              </div>
+            </div>
+
+            ${achTab === 'titles' ? `
+              <div class="ach-pill-grid">
+                ${unlockedTitles.length ? unlockedTitles.slice(0, 18).map((tl) => `
+                  <button class="ach-title-btn ${p.selectedTitleId === tl.id ? 'active' : ''}" data-equip="title:${tl.id}" title="${t('Bấm để gắn danh hiệu', 'Click to equip')}">
+                    ${renderTitleBadge(tl.id, lang, true, true)}
+                  </button>`).join('') : `<div class="track-sub">${t('Chưa mở khóa danh hiệu nào.', 'No titles unlocked yet.')}</div>`}
+              </div>
+              ${unlockedTitles.length > 18 ? `<div class="track-sub" style="margin-top:8px">+${unlockedTitles.length - 18} ${t('danh hiệu khác trong Tùy chỉnh → Danh hiệu', 'more in Customize → Titles')}</div>` : ''}
+            ` : achTab === 'frames' ? `
+              <div class="ach-frame-grid">
+                ${unlockedFrames.length ? unlockedFrames.slice(0, 12).map((f) => `
+                  <button class="ach-frame-tile ${p.avatarFrame === f.id ? 'active' : ''}" data-equip="frame:${f.id}" title="${esc(lang === 'EN' ? f.labelEn : f.label)}">
+                    ${f.isLimit ? `<span class="limit-pill mini" style="position:absolute;top:5px;right:5px;z-index:4">LIMIT</span>` : ''}
+                    ${renderFramedAvatar({ avatarUrl: p.avatarPath, name: p.name, frameId: f.id, size: 58 })}
+                    <span class="trunc ach-frame-lbl">${esc(lang === 'EN' ? f.labelEn : f.label)}</span>
+                  </button>`).join('') : `<div class="track-sub">${t('Chưa mở khóa khung nào — thử Sự kiện Giáng Sinh hoặc Cửa hàng!', 'No frames unlocked yet!')}</div>`}
+              </div>
+            ` : `
+              <div class="ach-rank-summary">
+                ${[...TRACK_MASTERY_TIERS].reverse().map((tier) => `
+                  <div class="ach-rank-chip" style="--tc:${tier.color}">
+                    ${renderValorantRankSvg(tier.id, 22)}
+                    <div>
+                      <div style="font-size:11px;font-weight:800;color:${tier.color}">${lang === 'EN' ? tier.labelEn : tier.labelVi}</div>
+                      <div style="font-size:12px;font-weight:700">${rankCounts[tier.id] || 0}</div>
+                    </div>
+                  </div>`).join('')}
+              </div>
+              ${rankedTracks.length ? `
+                <div class="ach-ranked-list">
+                  ${rankedTracks.slice(0, 6).map((entry) => `
+                    <div class="ach-ranked-row">
+                      ${renderValorantRankSvg(entry.tier.id, 24)}
+                      <div class="grow" style="min-width:0">
+                        <div class="trunc" style="font-weight:700;font-size:12.5px">${esc(entry.track?.title || 'Track')}</div>
+                        <div class="track-sub trunc" style="font-size:11px">${esc(entry.track?.artist || '')}</div>
+                      </div>
+                      <span class="badge" style="color:${entry.tier.color};border-color:${entry.tier.color}55">${lang === 'EN' ? entry.tier.labelEn : entry.tier.labelVi} · ${formatTrackMasteryDuration(entry.listenSec, lang)}</span>
+                    </div>`).join('')}
+                </div>` : `<div class="track-sub" style="padding:8px 0">${t('Nghe một bài đủ 10 phút để lên hạng Sắt và hiện tại đây.', 'Listen 10m to a song to unlock Iron rank.')}</div>`}
+              <button class="pill-btn sm" id="ach-open-showcase" style="margin-top:10px;width:100%;justify-content:center">${tecyIcon('trophy', 14)} ${t('Mở Phòng trưng bày đĩa nhạc →', 'Open Vinyl Rank Showcase →')}</button>
+            `}
+          </div>
+        </div>
       </div>
 
       ${ui.recapOpen ? `
@@ -340,13 +452,13 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
             </div>`).join('') : `<div class="track-sub">${t('Nghe nhạc để hiện bảng xếp hạng theo thời gian nghe.', 'Listen to songs to see your personal Recap by listening time.')}</div>`}
         </div>` : ''}
 
-      <!-- 4. 2x2 Quick Hub Grid (Compact horizontal tiles matching Android) -->
+      <!-- 4. 2x2 Quick Hub Grid -->
       <div class="hub-grid">
         <button class="hub-tile ${claimableQuests > 0 ? 'has-badge' : ''}" id="hub-quests">
           ${claimableQuests > 0 ? `<span class="hub-badge">+${claimableQuests}</span>` : ''}
           <div class="hub-ico">${tecyIcon('target', 19)}</div>
           <div class="hub-text">
-            <div class="hub-title">${t('Nhiệm vụ', 'Quests')}</div>
+            <div class="hub-title">${t('Nhiệm vụ Gem', 'Gem Quests')}</div>
             <div class="hub-sub">${claimableQuests > 0 ? t(`${claimableQuests} quà chờ nhận`, `${claimableQuests} ready`) : t('Kiếm Gem mỗi ngày', 'Earn daily Gems')}</div>
           </div>
         </button>
@@ -376,8 +488,14 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
 
       <!-- 5. Unified Compact Menu Card -->
       <div class="compact-menu">
+        <button class="menu-row" id="menu-xmas">
+          <span class="menu-ico">${tecyIcon('snowflake', 18)}</span><span class="grow">${t('Sự kiện Giáng Sinh 2026 · Hứng Tuyết', 'Christmas 2026 Event · Snowball Game')} <span class="limit-pill mini">LIMIT</span></span><span class="menu-trail on">❄ ${Number(eco.snowballs || 0)}</span><span class="menu-chev">›</span>
+        </button>
+        <button class="menu-row" id="menu-name-gacha">
+          <span class="menu-ico">${tecyIcon('sparkles', 18)}</span><span class="grow">${t('Gacha Font Tên & Hiệu ứng Tên', 'Name Font & VFX Gacha')}</span><span class="menu-trail">🎟 ${Number(eco.gachaTickets ?? 1)}</span><span class="menu-chev">›</span>
+        </button>
         <button class="menu-row" id="menu-showcase">
-          <span class="menu-ico">${tecyIcon('trophy', 18)}</span><span class="grow">${t('Phòng trưng bày đĩa nhạc', 'Vinyl Rank Showcase')}</span><span class="menu-trail">Rank</span><span class="menu-chev">›</span>
+          <span class="menu-ico">${tecyIcon('trophy', 18)}</span><span class="grow">${t('Phòng trưng bày đĩa nhạc', 'Vinyl Rank Showcase')}</span><span class="menu-trail">${rankedTracks.length} Rank</span><span class="menu-chev">›</span>
         </button>
         <button class="menu-row" id="menu-community">
           <span class="menu-ico">${tecyIcon('cloud', 18)}</span><span class="grow">${t('Nhạc cộng đồng & Kho Beat', 'Community Music & Beat Store')}</span><span class="menu-chev">›</span>
@@ -810,13 +928,13 @@ export function renderCustomizeTab({ library, ui, totalSec }) {
   const eco = p.economy || {};
   // Backward-compatible mapping from legacy 6-tab keys to clean 3-tab + sub-pill keys
   const rawTab = ui.custTab || 'frames';
-  const mainGroup = (rawTab === 'frames' || rawTab === 'cards' || rawTab === 'visual')
+  const mainGroup = (rawTab === 'frames' || rawTab === 'cards' || rawTab === 'banners' || rawTab === 'visual')
     ? 'visual'
     : (rawTab === 'names' || rawTab === 'fonts' || rawTab === 'titles' || rawTab === 'identity')
       ? 'identity'
       : 'profile';
   const subKey = mainGroup === 'visual'
-    ? (rawTab === 'cards' ? 'cards' : 'frames')
+    ? (rawTab === 'cards' ? 'cards' : rawTab === 'banners' ? 'banners' : 'frames')
     : mainGroup === 'identity'
       ? (rawTab === 'titles' ? 'titles' : rawTab === 'fonts' ? 'fonts' : 'names')
       : 'info';
@@ -835,9 +953,33 @@ export function renderCustomizeTab({ library, ui, totalSec }) {
     subBar = `
       <div class="sub-pills">
         <button class="sub-pill ${subKey === 'frames' ? 'active' : ''}" data-custtab="frames">${tecyIcon('frame', 13)} ${t('Khung AVT', 'Frames')} (${AVATAR_FRAMES.length})</button>
+        <button class="sub-pill ${subKey === 'banners' ? 'active' : ''}" data-custtab="banners">${tecyIcon('sparkles', 13)} ${t('Nền ảnh động', 'Animated Banners')} (${PROFILE_BANNERS.length})</button>
         <button class="sub-pill ${subKey === 'cards' ? 'active' : ''}" data-custtab="cards">${tecyIcon('card_vfx', 13)} ${t('Hiệu ứng Thẻ', 'Card VFX')} (${CARD_EFFECTS.length})</button>
       </div>`;
-    if (subKey === 'frames') {
+    if (subKey === 'banners') {
+      body = `<div class="shop-item-grid">${PROFILE_BANNERS.map((b) => {
+        const unlocked = isBannerUnlocked(b, eco);
+        const active = (p.profileBanner || 'BANNER_DEFAULT') === b.id;
+        const rMeta = RARITY_META[b.rarity] || RARITY_META.BASIC;
+        return `
+          <div class="shop-card ${active ? 'equipped' : ''} ${!unlocked ? 'locked' : ''}" style="--ca:${b.colors[1] || b.colors[0]}">
+            <div class="row between" style="margin-bottom:6px;gap:4px">
+              <span class="rarity-pill" style="--rc:${rMeta.color}">${lang === 'EN' ? rMeta.labelEn : rMeta.label}</span>
+              ${b.isLimit ? `<span class="limit-pill mini">${esc(b.seasonTag || 'LIMIT')}</span>` : ''}
+            </div>
+            <div class="banner-mini-stage">
+              <canvas class="profile-banner-canvas" data-banner-id="${esc(b.id)}" data-banner-tint="${esc(cardHex)}"></canvas>
+            </div>
+            <div class="trunc" style="font-weight:800;font-size:13.5px;margin-top:8px">${esc(lang === 'EN' ? b.labelEn : b.label)}</div>
+            <div class="track-sub" style="font-size:11px;min-height:28px;margin:2px 0 8px">${esc(lang === 'EN' ? b.descEn : b.desc)}</div>
+            ${unlocked
+              ? `<button class="pill-btn sm ${active ? 'primary' : ''}" style="width:100%" data-equip="banner:${b.id}">${active ? t('Đang dùng', 'Equipped') : t('Áp dụng nền', 'Equip Banner')}</button>`
+              : b.snowballPrice > 0
+                ? `<button class="pill-btn sm" style="width:100%" id="goto-xmas-from-cust">❄ ${b.snowballPrice} · ${t('Sự kiện Noel', 'Xmas Event')}</button>`
+                : `<button class="pill-btn sm" style="width:100%" data-buy="banner:${b.id}">${tecyIcon('gem', 14)} ${b.gemPrice.toLocaleString()}</button>`}
+          </div>`;
+      }).join('')}</div>`;
+    } else if (subKey === 'frames') {
       body = `<div class="shop-item-grid">${AVATAR_FRAMES.map((f) => {
         const unlocked = isFrameUnlocked(f, totalSec, eco);
         const active = p.avatarFrame === f.id;
@@ -849,6 +991,7 @@ export function renderCustomizeTab({ library, ui, totalSec }) {
             <div class="row between" style="margin-bottom:6px">
               <span class="rarity-pill" style="--rc:${rMeta.color}">${lang === 'EN' ? rMeta.labelEn : rMeta.label}</span>
               <div class="row" style="gap:4px">
+                ${f.isLimit ? `<span class="limit-pill mini">LIMIT</span>` : ''}
                 ${isAaa ? '<span class="aaa-pill">AAA</span>' : ''}
                 ${active ? '<span class="badge" style="color:var(--accent)">✓</span>' : ''}
               </div>
@@ -893,8 +1036,13 @@ export function renderCustomizeTab({ library, ui, totalSec }) {
       body = `<div class="shop-item-grid">${NAME_EFFECTS.map((fx) => {
         const unlocked = isNameEffectUnlocked(fx, totalSec, eco);
         const active = p.nameEffect === fx.id;
+        const rMeta = RARITY_META[fx.rarity] || RARITY_META.BASIC;
         return `
           <div class="shop-card ${active ? 'equipped' : ''} ${!unlocked ? 'locked' : ''}" style="--ca:${fx.colors[0]}">
+            <div class="row between" style="margin-bottom:4px">
+              <span class="rarity-pill" style="--rc:${rMeta.color}">${lang === 'EN' ? rMeta.labelEn : rMeta.label}</span>
+              ${fx.isLimit ? `<span class="limit-pill mini">LIMIT</span>` : ''}
+            </div>
             <div class="shop-stage" style="min-height:60px">${renderStyledName({ text: p.name, effectId: fx.id, fontId: p.nameFont, sizePx: 19 })}</div>
             <div class="trunc" style="font-weight:700;font-size:13px">${esc(lang === 'EN' ? fx.labelEn : fx.label)}</div>
             <div class="track-sub" style="font-size:11px;margin:2px 0 8px">${esc(unlocked ? t('Đã mở khoá', 'Unlocked') : (lang === 'EN' ? fx.hintEn : fx.hint))}</div>
@@ -909,14 +1057,21 @@ export function renderCustomizeTab({ library, ui, totalSec }) {
       body = `<div class="shop-item-grid">${NAME_FONTS.map((fn) => {
         const unlocked = isNameFontUnlocked(fn, eco);
         const active = p.nameFont === fn.id;
+        const rMeta = RARITY_META[fn.rarity] || RARITY_META.BASIC;
         return `
           <div class="shop-card ${active ? 'equipped' : ''} ${!unlocked ? 'locked' : ''}" style="--ca:${fn.accent}">
+            <div class="row between" style="margin-bottom:4px">
+              <span class="rarity-pill" style="--rc:${rMeta.color}">${lang === 'EN' ? rMeta.labelEn : rMeta.label}</span>
+              ${fn.isLimit ? `<span class="limit-pill mini">LIMIT</span>` : ''}
+            </div>
             <div class="shop-stage" style="min-height:62px">${renderStyledName({ text: p.name, effectId: p.nameEffect, fontId: fn.id, sizePx: 22 })}</div>
             <div class="trunc" style="font-weight:700;font-size:13px">${esc(lang === 'EN' ? fn.labelEn : fn.label)}</div>
             <div class="track-sub" style="font-size:11px;margin:2px 0 8px">${esc(unlocked ? t('Đã mở khoá', 'Unlocked') : (lang === 'EN' ? fn.hintEn : fn.hint))}</div>
             ${unlocked
               ? `<button class="pill-btn sm ${active ? 'primary' : ''}" style="width:100%" data-equip="font:${fn.id}">${active ? t('Đang dùng', 'Equipped') : t('Chọn phông', 'Equip')}</button>`
-              : `<button class="pill-btn sm" style="width:100%" data-buy="font:${fn.id}">${tecyIcon('gem', 14)} ${fn.gemPrice.toLocaleString()}</button>`}
+              : fn.gemPrice > 0
+                ? `<button class="pill-btn sm" style="width:100%" data-buy="font:${fn.id}">${tecyIcon('gem', 14)} ${fn.gemPrice.toLocaleString()}</button>`
+                : `<button class="pill-btn sm" style="width:100%" disabled>${tecyIcon('lock', 13)} ${t('Chưa mở', 'Locked')}</button>`}
           </div>`;
       }).join('')}</div>`;
     } else {

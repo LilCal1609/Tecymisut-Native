@@ -63,6 +63,10 @@ fun PeakFrameBackLayer(
             AvatarFrame.PEAK_GOTHIC_ROSE -> drawGothicRoseBack(cx, cy, s, p)
             AvatarFrame.PEAK_NEON_NEKO_3D -> drawNeonNekoBack(cx, cy, s, p)
             AvatarFrame.PEAK_CHRONO_CLOCK -> drawChronoClockBack(cx, cy, s, p)
+            AvatarFrame.XMAS_2026_FROST_CROWN -> drawXmasFrostCrownBack(cx, cy, s, p)
+            AvatarFrame.XMAS_2026_AURORA_WREATH -> drawXmasAuroraWreathBack(cx, cy, s, p)
+            AvatarFrame.XMAS_2026_CANDY_BELL -> drawXmasCandyBellBack(cx, cy, s, p)
+            AvatarFrame.XMAS_2026_SNOW_GLOBE -> drawXmasSnowGlobeBack(cx, cy, s, p)
             else -> Unit
         }
     }
@@ -100,6 +104,10 @@ fun PeakFrameFrontLayer(
             AvatarFrame.PEAK_GOTHIC_ROSE -> drawGothicRoseFront(cx, cy, s, p)
             AvatarFrame.PEAK_NEON_NEKO_3D -> drawNeonNekoFront(cx, cy, s, p)
             AvatarFrame.PEAK_CHRONO_CLOCK -> drawChronoClockFront(cx, cy, s, p)
+            AvatarFrame.XMAS_2026_FROST_CROWN -> drawXmasFrostCrownFront(cx, cy, s, p)
+            AvatarFrame.XMAS_2026_AURORA_WREATH -> drawXmasAuroraWreathFront(cx, cy, s, p)
+            AvatarFrame.XMAS_2026_CANDY_BELL -> drawXmasCandyBellFront(cx, cy, s, p)
+            AvatarFrame.XMAS_2026_SNOW_GLOBE -> drawXmasSnowGlobeFront(cx, cy, s, p)
             else -> Unit
         }
     }
@@ -1297,5 +1305,164 @@ private fun DrawScope.drawChronoClockFront(cx: Float, cy: Float, s: Float, p: Fl
             center = Offset(cx + cos(ang) * rr, cy + sin(ang) * rr),
             blendMode = BlendMode.Plus,
         )
+    }
+}
+
+// =========================================================================
+// 11–14. CHRISTMAS 2026 LIMIT FRAMES (Procedural 3D Z-Depth)
+// =========================================================================
+private fun DrawScope.drawXmasSnowflake(x: Float, y: Float, r: Float, color: Color, rotRad: Float) {
+    val sw = (r * 0.16f).coerceAtLeast(1.2f)
+    for (i in 0 until 6) {
+        val a = rotRad + i * (PI.toFloat() / 3f)
+        val dx = cos(a); val dy = sin(a)
+        drawLine(color, Offset(x, y), Offset(x + dx * r, y + dy * r), strokeWidth = sw, cap = StrokeCap.Round)
+        val mx = x + dx * r * 0.58f; val my = y + dy * r * 0.58f
+        val a1 = a + 0.55f; val a2 = a - 0.55f
+        drawLine(color, Offset(mx, my), Offset(mx + cos(a1) * r * 0.30f, my + sin(a1) * r * 0.30f), strokeWidth = sw * 0.85f, cap = StrokeCap.Round)
+        drawLine(color, Offset(mx, my), Offset(mx + cos(a2) * r * 0.30f, my + sin(a2) * r * 0.30f), strokeWidth = sw * 0.85f, cap = StrokeCap.Round)
+    }
+}
+
+private fun DrawScope.drawXmasFrostCrownBack(cx: Float, cy: Float, s: Float, p: Float) {
+    val pulse = 0.5f + 0.5f * sin(p * TAU * 2f)
+    drawCircle(
+        brush = Brush.radialGradient(
+            0f to Color(0xFFBAE6FD).copy(alpha = 0.34f + pulse * 0.14f),
+            0.55f to Color(0xFFA855F7).copy(alpha = 0.16f),
+            1f to Color.Transparent,
+            center = Offset(cx, cy - 8f * s), radius = 148f * s,
+        ),
+        radius = 148f * s, center = Offset(cx, cy - 8f * s),
+    )
+    for (i in -2..2) {
+        val ang = -PI.toFloat() * 0.5f + i * 0.26f
+        val len = (if (i == 0) 52f else if (kotlin.math.abs(i) == 1) 40f else 30f) * s
+        val bx = cx + cos(ang) * (REF_R + 4f) * s
+        val by = cy + sin(ang) * (REF_R + 4f) * s
+        val tx = bx + cos(ang) * len
+        val ty = by + sin(ang) * len
+        val perpX = -sin(ang) * 9f * s
+        val perpY = cos(ang) * 9f * s
+        val spike = Path().apply {
+            moveTo(bx - perpX, by - perpY)
+            lineTo(tx, ty)
+            lineTo(bx + perpX, by + perpY)
+            close()
+        }
+        drawPath(spike, Brush.linearGradient(listOf(Color(0xFF0284C7), Color(0xFFBAE6FD), Color.White), Offset(bx, by), Offset(tx, ty)))
+    }
+}
+
+private fun DrawScope.drawXmasFrostCrownFront(cx: Float, cy: Float, s: Float, p: Float) {
+    drawAvatarSpecRim(cx, cy, s, Color(0xFFBAE6FD), width = 3.0f)
+    for (i in 0 until 6) {
+        val a = (i / 6f + p) * TAU
+        val rr = (REF_R + 18f + sin(p * TAU * 2f + i) * 5f) * s
+        drawXmasSnowflake(cx + cos(a) * rr, cy + sin(a) * rr, (if (i % 2 == 0) 10f else 7f) * s, Color(0xFFE0F2FE), p * TAU + i)
+    }
+    drawStar4(cx, cy - (REF_R + 46f) * s, (9f + sin(p * TAU * 2f) * 2.5f) * s, Color.White)
+}
+
+private fun DrawScope.drawXmasAuroraWreathBack(cx: Float, cy: Float, s: Float, p: Float) {
+    drawCircle(
+        brush = Brush.radialGradient(
+            0f to Color(0xFF2EE6A6).copy(alpha = 0.28f),
+            0.6f to Color(0xFFFACC15).copy(alpha = 0.14f),
+            1f to Color.Transparent,
+            center = Offset(cx, cy), radius = 142f * s,
+        ),
+        radius = 142f * s, center = Offset(cx, cy),
+    )
+    for (i in 0 until 24) {
+        val a = (i / 24f) * TAU
+        val rr = (REF_R + 8f) * s
+        drawCircle(
+            color = if (i % 2 == 0) Color(0xFF059669) else Color(0xFF2EE6A6),
+            radius = 9f * s,
+            center = Offset(cx + cos(a) * rr, cy + sin(a) * rr),
+        )
+    }
+}
+
+private fun DrawScope.drawXmasAuroraWreathFront(cx: Float, cy: Float, s: Float, p: Float) {
+    drawAvatarSpecRim(cx, cy, s, Color(0xFF2EE6A6), width = 2.4f)
+    for (i in 0 until 12) {
+        val a = (i / 12f) * TAU + 0.15f
+        val rr = (REF_R + 10f) * s
+        val tw = 0.55f + 0.45f * sin(p * TAU * 3f + i * 1.4f)
+        drawCircle(
+            color = if (i % 2 == 0) Color(0xFFEF4444) else Color(0xFFFEF08A).copy(alpha = tw),
+            radius = (if (i % 2 == 0) 4.8f else 3.6f) * s,
+            center = Offset(cx + cos(a) * rr, cy + sin(a) * rr),
+        )
+    }
+    val topY = cy - (REF_R + 10f) * s
+    val bow = Path().apply {
+        moveTo(cx, topY); lineTo(cx - 22f * s, topY - 14f * s); lineTo(cx - 16f * s, topY + 8f * s); close()
+        moveTo(cx, topY); lineTo(cx + 22f * s, topY - 14f * s); lineTo(cx + 16f * s, topY + 8f * s); close()
+    }
+    drawPath(bow, Color(0xFFEF4444))
+    drawStar4(cx, topY - 2f * s, 7f * s, Color(0xFFFDE047))
+}
+
+private fun DrawScope.drawXmasCandyBellBack(cx: Float, cy: Float, s: Float, p: Float) {
+    drawCircle(
+        brush = Brush.radialGradient(
+            0f to Color(0xFFFACC15).copy(alpha = 0.26f),
+            0.6f to Color(0xFFEF4444).copy(alpha = 0.14f),
+            1f to Color.Transparent,
+            center = Offset(cx, cy), radius = 134f * s,
+        ),
+        radius = 134f * s, center = Offset(cx, cy),
+    )
+}
+
+private fun DrawScope.drawXmasCandyBellFront(cx: Float, cy: Float, s: Float, p: Float) {
+    for (i in 0 until 16) {
+        val startDeg = (i * 22.5f + p * 360f) % 360f
+        drawArc(
+            color = if (i % 2 == 0) Color(0xFFEF4444) else Color(0xFFFEF08A),
+            startAngle = startDeg,
+            sweepAngle = 11.25f,
+            useCenter = false,
+            topLeft = Offset(cx - (REF_R + 3f) * s, cy - (REF_R + 3f) * s),
+            size = Size((REF_R + 3f) * 2f * s, (REF_R + 3f) * 2f * s),
+            style = Stroke(width = 4.2f * s),
+        )
+    }
+    val bx = cx + REF_R * 0.72f * s
+    val by = cy + REF_R * 0.72f * s
+    val bell = Path().apply {
+        moveTo(bx, by - 14f * s)
+        quadraticTo(bx + 13f * s, by - 10f * s, bx + 15f * s, by + 10f * s)
+        lineTo(bx - 15f * s, by + 10f * s)
+        quadraticTo(bx - 13f * s, by - 10f * s, bx, by - 14f * s)
+        close()
+    }
+    drawPath(bell, Brush.linearGradient(listOf(Color(0xFFFEF08A), Color(0xFFF59E0B), Color(0xFFB45309)), Offset(bx - 12f * s, by - 12f * s), Offset(bx + 12f * s, by + 14f * s)))
+    drawCircle(Color.White, radius = 3.6f * s, center = Offset(bx, by + 13f * s))
+    drawStar4(cx - REF_R * 0.78f * s, cy - REF_R * 0.62f * s, 7.5f * s, Color(0xFFFEF08A))
+}
+
+private fun DrawScope.drawXmasSnowGlobeBack(cx: Float, cy: Float, s: Float, p: Float) {
+    drawCircle(
+        brush = Brush.radialGradient(
+            0f to Color(0xFFBAE6FD).copy(alpha = 0.24f),
+            1f to Color.Transparent,
+            center = Offset(cx, cy), radius = 126f * s,
+        ),
+        radius = 126f * s, center = Offset(cx, cy),
+    )
+}
+
+private fun DrawScope.drawXmasSnowGlobeFront(cx: Float, cy: Float, s: Float, p: Float) {
+    drawAvatarSpecRim(cx, cy, s, Color(0xFFE0F2FE).copy(alpha = 0.90f), width = 2.8f)
+    drawCircle(Color(0xFF38BDF8).copy(alpha = 0.45f), radius = (REF_R + 6f) * s, center = Offset(cx, cy), style = Stroke(width = 5.5f * s))
+    for (i in 0 until 10) {
+        val life = (p + i * 0.17f) % 1f
+        val x = cx + sin(i * 4.2f + p * TAU) * (REF_R * 0.85f) * s
+        val y = cy + (-REF_R + life * REF_R * 2f) * s
+        drawCircle(Color.White.copy(alpha = sin(life * PI.toFloat()).coerceIn(0f, 1f) * 0.9f), radius = (2.2f + (i % 2)) * s, center = Offset(x, y))
     }
 }

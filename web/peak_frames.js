@@ -795,6 +795,192 @@ function drawChronoClock(ctx, layer, t, surge = 0) {
   }
 }
 
+// ---- CHRISTMAS 2026 LIMIT FRAMES (Procedural 3D Z-Depth) ----
+function drawSnowflakeVector(ctx, x, y, r, col, rot = 0) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  ctx.strokeStyle = col;
+  ctx.lineWidth = Math.max(1.2, r * 0.16);
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 6; i++) {
+    ctx.rotate(Math.PI / 3);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, -r);
+    ctx.moveTo(0, -r * 0.58);
+    ctx.lineTo(r * 0.28, -r * 0.80);
+    ctx.moveTo(0, -r * 0.58);
+    ctx.lineTo(-r * 0.28, -r * 0.80);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawXmasFrostCrown(ctx, layer, t) {
+  const pulse = 0.5 + 0.5 * Math.sin(t * 3.4);
+  if (layer === 'back') {
+    const aura = ctx.createRadialGradient(0, -8, REF_R * 0.65, 0, 0, 146);
+    aura.addColorStop(0, `rgba(186,230,253,${0.32 + pulse * 0.16})`);
+    aura.addColorStop(0.55, 'rgba(168,85,247,0.16)');
+    aura.addColorStop(1, 'transparent');
+    ctx.fillStyle = aura;
+    ctx.beginPath(); ctx.arc(0, 0, 148, 0, TAU); ctx.fill();
+    // 5 Crystal Ice Crown Spikes behind top
+    for (let i = -2; i <= 2; i++) {
+      const ang = -Math.PI * 0.5 + i * 0.26;
+      const len = i === 0 ? 52 : Math.abs(i) === 1 ? 40 : 30;
+      const bx = Math.cos(ang) * (REF_R + 4);
+      const by = Math.sin(ang) * (REF_R + 4);
+      ctx.save();
+      ctx.translate(bx, by);
+      ctx.rotate(ang + Math.PI * 0.5);
+      const g = ctx.createLinearGradient(0, 0, 0, -len);
+      g.addColorStop(0, '#0284C7');
+      g.addColorStop(0.55, '#BAE6FD');
+      g.addColorStop(1, '#FFFFFF');
+      ctx.fillStyle = g;
+      ctx.shadowColor = '#38BDF8';
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.moveTo(-9, 6);
+      ctx.lineTo(0, -len);
+      ctx.lineTo(9, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+  } else {
+    drawRim(ctx, '#BAE6FD', 3.0);
+    // Orbiting faceted snowflakes in front
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * TAU + t * 0.55;
+      const rr = REF_R + 18 + Math.sin(t * 2 + i) * 5;
+      drawSnowflakeVector(ctx, Math.cos(a) * rr, Math.sin(a) * rr, i % 2 === 0 ? 10 : 7, '#E0F2FE', t * 0.9 + i);
+    }
+    drawStar4(ctx, 0, -REF_R - 46, 9 + pulse * 3, '#FFFFFF');
+  }
+}
+
+function drawXmasAuroraWreath(ctx, layer, t) {
+  if (layer === 'back') {
+    const aura = ctx.createRadialGradient(0, 0, REF_R * 0.7, 0, 0, 142);
+    aura.addColorStop(0, 'rgba(46,230,166,0.28)');
+    aura.addColorStop(0.6, 'rgba(250,204,21,0.14)');
+    aura.addColorStop(1, 'transparent');
+    ctx.fillStyle = aura;
+    ctx.beginPath(); ctx.arc(0, 0, 142, 0, TAU); ctx.fill();
+    // Pine needles ring
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * TAU;
+      ctx.save();
+      ctx.rotate(a);
+      ctx.translate(REF_R + 8, 0);
+      ctx.rotate(0.45 + Math.sin(t * 2 + i) * 0.06);
+      ctx.fillStyle = i % 2 === 0 ? '#059669' : '#2EE6A6';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 16, 6, 0, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+  } else {
+    drawRim(ctx, '#2EE6A6', 2.4);
+    // Red berries & twinkling fairy lights around rim
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * TAU + 0.15;
+      const rr = REF_R + 10;
+      const tw = 0.5 + 0.5 * Math.sin(t * 4.5 + i * 1.4);
+      ctx.fillStyle = i % 2 === 0 ? '#EF4444' : `rgba(254,240,138,${0.55 + tw * 0.45})`;
+      ctx.shadowColor = i % 2 === 0 ? '#EF4444' : '#FACC15';
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * rr, Math.sin(a) * rr, i % 2 === 0 ? 4.8 : 3.6, 0, TAU);
+      ctx.fill();
+    }
+    ctx.shadowBlur = 0;
+    // Top festive crimson bow
+    ctx.fillStyle = '#EF4444';
+    ctx.beginPath();
+    ctx.moveTo(0, -REF_R - 10);
+    ctx.lineTo(-22, -REF_R - 24);
+    ctx.lineTo(-16, -REF_R - 2);
+    ctx.closePath();
+    ctx.moveTo(0, -REF_R - 10);
+    ctx.lineTo(22, -REF_R - 24);
+    ctx.lineTo(16, -REF_R - 2);
+    ctx.closePath();
+    ctx.fill();
+    drawStar4(ctx, 0, -REF_R - 12, 7, '#FDE047');
+  }
+}
+
+function drawXmasCandyBell(ctx, layer, t) {
+  const sway = Math.sin(t * 3.2) * 0.18;
+  if (layer === 'back') {
+    const aura = ctx.createRadialGradient(0, 0, REF_R * 0.72, 0, 0, 134);
+    aura.addColorStop(0, 'rgba(250,204,21,0.26)');
+    aura.addColorStop(0.6, 'rgba(239,68,68,0.14)');
+    aura.addColorStop(1, 'transparent');
+    ctx.fillStyle = aura;
+    ctx.beginPath(); ctx.arc(0, 0, 134, 0, TAU); ctx.fill();
+  } else {
+    // Candy-cane striped gold/red rim
+    for (let i = 0; i < 16; i++) {
+      const a0 = (i / 16) * TAU + t * 0.35;
+      const a1 = ((i + 0.5) / 16) * TAU + t * 0.35;
+      ctx.strokeStyle = i % 2 === 0 ? '#EF4444' : '#FEF08A';
+      ctx.lineWidth = 4.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, REF_R + 3, a0, a1);
+      ctx.stroke();
+    }
+    // Swaying golden bell at bottom-right
+    ctx.save();
+    ctx.translate(REF_R * 0.72, REF_R * 0.72);
+    ctx.rotate(sway);
+    const bg = ctx.createLinearGradient(-12, -12, 12, 16);
+    bg.addColorStop(0, '#FEF08A');
+    bg.addColorStop(0.55, '#F59E0B');
+    bg.addColorStop(1, '#B45309');
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.moveTo(0, -14);
+    ctx.quadraticCurveTo(13, -10, 15, 10);
+    ctx.lineTo(-15, 10);
+    ctx.quadraticCurveTo(-13, -10, 0, -14);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath(); ctx.arc(0, 13, 3.6, 0, TAU); ctx.fill();
+    ctx.restore();
+    drawStar4(ctx, -REF_R * 0.78, -REF_R * 0.62, 7.5, '#FEF08A');
+  }
+}
+
+function drawXmasSnowGlobe(ctx, layer, t) {
+  if (layer === 'back') {
+    const g = ctx.createRadialGradient(0, 0, REF_R * 0.75, 0, 0, 126);
+    g.addColorStop(0, 'rgba(186,230,253,0.22)');
+    g.addColorStop(1, 'transparent');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(0, 0, 126, 0, TAU); ctx.fill();
+  } else {
+    drawRim(ctx, 'rgba(224,242,254,0.9)', 2.8);
+    ctx.strokeStyle = 'rgba(56,189,248,0.45)';
+    ctx.lineWidth = 5.5;
+    ctx.beginPath(); ctx.arc(0, 0, REF_R + 6, 0, TAU); ctx.stroke();
+    for (let i = 0; i < 10; i++) {
+      const life = (t * 0.26 + i * 0.17) % 1;
+      const x = Math.sin(i * 4.2 + t) * (REF_R * 0.85);
+      const y = -REF_R + life * (REF_R * 2);
+      if (x * x + y * y < (REF_R + 10) * (REF_R + 10)) {
+        ctx.fillStyle = `rgba(255,255,255,${Math.sin(life * Math.PI) * 0.9})`;
+        ctx.beginPath(); ctx.arc(x, y, 2.2 + (i % 2), 0, TAU); ctx.fill();
+      }
+    }
+  }
+}
+
 const PEAK_DRAWERS = {
   PEAK_SOLAR_SERAPH: drawSolarSeraph,
   PEAK_ABYSSAL_VOLT: drawAbyssalVolt,
@@ -806,6 +992,10 @@ const PEAK_DRAWERS = {
   PEAK_GOTHIC_ROSE: drawGothicRose,
   PEAK_NEON_NEKO_3D: drawNeonNeko,
   PEAK_CHRONO_CLOCK: drawChronoClock,
+  XMAS_2026_FROST_CROWN: drawXmasFrostCrown,
+  XMAS_2026_AURORA_WREATH: drawXmasAuroraWreath,
+  XMAS_2026_CANDY_BELL: drawXmasCandyBell,
+  XMAS_2026_SNOW_GLOBE: drawXmasSnowGlobe,
 };
 
 export function drawPeakFrame(ctx, W, H, frameId, layer, tSec, surge = 0) {

@@ -456,6 +456,9 @@ fun AppRoot(
     var customizeOpen by rememberSaveable { mutableStateOf(false) }
     var customizeInitialTab by rememberSaveable { mutableIntStateOf(0) }
     var questsOpen by rememberSaveable { mutableStateOf(false) }
+    var xmasEventOpen by rememberSaveable { mutableStateOf(false) }
+    var nameGachaOpen by rememberSaveable { mutableStateOf(false) }
+    var bannerPickerOpen by rememberSaveable { mutableStateOf(false) }
     var storeOpen by rememberSaveable { mutableStateOf(false) }
     var adminPanelOpen by rememberSaveable { mutableStateOf(false) }
     var pendingChatFriend by remember { mutableStateOf<FriendEntry?>(null) }
@@ -776,9 +779,12 @@ fun AppRoot(
     }
 
     BackHandler(
-        enabled = storeOpen || questsOpen || customizeOpen || artistPageName != null || audioLabOpen || editingGenres || recapOpen || leaderboardOpen || settingsOpen || communityOpen || friendsOpen || playerExpanded
+        enabled = xmasEventOpen || nameGachaOpen || bannerPickerOpen || storeOpen || questsOpen || customizeOpen || artistPageName != null || audioLabOpen || editingGenres || recapOpen || leaderboardOpen || settingsOpen || communityOpen || friendsOpen || playerExpanded
     ) {
         when {
+            xmasEventOpen -> xmasEventOpen = false
+            nameGachaOpen -> nameGachaOpen = false
+            bannerPickerOpen -> bannerPickerOpen = false
             storeOpen -> storeOpen = false
             questsOpen -> questsOpen = false
             customizeOpen -> customizeOpen = false
@@ -1350,6 +1356,11 @@ fun AppRoot(
                             libraryFilter = LibraryFilter.SHOWCASE
                             selectTab(NavTab.LIBRARY)
                         },
+                        onOpenXmasEvent = { xmasEventOpen = true },
+                        onOpenNameGacha = { nameGachaOpen = true },
+                        onOpenBannerPicker = { bannerPickerOpen = true },
+                        onEquipFrame = { frame -> libraryStore.updateAvatarFrame(frame) },
+                        onEquipTitle = { tid -> libraryStore.updateSelectedTitle(tid) },
                         onSignInGoogle = onSignInGoogle,
                         onSyncNow = { supabaseSync.syncNow() },
                         onSignOut = { supabaseSync.signOut(globalAllDevices = false) },
@@ -1678,6 +1689,57 @@ fun AppRoot(
                         questsOpen = true
                     },
                     onBack = { storeOpen = false },
+                )
+            }
+
+            if (xmasEventOpen) {
+                ChristmasEventDialog(
+                    library = library,
+                    onDismiss = { xmasEventOpen = false },
+                    onClaimQuest = { key, tix -> libraryStore.claimXmasQuest(key, tix) },
+                    onSpendTicket = { libraryStore.spendEventTicketForGame() },
+                    onFinishGame = { earned, sc -> libraryStore.awardSnowballs(earned, sc) },
+                    onRedeemItem = { item -> libraryStore.redeemXmasShopItem(item) },
+                    onEquipReward = { kind, tid ->
+                        when (kind) {
+                            com.tecymisut.player.model.XmasRewardKind.FRAME -> {
+                                runCatching { com.tecymisut.player.model.AvatarFrame.valueOf(tid) }.getOrNull()?.let { libraryStore.updateAvatarFrame(it) }
+                            }
+                            com.tecymisut.player.model.XmasRewardKind.BANNER -> {
+                                libraryStore.updateProfileBanner(com.tecymisut.player.model.ProfileBanner.byId(tid))
+                            }
+                            com.tecymisut.player.model.XmasRewardKind.NAME_EFFECT -> {
+                                runCatching { com.tecymisut.player.model.NameEffect.valueOf(tid) }.getOrNull()?.let { libraryStore.updateNameEffect(it) }
+                            }
+                            com.tecymisut.player.model.XmasRewardKind.NAME_FONT -> {
+                                runCatching { com.tecymisut.player.model.NameFont.valueOf(tid) }.getOrNull()?.let { libraryStore.updateNameFont(it) }
+                            }
+                            com.tecymisut.player.model.XmasRewardKind.TITLE -> {
+                                libraryStore.updateSelectedTitle(tid)
+                            }
+                            com.tecymisut.player.model.XmasRewardKind.GACHA_TICKET -> Unit
+                        }
+                    },
+                )
+            }
+
+            if (nameGachaOpen) {
+                NameStyleGachaDialog(
+                    library = library,
+                    onDismiss = { nameGachaOpen = false },
+                    onPull = { cnt, mode, useTix -> libraryStore.pullNameStyleGacha(cnt, mode, useTix) },
+                    onEquipFx = { fx -> libraryStore.updateNameEffect(fx) },
+                    onEquipFont = { fn -> libraryStore.updateNameFont(fn) },
+                )
+            }
+
+            if (bannerPickerOpen) {
+                AnimatedBannerPickerDialog(
+                    library = library,
+                    onDismiss = { bannerPickerOpen = false },
+                    onSelectBanner = { b -> libraryStore.updateProfileBanner(b) },
+                    onBuyBanner = { b -> libraryStore.purchaseProfileBanner(b) },
+                    onOpenXmasEvent = { xmasEventOpen = true },
                 )
             }
 
@@ -3263,13 +3325,14 @@ private fun LibraryScreen(
     val showcaseEntries = remember(fullHistory, library.liked, localTracks, library.listenSecondsByTrack) {
         (fullHistory + library.liked + localTracks)
             .distinctBy { it.id }
-            .map { t ->
+            .mapNotNull { t ->
                 val sec = library.listenSecOf(t.id)
-                TrackShowcaseEntry(track = t, listenSec = sec, tier = com.tecymisut.player.model.TrackMasteryTier.fromListenSeconds(sec))
+                val tier = com.tecymisut.player.model.TrackMasteryTier.fromListenSeconds(sec) ?: return@mapNotNull null
+                TrackShowcaseEntry(track = t, listenSec = sec, tier = tier)
             }
             .sortedByDescending { it.listenSec }
     }
-    val rankedShowcaseCount = remember(showcaseEntries) { showcaseEntries.count { it.tier != null } }
+    val rankedShowcaseCount = showcaseEntries.size
 
     var selectedArtist by remember { mutableStateOf<String?>(null) }
     var selectedPlaylistId by remember { mutableStateOf<String?>(null) }

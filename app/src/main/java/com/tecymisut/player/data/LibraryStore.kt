@@ -14,7 +14,11 @@ import com.tecymisut.player.model.ListenEvent
 import com.tecymisut.player.model.LyricsStyle
 import com.tecymisut.player.model.NameEffect
 import com.tecymisut.player.model.NameFont
+import com.tecymisut.player.model.NameGachaBannerMode
+import com.tecymisut.player.model.NameGachaOutcome
+import com.tecymisut.player.model.NameStyleGachaEngine
 import com.tecymisut.player.model.NotifArtStyle
+import com.tecymisut.player.model.ProfileBanner
 import com.tecymisut.player.model.ProfileCardEffect
 import com.tecymisut.player.model.ProfileEconomy
 import com.tecymisut.player.model.ProfileTitle
@@ -31,6 +35,9 @@ import com.tecymisut.player.model.TrackStat
 import com.tecymisut.player.model.UiStyle
 import com.tecymisut.player.model.UserPlaylist
 import com.tecymisut.player.model.UserProfile
+import com.tecymisut.player.model.XmasEventEngine
+import com.tecymisut.player.model.XmasRewardKind
+import com.tecymisut.player.model.XmasShopItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -331,6 +338,134 @@ class LibraryStore(private val context: Context) {
         val cur = _state.value
         if (cur.profile.profileCardEffect == effect) return
         commit(cur.copy(profile = cur.profile.copy(profileCardEffect = effect, profileUpdatedAtMs = System.currentTimeMillis())), urgent = true)
+    }
+
+    fun updateProfileBanner(banner: ProfileBanner) {
+        val cur = _state.value
+        if (!banner.isUnlocked(cur.profile.economy.ownedBanners)) return
+        if (cur.profile.profileBanner == banner.name) return
+        commit(cur.copy(profile = cur.profile.copy(profileBanner = banner.name, profileUpdatedAtMs = System.currentTimeMillis())), urgent = true)
+    }
+
+    fun purchaseProfileBanner(banner: ProfileBanner): Result<Unit> {
+        val cur = _state.value
+        val eco = cur.profile.economy
+        if (banner.isUnlocked(eco.ownedBanners)) {
+            updateProfileBanner(banner)
+            return Result.success(Unit)
+        }
+        if (banner.gemPrice <= 0) return Result.failure(IllegalStateException("Nền sự kiện LIMIT chỉ đổi bằng Bóng Tuyết"))
+        if (eco.gems < banner.gemPrice) return Result.failure(IllegalStateException("Cần ${banner.gemPrice} Gem"))
+        val now = System.currentTimeMillis()
+        commit(
+            cur.copy(
+                profile = cur.profile.copy(
+                    profileBanner = banner.name,
+                    profileUpdatedAtMs = now,
+                    economy = eco.copy(
+                        gems = eco.gems - banner.gemPrice,
+                        ownedBanners = eco.ownedBanners + banner.name,
+                        updatedAtMs = now,
+                    ),
+                ),
+            ),
+            urgent = true,
+        )
+        return Result.success(Unit)
+    }
+
+    fun claimXmasQuest(claimKey: String, ticketReward: Int): Boolean {
+        val cur = _state.value
+        val eco = cur.profile.economy
+        if (claimKey in eco.claimedQuestKeys) return false
+        val now = System.currentTimeMillis()
+        commit(
+            cur.copy(
+                profile = cur.profile.copy(
+                    economy = eco.copy(
+                        eventTickets = eco.eventTickets + ticketReward.coerceAtLeast(1),
+                        claimedQuestKeys = eco.claimedQuestKeys + claimKey,
+                        updatedAtMs = now,
+                    ),
+                ),
+            ),
+            urgent = true,
+        )
+        return true
+    }
+
+    fun spendEventTicketForGame(): Boolean {
+        val cur = _state.value
+        val eco = cur.profile.economy
+        if (eco.eventTickets < 1) return false
+        val now = System.currentTimeMillis()
+        commit(
+            cur.copy(
+                profile = cur.profile.copy(
+                    economy = eco.copy(
+                        eventTickets = eco.eventTickets - 1,
+                        eventGamesPlayed = eco.eventGamesPlayed + 1,
+                        updatedAtMs = now,
+                    ),
+                ),
+            ),
+            urgent = true,
+        )
+        return true
+    }
+
+    fun awardSnowballs(earned: Int, score: Int) {
+        val cur = _state.value
+        val eco = cur.profile.economy
+        val gain = earned.coerceAtLeast(0)
+        val now = System.currentTimeMillis()
+        commit(
+            cur.copy(
+                profile = cur.profile.copy(
+                    economy = eco.copy(
+                        snowballs = eco.snowballs + gain,
+                        eventBestScore = maxOf(eco.eventBestScore, score.coerceAtLeast(0)),
+                        updatedAtMs = now,
+                    ),
+                ),
+            ),
+            urgent = true,
+        )
+    }
+
+    fun redeemXmasShopItem(item: XmasShopItem): Result<String> {
+        val cur = _state.value
+        val eco = cur.profile.economy
+        if (XmasEventEngine.isOwned(item, eco)) return Result.failure(IllegalStateException("Bạn đã sở hữu vật phẩm này"))
+        if (eco.snowballs < item.snowballCost) return Result.failure(IllegalStateException("Cần ${item.snowballCost} Bóng Tuyết (hiện có ${eco.snowballs})"))
+        val now = System.currentTimeMillis()
+        val nextEco = when (item.kind) {
+            XmasRewardKind.FRAME -> eco.copy(snowballs = eco.snowballs - item.snowballCost, ownedFrames = eco.ownedFrames + item.targetId, updatedAtMs = now)
+            XmasRewardKind.BANNER -> eco.copy(snowballs = eco.snowballs - item.snowballCost, ownedBanners = eco.ownedBanners + item.targetId, updatedAtMs = now)
+            XmasRewardKind.NAME_EFFECT -> eco.copy(snowballs = eco.snowballs - item.snowballCost, ownedNameEffects = eco.ownedNameEffects + item.targetId, updatedAtMs = now)
+            XmasRewardKind.NAME_FONT -> eco.copy(snowballs = eco.snowballs - item.snowballCost, ownedNameFonts = eco.ownedNameFonts + item.targetId, updatedAtMs = now)
+            XmasRewardKind.TITLE -> eco.copy(snowballs = eco.snowballs - item.snowballCost, claimedTitleIds = eco.claimedTitleIds + item.targetId, updatedAtMs = now)
+            XmasRewardKind.GACHA_TICKET -> eco.copy(snowballs = eco.snowballs - item.snowballCost, gachaTickets = eco.gachaTickets + 1, updatedAtMs = now)
+        }
+        val nextProfile = when (item.kind) {
+            XmasRewardKind.FRAME -> runCatching { AvatarFrame.valueOf(item.targetId) }.getOrNull()?.let { cur.profile.copy(avatarFrame = it, economy = nextEco, profileUpdatedAtMs = now) } ?: cur.profile.copy(economy = nextEco)
+            XmasRewardKind.BANNER -> cur.profile.copy(profileBanner = item.targetId, economy = nextEco, profileUpdatedAtMs = now)
+            XmasRewardKind.NAME_EFFECT -> runCatching { NameEffect.valueOf(item.targetId) }.getOrNull()?.let { cur.profile.copy(nameEffect = it, economy = nextEco, profileUpdatedAtMs = now) } ?: cur.profile.copy(economy = nextEco)
+            XmasRewardKind.NAME_FONT -> runCatching { NameFont.valueOf(item.targetId) }.getOrNull()?.let { cur.profile.copy(nameFont = it, economy = nextEco, profileUpdatedAtMs = now) } ?: cur.profile.copy(economy = nextEco)
+            XmasRewardKind.TITLE -> cur.profile.copy(selectedTitleId = item.targetId, economy = nextEco, profileUpdatedAtMs = now)
+            XmasRewardKind.GACHA_TICKET -> cur.profile.copy(economy = nextEco)
+        }
+        commit(cur.copy(profile = nextProfile), urgent = true)
+        return Result.success("Đã đổi thành công!")
+    }
+
+    fun pullNameStyleGacha(count: Int, mode: NameGachaBannerMode, useTicket: Boolean = false): NameGachaOutcome {
+        val cur = _state.value
+        val outcome = NameStyleGachaEngine.pull(cur.profile.economy, count, mode, useTicket)
+        if (outcome.success) {
+            commit(cur.copy(profile = cur.profile.copy(economy = outcome.nextEconomy, profileUpdatedAtMs = System.currentTimeMillis())), urgent = true)
+        }
+        return outcome
     }
 
     fun equipCombo(combo: CosmeticCombo) {
@@ -1114,6 +1249,7 @@ class LibraryStore(private val context: Context) {
             // Gộp ProfileEconomy chính xác giữa nhiều máy (không mất danh hiệu/khung đã mua, không nhân đôi hay làm mất Gem đã chi)
             val le = lp.economy
             val ce = cp.economy
+            val cloudEcoNewer = ce.updatedAtMs > le.updatedAtMs
             val mergedOwnedFrames = le.ownedFrames + ce.ownedFrames
             val mergedOwnedEffects = le.ownedNameEffects + ce.ownedNameEffects
             val mergedOwnedFonts = le.ownedNameFonts + ce.ownedNameFonts
@@ -1204,6 +1340,7 @@ class LibraryStore(private val context: Context) {
                     nameEffect = mergedNameEffect,
                     nameFont = mergedNameFont,
                     profileCardEffect = mergedCardEffect,
+                    profileBanner = if (cloudProfileNewer && cp.profileBanner != "BANNER_DEFAULT") cp.profileBanner else lp.profileBanner,
                     selectedTitleId = mergedSelectedTitle,
                     profileUpdatedAtMs = maxOf(lp.profileUpdatedAtMs, cp.profileUpdatedAtMs),
                     nameUpdatedAtMs = mergedNameUpdatedAt,
@@ -1213,6 +1350,7 @@ class LibraryStore(private val context: Context) {
                         ownedNameEffects = mergedOwnedEffects,
                         ownedNameFonts = mergedOwnedFonts,
                         ownedCardEffects = mergedOwnedCardEffects,
+                        ownedBanners = le.ownedBanners + ce.ownedBanners,
                         claimedTitleIds = mergedClaimedTitles,
                         notifiedTitleIds = mergedNotifiedTitles,
                         claimedQuestKeys = mergedClaimedQuests,
@@ -1227,6 +1365,14 @@ class LibraryStore(private val context: Context) {
                         likedProfileIds = mergedLikedProfiles,
                         totalMusicChatsSent = maxOf(le.totalMusicChatsSent, ce.totalMusicChatsSent),
                         communityUploadCount = maxOf(le.communityUploadCount, ce.communityUploadCount),
+                        snowballs = if (cloudEcoNewer) ce.snowballs else le.snowballs,
+                        eventTickets = if (cloudEcoNewer) ce.eventTickets else le.eventTickets,
+                        gachaTickets = if (cloudEcoNewer) ce.gachaTickets else le.gachaTickets,
+                        gachaNamePityMythic = if (cloudEcoNewer) ce.gachaNamePityMythic else le.gachaNamePityMythic,
+                        gachaNamePityLegend = if (cloudEcoNewer) ce.gachaNamePityLegend else le.gachaNamePityLegend,
+                        gachaNameTotalPulls = maxOf(le.gachaNameTotalPulls, ce.gachaNameTotalPulls),
+                        eventGamesPlayed = maxOf(le.eventGamesPlayed, ce.eventGamesPlayed),
+                        eventBestScore = maxOf(le.eventBestScore, ce.eventBestScore),
                         updatedAtMs = maxOf(le.updatedAtMs, ce.updatedAtMs),
                     ),
                     audioLab = lp.audioLab,
@@ -1242,6 +1388,7 @@ class LibraryStore(private val context: Context) {
             .put("ownedNameEffects", JSONArray(eco.ownedNameEffects.toList()))
             .put("ownedNameFonts", JSONArray(eco.ownedNameFonts.toList()))
             .put("ownedCardEffects", JSONArray(eco.ownedCardEffects.toList()))
+            .put("ownedBanners", JSONArray(eco.ownedBanners.toList()))
             .put("claimedTitleIds", JSONArray(eco.claimedTitleIds.toList()))
             .put("notifiedTitleIds", JSONArray(eco.notifiedTitleIds.toList()))
             .put("claimedQuestKeys", JSONArray(eco.claimedQuestKeys.toList()))
@@ -1256,6 +1403,14 @@ class LibraryStore(private val context: Context) {
             .put("likedProfileIds", JSONArray(eco.likedProfileIds.toList()))
             .put("totalMusicChatsSent", eco.totalMusicChatsSent)
             .put("communityUploadCount", eco.communityUploadCount)
+            .put("snowballs", eco.snowballs)
+            .put("eventTickets", eco.eventTickets)
+            .put("gachaTickets", eco.gachaTickets)
+            .put("gachaNamePityMythic", eco.gachaNamePityMythic)
+            .put("gachaNamePityLegend", eco.gachaNamePityLegend)
+            .put("gachaNameTotalPulls", eco.gachaNameTotalPulls)
+            .put("eventGamesPlayed", eco.eventGamesPlayed)
+            .put("eventBestScore", eco.eventBestScore)
             .put("updatedAtMs", eco.updatedAtMs)
 
         fun decodeEconomyJson(ecoObj: JSONObject?): ProfileEconomy {
@@ -1266,6 +1421,7 @@ class LibraryStore(private val context: Context) {
                 ownedNameEffects = decodeStringsStatic(ecoObj.optJSONArray("ownedNameEffects")).toSet(),
                 ownedNameFonts = decodeStringsStatic(ecoObj.optJSONArray("ownedNameFonts")).toSet(),
                 ownedCardEffects = decodeStringsStatic(ecoObj.optJSONArray("ownedCardEffects")).toSet(),
+                ownedBanners = decodeStringsStatic(ecoObj.optJSONArray("ownedBanners")).toSet(),
                 claimedTitleIds = decodeStringsStatic(ecoObj.optJSONArray("claimedTitleIds")).toSet(),
                 notifiedTitleIds = decodeStringsStatic(ecoObj.optJSONArray("notifiedTitleIds")).toSet(),
                 claimedQuestKeys = decodeStringsStatic(ecoObj.optJSONArray("claimedQuestKeys")).toSet(),
@@ -1280,6 +1436,14 @@ class LibraryStore(private val context: Context) {
                 likedProfileIds = decodeStringsStatic(ecoObj.optJSONArray("likedProfileIds")).toSet(),
                 totalMusicChatsSent = ecoObj.optInt("totalMusicChatsSent", 0).coerceAtLeast(0),
                 communityUploadCount = ecoObj.optInt("communityUploadCount", 0).coerceAtLeast(0),
+                snowballs = ecoObj.optInt("snowballs", 0).coerceAtLeast(0),
+                eventTickets = ecoObj.optInt("eventTickets", 2).coerceAtLeast(0),
+                gachaTickets = ecoObj.optInt("gachaTickets", 1).coerceAtLeast(0),
+                gachaNamePityMythic = ecoObj.optInt("gachaNamePityMythic", 0).coerceAtLeast(0),
+                gachaNamePityLegend = ecoObj.optInt("gachaNamePityLegend", 0).coerceAtLeast(0),
+                gachaNameTotalPulls = ecoObj.optInt("gachaNameTotalPulls", 0).coerceAtLeast(0),
+                eventGamesPlayed = ecoObj.optInt("eventGamesPlayed", 0).coerceAtLeast(0),
+                eventBestScore = ecoObj.optInt("eventBestScore", 0).coerceAtLeast(0),
                 updatedAtMs = ecoObj.optLong("updatedAtMs", 0L).coerceAtLeast(0L),
             )
         }
@@ -1388,6 +1552,7 @@ class LibraryStore(private val context: Context) {
                 .put("nameEffect", snapshot.profile.nameEffect.name)
                 .put("nameFont", snapshot.profile.nameFont.name)
                 .put("profileCardEffect", snapshot.profile.profileCardEffect.name)
+                .put("profileBanner", snapshot.profile.profileBanner)
                 .put("selectedTitleId", snapshot.profile.selectedTitleId ?: JSONObject.NULL)
                 .put("profileUpdatedAtMs", snapshot.profile.profileUpdatedAtMs)
                 .put("nameUpdatedAtMs", snapshot.profile.nameUpdatedAtMs)
@@ -1499,6 +1664,7 @@ class LibraryStore(private val context: Context) {
                     nameEffect = nameEffect,
                     nameFont = nameFont,
                     profileCardEffect = cardEffect,
+                    profileBanner = profObj.optString("profileBanner").ifBlank { "BANNER_DEFAULT" },
                     selectedTitleId = selectedTitleId,
                     profileUpdatedAtMs = profObj.optLong("profileUpdatedAtMs", 0L).coerceAtLeast(0L),
                     nameUpdatedAtMs = profObj.optLong("nameUpdatedAtMs", 0L).coerceAtLeast(0L),

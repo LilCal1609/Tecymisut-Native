@@ -402,6 +402,7 @@ data class NowPlayingStatus(
 
 enum class CosmeticRarity(val label: String, val labelEn: String, val colorHex: Long) {
     BASIC("Cơ bản", "Basic", 0xFF94A3B8),
+    UNCOMMON("Phổ Thông", "Uncommon", 0xFF34D399),
     RARE("Hiếm", "Rare", 0xFF38BDF8),
     EPIC("Sử Thi", "Epic", 0xFFC084FC),
     LEGENDARY("Huyền Thoại", "Legendary", 0xFFFFB300),
@@ -427,6 +428,9 @@ enum class AvatarFrame(
     val isSecret: Boolean = false,
     val lottieAsset: String? = null,
     val isPeak: Boolean = false,
+    val isLimit: Boolean = false,
+    val eventOnly: Boolean = false,
+    val seasonTag: String? = null,
 ) {
     // --- 7 khung cũ (giữ nguyên) ---
     NONE("Mặc định", "Default", "Miễn phí", "Free", 0, listOf(0x33FFFFFF), false, rarity = CosmeticRarity.BASIC, desc = "Viền tối giản tinh gọn", descEn = "Clean minimalist border"),
@@ -938,6 +942,43 @@ enum class AvatarFrame(
         desc = "3 bánh răng đồng hồ cơ hoàng kim xoay khớp ngược chiều sau lưng, vạch giờ & kim thời gian quét trước mặt",
         descEn = "Counter-rotating skeleton gold clockwork gears behind, sapphire-gold bezel & sweeping hands in front",
         isPeak = true,
+    ),
+    // --- 4 KHUNG GIÁNG SINH 2026 ĐỘC QUYỀN THEO MÙA (LIMIT · Đông 2026) ---
+    XMAS_2026_FROST_CROWN(
+        label = "Vương Miện Tuyết 2026", labelEn = "Frost Crown 2026",
+        unlockHint = "Sự kiện Giáng Sinh 2026 · LIMIT", unlockHintEn = "Christmas 2026 Event · LIMIT",
+        minListenMin = 0, colors = listOf(0xFFE0F2FE, 0xFF38BDF8, 0xFFA855F7),
+        animated = true, gemPrice = 0, rarity = CosmeticRarity.MYTHIC,
+        desc = "Vương miện băng pha lê 3D khắc tinh thể tuyết xoáy lấp lánh độc quyền mùa đông 2026",
+        descEn = "3D faceted crystal frost crown with orbiting winter snowflakes (Winter 2026 Exclusive)",
+        isPeak = true, isLimit = true, eventOnly = true, seasonTag = "LIMIT · Đông 2026",
+    ),
+    XMAS_2026_AURORA_WREATH(
+        label = "Vòng Nguyệt Quế Cực Quang", labelEn = "Aurora Pine Wreath 2026",
+        unlockHint = "Sự kiện Giáng Sinh 2026 · LIMIT", unlockHintEn = "Christmas 2026 Event · LIMIT",
+        minListenMin = 0, colors = listOf(0xFF2EE6A6, 0xFFFACC15, 0xFFEF4444),
+        animated = true, gemPrice = 0, rarity = CosmeticRarity.LEGENDARY,
+        desc = "Vòng lá thông xanh cực quang điểm quả châu đỏ, chuông vàng & sao tuyết 2026",
+        descEn = "Glowing aurora pine wreath adorned with crimson berries, gold bells & winter stars",
+        isPeak = true, isLimit = true, eventOnly = true, seasonTag = "LIMIT · Đông 2026",
+    ),
+    XMAS_2026_CANDY_BELL(
+        label = "Chuông Vàng Đêm Thánh", labelEn = "Golden Noel Bell 2026",
+        unlockHint = "Sự kiện Giáng Sinh 2026 · LIMIT", unlockHintEn = "Christmas 2026 Event · LIMIT",
+        minListenMin = 0, colors = listOf(0xFFFDE047, 0xFFEF4444, 0xFFFFFFFF),
+        animated = true, gemPrice = 0, rarity = CosmeticRarity.EPIC,
+        desc = "Cặp chuông vàng Giáng Sinh lắc nhịp cùng ruy-băng đỏ kim tuyến & ánh nến ấm",
+        descEn = "Swaying golden Christmas bells with crimson ribbons & twinkling candle sparks",
+        isPeak = true, isLimit = true, eventOnly = true, seasonTag = "LIMIT · Đông 2026",
+    ),
+    XMAS_2026_SNOW_GLOBE(
+        label = "Quả Cầu Tuyết Băng", labelEn = "Crystal Snow Globe 2026",
+        unlockHint = "Sự kiện Giáng Sinh 2026 · LIMIT", unlockHintEn = "Christmas 2026 Event · LIMIT",
+        minListenMin = 0, colors = listOf(0xFFBAE6FD, 0xFF38BDF8, 0xFFFFFFFF),
+        animated = true, gemPrice = 0, rarity = CosmeticRarity.RARE,
+        desc = "Vành thủy tinh băng trong suốt với bông tuyết nhỏ rơi dịu mắt",
+        descEn = "Frosted crystal glass rim with softly drifting winter snowflakes",
+        isPeak = true, isLimit = true, eventOnly = true, seasonTag = "LIMIT · Đông 2026",
     );
 
     val isStoreItem: Boolean get() = gemPrice > 0
@@ -953,6 +994,7 @@ enum class AvatarFrame(
 
     fun isUnlocked(totalListenSec: Int, ownedFrames: Set<String> = emptySet()): Boolean {
         if (name in ownedFrames) return true
+        if (eventOnly) return false
         if (gemPrice > 0 || rewardTitleId != null) return false
         return totalListenSec >= minListenMin * 60
     }
@@ -1082,6 +1124,10 @@ enum class NameEffect(
     val rarity: CosmeticRarity = CosmeticRarity.BASIC,
     val vfxStyle: NameVfxStyle = NameVfxStyle.NONE,
     val comboId: String? = null,
+    val isLimit: Boolean = false,
+    val eventOnly: Boolean = false,
+    val gachaPool: Boolean = false,
+    val seasonTag: String? = null,
 ) {
     // --- 6 hiệu ứng cơ bản ---
     DEFAULT("Trắng sáng", "Crisp White", "Miễn phí", "Free", 0, listOf(0xFFFFFFFF), false, rarity = CosmeticRarity.BASIC),
@@ -1102,7 +1148,25 @@ enum class NameEffect(
     // --- 3 HIỆU ỨNG TÊN VFX ĐI KÈM 3 BỘ COMBO ---
     SAKURA_BLOOM_NAME("Anh Đào Bay Bổng", "Sakura Blossom", "Mua bằng 1.100 Gem hoặc Combo Anh Đào", "Buy for 1,100 Gems or Sakura Bundle", 0, listOf(0xFFFF85B3, 0xFFFFE4F0, 0xFFFFD54F, 0xFFFF6B9D), true, gemPrice = 1100, glowColorHex = 0x99FF85B3, rarity = CosmeticRarity.EPIC, vfxStyle = NameVfxStyle.PETALS, comboId = "sakura_empress"),
     THUNDER_SPARK_NAME("Lôi Điện Cuồng Nộ", "Storm Voltage", "Mua bằng 1.450 Gem hoặc Combo Lôi Thần", "Buy for 1,450 Gems or Thunder Bundle", 0, listOf(0xFF38F9FF, 0xFFFFE066, 0xFFFFFFFF, 0xFF38BDF8), true, gemPrice = 1450, glowColorHex = 0xAA38F9FF, rarity = CosmeticRarity.LEGENDARY, vfxStyle = NameVfxStyle.THUNDER, comboId = "thunder_overlord"),
-    INFERNO_FLAME_NAME("Lửa Rồng Cháy Rực", "Dragonfire Blaze", "Mua bằng 1.650 Gem hoặc Combo Hắc Long", "Buy for 1,650 Gems or Abyssal Bundle", 0, listOf(0xFFFF3D00, 0xFFFFD54F, 0xFFFF1744, 0xFFFF9100), true, gemPrice = 1650, glowColorHex = 0xAAFF3D00, rarity = CosmeticRarity.LEGENDARY, vfxStyle = NameVfxStyle.FLAME, comboId = "abyssal_inferno");
+    INFERNO_FLAME_NAME("Lửa Rồng Cháy Rực", "Dragonfire Blaze", "Mua bằng 1.650 Gem hoặc Combo Hắc Long", "Buy for 1,650 Gems or Abyssal Bundle", 0, listOf(0xFFFF3D00, 0xFFFFD54F, 0xFFFF1744, 0xFFFF9100), true, gemPrice = 1650, glowColorHex = 0xAAFF3D00, rarity = CosmeticRarity.LEGENDARY, vfxStyle = NameVfxStyle.FLAME, comboId = "abyssal_inferno"),
+    // --- Hiệu ứng Tên Giáng Sinh 2026 LIMIT ---
+    XMAS_2026_FROST_GLOW("Băng Tuyết Đêm Thánh", "Silent Frost Glow 2026", "Sự kiện Giáng Sinh 2026 · LIMIT", "Christmas 2026 Event · LIMIT", 0, listOf(0xFFE0F2FE, 0xFF38BDF8, 0xFFA855F7, 0xFFFFFFFF), true, glowColorHex = 0xAA38BDF8, rarity = CosmeticRarity.MYTHIC, vfxStyle = NameVfxStyle.FROST, isLimit = true, eventOnly = true, seasonTag = "LIMIT · Đông 2026"),
+    // --- 15 Hiệu ứng Tên Gacha (2 Mythic · 3 Legendary · 5 Epic · 5 Uncommon) ---
+    GACHA_FX_PRISM_NOVA("Thiên Hà Tán Sắc", "Prism Nova Hologram", "Gacha Hiệu ứng Tên (Thần Thoại)", "Name Style Gacha (Mythic)", 0, listOf(0xFFFF4D6D, 0xFFFACC15, 0xFF2EE6A6, 0xFF38F9FF, 0xFFC084FC), true, glowColorHex = 0xBBC084FC, rarity = CosmeticRarity.MYTHIC, vfxStyle = NameVfxStyle.PRISM, gachaPool = true),
+    GACHA_FX_VOID_GLITCH("Hư Không Glitch RGB", "Void RGB Glitch", "Gacha Hiệu ứng Tên (Thần Thoại)", "Name Style Gacha (Mythic)", 0, listOf(0xFF38F9FF, 0xFFFFFFFF, 0xFFFF2E93, 0xFFA855F7), true, glowColorHex = 0xBBFF2E93, rarity = CosmeticRarity.MYTHIC, vfxStyle = NameVfxStyle.THUNDER, gachaPool = true),
+    GACHA_FX_SOLAR_CROWN("Thái Dương Hoàng Kim 24K", "Solar 24K Gold", "Gacha Hiệu ứng Tên (Huyền Thoại)", "Name Style Gacha (Legendary)", 0, listOf(0xFFFFFBEB, 0xFFFACC15, 0xFFF59E0B, 0xFFFEF08A), true, glowColorHex = 0xAAFACC15, rarity = CosmeticRarity.LEGENDARY, vfxStyle = NameVfxStyle.SPARKLE, gachaPool = true),
+    GACHA_FX_CYBER_PLASMA("Điện Áp Neon Cyber", "Cyber Plasma Pulse", "Gacha Hiệu ứng Tên (Huyền Thoại)", "Name Style Gacha (Legendary)", 0, listOf(0xFF00F5D4, 0xFF38BDF8, 0xFFFF2E93, 0xFF00F5D4), true, glowColorHex = 0xAA00F5D4, rarity = CosmeticRarity.LEGENDARY, vfxStyle = NameVfxStyle.THUNDER, gachaPool = true),
+    GACHA_FX_AURORA_SILK("Dải Lụa Cực Quang", "Aurora Silk Wave", "Gacha Hiệu ứng Tên (Huyền Thoại)", "Name Style Gacha (Legendary)", 0, listOf(0xFF2EE6A6, 0xFF38F9FF, 0xFFA78BFA, 0xFF2EE6A6), true, glowColorHex = 0xAA2EE6A6, rarity = CosmeticRarity.LEGENDARY, vfxStyle = NameVfxStyle.FROST, gachaPool = true),
+    GACHA_FX_BLOOD_RUBY("Huyết Ngọc Rực Cháy", "Blood Ruby Sheen", "Gacha Hiệu ứng Tên (Sử Thi)", "Name Style Gacha (Epic)", 0, listOf(0xFFFF1744, 0xFFFB7185, 0xFFFECDD3), true, glowColorHex = 0x88FF1744, rarity = CosmeticRarity.EPIC, vfxStyle = NameVfxStyle.FLAME, gachaPool = true),
+    GACHA_FX_SAKURA_MIST("Sương Hoa Anh Đào", "Sakura Silk Mist", "Gacha Hiệu ứng Tên (Sử Thi)", "Name Style Gacha (Epic)", 0, listOf(0xFFF9A8D4, 0xFFFFE4E6, 0xFFF472B6), true, glowColorHex = 0x88F472B6, rarity = CosmeticRarity.EPIC, vfxStyle = NameVfxStyle.PETALS, gachaPool = true),
+    GACHA_FX_GLACIER_ICE("Băng Sơn Pha Lê", "Glacier Crystal", "Gacha Hiệu ứng Tên (Sử Thi)", "Name Style Gacha (Epic)", 0, listOf(0xFFE0F2FE, 0xFF38BDF8, 0xFF7DD3FC), true, glowColorHex = 0x8838BDF8, rarity = CosmeticRarity.EPIC, vfxStyle = NameVfxStyle.FROST, gachaPool = true),
+    GACHA_FX_AMETHYST_WAVE("Thạch Anh Tím Biếc", "Amethyst Wave", "Gacha Hiệu ứng Tên (Sử Thi)", "Name Style Gacha (Epic)", 0, listOf(0xFFE9D5FF, 0xFFC084FC, 0xFF9333EA), true, glowColorHex = 0x88C084FC, rarity = CosmeticRarity.EPIC, vfxStyle = NameVfxStyle.SPARKLE, gachaPool = true),
+    GACHA_FX_EMERALD_PULSE("Lục Bảo Nhịp Đập", "Emerald Heartbeat", "Gacha Hiệu ứng Tên (Sử Thi)", "Name Style Gacha (Epic)", 0, listOf(0xFFA7F3D0, 0xFF10B981, 0xFF34D399), true, glowColorHex = 0x8810B981, rarity = CosmeticRarity.EPIC, vfxStyle = NameVfxStyle.SPARKLE, gachaPool = true),
+    GACHA_FX_FROST_SILVER("Bạc Sương Mai", "Silver Dew", "Gacha Hiệu ứng Tên (Phổ Thông)", "Name Style Gacha (Uncommon)", 0, listOf(0xFFF8FAFC, 0xFFCBD5E1), false, glowColorHex = 0x44CBD5E1, rarity = CosmeticRarity.UNCOMMON, vfxStyle = NameVfxStyle.NONE, gachaPool = true),
+    GACHA_FX_MINT_BREEZE("Gió Bạc Hà", "Mint Breeze", "Gacha Hiệu ứng Tên (Phổ Thông)", "Name Style Gacha (Uncommon)", 0, listOf(0xFF99F6E4, 0xFF5EEAD4), false, glowColorHex = 0x445EEAD4, rarity = CosmeticRarity.UNCOMMON, vfxStyle = NameVfxStyle.NONE, gachaPool = true),
+    GACHA_FX_PEACH_DAWN("Đào Bình Minh", "Peach Dawn", "Gacha Hiệu ứng Tên (Phổ Thông)", "Name Style Gacha (Uncommon)", 0, listOf(0xFFFED7AA, 0xFFFDA4AF), false, glowColorHex = 0x44FDA4AF, rarity = CosmeticRarity.UNCOMMON, vfxStyle = NameVfxStyle.NONE, gachaPool = true),
+    GACHA_FX_SKY_CLOUD("Lam Mây Trời", "Sky Cloud", "Gacha Hiệu ứng Tên (Phổ Thông)", "Name Style Gacha (Uncommon)", 0, listOf(0xFFBAE6FD, 0xFF93C5FD), false, glowColorHex = 0x4493C5FD, rarity = CosmeticRarity.UNCOMMON, vfxStyle = NameVfxStyle.NONE, gachaPool = true),
+    GACHA_FX_LAVENDER_SOFT("Oải Hương Dịu", "Soft Lavender", "Gacha Hiệu ứng Tên (Phổ Thông)", "Name Style Gacha (Uncommon)", 0, listOf(0xFFDDD6FE, 0xFFC4B5FD), false, glowColorHex = 0x44C4B5FD, rarity = CosmeticRarity.UNCOMMON, vfxStyle = NameVfxStyle.NONE, gachaPool = true);
 
     val isStoreItem: Boolean get() = gemPrice > 0
     fun label(lang: AppLanguage): String = if (lang == AppLanguage.EN) labelEn else label
@@ -1110,6 +1174,7 @@ enum class NameEffect(
 
     fun isUnlocked(totalListenSec: Int, ownedEffects: Set<String> = emptySet()): Boolean {
         if (name in ownedEffects) return true
+        if (eventOnly || gachaPool) return false
         if (gemPrice > 0) return false
         return totalListenSec >= minListenMin * 60
     }
@@ -1124,6 +1189,10 @@ enum class NameFont(
     val rarity: CosmeticRarity = CosmeticRarity.BASIC,
     val scaleFactor: Float = 1.0f,
     val accentHex: Long = 0xFF94A3B8,
+    val isLimit: Boolean = false,
+    val eventOnly: Boolean = false,
+    val gachaPool: Boolean = false,
+    val seasonTag: String? = null,
 ) {
     DEFAULT("Mặc định", "Modern Sans", "Miễn phí", "Free", 0, CosmeticRarity.BASIC, 1.0f, 0xFF94A3B8),
     ROYAL_SERIF("Hoàng Gia Serif", "Royal Serif", "Miễn phí", "Free", 0, CosmeticRarity.BASIC, 1.04f, 0xFFFFD54F),
@@ -1132,13 +1201,32 @@ enum class NameFont(
     PIXEL_RETRO("Pixel Retro 8-Bit", "Retro Pixel", "Mua bằng 500 Gem", "Buy for 500 Gems", 500, CosmeticRarity.RARE, 1.22f, 0xFF1ED760),
     STREET_BOLD("Đường Phố Nổi Bật", "Street Block", "Mua bằng 550 Gem", "Buy for 550 Gems", 550, CosmeticRarity.RARE, 0.92f, 0xFFFF9100),
     STENCIL_TACTICAL("Quân Sự Stencil", "Tactical Stencil", "Mua bằng 650 Gem", "Buy for 650 Gems", 650, CosmeticRarity.EPIC, 0.98f, 0xFFC084FC),
-    RETRO_SCRIPT("Cổ Điển Quyến Rũ", "Vintage Script", "Mua bằng 750 Gem", "Buy for 750 Gems", 750, CosmeticRarity.EPIC, 1.06f, 0xFFFF4D6D);
+    RETRO_SCRIPT("Cổ Điển Quyến Rũ", "Vintage Script", "Mua bằng 750 Gem", "Buy for 750 Gems", 750, CosmeticRarity.EPIC, 1.06f, 0xFFFF4D6D),
+    // --- Font Tên Giáng Sinh 2026 LIMIT ---
+    XMAS_2026_ROYAL("Noel Hoàng Gia 2026", "Noel Royal 2026", "Sự kiện Giáng Sinh 2026 · LIMIT", "Christmas 2026 Event · LIMIT", 0, CosmeticRarity.LEGENDARY, 1.08f, 0xFFFDE047, isLimit = true, eventOnly = true, seasonTag = "LIMIT · Đông 2026"),
+    // --- 13 Font Tên Gacha (1 Mythic · 2 Legendary · 5 Epic · 5 Uncommon) ---
+    GACHA_FONT_SOVEREIGN("Đế Vương Cổ Điển", "Sovereign Display", "Gacha Font Tên (Thần Thoại)", "Name Style Gacha (Mythic)", 0, CosmeticRarity.MYTHIC, 1.12f, 0xFFFF4D6D, gachaPool = true),
+    GACHA_FONT_PHANTOM_SCRIPT("Thư Pháp Hoàng Hôn", "Phantom Calligraphy", "Gacha Font Tên (Huyền Thoại)", "Name Style Gacha (Legendary)", 0, CosmeticRarity.LEGENDARY, 1.12f, 0xFFFFB300, gachaPool = true),
+    GACHA_FONT_MECHA_APEX("Chiến Giáp Apex", "Apex Mecha Cyber", "Gacha Font Tên (Huyền Thoại)", "Name Style Gacha (Legendary)", 0, CosmeticRarity.LEGENDARY, 1.04f, 0xFF38F9FF, gachaPool = true),
+    GACHA_FONT_STENCIL_OPS("Chiến Thuật Stencil", "Ops Stencil", "Gacha Font Tên (Sử Thi)", "Name Style Gacha (Epic)", 0, CosmeticRarity.EPIC, 1.0f, 0xFFC084FC, gachaPool = true),
+    GACHA_FONT_VINTAGE_INK("Cổ Điển Mực Nho", "Vintage Ink Script", "Gacha Font Tên (Sử Thi)", "Name Style Gacha (Epic)", 0, CosmeticRarity.EPIC, 1.08f, 0xFFF472B6, gachaPool = true),
+    GACHA_FONT_STREET_TAG("Đường Phố Graffiti", "Street Block Pro", "Gacha Font Tên (Sử Thi)", "Name Style Gacha (Epic)", 0, CosmeticRarity.EPIC, 0.96f, 0xFFFB923C, gachaPool = true),
+    GACHA_FONT_PIXEL_HERO("Pixel 8-Bit Arcade", "8-Bit Hero", "Gacha Font Tên (Sử Thi)", "Name Style Gacha (Epic)", 0, CosmeticRarity.EPIC, 1.18f, 0xFF34D399, gachaPool = true),
+    GACHA_FONT_EDITORIAL("Tạp Chí Editorial", "Editorial Serif", "Gacha Font Tên (Sử Thi)", "Name Style Gacha (Epic)", 0, CosmeticRarity.EPIC, 1.05f, 0xFFE2E8F0, gachaPool = true),
+    GACHA_FONT_MONO_CODE("Code Mono", "Code Mono", "Gacha Font Tên (Phổ Thông)", "Name Style Gacha (Uncommon)", 0, CosmeticRarity.UNCOMMON, 0.96f, 0xFF34D399, gachaPool = true),
+    GACHA_FONT_ROUND_SOFT("Bo Tròn Mềm", "Soft Rounded", "Gacha Font Tên (Phổ Thông)", "Name Style Gacha (Uncommon)", 0, CosmeticRarity.UNCOMMON, 1.02f, 0xFF34D399, gachaPool = true),
+    GACHA_FONT_CONDENSED_PRO("Cao Gọn Pro", "Condensed Pro", "Gacha Font Tên (Phổ Thông)", "Name Style Gacha (Uncommon)", 0, CosmeticRarity.UNCOMMON, 1.04f, 0xFF34D399, gachaPool = true),
+    GACHA_FONT_ITALIC_LUX("Nghiêng Thanh Thoát", "Sleek Italic", "Gacha Font Tên (Phổ Thông)", "Name Style Gacha (Uncommon)", 0, CosmeticRarity.UNCOMMON, 1.02f, 0xFF34D399, gachaPool = true),
+    GACHA_FONT_WIDE_CLEAN("Rộng Tối Giản", "Clean Wide", "Gacha Font Tên (Phổ Thông)", "Name Style Gacha (Uncommon)", 0, CosmeticRarity.UNCOMMON, 0.94f, 0xFF34D399, gachaPool = true);
 
     val isStoreItem: Boolean get() = gemPrice > 0
     fun label(lang: AppLanguage): String = if (lang == AppLanguage.EN) labelEn else label
     fun unlockHint(lang: AppLanguage): String = if (lang == AppLanguage.EN) unlockHintEn else unlockHint
-    fun isUnlocked(ownedNameFonts: Set<String> = emptySet()): Boolean =
-        gemPrice <= 0 || name in ownedNameFonts
+    fun isUnlocked(ownedNameFonts: Set<String> = emptySet()): Boolean {
+        if (name in ownedNameFonts) return true
+        if (eventOnly || gachaPool) return false
+        return gemPrice <= 0
+    }
 }
 
 enum class CosmeticCombo(
@@ -1234,6 +1322,8 @@ enum class ProfileTitle(
     val category: TitleCategory = TitleCategory.GENERAL,
     val rewardFrame: AvatarFrame? = null,
     val isSecret: Boolean = false,
+    val isLimit: Boolean = false,
+    val seasonTag: String? = null,
 ) {
     // --- DANH HIỆU TỐI THƯỢNG BÍ ẨN (10.000 GIỜ NGHE NHẠC) ---
     ETERNAL_SOVEREIGN(
@@ -1361,7 +1451,9 @@ enum class ProfileTitle(
     MECHA_PILOT("mecha_pilot", "Phi Công Cơ Giáp", "Mecha Pilot", "robot", 0xFF38F9FF, "Sở hữu ít nhất 1 Khung + 1 Hiệu ứng Thẻ + 1 Hiệu ứng Tên", "Own at least 1 Frame, 1 Card Effect & 1 Name Effect", 130),
     HYPER_SYNC("hyper_sync", "Đồng Bộ 100%", "100% Neural Sync", "signal", 0xFF0EA5E9, "Nghe tích lũy 10 giờ & lưu 20 bài Yêu thích", "Listen 10+ hours & favorite 20+ songs", 100),
     ECLIPSE_MONARCH("eclipse_monarch", "Quân Vương Nhật Thực", "Eclipse Monarch", "moon", 0xFFFFB300, "Đạt mốc 2.500 giờ nghe nhạc tích lũy", "Reach 2,500 total listening hours", 350, category = TitleCategory.MYTHIC),
-    ETERNAL_LISTENER("eternal_listener", "Huyền Thoại Vượt Thời Gian", "Timeless Legend", "infinity", 0xFFFFE082, "Duy trì chuỗi nghe nhạc liên tiếp 100 ngày", "Maintain an unbroken 100-day listening streak", 500, category = TitleCategory.MYTHIC);
+    ETERNAL_LISTENER("eternal_listener", "Huyền Thoại Vượt Thời Gian", "Timeless Legend", "infinity", 0xFFFFE082, "Duy trì chuỗi nghe nhạc liên tiếp 100 ngày", "Maintain an unbroken 100-day listening streak", 500, category = TitleCategory.MYTHIC),
+    XMAS_2026_FROST_KING("xmas_2026_frost_king", "Chúa Tể Mùa Đông 2026", "Winter Sovereign 2026", "snowflake", 0xFF38BDF8, "Đổi bằng 150 Bóng Tuyết tại Sự kiện Giáng Sinh 2026 · LIMIT", "Redeem for 150 Snowballs in Christmas 2026 Event · LIMIT", 0, category = TitleCategory.MYTHIC, isLimit = true, seasonTag = "LIMIT · Đông 2026"),
+    XMAS_2026_STAR("xmas_2026_star", "Ngôi Sao Đêm Thánh 2026", "Silent Night Star 2026", "sparkles", 0xFFFDE047, "Đổi bằng 90 Bóng Tuyết tại Sự kiện Giáng Sinh 2026 · LIMIT", "Redeem for 90 Snowballs in Christmas 2026 Event · LIMIT", 0, category = TitleCategory.GENERAL, isLimit = true, seasonTag = "LIMIT · Đông 2026");
 
     fun badge(lang: AppLanguage): String = if (lang == AppLanguage.EN) badgeEn else badge
     fun displayBadge(lang: AppLanguage, revealed: Boolean): String =
@@ -1382,6 +1474,7 @@ data class ProfileEconomy(
     val ownedNameEffects: Set<String> = emptySet(),
     val ownedNameFonts: Set<String> = emptySet(),
     val ownedCardEffects: Set<String> = emptySet(),
+    val ownedBanners: Set<String> = emptySet(),
     val claimedTitleIds: Set<String> = emptySet(),
     val notifiedTitleIds: Set<String> = emptySet(),
     val claimedQuestKeys: Set<String> = emptySet(),
@@ -1396,6 +1489,14 @@ data class ProfileEconomy(
     val likedProfileIds: Set<String> = emptySet(),
     val totalMusicChatsSent: Int = 0,
     val communityUploadCount: Int = 0,
+    val snowballs: Int = 0,
+    val eventTickets: Int = 2,
+    val gachaTickets: Int = 1,
+    val gachaNamePityMythic: Int = 0,
+    val gachaNamePityLegend: Int = 0,
+    val gachaNameTotalPulls: Int = 0,
+    val eventGamesPlayed: Int = 0,
+    val eventBestScore: Int = 0,
     val updatedAtMs: Long = 0L,
 )
 
@@ -1749,6 +1850,7 @@ data class UserProfile(
     val nameEffect: NameEffect = NameEffect.DEFAULT,
     val nameFont: NameFont = NameFont.DEFAULT,
     val profileCardEffect: ProfileCardEffect = ProfileCardEffect.NONE,
+    val profileBanner: String = "BANNER_DEFAULT",
     val selectedTitleId: String? = ProfileTitle.NEWBIE.id,
     val profileUpdatedAtMs: Long = 0L,
     val nameUpdatedAtMs: Long = 0L,

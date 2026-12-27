@@ -23,6 +23,13 @@ import {
   renderCustomizeTab, renderQuestsTab, renderFriendsTab, renderLeaderboardTab,
   renderCommunityTab, renderPublicProfileModal, renderAdminModal, isAdminEmail, trOf,
 } from './cosmetics_ui.js';
+import {
+  BANNER_BY_ID, XMAS_2026_SHOP_ITEMS, isXmasShopItemOwned, runNameStyleGachaPull,
+  mountProfileBannerCanvases,
+} from './event_gacha.js';
+import {
+  renderChristmasEventTab, renderNameGachaTab, startSnowballMiniGame, stopSnowballMiniGame,
+} from './event_gacha_ui.js';
 import { fetchSmartLyrics, activeLineIndex, formatCodingLyrics, renderCodingTokensHtml } from './lyrics.js';
 import { tecyIcon } from './icons.js';
 import { mountAaaVfxCanvases } from './vfx_aaa.js';
@@ -414,6 +421,7 @@ function defaultEconomy() {
     ownedNameEffects: [],
     ownedNameFonts: [],
     ownedCardEffects: [],
+    ownedBanners: [],
     claimedTitleIds: [],
     notifiedTitleIds: [],
     claimedQuestKeys: [],
@@ -428,6 +436,14 @@ function defaultEconomy() {
     likedProfileIds: [],
     totalMusicChatsSent: 0,
     communityUploadCount: 0,
+    snowballs: 0,
+    eventTickets: 2,
+    gachaTickets: 1,
+    gachaNamePityMythic: 0,
+    gachaNamePityLegend: 0,
+    gachaNameTotalPulls: 0,
+    eventGamesPlayed: 0,
+    eventBestScore: 0,
     updatedAtMs: 0,
   };
 }
@@ -463,6 +479,7 @@ function defaultProfile() {
     nameEffect: 'DEFAULT',
     nameFont: 'DEFAULT',
     profileCardEffect: 'NONE',
+    profileBanner: 'BANNER_DEFAULT',
     selectedTitleId: null,
     profileUpdatedAtMs: 0,
     nameUpdatedAtMs: 0,
@@ -650,12 +667,21 @@ function mergeEconomy(loc, cld) {
     ownedNameEffects: uniq(l.ownedNameEffects, c.ownedNameEffects),
     ownedNameFonts: uniq(l.ownedNameFonts, c.ownedNameFonts),
     ownedCardEffects: uniq(l.ownedCardEffects, c.ownedCardEffects),
+    ownedBanners: uniq(l.ownedBanners, c.ownedBanners),
     claimedTitleIds: uniq(l.claimedTitleIds, c.claimedTitleIds),
     notifiedTitleIds: uniq(l.notifiedTitleIds, c.notifiedTitleIds),
     claimedQuestKeys: uniq(l.claimedQuestKeys, c.claimedQuestKeys),
     likedProfileIds: uniq(l.likedProfileIds, c.likedProfileIds),
     totalMusicChatsSent: Math.max(Number(l.totalMusicChatsSent || 0), Number(c.totalMusicChatsSent || 0)),
     communityUploadCount: Math.max(Number(l.communityUploadCount || 0), Number(c.communityUploadCount || 0)),
+    snowballs: cloudNewer ? Math.max(0, Number(c.snowballs || 0)) : Math.max(0, Number(l.snowballs || 0)),
+    eventTickets: cloudNewer ? Math.max(0, Number(c.eventTickets ?? 2)) : Math.max(0, Number(l.eventTickets ?? 2)),
+    gachaTickets: cloudNewer ? Math.max(0, Number(c.gachaTickets ?? 1)) : Math.max(0, Number(l.gachaTickets ?? 1)),
+    gachaNamePityMythic: cloudNewer ? Number(c.gachaNamePityMythic || 0) : Number(l.gachaNamePityMythic || 0),
+    gachaNamePityLegend: cloudNewer ? Number(c.gachaNamePityLegend || 0) : Number(l.gachaNamePityLegend || 0),
+    gachaNameTotalPulls: Math.max(Number(l.gachaNameTotalPulls || 0), Number(c.gachaNameTotalPulls || 0)),
+    eventGamesPlayed: Math.max(Number(l.eventGamesPlayed || 0), Number(c.eventGamesPlayed || 0)),
+    eventBestScore: Math.max(Number(l.eventBestScore || 0), Number(c.eventBestScore || 0)),
     dailyDateKey: l.dailyDateKey >= c.dailyDateKey ? l.dailyDateKey : c.dailyDateKey,
     dailyLikes: l.dailyDateKey === c.dailyDateKey ? Math.max(l.dailyLikes || 0, c.dailyLikes || 0) : (l.dailyDateKey > c.dailyDateKey ? l.dailyLikes : c.dailyLikes),
     dailyProfileLikes: l.dailyDateKey === c.dailyDateKey ? Math.max(l.dailyProfileLikes || 0, c.dailyProfileLikes || 0) : (l.dailyDateKey > c.dailyDateKey ? l.dailyProfileLikes : c.dailyProfileLikes),
@@ -3489,14 +3515,16 @@ function render() {
       for (const t of [...fullHistory, ...(library.liked || []), ...homePool]) {
         if (t?.id && !disSet.has(t.id) && !byId.has(t.id)) byId.set(t.id, t);
       }
-      const list = [...byId.values()].map((t) => {
-        const sec = listenSecOf(t.id);
-        return { track: t, listenSec: sec, tier: getTrackMasteryTier(sec) };
-      });
+      const list = [...byId.values()]
+        .map((t) => {
+          const sec = listenSecOf(t.id);
+          return { track: t, listenSec: sec, tier: getTrackMasteryTier(sec) };
+        })
+        .filter((x) => x.tier != null);
       list.sort((a, b) => b.listenSec - a.listenSec);
       return list;
     })();
-    const showcaseRankedCount = showcasePool.filter((x) => x.tier).length;
+    const showcaseRankedCount = showcasePool.length;
     ui.lastShowcaseTracks = (ui.showcaseTier === 'ALL'
       ? showcasePool
       : showcasePool.filter((x) => x.tier?.id === ui.showcaseTier)
@@ -3760,6 +3788,8 @@ function render() {
     } else if (ui.tab === 'shop') mainHtml = renderShopTab({ library, ui });
     else if (ui.tab === 'customize') mainHtml = renderCustomizeTab({ library, ui, totalSec });
     else if (ui.tab === 'quests') mainHtml = renderQuestsTab({ library });
+    else if (ui.tab === 'xmas') mainHtml = renderChristmasEventTab({ library, ui });
+    else if (ui.tab === 'namegacha') mainHtml = renderNameGachaTab({ library, ui });
     else if (ui.tab === 'friends') mainHtml = renderFriendsTab({ library, authState, ui, player });
     else if (ui.tab === 'leaderboard') mainHtml = renderLeaderboardTab({ library, authState, ui });
     else if (ui.tab === 'community') mainHtml = renderCommunityTab({ library, authState, ui, player });
@@ -3794,6 +3824,8 @@ function render() {
     ['leaderboard', 'trophy', trOf(lang, 'Xếp hạng', 'Leaderboard')],
   ];
   const navTools = [
+    ['xmas', 'sparkles', trOf(lang, 'Sự kiện Noel', 'Xmas Event')],
+    ['namegacha', 'sparkles', trOf(lang, 'Gacha Tên', 'Name Gacha')],
     ['shop', 'store', trOf(lang, 'Cửa hàng', 'Shop')],
     ['audiolab', 'sliders', 'Audio Lab'],
     ['profile', 'user', trOf(lang, 'Hồ sơ', 'Profile')],
@@ -3931,6 +3963,8 @@ function render() {
     onScrubProgress: scrubCorePager,
   });
   mountAaaVfxCanvases();
+  mountProfileBannerCanvases();
+  if (ui.tab !== 'xmas') stopSnowballMiniGame();
   if (ui.playerOpen) resetZenTimer();
   if (ui.exportModalOpen && player.track) renderExportPreviewLoop();
 }
@@ -5222,6 +5256,15 @@ function bindCosmeticsAndSocialEvents() {
   document.getElementById('prof-open-store')?.addEventListener('click', () => switchTab('shop'));
   document.getElementById('prof-open-store-2')?.addEventListener('click', () => switchTab('shop'));
   document.getElementById('prof-open-cust')?.addEventListener('click', () => { ui.custTab = 'frames'; switchTab('customize'); });
+  document.getElementById('prof-edit-banner')?.addEventListener('click', () => { ui.custTab = 'banners'; switchTab('customize'); });
+  document.getElementById('prof-open-xmas')?.addEventListener('click', () => switchTab('xmas'));
+  document.getElementById('prof-open-xmas-pill')?.addEventListener('click', () => switchTab('xmas'));
+  document.getElementById('menu-xmas')?.addEventListener('click', () => switchTab('xmas'));
+  document.getElementById('goto-xmas-from-cust')?.addEventListener('click', () => { ui.xmasTab = 'shop'; switchTab('xmas'); });
+  document.getElementById('prof-open-gacha')?.addEventListener('click', () => switchTab('namegacha'));
+  document.getElementById('menu-name-gacha')?.addEventListener('click', () => switchTab('namegacha'));
+  document.getElementById('ach-open-showcase')?.addEventListener('click', () => { ui.libFilter = 'showcase'; switchTab('library'); });
+  document.querySelectorAll('[data-achtab]').forEach((b) => { b.onclick = () => { ui.profAchTab = b.dataset.achtab; render(); }; });
   document.getElementById('prof-avatar-edit')?.addEventListener('click', () => { ui.custTab = 'info'; switchTab('customize'); });
   document.getElementById('prof-toggle-settings')?.addEventListener('click', () => { ui.settingsOpen = !ui.settingsOpen; render(); });
   document.getElementById('prof-open-np')?.addEventListener('click', () => { if (player.track) { sheetJustOpened = true; ui.playerOpen = true; render(); } });
@@ -5235,9 +5278,104 @@ function bindCosmeticsAndSocialEvents() {
   document.getElementById('set-lang-en')?.addEventListener('click', () => { library.profile.language = 'EN'; touchProfile(); });
 
   // Back buttons
-  for (const id of ['shop-back', 'cust-back', 'quests-back', 'fr-back', 'lb-back', 'comm-back']) {
-    document.getElementById(id)?.addEventListener('click', () => switchTab('profile'));
+  for (const id of ['shop-back', 'cust-back', 'quests-back', 'fr-back', 'lb-back', 'comm-back', 'xmas-back', 'ngacha-back']) {
+    document.getElementById(id)?.addEventListener('click', () => { stopSnowballMiniGame(); switchTab('profile'); });
   }
+
+  // Christmas 2026 Event handlers
+  document.querySelectorAll('[data-xmastab]').forEach((b) => {
+    b.onclick = () => { stopSnowballMiniGame(); ui.xmasTab = b.dataset.xmastab; render(); };
+  });
+  document.getElementById('xmas-start-game')?.addEventListener('click', () => {
+    const tix = Number(eco.eventTickets ?? 2);
+    if (tix < 1) { showToast('Hết Vé sự kiện — làm nhiệm vụ để nhận thêm!'); return; }
+    eco.eventTickets = tix - 1;
+    eco.eventGamesPlayed = Number(eco.eventGamesPlayed || 0) + 1;
+    eco.updatedAtMs = Date.now();
+    saveLibrary(false);
+    const overlay = document.getElementById('xmas-game-overlay');
+    if (overlay) overlay.classList.add('hidden');
+    const canvas = document.getElementById('xmas-game-canvas');
+    const timeEl = document.getElementById('xmas-g-time');
+    const scoreEl = document.getElementById('xmas-g-score');
+    const comboEl = document.getElementById('xmas-g-combo');
+    startSnowballMiniGame({
+      canvas,
+      onHud: ({ timeLeft, score, combo }) => {
+        if (timeEl) timeEl.textContent = `${timeLeft}s`;
+        if (scoreEl) scoreEl.textContent = `${score} ❄`;
+        if (comboEl) comboEl.textContent = `x${combo}`;
+      },
+      onComplete: ({ earned, maxCombo }) => {
+        eco.snowballs = Number(eco.snowballs || 0) + earned;
+        eco.eventBestScore = Math.max(Number(eco.eventBestScore || 0), earned);
+        ui.xmasLastRun = { earned, maxCombo };
+        showToast(`Hoàn thành! Nhận +${earned} ❄ Bóng tuyết!`);
+        touchEco();
+      },
+    });
+  });
+  document.querySelectorAll('[data-claim-xquest]').forEach((b) => {
+    b.onclick = () => {
+      const idx = b.dataset.claimXquest.lastIndexOf(':');
+      const key = b.dataset.claimXquest.slice(0, idx);
+      const reward = Number(b.dataset.claimXquest.slice(idx + 1) || 2);
+      if ((eco.claimedQuestKeys || []).includes(key)) return;
+      eco.claimedQuestKeys = [...new Set([...(eco.claimedQuestKeys || []), key])];
+      eco.eventTickets = Number(eco.eventTickets ?? 2) + reward;
+      showToast(`Đã nhận +${reward} Vé Sự Kiện Giáng Sinh!`);
+      touchEco();
+    };
+  });
+  document.querySelectorAll('[data-xmas-redeem]').forEach((b) => {
+    b.onclick = () => {
+      const item = XMAS_2026_SHOP_ITEMS.find((x) => x.id === b.dataset.xmasRedeem);
+      if (!item) return;
+      if (isXmasShopItemOwned(item, eco)) { showToast('Bạn đã sở hữu món đồ này!'); return; }
+      const balls = Number(eco.snowballs || 0);
+      if (balls < item.snowballCost) { showToast(`Cần ${item.snowballCost} ❄ Bóng tuyết (hiện có ${balls} ❄)`); return; }
+      eco.snowballs = balls - item.snowballCost;
+      if (item.kind === 'frame') { eco.ownedFrames = [...new Set([...(eco.ownedFrames || []), item.targetId])]; library.profile.avatarFrame = item.targetId; }
+      else if (item.kind === 'banner') { eco.ownedBanners = [...new Set([...(eco.ownedBanners || []), item.targetId])]; library.profile.profileBanner = item.targetId; }
+      else if (item.kind === 'name') { eco.ownedNameEffects = [...new Set([...(eco.ownedNameEffects || []), item.targetId])]; library.profile.nameEffect = item.targetId; }
+      else if (item.kind === 'font') { eco.ownedNameFonts = [...new Set([...(eco.ownedNameFonts || []), item.targetId])]; library.profile.nameFont = item.targetId; }
+      else if (item.kind === 'title') { eco.claimedTitleIds = [...new Set([...(eco.claimedTitleIds || []), item.targetId])]; library.profile.selectedTitleId = item.targetId; }
+      else if (item.kind === 'gacha_ticket') { eco.gachaTickets = Number(eco.gachaTickets ?? 1) + 1; }
+      ui.flexNonce += 1;
+      showToast('Đã đổi thành công đồ LIMIT Giáng Sinh 2026!');
+      touchEco();
+    };
+  });
+  document.querySelectorAll('[data-xmas-equip]').forEach((b) => {
+    b.onclick = () => {
+      const [kind, id] = b.dataset.xmasEquip.split(':');
+      if (kind === 'frame') library.profile.avatarFrame = id;
+      else if (kind === 'banner') library.profile.profileBanner = id;
+      else if (kind === 'name') library.profile.nameEffect = id;
+      else if (kind === 'font') library.profile.nameFont = id;
+      else if (kind === 'title') library.profile.selectedTitleId = id;
+      ui.flexNonce += 1;
+      showToast('Đã trang bị lên Hồ sơ Discord!');
+      touchProfile();
+    };
+  });
+
+  // Name Font & Effect Gacha handlers
+  document.querySelectorAll('[data-ngmode]').forEach((b) => {
+    b.onclick = () => { ui.nameGachaMode = b.dataset.ngmode; render(); };
+  });
+  const doNameGacha = (count, useTicket = false) => {
+    const res = runNameStyleGachaPull(eco, count, ui.nameGachaMode || 'ALL', useTicket);
+    if (!res.success) { showToast(res.error || 'Không thể quay Gacha'); return; }
+    Object.assign(eco, res.patch);
+    ui.nameGachaLastResults = res.results;
+    const best = res.results.find((r) => r.rarity === 'MYTHIC') || res.results.find((r) => r.rarity === 'LEGENDARY') || res.results[0];
+    showToast(`Trúng ${best.label}${res.totalRefund > 0 ? ` (+${res.totalRefund} Gem hoàn trùng)` : ''}!`);
+    touchEco();
+  };
+  document.getElementById('ngacha-pull-ticket')?.addEventListener('click', () => doNameGacha(1, true));
+  document.getElementById('ngacha-pull-1')?.addEventListener('click', () => doNameGacha(1, false));
+  document.getElementById('ngacha-pull-10')?.addEventListener('click', () => doNameGacha(10, false));
   document.getElementById('shop-goto-quests')?.addEventListener('click', () => switchTab('quests'));
   document.getElementById('cust-open-store')?.addEventListener('click', () => switchTab('shop'));
   document.getElementById('cust-replay-flex')?.addEventListener('click', () => { ui.flexNonce += 1; render(); });
@@ -5354,12 +5492,13 @@ function bindCosmeticsAndSocialEvents() {
   document.querySelectorAll('[data-buy]').forEach((b) => {
     b.onclick = () => {
       const [kind, id] = b.dataset.buy.split(':');
-      const item = kind === 'frame' ? FRAME_BY_ID[id] : kind === 'card' ? CARD_EFFECT_BY_ID[id] : kind === 'name' ? NAME_EFFECT_BY_ID[id] : NAME_FONT_BY_ID[id];
+      const item = kind === 'frame' ? FRAME_BY_ID[id] : kind === 'card' ? CARD_EFFECT_BY_ID[id] : kind === 'banner' ? BANNER_BY_ID[id] : kind === 'name' ? NAME_EFFECT_BY_ID[id] : NAME_FONT_BY_ID[id];
       if (!item || !item.gemPrice) return;
       if (Number(eco.gems || 0) < item.gemPrice) { showToast(`Cần ${item.gemPrice.toLocaleString()} Gem (bạn đang có ${Number(eco.gems || 0).toLocaleString()} Gem)`); return; }
       eco.gems -= item.gemPrice;
       if (kind === 'frame') { eco.ownedFrames = [...new Set([...(eco.ownedFrames || []), id])]; library.profile.avatarFrame = id; }
       else if (kind === 'card') { eco.ownedCardEffects = [...new Set([...(eco.ownedCardEffects || []), id])]; library.profile.profileCardEffect = id; }
+      else if (kind === 'banner') { eco.ownedBanners = [...new Set([...(eco.ownedBanners || []), id])]; library.profile.profileBanner = id; }
       else if (kind === 'name') { eco.ownedNameEffects = [...new Set([...(eco.ownedNameEffects || []), id])]; library.profile.nameEffect = id; }
       else if (kind === 'font') { eco.ownedNameFonts = [...new Set([...(eco.ownedNameFonts || []), id])]; library.profile.nameFont = id; }
       ui.flexNonce += 1;
@@ -5406,6 +5545,7 @@ function bindCosmeticsAndSocialEvents() {
       const [kind, id] = b.dataset.equip.split(':');
       if (kind === 'frame') library.profile.avatarFrame = id;
       else if (kind === 'card') library.profile.profileCardEffect = id;
+      else if (kind === 'banner') library.profile.profileBanner = id;
       else if (kind === 'name') library.profile.nameEffect = id;
       else if (kind === 'font') library.profile.nameFont = id;
       else if (kind === 'title') library.profile.selectedTitleId = id || null;

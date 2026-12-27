@@ -20,10 +20,24 @@ import {
   WATER_DROP_FRAG_SRC,
 } from '../web/liquid_motion.js';
 import {
+  AVATAR_FRAMES,
+  NAME_EFFECTS,
+  NAME_FONTS,
+  isFrameUnlocked,
+  isNameEffectUnlocked,
+  isNameFontUnlocked,
   getTrackMasteryTier,
   renderValorantRankSvg,
   renderTrackMasterySlotHtml,
 } from '../web/cosmetics.js';
+import {
+  PROFILE_BANNERS,
+  XMAS_2026_SHOP_ITEMS,
+  evaluateXmasQuests,
+  NAME_GACHA_CONFIG,
+  getNameGachaPool,
+  runNameStyleGachaPull,
+} from '../web/event_gacha.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -193,7 +207,35 @@ assert.equal(getTrackMasteryTier(25 * 3600)?.labelVi, 'Kim Cương');
 assert.ok(renderTrackMasterySlotHtml(0).includes('track-rank-mini is-empty'), 'Unplayed track must show compact empty rank emblem');
 assert.ok(renderTrackMasterySlotHtml(25 * 3600).includes('rank-diamond'), '25h track must show Valorant Diamond SVG crest');
 assert.ok(renderValorantRankSvg('PLATINUM', 44).includes('rank-platinum'), 'Valorant Platinum emblem must render SVG');
-assert.ok(webAppSrc.includes('vinyl-showcase-grid') && webAppSrc.includes('data-lf="showcase"'), 'Web app must include dedicated Vinyl Rank Showcase room');
+assert.ok(
+  webAppSrc.includes('vinyl-showcase-grid') && webAppSrc.includes('.filter((x) => x.tier != null)'),
+  'Vinyl Rank Showcase must display only ranked tracks (>= 10m)',
+);
+
+// Christmas 2026 Event LIMIT items, Animated Banners & Ticket Quests
+const xmasFrames = AVATAR_FRAMES.filter((f) => f.id.startsWith('XMAS_2026_'));
+assert.equal(xmasFrames.length, 4, 'Must define 4 seasonal Christmas 2026 LIMIT frames');
+assert.ok(xmasFrames.every((f) => f.isLimit && f.eventOnly && !isFrameUnlocked(f, 999999, {})), 'Christmas LIMIT frames must stay locked until redeemed');
+assert.ok(PROFILE_BANNERS.filter((b) => b.isLimit).length === 3, 'Must define 3 seasonal animated Christmas 2026 LIMIT banners');
+assert.ok(XMAS_2026_SHOP_ITEMS.every((x) => String(x.limitTag || '').includes('LIMIT')), 'Every Christmas shop reward must carry LIMIT tag');
+const xQuests = evaluateXmasQuests({ listenEvents: [], profile: { economy: {} } });
+assert.ok(xQuests.length >= 5 && xQuests[0].canClaim && xQuests[0].ticketReward >= 2, 'Daily Christmas check-in quest must immediately grant event tickets');
+
+// Name Font & Effect Gacha: halved Mythic/Legendary/Epic pool & rates
+const gachaPool = getNameGachaPool('ALL');
+assert.equal(gachaPool.filter((x) => x.rarity === 'MYTHIC').length, 3, 'Gacha Mythic pool halved from 5 -> 3');
+assert.equal(gachaPool.filter((x) => x.rarity === 'LEGENDARY').length, 5, 'Gacha Legendary pool halved from 10 -> 5');
+assert.equal(gachaPool.filter((x) => x.rarity === 'EPIC').length, 10, 'Gacha Epic pool halved from 20 -> 10');
+assert.equal(NAME_GACHA_CONFIG.RATE_MYTHIC, 0.0075);
+assert.equal(NAME_GACHA_CONFIG.RATE_LEGENDARY, 0.0325);
+assert.equal(NAME_GACHA_CONFIG.RATE_EPIC, 0.135);
+const gachaFxMythic = NAME_EFFECTS.find((x) => x.id === 'GACHA_FX_PRISM_NOVA');
+assert.ok(gachaFxMythic && !isNameEffectUnlocked(gachaFxMythic, 999999, {}), 'Gacha Name VFX must require ownership');
+const gachaFontMythic = NAME_FONTS.find((x) => x.id === 'GACHA_FONT_SOVEREIGN');
+assert.ok(gachaFontMythic && !isNameFontUnlocked(gachaFontMythic, {}), 'Gacha Name Font must require ownership');
+const ticketPull = runNameStyleGachaPull({ gems: 0, gachaTickets: 1, ownedNameEffects: [], ownedNameFonts: [] }, 1, 'ALL', true, () => 0.001);
+assert.ok(ticketPull.success && ticketPull.results.length === 1 && ticketPull.patch.gachaTickets === 0 && ticketPull.results[0].rarity === 'MYTHIC');
+assert.ok(cosUiSrc.includes('discord-profile-card') && cosUiSrc.includes('discord-ach-card') && cosUiSrc.includes('data-achtab="ranks"'), 'Discord Profile must include animated banner and Achievements showcase');
 
 const tauriConf = JSON.parse(fs.readFileSync(path.join(__dirname, 'src-tauri', 'tauri.conf.json'), 'utf8'));
 const args = tauriConf.app.windows[0].additionalBrowserArgs || '';
