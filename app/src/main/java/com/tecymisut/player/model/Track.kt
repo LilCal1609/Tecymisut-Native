@@ -2054,3 +2054,52 @@ fun formatListenTotal(seconds: Int, lang: AppLanguage = AppLanguage.VI): String 
         }
     }
 }
+
+/**
+ * Danh hiệu độ gắn bó theo tổng giờ nghe của từng bài hát:
+ * < 10p: khe trống nhỏ · 10p Sắt · 30p Đồng · 1h Bạc · 5h Vàng · 10h Bạch Kim · 25h Kim Cương.
+ */
+enum class TrackMasteryTier(
+    val minSec: Int,
+    val labelVi: String,
+    val labelEn: String,
+    val colorHex: Long,
+) {
+    IRON(10 * 60, "Sắt", "Iron", 0xFF9CA3AFL),
+    BRONZE(30 * 60, "Đồng", "Bronze", 0xFFCD8554L),
+    SILVER(60 * 60, "Bạc", "Silver", 0xFFDCE3ECL),
+    GOLD(5 * 3600, "Vàng", "Gold", 0xFFF2C96BL),
+    PLATINUM(10 * 3600, "Bạch Kim", "Platinum", 0xFF7CE8E0L),
+    DIAMOND(25 * 3600, "Kim Cương", "Diamond", 0xFF93C5FDL);
+
+    fun label(lang: AppLanguage): String = if (lang == AppLanguage.EN) labelEn else labelVi
+
+    companion object {
+        const val FIRST_TIER_SEC: Int = 10 * 60
+
+        fun fromListenSeconds(totalSec: Int): TrackMasteryTier? {
+            if (totalSec < FIRST_TIER_SEC) return null
+            return entries.lastOrNull { totalSec >= it.minSec }
+        }
+
+        fun formatListenShort(totalSec: Int, lang: AppLanguage = AppLanguage.VI): String {
+            val safe = totalSec.coerceAtLeast(0)
+            val totalMin = safe / 60
+            val hours = totalMin / 60
+            val remMin = totalMin % 60
+            return if (lang == AppLanguage.EN) {
+                when {
+                    hours > 0 && remMin > 0 -> "${hours}h${remMin}m"
+                    hours > 0 -> "${hours}h"
+                    else -> "${totalMin}m"
+                }
+            } else {
+                when {
+                    hours > 0 && remMin > 0 -> "${hours}g${remMin}p"
+                    hours > 0 -> "${hours}g"
+                    else -> "${totalMin}p"
+                }
+            }
+        }
+    }
+}

@@ -425,6 +425,51 @@ body:not(.low-spec) .play-circle.is-playing { border-radius: 34%; }
 .track-title { font-weight: 500; font-size: 13.5px; color: var(--text); }
 .track-title.active { color: var(--accent); font-weight: 600; }
 .track-sub { font-size: 12px; color: var(--muted); }
+.track-rank-wrap { margin-top: 4px; display: flex; align-items: center; min-height: 15px; }
+.track-rank-slot {
+  position: relative;
+  display: inline-block;
+  width: 48px;
+  height: 13px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  overflow: hidden;
+}
+.track-rank-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.24);
+}
+.track-rank-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 16px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  color: var(--tr-col);
+  background: color-mix(in srgb, var(--tr-col) 15%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tr-col) 40%, transparent);
+}
+.track-rank-badge .tr-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 1.5px;
+  transform: rotate(45deg);
+  background: var(--tr-col);
+  flex-shrink: 0;
+}
+.track-rank-badge .tr-dur {
+  opacity: 0.78;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
 
 /* ---- Clean Flat Mood / Genre Grid & Library Filter Bar ---- */
 .mood-grid {

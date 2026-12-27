@@ -908,6 +908,7 @@ fun AppRoot(
         LocalAppLanguage provides library.profile.language,
         LocalQuickPlaylist provides quickPlaylistController,
         LocalTrackQuickActions provides trackQuickActions,
+        LocalTrackListenSec provides library::listenSecOf,
     ) {
         if (adminPanelOpen && AdminAccess.isAdminEmail(cloud.session?.email)) {
             val adminEmail = cloud.session?.email

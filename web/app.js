@@ -8,6 +8,7 @@ import {
   AVATAR_FRAMES, CARD_EFFECTS, NAME_EFFECTS, NAME_FONTS, PROFILE_TITLES,
   FRAME_BY_ID, CARD_EFFECT_BY_ID, NAME_EFFECT_BY_ID, NAME_FONT_BY_ID, COSMETIC_COMBOS, TITLE_BY_ID,
   comboEffectivePrice, comboIsOwned, dayKeyOf, isoWeekKeyOf, evaluateUnlockedTitleIds,
+  renderTrackMasterySlotHtml,
 } from './cosmetics.js';
 import {
   friendCodeOf, syncDirectoryEntry, uploadProfileAvatar, syncPublicProfileShowcase,
@@ -2202,7 +2203,25 @@ const fmtTotal = (sec) => {
   return h > 0 ? `${h}g ${m}p` : m > 0 ? `${m} phút` : `${s} giây`;
 };
 const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const playCountOf = (id) => (library.listenEvents || []).filter((e) => e.completed && e.trackId === id).length;
+let _listenCacheEvents = null;
+let _listenSecMap = new Map();
+let _playCountMap = new Map();
+function ensureListenMaps() {
+  const evs = library.listenEvents || [];
+  if (_listenCacheEvents === evs) return;
+  _listenCacheEvents = evs;
+  const secMap = new Map();
+  const cntMap = new Map();
+  for (const e of evs) {
+    if (!e?.trackId) continue;
+    secMap.set(e.trackId, (secMap.get(e.trackId) || 0) + Math.max(0, Number(e.listenedSec) || 0));
+    if (e.completed) cntMap.set(e.trackId, (cntMap.get(e.trackId) || 0) + 1);
+  }
+  _listenSecMap = secMap;
+  _playCountMap = cntMap;
+}
+const playCountOf = (id) => { ensureListenMaps(); return _playCountMap.get(id) || 0; };
+const listenSecOf = (id) => { ensureListenMaps(); return _listenSecMap.get(id) || 0; };
 const greetingText = () => { const h = new Date().getHours(); return h < 12 ? 'Chào buổi sáng' : h < 18 ? 'Chào buổi chiều' : 'Chào buổi tối'; };
 
 function bumpDailyWeeklyCounter(fieldD, fieldW) {
@@ -3549,6 +3568,7 @@ function render() {
                 <div class="grow">
                   <div class="track-title trunc ${t.id === player.track?.id ? 'active' : ''}">${esc(t.title)}</div>
                   <div class="track-sub trunc">${esc(t.artist)} · ${statTxt}</div>
+                  ${renderTrackMasterySlotHtml(listenSecOf(t.id), library.profile?.language || 'VI')}
                 </div>
                 <button class="icon-btn ${likedSet.has(t.id) ? 'on' : ''}" data-like="auto50:${i}" title="Yêu thích">${ico(likedSet.has(t.id) ? 'heartFill' : 'heart', 16)}</button>
                 <button class="icon-btn" data-addpl="auto50:${i}" title="Thêm vào danh sách">${ico('plus', 16)}</button>
@@ -3973,6 +3993,7 @@ function trackRowHtml(t, liked, src, idx) {
       <div class="grow">
         <div class="track-title trunc ${active ? 'active' : ''}">${esc(t.title)}</div>
         <div class="track-sub trunc">${esc(t.artist)}${t.durationSec ? ` · ${fmtDur(t.durationSec)}` : ''}${c ? ` · ${c} lượt` : ''}</div>
+        ${renderTrackMasterySlotHtml(listenSecOf(t.id), library.profile?.language || 'VI')}
       </div>
       <div class="track-actions">
         <button class="icon-btn" data-playnext="${src}:${idx}" aria-label="Phát tiếp theo" title="Phát tiếp theo">${ico('next', 15)}</button>

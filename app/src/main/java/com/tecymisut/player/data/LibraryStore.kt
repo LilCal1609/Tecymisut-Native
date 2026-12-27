@@ -58,10 +58,14 @@ data class LibrarySnapshot(
     val dislikedIds: Set<String> = disliked.mapTo(HashSet()) { it.id }
     // Chỉ tính 1 lượt nghe khi đã nghe xong bài đó (completed = true)
     val playCounts: Map<String, Int> = listenEvents.filter { it.completed }.groupingBy { it.trackId }.eachCount()
+    val listenSecondsByTrack: Map<String, Int> = listenEvents
+        .groupBy { it.trackId }
+        .mapValues { (_, list) -> list.sumOf { it.listenedSec } }
     val totalCompletedPlays: Int = listenEvents.count { it.completed }
     val totalListenSec: Int = listenEvents.sumOf { it.listenedSec }
 
     fun playCountOf(trackId: String): Int = playCounts[trackId] ?: 0
+    fun listenSecOf(trackId: String): Int = listenSecondsByTrack[trackId] ?: 0
 }
 
 // shortcut: lưu thư viện + hồ sơ + lịch sử nghe trong 1 tệp JSON tách riêng theo từng tài khoản (atomic write), nâng lên Room SQLite nếu vượt vài nghìn bản ghi

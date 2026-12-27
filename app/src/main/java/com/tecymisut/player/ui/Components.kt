@@ -171,8 +171,10 @@ import com.tecymisut.player.data.CodingLyricsFormatter
 import com.tecymisut.player.data.LyricsClient
 import com.tecymisut.player.data.ExportAspect
 import com.tecymisut.player.data.VinylLyricsExporter
+import com.tecymisut.player.model.AppLanguage
 import com.tecymisut.player.model.LandscapePlayerStyle
 import com.tecymisut.player.model.LyricsStyle
+import com.tecymisut.player.model.TrackMasteryTier
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.TrackSource
 import com.tecymisut.player.model.UiStyle
@@ -245,6 +247,65 @@ data class TrackQuickActions(
 )
 
 val LocalTrackQuickActions = compositionLocalOf<TrackQuickActions?> { null }
+val LocalTrackListenSec = compositionLocalOf<(String) -> Int> { { 0 } }
+
+@Composable
+fun TrackMasterySlot(
+    listenSec: Int,
+    lang: AppLanguage = LocalAppLanguage.current,
+) {
+    val tier = TrackMasteryTier.fromListenSeconds(listenSec)
+    if (tier == null) {
+        // Khe trống nhỏ dưới mỗi bài khi chưa đạt mốc 10p Sắt (có vạch tiến độ mảnh nếu đã nghe > 0s)
+        val frac = (listenSec.coerceAtLeast(0).toFloat() / TrackMasteryTier.FIRST_TIER_SEC.toFloat()).coerceIn(0f, 1f)
+        Box(
+            modifier = Modifier
+                .width(48.dp)
+                .height(13.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(Color.White.copy(alpha = 0.035f))
+                .border(0.75.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(999.dp)),
+        ) {
+            if (frac > 0.01f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(frac)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color.White.copy(alpha = 0.24f)),
+                )
+            }
+        }
+    } else {
+        val accent = Color(tier.colorHex)
+        val dur = TrackMasteryTier.formatListenShort(listenSec, lang)
+        Row(
+            modifier = Modifier
+                .height(16.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(accent.copy(alpha = 0.15f))
+                .border(0.85.dp, accent.copy(alpha = 0.42f), RoundedCornerShape(999.dp))
+                .padding(horizontal = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(5.dp)
+                    .graphicsLayer { rotationZ = 45f }
+                    .background(accent, RoundedCornerShape(1.5.dp)),
+            )
+            Text(
+                text = "${tier.label(lang)} · $dur",
+                color = accent,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
+}
 
 @Composable
 fun TrackRow(
@@ -261,8 +322,10 @@ fun TrackRow(
     modifier: Modifier = Modifier,
 ) {
     val str = LocalStrings.current
+    val lang = LocalAppLanguage.current
     val quickPl = LocalQuickPlaylist.current
     val trackActions = LocalTrackQuickActions.current
+    val listenSec = LocalTrackListenSec.current(track.id)
     val quickActive = quickPl?.targetPlaylist != null
     val inQuickTarget = quickActive && track.id in quickPl!!.targetTrackIds
     val isOfflineSaved = trackActions != null && track.id in trackActions.downloadedIds
@@ -337,6 +400,8 @@ fun TrackRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            Spacer(Modifier.height(4.dp))
+            TrackMasterySlot(listenSec = listenSec, lang = lang)
         }
         if (quickPl != null) {
             IconButton(

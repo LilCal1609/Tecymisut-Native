@@ -4144,3 +4144,50 @@ export function evaluateQuests(library, lang = 'VI', nowMs = Date.now()) {
     weekly: weekly.map((q) => ({ ...q, completed: q.current >= q.target, canClaim: q.current >= q.target && !q.claimed })),
   };
 }
+
+// Danh hiệu độ gắn bó theo tổng giờ nghe của từng bài hát:
+// < 10p: khe trống nhỏ · 10p Sắt · 30p Đồng · 1h Bạc · 5h Vàng · 10h Bạch Kim · 25h Kim Cương
+export const TRACK_MASTERY_TIERS = [
+  { id: 'IRON', minSec: 10 * 60, labelVi: 'Sắt', labelEn: 'Iron', color: '#9CA3AF' },
+  { id: 'BRONZE', minSec: 30 * 60, labelVi: 'Đồng', labelEn: 'Bronze', color: '#CD8554' },
+  { id: 'SILVER', minSec: 60 * 60, labelVi: 'Bạc', labelEn: 'Silver', color: '#DCE3EC' },
+  { id: 'GOLD', minSec: 5 * 3600, labelVi: 'Vàng', labelEn: 'Gold', color: '#F2C96B' },
+  { id: 'PLATINUM', minSec: 10 * 3600, labelVi: 'Bạch Kim', labelEn: 'Platinum', color: '#7CE8E0' },
+  { id: 'DIAMOND', minSec: 25 * 3600, labelVi: 'Kim Cương', labelEn: 'Diamond', color: '#93C5FD' },
+];
+
+export function getTrackMasteryTier(totalSec) {
+  const s = Math.max(0, Number(totalSec) || 0);
+  let matched = null;
+  for (const tier of TRACK_MASTERY_TIERS) {
+    if (s >= tier.minSec) matched = tier;
+  }
+  return matched;
+}
+
+export function formatTrackMasteryDuration(totalSec, lang = 'VI') {
+  const s = Math.max(0, Math.floor(Number(totalSec) || 0));
+  const totalMin = Math.floor(s / 60);
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  if (lang === 'EN') {
+    if (h > 0 && m > 0) return `${h}h${m}m`;
+    if (h > 0) return `${h}h`;
+    return `${totalMin}m`;
+  }
+  if (h > 0 && m > 0) return `${h}g${m}p`;
+  if (h > 0) return `${h}g`;
+  return `${totalMin}p`;
+}
+
+export function renderTrackMasterySlotHtml(totalSec, lang = 'VI') {
+  const s = Math.max(0, Number(totalSec) || 0);
+  const tier = getTrackMasteryTier(s);
+  if (!tier) {
+    const pct = Math.min(100, (s / (10 * 60)) * 100);
+    return `<div class="track-rank-wrap"><span class="track-rank-slot" title="${lang === 'EN' ? 'Listen 10m to unlock Iron' : 'Nghe đủ 10 phút để lên Sắt'}">${pct > 1 ? `<span class="track-rank-fill" style="width:${pct.toFixed(1)}%"></span>` : ''}</span></div>`;
+  }
+  const label = lang === 'EN' ? tier.labelEn : tier.labelVi;
+  const dur = formatTrackMasteryDuration(s, lang);
+  return `<div class="track-rank-wrap"><span class="track-rank-badge" style="--tr-col:${tier.color}"><i class="tr-dot"></i><span>${label}</span><span class="tr-dur">· ${dur}</span></span></div>`;
+}

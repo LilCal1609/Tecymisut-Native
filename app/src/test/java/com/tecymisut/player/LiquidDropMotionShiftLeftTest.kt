@@ -231,4 +231,23 @@ class LiquidDropMotionShiftLeftTest {
         val settingsSrc = File("$rootPrefix/com/tecymisut/player/ui/SettingsAndSocial.kt").readText()
         assertTrue("SettingsScreen must expose Google Sign-In when signed out", settingsSrc.contains("onSignInGoogle: () -> Unit"))
     }
+
+    @Test
+    fun `TrackMasteryTier thresholds match 10m Iron through 25h Diamond with empty slot below 10m`() {
+        val fn = com.tecymisut.player.model.TrackMasteryTier.Companion::fromListenSeconds
+        assertEquals(null, fn(0))
+        assertEquals(null, fn(599))
+        assertEquals(com.tecymisut.player.model.TrackMasteryTier.IRON, fn(600))
+        assertEquals(com.tecymisut.player.model.TrackMasteryTier.IRON, fn(1799))
+        assertEquals(com.tecymisut.player.model.TrackMasteryTier.BRONZE, fn(1800))
+        assertEquals(com.tecymisut.player.model.TrackMasteryTier.BRONZE, fn(3599))
+        assertEquals(com.tecymisut.player.model.TrackMasteryTier.SILVER, fn(3600))
+        assertEquals(com.tecymisut.player.model.TrackMasteryTier.SILVER, fn(5 * 3600 - 1))
+        assertEquals(com.tecymisut.player.model.TrackMasteryTier.GOLD, fn(5 * 3600))
+        assertEquals(com.tecymisut.player.model.TrackMasteryTier.PLATINUM, fn(10 * 3600))
+        assertEquals(com.tecymisut.player.model.TrackMasteryTier.DIAMOND, fn(25 * 3600))
+        assertEquals("Sắt", com.tecymisut.player.model.TrackMasteryTier.IRON.labelVi)
+        assertEquals("Kim Cương", com.tecymisut.player.model.TrackMasteryTier.DIAMOND.labelVi)
+        assertEquals("1g30p", com.tecymisut.player.model.TrackMasteryTier.formatListenShort(5400))
+    }
 }

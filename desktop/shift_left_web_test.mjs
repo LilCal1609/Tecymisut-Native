@@ -19,6 +19,10 @@ import {
   sminCubic,
   WATER_DROP_FRAG_SRC,
 } from '../web/liquid_motion.js';
+import {
+  getTrackMasteryTier,
+  renderTrackMasterySlotHtml,
+} from '../web/cosmetics.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -176,6 +180,17 @@ assert.ok(
   cosUiSrc.includes('data-gg-login="1"') && cosUiSrc.includes("t('Đăng nhập bằng Google'") && webAppSrc.includes("querySelectorAll('[data-gg-login]')"),
   'Signed-out profile & settings must show prominent Google Sign-In buttons bound to startGoogleLogin',
 );
+// Per-track mastery tiers: <10m empty slot, 10m Iron, 30m Bronze, 1h Silver, 5h Gold, 10h Platinum, 25h Diamond
+assert.equal(getTrackMasteryTier(0), null);
+assert.equal(getTrackMasteryTier(599), null);
+assert.equal(getTrackMasteryTier(600)?.labelVi, 'Sắt');
+assert.equal(getTrackMasteryTier(1800)?.labelVi, 'Đồng');
+assert.equal(getTrackMasteryTier(3600)?.labelVi, 'Bạc');
+assert.equal(getTrackMasteryTier(5 * 3600)?.labelVi, 'Vàng');
+assert.equal(getTrackMasteryTier(10 * 3600)?.labelVi, 'Bạch Kim');
+assert.equal(getTrackMasteryTier(25 * 3600)?.labelVi, 'Kim Cương');
+assert.ok(renderTrackMasterySlotHtml(0).includes('track-rank-slot'), 'Unplayed track must show subtle empty slot');
+assert.ok(renderTrackMasterySlotHtml(25 * 3600).includes('Kim Cương'), '25h track must show Diamond badge');
 
 const tauriConf = JSON.parse(fs.readFileSync(path.join(__dirname, 'src-tauri', 'tauri.conf.json'), 'utf8'));
 const args = tauriConf.app.windows[0].additionalBrowserArgs || '';
