@@ -425,55 +425,181 @@ body:not(.low-spec) .play-circle.is-playing { border-radius: 34%; }
 .track-title { font-weight: 500; font-size: 13.5px; color: var(--text); }
 .track-title.active { color: var(--accent); font-weight: 600; }
 .track-sub { font-size: 12px; color: var(--muted); }
-.track-rank-wrap { margin-top: 4px; display: flex; align-items: center; min-height: 16px; min-width: 0; }
-.track-rank-slot {
-  position: relative;
-  display: inline-block;
-  width: 48px;
-  height: 13px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.035);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  overflow: hidden;
-  flex-shrink: 0;
+.track-sub-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-top: 2px;
 }
-.track-rank-fill {
-  display: block;
-  height: 100%;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.24);
-}
-.track-rank-badge {
+.track-rank-mini {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  height: 17px;
-  padding: 0 7px;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  filter: drop-shadow(0 0 5px var(--tr-glow, transparent));
+}
+.track-rank-mini.is-empty { filter: none; opacity: 0.85; }
+.valo-rank-svg { display: block; flex-shrink: 0; }
+
+/* ---- Phòng Trưng Bày Đĩa Nhạc (Vinyl Showcase + Valorant Rank Pedestal) ---- */
+.showcase-summary {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 0 12px;
+  margin-bottom: 10px;
+}
+.showcase-tier-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
   border-radius: 999px;
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.01em;
-  line-height: 1;
-  white-space: nowrap;
-  max-width: 100%;
-  overflow: hidden;
-  color: var(--tr-col);
-  background: color-mix(in srgb, var(--tr-col) 15%, transparent);
-  border: 1px solid color-mix(in srgb, var(--tr-col) 40%, transparent);
-}
-.track-rank-badge .tr-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 1.5px;
-  transform: rotate(45deg);
-  background: var(--tr-col);
-  flex-shrink: 0;
-}
-.track-rank-badge .tr-dur {
-  opacity: 0.78;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
   font-weight: 600;
+  cursor: pointer;
   white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.showcase-tier-pill:hover { background: var(--surface2); color: var(--text); }
+.showcase-tier-pill.active {
+  background: rgba(255, 255, 255, 0.10);
+  border-color: var(--tier-col, rgba(255, 255, 255, 0.34));
+  color: var(--text);
+}
+.showcase-tier-pill .cnt { opacity: 0.72; font-variant-numeric: tabular-nums; }
+
+.vinyl-showcase-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  gap: 14px;
+}
+.vinyl-shelf-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 16px 12px 14px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055) 0%, rgba(12, 12, 16, 0.86) 100%);
+  border: 1px solid color-mix(in srgb, var(--tier-col, rgba(255, 255, 255, 0.14)) 32%, rgba(255, 255, 255, 0.08));
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.28s var(--lg-spring), border-color 0.2s ease, box-shadow 0.24s ease;
+}
+.vinyl-shelf-card:hover {
+  transform: translateY(-4px);
+  border-color: color-mix(in srgb, var(--tier-col, rgba(255, 255, 255, 0.4)) 65%, rgba(255, 255, 255, 0.2));
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45), 0 0 24px var(--tier-glow, transparent);
+}
+.vinyl-shelf-card.playing {
+  border-color: var(--tier-col, var(--accent));
+  box-shadow: 0 0 26px var(--tier-glow, rgba(255, 255, 255, 0.16));
+}
+.vinyl-disc-stage {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  margin-bottom: 12px;
+  display: grid;
+  place-items: center;
+}
+.vinyl-disc-plate {
+  position: relative;
+  width: 108px;
+  height: 108px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 50%, #101014 0 36%, #18181f 37% 39%, #0e0e13 40% 52%, #1a1a22 53% 55%, #0c0c10 56% 72%, #1c1c24 73% 75%, #0b0b0f 76% 96%, rgba(255, 255, 255, 0.16) 97% 100%);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  display: grid;
+  place-items: center;
+}
+.vinyl-disc-plate::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(from 30deg, transparent 0deg, rgba(255, 255, 255, 0.14) 24deg, transparent 58deg, transparent 180deg, rgba(255, 255, 255, 0.09) 210deg, transparent 245deg);
+  pointer-events: none;
+}
+.vinyl-shelf-card.playing .vinyl-disc-plate {
+  animation: vinylSpinSlow 14s linear infinite;
+}
+@keyframes vinylSpinSlow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+.vinyl-disc-label {
+  position: relative;
+  z-index: 2;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 2px solid color-mix(in srgb, var(--tier-col, #ffffff) 55%, rgba(255, 255, 255, 0.18));
+  background: var(--surface2);
+  display: grid;
+  place-items: center;
+}
+.vinyl-disc-label img { width: 100%; height: 100%; object-fit: cover; }
+.vinyl-disc-hole {
+  position: absolute;
+  z-index: 3;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #0a0a0d;
+  border: 1.5px solid rgba(255, 255, 255, 0.25);
+}
+.vinyl-shelf-ledge {
+  width: 78%;
+  height: 2px;
+  border-radius: 999px;
+  margin-bottom: 10px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--tier-col, rgba(255, 255, 255, 0.28)) 65%, transparent), transparent);
+}
+.vinyl-rank-pedestal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+.vinyl-rank-emblem {
+  filter: drop-shadow(0 4px 12px var(--tier-glow, transparent));
+}
+.vinyl-rank-name {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--tier-col, var(--muted));
+}
+.vinyl-rank-time {
+  font-size: 10.5px;
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
+}
+.vinyl-song-title {
+  width: 100%;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  margin-top: 2px;
+}
+.vinyl-song-artist {
+  width: 100%;
+  font-size: 11px;
+  color: var(--muted);
 }
 
 /* ---- Clean Flat Mood / Genre Grid & Library Filter Bar ---- */

@@ -8,7 +8,7 @@ import {
   AVATAR_FRAMES, CARD_EFFECTS, NAME_EFFECTS, NAME_FONTS, PROFILE_TITLES,
   FRAME_BY_ID, CARD_EFFECT_BY_ID, NAME_EFFECT_BY_ID, NAME_FONT_BY_ID, COSMETIC_COMBOS, TITLE_BY_ID,
   comboEffectivePrice, comboIsOwned, dayKeyOf, isoWeekKeyOf, evaluateUnlockedTitleIds,
-  renderTrackMasterySlotHtml,
+  TRACK_MASTERY_TIERS, getTrackMasteryTier, formatTrackMasteryDuration, renderValorantRankSvg, renderTrackMasterySlotHtml,
 } from './cosmetics.js';
 import {
   friendCodeOf, syncDirectoryEntry, uploadProfileAvatar, syncPublicProfileShowcase,
@@ -204,6 +204,7 @@ let pinError = '';
 const ui = {
   tab: 'home',
   libFilter: 'liked',
+  showcaseTier: 'ALL',
   selectedArtist: null,
   selectedPlaylistId: null,
   recapPeriod: 'month',
@@ -3482,9 +3483,78 @@ function render() {
   const buildLibraryPaneHtml = () => {
     const localList = [...localFilesMap.keys()].map((id) => library.recent.find((x) => x.id === id) || { id, title: id.replace('local:', ''), artist: 'Trên máy', source: 'LOCAL' });
     const artists = collectArtists();
+    const langLib = library.profile?.language || 'VI';
+    const showcasePool = (() => {
+      const byId = new Map();
+      for (const t of [...fullHistory, ...(library.liked || []), ...homePool]) {
+        if (t?.id && !disSet.has(t.id) && !byId.has(t.id)) byId.set(t.id, t);
+      }
+      const list = [...byId.values()].map((t) => {
+        const sec = listenSecOf(t.id);
+        return { track: t, listenSec: sec, tier: getTrackMasteryTier(sec) };
+      });
+      list.sort((a, b) => b.listenSec - a.listenSec);
+      return list;
+    })();
+    const showcaseRankedCount = showcasePool.filter((x) => x.tier).length;
+    ui.lastShowcaseTracks = (ui.showcaseTier === 'ALL'
+      ? showcasePool
+      : showcasePool.filter((x) => x.tier?.id === ui.showcaseTier)
+    ).slice(0, 60);
 
     let bodyHtml = '';
-    if (ui.libFilter === 'artists') {
+    if (ui.libFilter === 'showcase') {
+      const counts = Object.fromEntries(TRACK_MASTERY_TIERS.map((t) => [t.id, 0]));
+      for (const item of showcasePool) if (item.tier) counts[item.tier.id] += 1;
+      const shown = ui.lastShowcaseTracks;
+      bodyHtml = `
+        <div class="row between wrap" style="margin-bottom:8px;gap:8px">
+          <div>
+            <div style="font-weight:700;font-size:15px">Phòng trưng bày đĩa nhạc</div>
+            <div class="track-sub">10p Sắt · 30p Đồng · 1h Bạc · 5h Vàng · 10h Bạch Kim · 25h Kim Cương</div>
+          </div>
+          <span class="track-sub">${showcaseRankedCount} đĩa đã có rank</span>
+        </div>
+        <div class="showcase-summary">
+          <button class="showcase-tier-pill ${ui.showcaseTier === 'ALL' ? 'active' : ''}" data-sctier="ALL">
+            <span>Tất cả</span><span class="cnt">${showcasePool.length}</span>
+          </button>
+          ${[...TRACK_MASTERY_TIERS].reverse().map((tier) => `
+            <button class="showcase-tier-pill ${ui.showcaseTier === tier.id ? 'active' : ''}" data-sctier="${tier.id}" style="--tier-col:${tier.color}">
+              ${renderValorantRankSvg(tier.id, 16)}
+              <span>${tier.labelVi}</span>
+              <span class="cnt">${counts[tier.id] || 0}</span>
+            </button>`).join('')}
+        </div>
+        ${shown.length ? `
+          <div class="vinyl-showcase-grid">
+            ${shown.map((entry, idx) => {
+              const t = entry.track;
+              const tier = entry.tier;
+              const col = tier ? tier.color : 'rgba(255,255,255,0.22)';
+              const glow = tier ? tier.glow : 'transparent';
+              const frac = Math.min(1, entry.listenSec / (10 * 60));
+              const isPlayingHere = t.id === player.track?.id && player.playing;
+              return `
+                <div class="vinyl-shelf-card ${isPlayingHere ? 'playing' : ''}" data-showcase="${idx}" style="--tier-col:${col};--tier-glow:${glow}">
+                  <div class="vinyl-disc-stage">
+                    <div class="vinyl-disc-plate">
+                      <div class="vinyl-disc-label">${t.thumbUrl ? `<img src="${esc(t.thumbUrl)}" alt="${esc(t.title)}"/>` : ico('music', 20)}</div>
+                      <div class="vinyl-disc-hole"></div>
+                    </div>
+                  </div>
+                  <div class="vinyl-shelf-ledge"></div>
+                  <div class="vinyl-rank-pedestal">
+                    <div class="vinyl-rank-emblem">${renderValorantRankSvg(tier ? tier.id : null, 44, frac)}</div>
+                    <div class="vinyl-rank-name">${tier ? (langLib === 'EN' ? tier.labelEn : tier.labelVi) : 'Chưa lên hạng'}</div>
+                    <div class="vinyl-rank-time">${entry.listenSec > 0 ? formatTrackMasteryDuration(entry.listenSec, langLib) : '0p / 10p'}</div>
+                  </div>
+                  <div class="vinyl-song-title trunc">${esc(t.title)}</div>
+                  <div class="vinyl-song-artist trunc">${esc(t.artist)}</div>
+                </div>`;
+            }).join('')}
+          </div>` : '<div class="track-sub" style="padding:24px 0">Chưa có đĩa nào đạt rank này — nghe thêm để lấp đầy kệ đĩa nhé.</div>'}`;
+    } else if (ui.libFilter === 'artists') {
       if (ui.selectedArtist) {
         const list = artists.find(([n]) => n === ui.selectedArtist)?.[1] || [];
         bodyHtml = `
@@ -3567,8 +3637,10 @@ function render() {
                 <div class="track-art">${t.thumbUrl ? `<img src="${esc(t.thumbUrl)}" alt=""/>` : ico('music', 18)}<div class="art-play">${ico('play', 16)}</div></div>
                 <div class="grow">
                   <div class="track-title trunc ${t.id === player.track?.id ? 'active' : ''}">${esc(t.title)}</div>
-                  <div class="track-sub trunc">${esc(t.artist)} · ${statTxt}</div>
-                  ${renderTrackMasterySlotHtml(listenSecOf(t.id), library.profile?.language || 'VI')}
+                  <div class="track-sub-row">
+                    ${renderTrackMasterySlotHtml(listenSecOf(t.id), library.profile?.language || 'VI')}
+                    <div class="track-sub trunc">${esc(t.artist)} · ${statTxt}</div>
+                  </div>
                 </div>
                 <button class="icon-btn ${likedSet.has(t.id) ? 'on' : ''}" data-like="auto50:${i}" title="Yêu thích">${ico(likedSet.has(t.id) ? 'heartFill' : 'heart', 16)}</button>
                 <button class="icon-btn" data-addpl="auto50:${i}" title="Thêm vào danh sách">${ico('plus', 16)}</button>
@@ -3606,6 +3678,7 @@ function render() {
       </div>
       ${isClassicUi ? `
         <div class="bento-grid">
+          <div class="card bento ${ui.libFilter === 'showcase' ? 'active' : ''}" data-lf="showcase"><div class="track-sub">Phòng đĩa</div><div class="num">${showcaseRankedCount}</div></div>
           <div class="card bento ${ui.libFilter === 'liked' ? 'active' : ''}" data-lf="liked"><div class="track-sub">Yêu thích</div><div class="num">${library.liked.length}</div></div>
           <div class="card bento ${ui.libFilter === 'recent' ? 'active' : ''}" data-lf="recent"><div class="track-sub">Lịch sử nghe</div><div class="num">${fullHistory.length}</div></div>
           <div class="card bento ${ui.libFilter === 'auto50' ? 'active' : ''}" data-lf="auto50"><div class="track-sub">Top 50 tự động</div><div class="num">${autoTopMix.length}</div></div>
@@ -3614,6 +3687,7 @@ function render() {
           <div class="card bento ${ui.libFilter === 'local' ? 'active' : ''}" data-lf="local"><div class="track-sub">Nhạc trên máy</div><div class="num">${localList.length}</div></div>
         </div>` : `
         <div class="lib-tabs">
+          <button class="lib-tab ${ui.libFilter === 'showcase' ? 'active' : ''}" data-lf="showcase"><span>Phòng đĩa</span><span class="cnt">${showcaseRankedCount}</span></button>
           <button class="lib-tab ${ui.libFilter === 'liked' ? 'active' : ''}" data-lf="liked"><span>Yêu thích</span><span class="cnt">${library.liked.length}</span></button>
           <button class="lib-tab ${ui.libFilter === 'recent' ? 'active' : ''}" data-lf="recent"><span>Lịch sử</span><span class="cnt">${fullHistory.length}</span></button>
           <button class="lib-tab ${ui.libFilter === 'auto50' ? 'active' : ''}" data-lf="auto50"><span>Top 50</span><span class="cnt">${autoTopMix.length}</span></button>
@@ -3992,8 +4066,10 @@ function trackRowHtml(t, liked, src, idx) {
       </div>
       <div class="grow">
         <div class="track-title trunc ${active ? 'active' : ''}">${esc(t.title)}</div>
-        <div class="track-sub trunc">${esc(t.artist)}${t.durationSec ? ` · ${fmtDur(t.durationSec)}` : ''}${c ? ` · ${c} lượt` : ''}</div>
-        ${renderTrackMasterySlotHtml(listenSecOf(t.id), library.profile?.language || 'VI')}
+        <div class="track-sub-row">
+          ${renderTrackMasterySlotHtml(listenSecOf(t.id), library.profile?.language || 'VI')}
+          <div class="track-sub trunc">${esc(t.artist)}${t.durationSec ? ` · ${fmtDur(t.durationSec)}` : ''}${c ? ` · ${c} lượt` : ''}</div>
+        </div>
       </div>
       <div class="track-actions">
         <button class="icon-btn" data-playnext="${src}:${idx}" aria-label="Phát tiếp theo" title="Phát tiếp theo">${ico('next', 15)}</button>
@@ -4410,6 +4486,15 @@ function bindEvents(disSet) {
 
   // Library
   document.querySelectorAll('[data-lf]').forEach((el) => { el.onclick = () => { ui.libFilter = el.dataset.lf; ui.selectedArtist = null; ui.selectedPlaylistId = null; render(); }; });
+  document.querySelectorAll('[data-sctier]').forEach((b) => { b.onclick = () => { ui.showcaseTier = b.dataset.sctier || 'ALL'; render(); }; });
+  document.querySelectorAll('[data-showcase]').forEach((el) => {
+    el.onclick = () => {
+      const list = (ui.lastShowcaseTracks || []).map((x) => x.track);
+      const t = list[Number(el.dataset.showcase)];
+      if (t) playTrack(t, list, '', { locked: true });
+    };
+  });
+  document.getElementById('menu-showcase')?.addEventListener('click', () => { ui.libFilter = 'showcase'; ui.tab = 'library'; render(); });
   document.querySelectorAll('[data-artist]').forEach((el) => { el.onclick = () => { ui.selectedArtist = el.dataset.artist; render(); }; });
   document.getElementById('art-back')?.addEventListener('click', () => { ui.selectedArtist = null; render(); });
   document.querySelectorAll('[data-pl]').forEach((el) => { el.onclick = () => { ui.selectedPlaylistId = el.dataset.pl; render(); }; });

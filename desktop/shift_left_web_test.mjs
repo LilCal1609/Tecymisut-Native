@@ -21,6 +21,7 @@ import {
 } from '../web/liquid_motion.js';
 import {
   getTrackMasteryTier,
+  renderValorantRankSvg,
   renderTrackMasterySlotHtml,
 } from '../web/cosmetics.js';
 
@@ -189,8 +190,10 @@ assert.equal(getTrackMasteryTier(3600)?.labelVi, 'Bạc');
 assert.equal(getTrackMasteryTier(5 * 3600)?.labelVi, 'Vàng');
 assert.equal(getTrackMasteryTier(10 * 3600)?.labelVi, 'Bạch Kim');
 assert.equal(getTrackMasteryTier(25 * 3600)?.labelVi, 'Kim Cương');
-assert.ok(renderTrackMasterySlotHtml(0).includes('track-rank-slot'), 'Unplayed track must show subtle empty slot');
-assert.ok(renderTrackMasterySlotHtml(25 * 3600).includes('Kim Cương'), '25h track must show Diamond badge');
+assert.ok(renderTrackMasterySlotHtml(0).includes('track-rank-mini is-empty'), 'Unplayed track must show compact empty rank emblem');
+assert.ok(renderTrackMasterySlotHtml(25 * 3600).includes('rank-diamond'), '25h track must show Valorant Diamond SVG crest');
+assert.ok(renderValorantRankSvg('PLATINUM', 44).includes('rank-platinum'), 'Valorant Platinum emblem must render SVG');
+assert.ok(webAppSrc.includes('vinyl-showcase-grid') && webAppSrc.includes('data-lf="showcase"'), 'Web app must include dedicated Vinyl Rank Showcase room');
 
 const tauriConf = JSON.parse(fs.readFileSync(path.join(__dirname, 'src-tauri', 'tauri.conf.json'), 'utf8'));
 const args = tauriConf.app.windows[0].additionalBrowserArgs || '';

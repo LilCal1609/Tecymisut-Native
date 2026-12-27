@@ -376,6 +376,9 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
 
       <!-- 5. Unified Compact Menu Card -->
       <div class="compact-menu">
+        <button class="menu-row" id="menu-showcase">
+          <span class="menu-ico">${tecyIcon('trophy', 18)}</span><span class="grow">${t('Phòng trưng bày đĩa nhạc', 'Vinyl Rank Showcase')}</span><span class="menu-trail">Rank</span><span class="menu-chev">›</span>
+        </button>
         <button class="menu-row" id="menu-community">
           <span class="menu-ico">${tecyIcon('cloud', 18)}</span><span class="grow">${t('Nhạc cộng đồng & Kho Beat', 'Community Music & Beat Store')}</span><span class="menu-chev">›</span>
         </button>

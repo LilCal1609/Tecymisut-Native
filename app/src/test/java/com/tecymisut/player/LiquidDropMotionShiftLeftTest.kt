@@ -249,5 +249,9 @@ class LiquidDropMotionShiftLeftTest {
         assertEquals("Sắt", com.tecymisut.player.model.TrackMasteryTier.IRON.labelVi)
         assertEquals("Kim Cương", com.tecymisut.player.model.TrackMasteryTier.DIAMOND.labelVi)
         assertEquals("1g30p", com.tecymisut.player.model.TrackMasteryTier.formatListenShort(5400))
+
+        val rootPrefix = if (File("src/main/java").exists()) "src/main/java" else "app/src/main/java"
+        val showcaseSrc = File("$rootPrefix/com/tecymisut/player/ui/TrackRankShowcase.kt").readText()
+        assertTrue("Android must provide Valorant-style rank emblem & Vinyl Showcase room", showcaseSrc.contains("fun ValorantRankEmblem(") && showcaseSrc.contains("fun VinylShowcaseGallery("))
     }
 }

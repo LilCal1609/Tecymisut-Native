@@ -3333,6 +3333,7 @@ fun ProfileScreen(
     onOpenCommunity: () -> Unit,
     onOpenFriends: () -> Unit,
     onOpenAudioLab: () -> Unit,
+    onOpenShowcase: () -> Unit = {},
     onSignInGoogle: () -> Unit,
     onSyncNow: () -> Unit,
     onSignOut: () -> Unit,
@@ -3702,6 +3703,14 @@ fun ProfileScreen(
                     .background(OledColors.Surface)
                     .border(1.dp, OledColors.Divider, RoundedCornerShape(14.dp)),
             ) {
+                ProfileCompactRow(
+                    icon = Icons.Rounded.EmojiEvents,
+                    title = tr("Phòng trưng bày đĩa nhạc", "Vinyl Rank Showcase"),
+                    trailing = "Rank",
+                    trailingAccent = true,
+                    onClick = onOpenShowcase,
+                )
+                Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(OledColors.Divider))
                 ProfileCompactRow(
                     icon = Icons.Rounded.CloudUpload,
                     title = "${str.communityMusic} & ${str.beatStore}",

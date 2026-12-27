@@ -4145,15 +4145,15 @@ export function evaluateQuests(library, lang = 'VI', nowMs = Date.now()) {
   };
 }
 
-// Danh hiệu độ gắn bó theo tổng giờ nghe của từng bài hát:
-// < 10p: khe trống nhỏ · 10p Sắt · 30p Đồng · 1h Bạc · 5h Vàng · 10h Bạch Kim · 25h Kim Cương
+// Danh hiệu độ gắn bó theo tổng giờ nghe của từng bài hát (huy hiệu đa diện kiểu Valorant):
+// < 10p: ô khiên rỗng nhỏ · 10p Sắt · 30p Đồng · 1h Bạc · 5h Vàng · 10h Bạch Kim · 25h Kim Cương
 export const TRACK_MASTERY_TIERS = [
-  { id: 'IRON', minSec: 10 * 60, labelVi: 'Sắt', labelEn: 'Iron', color: '#9CA3AF' },
-  { id: 'BRONZE', minSec: 30 * 60, labelVi: 'Đồng', labelEn: 'Bronze', color: '#CD8554' },
-  { id: 'SILVER', minSec: 60 * 60, labelVi: 'Bạc', labelEn: 'Silver', color: '#DCE3EC' },
-  { id: 'GOLD', minSec: 5 * 3600, labelVi: 'Vàng', labelEn: 'Gold', color: '#F2C96B' },
-  { id: 'PLATINUM', minSec: 10 * 3600, labelVi: 'Bạch Kim', labelEn: 'Platinum', color: '#7CE8E0' },
-  { id: 'DIAMOND', minSec: 25 * 3600, labelVi: 'Kim Cương', labelEn: 'Diamond', color: '#93C5FD' },
+  { id: 'IRON', minSec: 10 * 60, labelVi: 'Sắt', labelEn: 'Iron', color: '#A1A9B8', glow: 'rgba(161,169,184,0.34)' },
+  { id: 'BRONZE', minSec: 30 * 60, labelVi: 'Đồng', labelEn: 'Bronze', color: '#E0925E', glow: 'rgba(224,146,94,0.38)' },
+  { id: 'SILVER', minSec: 60 * 60, labelVi: 'Bạc', labelEn: 'Silver', color: '#E6EDF7', glow: 'rgba(226,236,248,0.44)' },
+  { id: 'GOLD', minSec: 5 * 3600, labelVi: 'Vàng', labelEn: 'Gold', color: '#FACC15', glow: 'rgba(250,204,21,0.48)' },
+  { id: 'PLATINUM', minSec: 10 * 3600, labelVi: 'Bạch Kim', labelEn: 'Platinum', color: '#38E8E1', glow: 'rgba(56,232,225,0.52)' },
+  { id: 'DIAMOND', minSec: 25 * 3600, labelVi: 'Kim Cương', labelEn: 'Diamond', color: '#C084FC', glow: 'rgba(192,132,252,0.58)' },
 ];
 
 export function getTrackMasteryTier(totalSec) {
@@ -4180,14 +4180,102 @@ export function formatTrackMasteryDuration(totalSec, lang = 'VI') {
   return `${totalMin}p`;
 }
 
+export function renderValorantRankSvg(tierId, size = 20, progressFrac = 0) {
+  const sz = Math.max(12, Math.round(size));
+  if (!tierId) {
+    const p = Math.max(0, Math.min(1, Number(progressFrac) || 0));
+    const fillY = (54 - p * 44).toFixed(1);
+    const clipId = `vrs_${sz}_${Math.round(p * 100)}`;
+    return `<svg class="valo-rank-svg is-empty" width="${sz}" height="${sz}" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+      <defs><clipPath id="${clipId}"><polygon points="32,7 54,19 50,45 32,57 14,45 10,19"/></clipPath></defs>
+      <polygon points="32,7 54,19 50,45 32,57 14,45 10,19" fill="rgba(255,255,255,0.035)" stroke="rgba(255,255,255,0.16)" stroke-width="2.4" stroke-linejoin="round"/>
+      ${p > 0.01 ? `<rect x="8" y="${fillY}" width="48" height="50" fill="rgba(255,255,255,0.22)" clip-path="url(#${clipId})"/>` : ''}
+      <polygon points="32,18 43,25 40,40 32,46 24,40 21,25" fill="none" stroke="rgba(255,255,255,0.09)" stroke-width="1.6"/>
+    </svg>`;
+  }
+  if (tierId === 'IRON') {
+    return `<svg class="valo-rank-svg rank-iron" width="${sz}" height="${sz}" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+      <polygon points="32,6 54,18 49,45 32,58 15,45 10,18" fill="#2A303A" stroke="#9CA3AF" stroke-width="2.2" stroke-linejoin="round"/>
+      <polygon points="32,6 54,18 32,32 10,18" fill="#6B7280" opacity="0.65"/>
+      <polygon points="32,12 47,21 43,42 32,51 21,42 17,21" fill="#3F4754" stroke="#D1D5DB" stroke-width="1.4"/>
+      <polygon points="32,19 42,27 32,43 22,27" fill="#9CA3AF"/>
+      <polygon points="32,19 42,27 32,31" fill="#E5E7EB"/>
+      <polygon points="32,26 37,31 32,38 27,31" fill="#1F242D"/>
+    </svg>`;
+  }
+  if (tierId === 'BRONZE') {
+    return `<svg class="valo-rank-svg rank-bronze" width="${sz}" height="${sz}" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+      <polygon points="32,5 56,16 51,44 32,59 13,44 8,16" fill="#462010" stroke="#E0925E" stroke-width="2.2" stroke-linejoin="round"/>
+      <polygon points="8,16 21,23 19,40 13,44" fill="#B55D2E"/>
+      <polygon points="56,16 43,23 45,40 51,44" fill="#8C431E"/>
+      <polygon points="32,10 49,19 44,42 32,52 20,42 15,19" fill="#6E3317" stroke="#F4C29E" stroke-width="1.4"/>
+      <polygon points="32,16 43,26 32,46 21,26" fill="#D97D48"/>
+      <polygon points="32,16 43,26 32,31" fill="#FAD4B8"/>
+      <polygon points="32,25 38,31 32,40 26,31" fill="#3B1A0C" stroke="#F6C8A4" stroke-width="1.2"/>
+    </svg>`;
+  }
+  if (tierId === 'SILVER') {
+    return `<svg class="valo-rank-svg rank-silver" width="${sz}" height="${sz}" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+      <polygon points="6,16 21,11 32,4 43,11 58,16 50,45 32,60 14,45" fill="#273242" stroke="#E2E8F0" stroke-width="2" stroke-linejoin="round"/>
+      <polygon points="6,16 22,22 20,42 14,45" fill="#94A3B8"/>
+      <polygon points="58,16 42,22 44,42 50,45" fill="#64748B"/>
+      <polygon points="32,9 48,20 43,43 32,54 21,43 16,20" fill="#475569" stroke="#F8FAFC" stroke-width="1.5"/>
+      <polygon points="32,14 44,27 32,48 20,27" fill="#CBD5E1"/>
+      <polygon points="32,14 44,27 32,30" fill="#FFFFFF"/>
+      <polygon points="32,22 38,30 32,40 26,30" fill="#F8FAFC"/>
+      <polygon points="32,25 35,30 32,35 29,30" fill="#334155"/>
+    </svg>`;
+  }
+  if (tierId === 'GOLD') {
+    return `<svg class="valo-rank-svg rank-gold" width="${sz}" height="${sz}" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+      <polygon points="4,18 19,14 25,6 32,2 39,6 45,14 60,18 51,45 32,61 13,45" fill="#451A03" stroke="#FACC15" stroke-width="2" stroke-linejoin="round"/>
+      <polygon points="4,18 20,23 19,41 13,45" fill="#D97706"/>
+      <polygon points="60,18 44,23 45,41 51,45" fill="#B45309"/>
+      <polygon points="32,6 49,19 44,44 32,55 20,44 15,19" fill="#92400E" stroke="#FEF08A" stroke-width="1.6"/>
+      <polygon points="32,12 45,27 32,49 19,27" fill="#F59E0B"/>
+      <polygon points="32,12 45,27 32,30 19,27" fill="#FDE047"/>
+      <polygon points="32,20 39,30 32,42 25,30" fill="#FEF9C3"/>
+      <polygon points="32,24 36,30 32,37 28,30" fill="#D97706"/>
+    </svg>`;
+  }
+  if (tierId === 'PLATINUM') {
+    return `<svg class="valo-rank-svg rank-platinum" width="${sz}" height="${sz}" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+      <polygon points="3,19 19,12 32,3 45,12 61,19 52,44 32,61 12,44" fill="#083344" stroke="#67E8F9" stroke-width="2" stroke-linejoin="round"/>
+      <polygon points="3,19 20,24 18,41 12,44" fill="#06B6D4"/>
+      <polygon points="61,19 44,24 46,41 52,44" fill="#0E7490"/>
+      <polygon points="19,12 32,3 32,19 17,22" fill="#22D3EE"/>
+      <polygon points="45,12 32,3 32,19 47,22" fill="#0891B2"/>
+      <polygon points="32,10 47,22 43,43 32,54 21,43 17,22" fill="#155E75" stroke="#CFFAFE" stroke-width="1.6"/>
+      <polygon points="32,15 43,29 32,48 21,29" fill="#22D3EE"/>
+      <polygon points="32,15 43,29 32,31 21,29" fill="#ECFEFF"/>
+      <polygon points="32,23 38,31 32,41 26,31" fill="#A5F3FC"/>
+      <polygon points="32,27 35,31 32,36 29,31" fill="#FFFFFF"/>
+    </svg>`;
+  }
+  // DIAMOND (Valorant faceted violet-crystal diamond crest)
+  return `<svg class="valo-rank-svg rank-diamond" width="${sz}" height="${sz}" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+    <polygon points="2,24 18,12 32,2 46,12 62,24 50,46 32,62 14,46" fill="#2E1065" stroke="#DDD6FE" stroke-width="2" stroke-linejoin="round"/>
+    <polygon points="2,24 20,24 17,43 14,46" fill="#9333EA"/>
+    <polygon points="62,24 44,24 47,43 50,46" fill="#6D28D9"/>
+    <polygon points="32,2 46,12 32,24 18,12" fill="#C4B5FD"/>
+    <polygon points="32,9 49,24 43,44 32,56 21,44 15,24" fill="#4C1D95" stroke="#E0F2FE" stroke-width="1.6"/>
+    <polygon points="32,13 45,28 32,50 19,28" fill="#A855F7"/>
+    <polygon points="32,13 45,28 32,30" fill="#F5F3FF"/>
+    <polygon points="32,13 19,28 32,30" fill="#7DD3FC"/>
+    <polygon points="32,21 40,31 32,43 24,31" fill="#E0F2FE"/>
+    <polygon points="32,25 36,31 32,38 28,31" fill="#FFFFFF"/>
+  </svg>`;
+}
+
 export function renderTrackMasterySlotHtml(totalSec, lang = 'VI') {
   const s = Math.max(0, Number(totalSec) || 0);
   const tier = getTrackMasteryTier(s);
   if (!tier) {
-    const pct = Math.min(100, (s / (10 * 60)) * 100);
-    return `<div class="track-rank-wrap"><span class="track-rank-slot" title="${lang === 'EN' ? 'Listen 10m to unlock Iron' : 'Nghe đủ 10 phút để lên Sắt'}">${pct > 1 ? `<span class="track-rank-fill" style="width:${pct.toFixed(1)}%"></span>` : ''}</span></div>`;
+    const frac = Math.min(1, s / (10 * 60));
+    const tip = lang === 'EN' ? 'Listen 10m to unlock Iron' : 'Nghe đủ 10 phút để lên Sắt';
+    return `<span class="track-rank-mini is-empty" title="${tip}">${renderValorantRankSvg(null, 17, frac)}</span>`;
   }
   const label = lang === 'EN' ? tier.labelEn : tier.labelVi;
   const dur = formatTrackMasteryDuration(s, lang);
-  return `<div class="track-rank-wrap"><span class="track-rank-badge" style="--tr-col:${tier.color}"><i class="tr-dot"></i><span>${label}</span><span class="tr-dur">· ${dur}</span></span></div>`;
+  return `<span class="track-rank-mini" title="${label} · ${dur}" style="--tr-glow:${tier.glow}">${renderValorantRankSvg(tier.id, 18)}</span>`;
 }

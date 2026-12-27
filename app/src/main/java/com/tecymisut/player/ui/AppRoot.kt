@@ -217,6 +217,7 @@ private enum class NavTab(val icon: ImageVector) {
 }
 
 private enum class LibraryFilter {
+    SHOWCASE,
     LIKED,
     OFFLINE,
     HISTORY,
@@ -1345,6 +1346,10 @@ fun AppRoot(
                         onOpenCommunity = { communityOpen = true },
                         onOpenFriends = { friendsOpen = true },
                         onOpenAudioLab = { audioLabOpen = true },
+                        onOpenShowcase = {
+                            libraryFilter = LibraryFilter.SHOWCASE
+                            selectTab(NavTab.LIBRARY)
+                        },
                         onSignInGoogle = onSignInGoogle,
                         onSyncNow = { supabaseSync.syncNow() },
                         onSignOut = { supabaseSync.signOut(globalAllDevices = false) },
@@ -3244,6 +3249,7 @@ private fun LibraryScreen(
     }
     val availableFilters = remember {
         listOf(
+            LibraryFilter.SHOWCASE,
             LibraryFilter.LIKED,
             LibraryFilter.OFFLINE,
             LibraryFilter.HISTORY,
@@ -3254,6 +3260,16 @@ private fun LibraryScreen(
             LibraryFilter.LOCAL,
         )
     }
+    val showcaseEntries = remember(fullHistory, library.liked, localTracks, library.listenSecondsByTrack) {
+        (fullHistory + library.liked + localTracks)
+            .distinctBy { it.id }
+            .map { t ->
+                val sec = library.listenSecOf(t.id)
+                TrackShowcaseEntry(track = t, listenSec = sec, tier = com.tecymisut.player.model.TrackMasteryTier.fromListenSeconds(sec))
+            }
+            .sortedByDescending { it.listenSec }
+    }
+    val rankedShowcaseCount = remember(showcaseEntries) { showcaseEntries.count { it.tier != null } }
 
     var selectedArtist by remember { mutableStateOf<String?>(null) }
     var selectedPlaylistId by remember { mutableStateOf<String?>(null) }
@@ -3316,6 +3332,7 @@ private fun LibraryScreen(
     }
 
     fun filterLabel(f: LibraryFilter): String = when (f) {
+        LibraryFilter.SHOWCASE -> "Phòng đĩa ($rankedShowcaseCount)"
         LibraryFilter.LIKED -> "${str.likedSongs} (${library.liked.size})"
         LibraryFilter.OFFLINE -> "Đã tải (${offlineState.entries.size})"
         LibraryFilter.HISTORY -> "Lịch sử (${fullHistory.size})"
@@ -3844,6 +3861,15 @@ private fun LibraryScreen(
                         )
                     }
                 }
+            }
+
+            LibraryFilter.SHOWCASE -> {
+                VinylShowcaseGallery(
+                    entries = showcaseEntries,
+                    activeTrackId = activeTrackId,
+                    bottomInset = bottomInset,
+                    onPlay = { t, list -> onPlay(t, list, QueueOrigin.PLAYLIST, "Phòng trưng bày đĩa nhạc") },
+                )
             }
 
             LibraryFilter.COLLECTIONS -> {

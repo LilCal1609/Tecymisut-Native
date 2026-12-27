@@ -250,64 +250,6 @@ val LocalTrackQuickActions = compositionLocalOf<TrackQuickActions?> { null }
 val LocalTrackListenSec = compositionLocalOf<(String) -> Int> { { 0 } }
 
 @Composable
-fun TrackMasterySlot(
-    listenSec: Int,
-    lang: AppLanguage = LocalAppLanguage.current,
-) {
-    val tier = TrackMasteryTier.fromListenSeconds(listenSec)
-    if (tier == null) {
-        // Khe trống nhỏ dưới mỗi bài khi chưa đạt mốc 10p Sắt (có vạch tiến độ mảnh nếu đã nghe > 0s)
-        val frac = (listenSec.coerceAtLeast(0).toFloat() / TrackMasteryTier.FIRST_TIER_SEC.toFloat()).coerceIn(0f, 1f)
-        Box(
-            modifier = Modifier
-                .width(48.dp)
-                .height(13.dp)
-                .clip(RoundedCornerShape(999.dp))
-                .background(Color.White.copy(alpha = 0.035f))
-                .border(0.75.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(999.dp)),
-        ) {
-            if (frac > 0.01f) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(frac)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(Color.White.copy(alpha = 0.24f)),
-                )
-            }
-        }
-    } else {
-        val accent = Color(tier.colorHex)
-        val dur = TrackMasteryTier.formatListenShort(listenSec, lang)
-        Row(
-            modifier = Modifier
-                .height(16.dp)
-                .clip(RoundedCornerShape(999.dp))
-                .background(accent.copy(alpha = 0.15f))
-                .border(0.85.dp, accent.copy(alpha = 0.42f), RoundedCornerShape(999.dp))
-                .padding(horizontal = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(5.dp)
-                    .graphicsLayer { rotationZ = 45f }
-                    .background(accent, RoundedCornerShape(1.5.dp)),
-            )
-            Text(
-                text = "${tier.label(lang)} · $dur",
-                color = accent,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                softWrap = false,
-            )
-        }
-    }
-}
-
-@Composable
 fun TrackRow(
     track: Track,
     isActive: Boolean,
@@ -353,6 +295,13 @@ fun TrackRow(
             )
             Spacer(Modifier.height(2.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
+                // 1 ô nhỏ gọn bên dưới tên bài: khiên rỗng (< 10p) hoặc huy hiệu Rank kiểu Valorant
+                ValorantRankEmblem(
+                    tier = TrackMasteryTier.fromListenSeconds(listenSec),
+                    size = 17.dp,
+                    progressToIron = listenSec.toFloat() / TrackMasteryTier.FIRST_TIER_SEC.toFloat(),
+                )
+                Spacer(Modifier.width(6.dp))
                 if (downloadPct != null) {
                     Text(
                         text = "$downloadPct%",
@@ -400,8 +349,6 @@ fun TrackRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.height(4.dp))
-            TrackMasterySlot(listenSec = listenSec, lang = lang)
         }
         if (quickPl != null) {
             IconButton(

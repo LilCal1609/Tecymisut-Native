@@ -2065,12 +2065,12 @@ enum class TrackMasteryTier(
     val labelEn: String,
     val colorHex: Long,
 ) {
-    IRON(10 * 60, "Sắt", "Iron", 0xFF9CA3AFL),
-    BRONZE(30 * 60, "Đồng", "Bronze", 0xFFCD8554L),
-    SILVER(60 * 60, "Bạc", "Silver", 0xFFDCE3ECL),
-    GOLD(5 * 3600, "Vàng", "Gold", 0xFFF2C96BL),
-    PLATINUM(10 * 3600, "Bạch Kim", "Platinum", 0xFF7CE8E0L),
-    DIAMOND(25 * 3600, "Kim Cương", "Diamond", 0xFF93C5FDL);
+    IRON(10 * 60, "Sắt", "Iron", 0xFFA1A9B8L),
+    BRONZE(30 * 60, "Đồng", "Bronze", 0xFFE0925EL),
+    SILVER(60 * 60, "Bạc", "Silver", 0xFFE6EDF7L),
+    GOLD(5 * 3600, "Vàng", "Gold", 0xFFFACC15L),
+    PLATINUM(10 * 3600, "Bạch Kim", "Platinum", 0xFF38E8E1L),
+    DIAMOND(25 * 3600, "Kim Cương", "Diamond", 0xFFC084FCL);
 
     fun label(lang: AppLanguage): String = if (lang == AppLanguage.EN) labelEn else labelVi
 
