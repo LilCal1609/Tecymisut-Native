@@ -269,6 +269,7 @@ class LiquidDropMotionShiftLeftTest {
         val rootPrefixCheck = if (File("src/main/java").exists()) "src/main/java" else "app/src/main/java"
         val appRootSrc = File("$rootPrefixCheck/com/tecymisut/player/ui/AppRoot.kt").readText()
         assertTrue("Bottom nav bar must include dedicated Rank tab", appRootSrc.contains("RANK(Icons.Rounded.EmojiEvents)"))
+        assertTrue("Home screen must render compact falling-snow event tile", appRootSrc.contains("HomeSnowEventTile("))
         val eventUiSrc = File("$rootPrefixCheck/com/tecymisut/player/ui/EventAndGachaUi.kt").readText()
         assertTrue("Snowball mini-game must use vsync withFrameNanos for 60-120fps smoothness", eventUiSrc.contains("withFrameNanos"))
 

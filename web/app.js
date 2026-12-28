@@ -3146,12 +3146,11 @@ function extractLatestNotesText(raw) {
 
 // ---- Cập nhật Windows 1 chạm (Kiểm tra + Dự phòng Atom không giới hạn API + Tải trực tiếp) ----
 const WEB_WHATS_NEW = {
-  sig: 'v2026_banner_card_vfx_feather_v4',
-  title: 'Có gì mới — Gộp Hiệu ứng Thẻ thành Banner & Mờ chuyển mịn giữa thẻ',
+  sig: 'v2026_home_snow_event_layout_v5',
+  title: 'Có gì mới — Ô Sự kiện tuyết rơi ở Trang chủ & Bố cục Sự kiện tối giản',
   bullets: [
-    'Gộp toàn bộ 32 Hiệu ứng Thẻ (Card VFX) thẳng lên vùng Banner đỉnh thẻ Hồ sơ & Hồ sơ công khai, giữ thân dưới tối giản sắc nét và dễ đọc.',
-    'Thêm lớp mờ chuyển mịn (blur + gradient 5 bậc) nối phần Banner hiệu ứng với nền đen lì #111214 ở giữa để không bị cắt gắt hay rối mắt.',
-    'Giữ trọn bố cục Hồ sơ Discord đơn sắc, tab Rank ở thanh đáy và mini-game Hứng Tuyết 60–120fps.',
+    'Đặt 1 ô Sự kiện Giáng Sinh 2026 vừa vặn ngay ngoài Trang chủ với biểu tượng bông tuyết & hiệu ứng tuyết rơi nhẹ để bấm vào 1 chạm.',
+    'Thiết kế lại hoàn toàn bố cục màn Sự kiện Giáng Sinh: tiêu đề gọn mở không hộp thừa, tab gạch chân, HUD nổi thẳng trong màn chơi, danh sách nhiệm vụ kẻ mảnh và gian đổi quà có mục nổi bật + lưới thoáng.',
   ],
 };
 
@@ -3432,8 +3431,29 @@ function render() {
             <button class="play-circle ${player.track && player.playing ? 'is-playing' : ''}" id="hero-play" aria-label="${player.track && player.playing ? 'Tạm dừng' : 'Phát ngay'}">${ico(player.track && player.playing ? 'pause' : 'play', 16)}</button>
           </div>
         </div>` : ''}`;
+    const ecoHome = library.profile?.economy || {};
+    const homeSnowTileHtml = `
+      <button class="home-snow-tile" id="home-open-xmas" type="button">
+        <span class="home-snow-flakes" aria-hidden="true">${Array.from({ length: 14 }, (_, i) => {
+          const left = ((i * 19 + 5) % 92) + 4;
+          const dur = (4.2 + (i % 4) * 1.1).toFixed(1);
+          const delay = ((i * 0.65) % 4.5).toFixed(2);
+          const sz = i % 3 === 0 ? 3.5 : 2.2;
+          return `<i style="left:${left}%;width:${sz}px;height:${sz}px;animation-duration:${dur}s;animation-delay:-${delay}s"></i>`;
+        }).join('')}</span>
+        <span class="home-snow-ico">${tecyIcon('snowflake', 20)}</span>
+        <span class="home-snow-copy">
+          <span class="home-snow-title">Giáng Sinh 2026 <span class="limit-pill mini">LIMIT</span></span>
+          <span class="home-snow-sub">Hứng tuyết · Đổi khung & nền giới hạn</span>
+        </span>
+        <span class="home-snow-right">
+          <span class="home-snow-cnt">❄ ${Number(ecoHome.snowballs || 0)}</span>
+          <span class="home-snow-chev">›</span>
+        </span>
+      </button>`;
     return `
       ${homeHeaderHtml}
+      ${homeSnowTileHtml}
 
       ${(library.liked.length || autoTopMix.length || fullHistory.length) ? `
         <div class="sec-title">
@@ -5346,6 +5366,7 @@ function bindCosmeticsAndSocialEvents() {
   document.getElementById('prof-open-cust')?.addEventListener('click', () => { ui.custTab = 'frames'; switchTab('customize'); });
   document.getElementById('prof-edit-banner')?.addEventListener('click', () => { ui.custTab = 'banners'; switchTab('customize'); });
   document.getElementById('prof-open-xmas')?.addEventListener('click', () => switchTab('xmas'));
+  document.getElementById('home-open-xmas')?.addEventListener('click', () => switchTab('xmas'));
   document.getElementById('prof-open-xmas-pill')?.addEventListener('click', () => switchTab('xmas'));
   document.getElementById('menu-xmas')?.addEventListener('click', () => switchTab('xmas'));
   document.getElementById('goto-xmas-from-cust')?.addEventListener('click', () => { ui.xmasTab = 'shop'; switchTab('xmas'); });

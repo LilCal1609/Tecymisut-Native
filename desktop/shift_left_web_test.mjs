@@ -238,6 +238,7 @@ const ticketPull = runNameStyleGachaPull({ gems: 0, gachaTickets: 1, ownedNameEf
 assert.ok(ticketPull.success && ticketPull.results.length === 1 && ticketPull.patch.gachaTickets === 0 && ticketPull.results[0].rarity === 'MYTHIC');
 assert.ok(cosUiSrc.includes('discord-profile-card') && cosUiSrc.includes('discord-ach-section') && cosUiSrc.includes('discord-collection-counters') && cosUiSrc.includes('data-achtab="ranks"'), 'Discord Profile must include animated banner, visible collection counts, and borderless Achievements showcase');
 assert.ok(webAppSrc.includes("CORE_PAGER_TABS = ['home', 'search', 'rank', 'library', 'profile']"), 'Bottom nav & core pager must expose Rank as a dedicated core tab');
+assert.ok(webAppSrc.includes('home-snow-tile') && webAppSrc.includes('id="home-open-xmas"'), 'Home screen must include compact falling-snow event tile');
 assert.ok(webAppSrc.includes('fetch_latest_windows_release') && webAppSrc.includes('WEB_WHATS_NEW'), 'Windows/Web updater must include rate-limit-free Atom fallback and What\'s New popup');
 
 const tauriConf = JSON.parse(fs.readFileSync(path.join(__dirname, 'src-tauri', 'tauri.conf.json'), 'utf8'));

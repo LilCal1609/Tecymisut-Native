@@ -1223,6 +1223,8 @@ fun AppRoot(
                             onEditGenres = { editingGenres = true },
                             onOpenPlayer = { if (playback.currentTrack != null) playerExpanded = true },
                             onOpenCommunity = { communityOpen = true },
+                            snowballs = library.profile.economy.snowballs,
+                            onOpenXmasEvent = { xmasEventOpen = true },
                             onTogglePlay = { playerController.togglePlayPause() },
                             onRefresh = {
                                 loadHome()
@@ -2409,6 +2411,8 @@ private fun HomeScreen(
     onEditGenres: () -> Unit,
     onOpenPlayer: () -> Unit,
     onOpenCommunity: () -> Unit,
+    snowballs: Int = 0,
+    onOpenXmasEvent: () -> Unit = {},
     onTogglePlay: () -> Unit,
     onRefresh: () -> Unit,
     onPlay: (Track, List<Track>, QueueOrigin) -> Unit,
@@ -2673,6 +2677,15 @@ private fun HomeScreen(
                 }
             }
             }
+        }
+
+        // Ô Sự kiện Giáng Sinh vừa gọn ngay ngoài Trang chủ (bông tuyết + tuyết rơi nhẹ)
+        item(key = "home_xmas_tile") {
+            HomeSnowEventTile(
+                snowballs = snowballs,
+                onClick = onOpenXmasEvent,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
         }
 
         // Hàng Nghe nhanh: Đã thích · Top 50 tự động · Phát gần đây (gom gọn, không chồng banner trùng lặp)

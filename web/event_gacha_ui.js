@@ -23,7 +23,6 @@ export function renderChristmasEventTab({ library, ui }) {
   const eco = p.economy || {};
   const snowballs = Number(eco.snowballs || 0);
   const tickets = Number(eco.eventTickets ?? 2);
-  const gachaTickets = Number(eco.gachaTickets ?? 1);
   const quests = evaluateXmasQuests(library, lang);
   const claimable = quests.filter((q) => q.canClaim).length;
   const sub = ui.xmasTab || 'game';
@@ -32,39 +31,30 @@ export function renderChristmasEventTab({ library, ui }) {
   let bodyHtml = '';
   if (sub === 'game') {
     bodyHtml = `
-      <div class="xmas-game-shell">
-        <div class="xmas-game-hud">
-          <div class="xmas-hud-stat"><span>${t('Thời gian', 'Time')}</span><strong id="xmas-g-time">20s</strong></div>
-          <div class="xmas-hud-stat"><span>${t('Bóng tuyết ván này', 'Snowballs')}</span><strong id="xmas-g-score" style="color:#7dd3fc">0 ❄</strong></div>
-          <div class="xmas-hud-stat"><span>Combo</span><strong id="xmas-g-combo" style="color:#fde047">x1</strong></div>
-          <div class="xmas-hud-stat"><span>${t('Kỷ lục', 'Best')}</span><strong>${Number(eco.eventBestScore || 0)} ❄</strong></div>
+      <div class="xmas-stage">
+        <div class="xmas-hud-float">
+          <span class="xmas-hud-item"><em class="xmas-hud-lbl">${t('Còn', 'Time')}</em> <strong id="xmas-g-time">20s</strong></span>
+          <span class="xmas-hud-center"><strong id="xmas-g-score">0 ❄</strong> <em id="xmas-g-combo" class="xmas-hud-combo">×1</em></span>
+          <span class="xmas-hud-item"><em class="xmas-hud-lbl">${t('Kỷ lục', 'Best')}</em> <strong>${Number(eco.eventBestScore || 0)} ❄</strong></span>
         </div>
         <div class="xmas-canvas-wrap">
-          <canvas id="xmas-game-canvas" class="xmas-game-canvas" width="760" height="360"></canvas>
+          <canvas id="xmas-game-canvas" class="xmas-game-canvas" width="760" height="380"></canvas>
           <div class="xmas-game-overlay" id="xmas-game-overlay">
-            <div class="xmas-overlay-card">
-              <div class="row" style="justify-content:center;gap:8px;margin-bottom:6px">
-                ${renderLimitTag(SEASON_EVENT_META.limitTag)}
-                <span class="badge" style="color:#7dd3fc">20s Arcade</span>
-              </div>
-              <div style="font-size:20px;font-weight:900;margin-bottom:6px">${t('Hứng Bóng Tuyết Đêm Noel', 'Christmas Snowball Catch')}</div>
-              <div class="track-sub" style="line-height:1.5;margin-bottom:14px">
-                ${t(
-                  'Bấm vào <b>Bóng Tuyết (+1❄)</b>, <b>Quà Vàng (+3❄)</b> và <b>Sao Băng (+6❄)</b>. Tránh <b>Than Đen (-3❄)</b> để giữ chuỗi Combo ×2 (~25–55❄/ván)!',
-                  'Tap falling <b>Snowballs (+1❄)</b>, <b>Gold Gifts (+3❄)</b> & <b>Stars (+6❄)</b>. Avoid <b>Frozen Coal (-3❄)</b> to keep ×2 Combo!'
-                )}
-              </div>
+            <div class="xmas-start-clean">
+              <div class="xmas-start-ico">${tecyIcon('snowflake', 28)}</div>
+              <div class="xmas-start-title">${t('Hứng Bóng Tuyết', 'Snowball Catch')}</div>
+              <div class="xmas-start-legend">❄ +1 · ${t('Quà', 'Gift')} +3 · ★ +6 · ${t('Than', 'Coal')} -3</div>
               ${lastRun ? `
-                <div class="xmas-last-run">
-                  ${t(`Ván vừa rồi: +${lastRun.earned} ❄ Bóng tuyết (Combo tối đa x${lastRun.maxCombo})`, `Last run: +${lastRun.earned} ❄ Snowballs (Max x${lastRun.maxCombo})`)}
+                <div class="xmas-last-inline">
+                  ${t(`Ván trước: +${lastRun.earned} ❄ (Combo ×${lastRun.maxCombo})`, `Last run: +${lastRun.earned} ❄ (Max ×${lastRun.maxCombo})`)}
                 </div>` : ''}
-              <div class="row" style="justify-content:center;gap:10px;margin-top:12px">
+              <div class="row" style="justify-content:center;gap:8px;margin-top:14px">
                 <button class="pill-btn primary" id="xmas-start-game" ${tickets < 1 ? 'disabled' : ''}>
                   ${tickets >= 1
-                    ? `${tecyIcon('snowflake', 16)} ${t('Chơi ngay (-1 Vé sự kiện)', 'Play Now (-1 Ticket)')}`
-                    : t('Hết Vé · Làm nhiệm vụ nhận thêm →', 'Out of Tickets · Do Quests →')}
+                    ? t('Bắt đầu · -1 Vé', 'Start · -1 Ticket')
+                    : t('Hết Vé sự kiện', 'No Tickets Left')}
                 </button>
-                ${tickets < 1 ? `<button class="pill-btn" data-xmastab="quests">${t('Nhận Vé ngay', 'Get Tickets')}</button>` : ''}
+                ${tickets < 1 ? `<button class="pill-btn" data-xmastab="quests">${t('Nhận Vé', 'Get Tickets')}</button>` : ''}
               </div>
             </div>
           </div>
@@ -72,101 +62,117 @@ export function renderChristmasEventTab({ library, ui }) {
       </div>`;
   } else if (sub === 'quests') {
     bodyHtml = `
-      <div class="track-grid">
+      <div class="xmas-quest-list">
         ${quests.map((q) => {
           const pct = Math.min(100, Math.round((q.current / Math.max(1, q.target)) * 100));
           return `
-            <div class="card" style="padding:14px;border-color:${q.canClaim ? 'rgba(56,189,248,0.65)' : 'var(--border)'}">
-              <div class="row between" style="gap:10px">
-                <div class="row" style="gap:10px;min-width:0">
-                  <span style="color:#7dd3fc;display:inline-flex">${tecyIcon(q.icon, 22)}</span>
-                  <div style="min-width:0">
-                    <div style="font-weight:800;font-size:14px">${esc(q.title)}</div>
-                    <div class="track-sub" style="font-size:11.5px">${esc(q.subtitle)}</div>
-                  </div>
-                </div>
-                ${q.canClaim
-                  ? `<button class="pill-btn primary sm" data-claim-xquest="${esc(q.claimKey)}:${q.ticketReward}">+${q.ticketReward} ${t('Vé SK', 'Tickets')}</button>`
-                  : q.claimed
-                    ? `<span class="badge" style="color:var(--accent)">✓ ${t('Đã nhận', 'Claimed')}</span>`
-                    : `<span class="badge">${q.current}/${q.target} · +${q.ticketReward} ${t('Vé', 'Tix')}</span>`}
+            <div class="xmas-quest-row">
+              <div class="grow" style="min-width:0">
+                <div class="xmas-quest-title">${esc(q.title)}</div>
+                <div class="track-sub" style="font-size:11.5px;margin-top:2px">${esc(q.subtitle)}</div>
+                <div class="xmas-qbar"><div style="width:${pct}%"></div></div>
               </div>
-              <div class="quest-bar"><div style="width:${pct}%;background:linear-gradient(90deg,#38bdf8,#a855f7)"></div></div>
+              <div class="xmas-quest-act">
+                ${q.canClaim
+                  ? `<button class="pill-btn primary sm" data-claim-xquest="${esc(q.claimKey)}:${q.ticketReward}">${t(`Nhận +${q.ticketReward} Vé`, `Claim +${q.ticketReward}`)}</button>`
+                  : q.claimed
+                    ? `<span class="xmas-q-done">${t('Đã nhận', 'Claimed')}</span>`
+                    : `<span class="xmas-q-prog">${q.current}/${q.target} · +${q.ticketReward}</span>`}
+              </div>
             </div>`;
         }).join('')}
       </div>`;
   } else {
+    const featured = XMAS_2026_SHOP_ITEMS[0];
+    const restItems = XMAS_2026_SHOP_ITEMS.slice(1);
+    const featMeta = resolveXmasShopItemMeta(featured, lang);
+    const featOwned = isXmasShopItemOwned(featured, eco);
+    const renderPreview = (item, meta, size = 76) => {
+      if (item.kind === 'frame') {
+        return `<div class="xmas-item-stage">${renderFramedAvatar({ avatarUrl: p.avatarPath, name: p.name, frameId: item.targetId, size })}</div>`;
+      }
+      if (item.kind === 'banner') {
+        return `<div class="banner-mini-stage"><canvas class="profile-banner-canvas" data-banner-id="${esc(item.targetId)}" data-banner-tint="#142E27"></canvas></div>`;
+      }
+      if (item.kind === 'name') {
+        return `<div class="xmas-item-stage">${renderStyledName({ text: p.name, effectId: item.targetId, fontId: p.nameFont, sizePx: 18 })}</div>`;
+      }
+      if (item.kind === 'font') {
+        return `<div class="xmas-item-stage">${renderStyledName({ text: p.name, effectId: p.nameEffect, fontId: item.targetId, sizePx: 20 })}</div>`;
+      }
+      if (item.kind === 'title') {
+        return `<div class="xmas-item-stage">${renderTitleBadge(item.targetId, lang, true, true)}</div>`;
+      }
+      return `<div class="xmas-item-stage">${tecyIcon('sparkles', 24)}</div>`;
+    };
     bodyHtml = `
-      <div class="shop-item-grid">
-        ${XMAS_2026_SHOP_ITEMS.map((item) => {
+      <div class="xmas-featured">
+        <div class="xmas-featured-art">${renderFramedAvatar({ avatarUrl: p.avatarPath, name: p.name, frameId: featured.targetId, size: 84 })}</div>
+        <div class="grow" style="min-width:0">
+          <div class="row" style="gap:6px;margin-bottom:4px">
+            <span class="limit-pill mini">${esc(featured.limitTag)}</span>
+            <span class="track-sub" style="font-size:11px">${t('Vật phẩm nổi bật', 'Featured')}</span>
+          </div>
+          <div style="font-size:16px;font-weight:700">${esc(featMeta.label)}</div>
+          <div class="track-sub" style="font-size:12px;margin-top:2px">${esc(featMeta.desc)}</div>
+        </div>
+        <div style="flex:0 0 auto">
+          ${featOwned
+            ? `<button class="pill-btn primary sm" data-xmas-equip="${esc(featured.kind)}:${esc(featured.targetId)}">${t('Trang bị', 'Equip')}</button>`
+            : `<button class="pill-btn sm ${snowballs >= featured.snowballCost ? 'primary' : ''}" data-xmas-redeem="${esc(featured.id)}">❄ ${featured.snowballCost}</button>`}
+        </div>
+      </div>
+
+      <div class="xmas-shop-grid">
+        ${restItems.map((item) => {
           const meta = resolveXmasShopItemMeta(item, lang);
           const owned = isXmasShopItemOwned(item, eco);
           const rMeta = RARITY_META[meta.rarity] || RARITY_META.EPIC;
-          let previewHtml = '';
-          if (item.kind === 'frame') {
-            previewHtml = `<div class="shop-stage">${renderFramedAvatar({ avatarUrl: p.avatarPath, name: p.name, frameId: item.targetId, size: 92 })}</div>`;
-          } else if (item.kind === 'banner') {
-            previewHtml = `
-              <div class="banner-mini-stage">
-                <canvas class="profile-banner-canvas" data-banner-id="${esc(item.targetId)}" data-banner-tint="#142E27"></canvas>
-                <span class="banner-mini-lbl">${esc(meta.kindLabel)}</span>
-              </div>`;
-          } else if (item.kind === 'name') {
-            previewHtml = `<div class="shop-stage" style="min-height:76px">${renderStyledName({ text: p.name, effectId: item.targetId, fontId: p.nameFont, sizePx: 20 })}</div>`;
-          } else if (item.kind === 'font') {
-            previewHtml = `<div class="shop-stage" style="min-height:76px">${renderStyledName({ text: p.name, effectId: p.nameEffect, fontId: item.targetId, sizePx: 22 })}</div>`;
-          } else if (item.kind === 'title') {
-            previewHtml = `<div class="shop-stage" style="min-height:76px">${renderTitleBadge(item.targetId, lang, false, true)}</div>`;
-          } else {
-            previewHtml = `<div class="shop-stage" style="min-height:76px;flex-direction:column;gap:4px"><span style="color:#facc15">${tecyIcon('sparkles', 30)}</span><span class="badge" style="color:#facc15">GACHA ×1</span></div>`;
-          }
           return `
-            <div class="shop-card ${owned ? 'equipped' : ''}" style="--ca:${meta.color}">
-              <div class="row between" style="margin-bottom:6px;gap:4px">
-                <span class="rarity-pill" style="--rc:${rMeta.color}">${lang === 'EN' ? rMeta.labelEn : rMeta.label}</span>
-                ${renderLimitTag(item.limitTag)}
+            <div class="xmas-shop-tile">
+              ${renderPreview(item, meta, 68)}
+              <div class="xmas-tile-info">
+                <div class="trunc" style="font-weight:600;font-size:13px">${esc(meta.label)}</div>
+                <div class="row between" style="gap:4px;margin-top:2px">
+                  <span class="track-sub trunc" style="font-size:11px">${esc(meta.kindLabel)} · ${lang === 'EN' ? rMeta.labelEn : rMeta.label}</span>
+                  <span class="limit-pill mini">LIMIT</span>
+                </div>
               </div>
-              ${previewHtml}
-              <div class="row" style="gap:5px;margin-top:8px;align-items:center">
-                <span class="trunc" style="font-weight:800;font-size:13.5px">${esc(meta.label)}</span>
-              </div>
-              <div class="track-sub" style="font-size:11px;min-height:28px;margin:2px 0 9px">${esc(meta.kindLabel)} · ${esc(meta.desc)}</div>
               ${owned
-                ? `<button class="pill-btn sm primary" style="width:100%" data-xmas-equip="${esc(item.kind)}:${esc(item.targetId)}">✓ ${t('Trang bị ngay', 'Equip Now')}</button>`
-                : `<button class="pill-btn sm ${snowballs >= item.snowballCost ? 'primary' : ''}" style="width:100%" data-xmas-redeem="${esc(item.id)}">❄ ${item.snowballCost} ${t('Bóng tuyết', 'Snowballs')}</button>`}
+                ? `<button class="pill-btn sm" style="width:100%;justify-content:center" data-xmas-equip="${esc(item.kind)}:${esc(item.targetId)}">${t('Trang bị', 'Equip')}</button>`
+                : `<button class="pill-btn sm ${snowballs >= item.snowballCost ? 'primary' : ''}" style="width:100%;justify-content:center" data-xmas-redeem="${esc(item.id)}">❄ ${item.snowballCost}</button>`}
             </div>`;
         }).join('')}
       </div>`;
   }
 
   return `
-    <div class="xmas-hero-banner">
-      <canvas class="profile-banner-canvas" data-banner-id="BANNER_XMAS_2026_AURORA" data-banner-tint="#062233"></canvas>
-      <div class="xmas-hero-content">
-        <div class="row between wrap" style="gap:10px;margin-bottom:10px">
-          <button class="pill-btn sm" id="xmas-back">← ${t('Hồ sơ', 'Profile')}</button>
-          <div class="row wrap" style="gap:8px">
-            <span class="xmas-currency-pill">❄ <strong>${snowballs.toLocaleString()}</strong> ${t('Bóng tuyết', 'Snowballs')}</span>
-            <span class="xmas-currency-pill ticket">🎫 <strong>${tickets}</strong> ${t('Vé SK', 'Tickets')}</span>
-            <span class="xmas-currency-pill gacha">🎟 <strong>${gachaTickets}</strong> ${t('Vé Gacha', 'Gacha')}</span>
+    <div class="xmas-shell">
+      <div class="xmas-topbar">
+        <div class="row" style="gap:10px;min-width:0">
+          <button class="icon-btn" id="xmas-back" aria-label="Back">←</button>
+          <div style="min-width:0">
+            <div class="row" style="gap:7px;align-items:center">
+              <h2 style="margin:0;font-size:19px;font-weight:700;letter-spacing:-0.02em">${t('Giáng Sinh 2026', 'Winter 2026')}</h2>
+              <span class="limit-pill mini">LIMIT</span>
+            </div>
           </div>
         </div>
-        <div class="row wrap" style="gap:8px;align-items:center;margin-bottom:4px">
-          ${renderLimitTag(SEASON_EVENT_META.limitTag)}
-          <span class="badge" style="color:#bae6fd;border-color:rgba(186,230,253,0.45)">${t('Giới hạn Mùa Đông 2026', 'Winter 2026 Exclusive')}</span>
+        <div class="xmas-wallet">
+          <span>❄ <strong>${snowballs.toLocaleString()}</strong></span>
+          <span class="xmas-wallet-sep">·</span>
+          <span>${t('Vé', 'Tickets')} <strong>${tickets}</strong></span>
         </div>
-        <h2 style="margin:2px 0 4px;font-size:23px;font-weight:900;letter-spacing:-0.3px">${t(SEASON_EVENT_META.titleVi, SEASON_EVENT_META.titleEn)}</h2>
-        <div class="track-sub" style="color:rgba(240,249,255,0.82)">${t(SEASON_EVENT_META.subtitleVi, SEASON_EVENT_META.subtitleEn)}</div>
       </div>
-    </div>
 
-    <div class="studio-tabs" style="margin:14px 0">
-      <button class="studio-tab ${sub === 'game' ? 'active' : ''}" data-xmastab="game">❄ ${t('Hứng Bóng Tuyết', 'Snowball Game')}</button>
-      <button class="studio-tab ${sub === 'quests' ? 'active' : ''}" data-xmastab="quests">🎫 ${t('Nhiệm vụ Vé', 'Ticket Quests')}${claimable > 0 ? ` (+${claimable})` : ''}</button>
-      <button class="studio-tab ${sub === 'shop' ? 'active' : ''}" data-xmastab="shop">🎁 ${t('Đổi Đồ LIMIT', 'LIMIT Exchange')} (${XMAS_2026_SHOP_ITEMS.length})</button>
-    </div>
+      <div class="xmas-tabs">
+        <button class="xmas-tab ${sub === 'game' ? 'active' : ''}" data-xmastab="game">${t('Chơi hứng tuyết', 'Play')}</button>
+        <button class="xmas-tab ${sub === 'quests' ? 'active' : ''}" data-xmastab="quests">${t('Nhiệm vụ', 'Quests')}${claimable > 0 ? ` (${claimable})` : ''}</button>
+        <button class="xmas-tab ${sub === 'shop' ? 'active' : ''}" data-xmastab="shop">${t('Đổi quà', 'Rewards')}</button>
+      </div>
 
-    ${bodyHtml}
+      ${bodyHtml}
+    </div>
   `;
 }
 

@@ -1,3 +1,7 @@
+### Có gì mới — Ô Sự kiện bông tuyết rơi ở Trang chủ & Thiết kế lại bố cục Sự kiện
+- **Ô Sự kiện Giáng Sinh 2026 vừa vặn ngay ngoài Trang chủ**: Có biểu tượng bông tuyết sắc nét, tuyết rơi nhẹ 60fps và số Bóng tuyết hiện tại để bấm vào chơi 1 chạm.
+- **Thiết kế lại bố cục màn Sự kiện gọn gàng, tự nhiên (không còn hộp chồng hộp kiểu AI)**: Header mở 1 hàng + tab gạch chân tối giản, HUD nổi thẳng trong màn chơi Hứng Tuyết (bỏ hộp thông số thừa & hộp thoại lồng trong màn chơi), danh sách nhiệm vụ kẻ mảnh liền mạch và mục đổi quà có vật phẩm nổi bật + lưới thoáng 2 cột.
+
 ### Có gì mới — Gộp Hiệu ứng Thẻ thành Banner & Mờ chuyển mịn giữa thẻ Hồ sơ
 - **Đưa toàn bộ 32 Hiệu ứng Thẻ (Card VFX) lên làm Banner đỉnh thẻ Hồ sơ (cả Hồ sơ cá nhân & Hồ sơ công khai)**: Xóa VFX rối phía sau chữ/thống kê ở thân dưới để mọi thông tin, số Khung/Danh hiệu và mục Đã đạt được cực kỳ sắc nét và dễ đọc.
 - **Lớp mờ chuyển mượt ở giữa (`blur` + gradient 5 bậc)**: Nối phần Banner hiệu ứng phía trên với phần thân đen lì `#111214` phía dưới một cách tự nhiên, không còn ranh giới cứng hay chói mắt.

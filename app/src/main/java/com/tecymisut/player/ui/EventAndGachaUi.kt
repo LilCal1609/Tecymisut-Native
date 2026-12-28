@@ -34,7 +34,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.unit.Dp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -93,6 +96,124 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.random.Random
+
+/** Biểu tượng bông tuyết 6 nhánh sắc nét (dùng cho ô Sự kiện ngoài Trang chủ & màn Chơi). */
+@Composable
+fun SnowflakeGlyphCanvas(
+    size: Dp = 20.dp,
+    tint: Color = Color(0xFFE0F2FE),
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val cx = this.size.width * 0.5f
+        val cy = this.size.height * 0.5f
+        val r = this.size.minDimension * 0.44f
+        val sw = (this.size.minDimension * 0.085f).coerceAtLeast(1.4f)
+        for (i in 0 until 6) {
+            val a = (i * 60.0) * PI / 180.0
+            val dx = cos(a).toFloat()
+            val dy = sin(a).toFloat()
+            drawLine(
+                color = tint,
+                start = Offset(cx, cy),
+                end = Offset(cx + dx * r, cy + dy * r),
+                strokeWidth = sw,
+                cap = StrokeCap.Round,
+            )
+            // 2 nhánh nhỏ ở đầu mỗi cánh tuyết
+            val bx = cx + dx * r * 0.62f
+            val by = cy + dy * r * 0.62f
+            val br = r * 0.28f
+            val a1 = a + 0.65
+            val a2 = a - 0.65
+            drawLine(tint, Offset(bx, by), Offset(bx + cos(a1).toFloat() * br, by + sin(a1).toFloat() * br), sw * 0.78f, StrokeCap.Round)
+            drawLine(tint, Offset(bx, by), Offset(bx + cos(a2).toFloat() * br, by + sin(a2).toFloat() * br), sw * 0.78f, StrokeCap.Round)
+        }
+        drawCircle(tint, sw * 0.75f, Offset(cx, cy))
+    }
+}
+
+/** Ô sự kiện Giáng Sinh vừa gọn đặt thẳng ngoài Trang chủ: bông tuyết + tuyết rơi nhẹ 60fps. */
+@Composable
+fun HomeSnowEventTile(
+    snowballs: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val lowSpec = LocalLowSpecMode.current
+    val phase = if (!lowSpec) {
+        val inf = rememberInfiniteTransition(label = "homeSnowTile")
+        inf.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(7000, easing = LinearEasing), RepeatMode.Restart),
+            label = "homeSnowPhase",
+        ).value
+    } else 0.35f
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Brush.horizontalGradient(listOf(Color(0xFF121722), Color(0xFF111216))))
+            .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val w = size.width
+            val h = size.height
+            for (i in 0 until 14) {
+                val sx = ((i * 73 % 94) + 3) / 100f
+                val sp = 1f + (i % 3) * 0.35f
+                val py = ((phase * sp + i * 0.17f) % 1f) * (h + 10f) - 5f
+                val px = (sx * w + sin((phase * 6.283f + i).toDouble()).toFloat() * 8f + w) % w
+                val rad = if (i % 3 == 0) 2.2.dp.toPx() else 1.3.dp.toPx()
+                drawCircle(Color.White.copy(alpha = 0.48f), rad, Offset(px, py))
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 13.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(Color.White.copy(alpha = 0.07f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                SnowflakeGlyphCanvas(size = 20.dp, tint = Color(0xFFE0F2FE))
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "Giáng Sinh 2026",
+                        color = Color(0xFFFAFAFA),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    LimitPillBadge("LIMIT", compact = true)
+                }
+                Text(
+                    text = "Hứng tuyết · Đổi khung & nền giới hạn",
+                    color = OledColors.TextSecondary,
+                    fontSize = 11.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("❄ $snowballs", color = Color(0xFFE4E4E7), fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = OledColors.TextSecondary, modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}
 
 @Composable
 fun LimitPillBadge(
@@ -382,230 +503,226 @@ fun ChristmasEventDialog(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xFF06070A))
+                .background(Color(0xFF0A0B0E))
                 .statusBarsPadding(),
         ) {
-            // Festive Aurora Header
-            Box(
+            // Header mở gọn 1 hàng (không đóng hộp thừa)
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(148.dp),
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                AnimatedProfileBannerCanvas(
-                    banner = ProfileBanner.BANNER_XMAS_2026_AURORA,
-                    cardTint = Color(0xFF062233),
-                    modifier = Modifier.fillMaxSize(),
-                )
-                Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.42f)))
-                Column(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        IconButton(onClick = { gameRunning = false; onDismiss() }) {
-                            Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White)
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            CurrencyBadgePill("❄ ${eco.snowballs}", Color(0xFF38BDF8))
-                            CurrencyBadgePill("🎫 ${eco.eventTickets}", Color(0xFFFACC15))
-                            CurrencyBadgePill("🎟 ${eco.gachaTickets}", Color(0xFFC084FC))
-                        }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    IconButton(onClick = { gameRunning = false; onDismiss() }, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = Color(0xFFFAFAFA))
                     }
-                    Column {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            LimitPillBadge(XmasEventEngine.LIMIT_TAG)
-                            Text("Mùa Đông 2026", color = Color(0xFFBAE6FD), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
+                    Text(
+                        text = if (lang == AppLanguage.EN) "Winter 2026" else "Giáng Sinh 2026",
+                        color = Color(0xFFFAFAFA),
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    LimitPillBadge("LIMIT", compact = true)
+                }
+                Row(
+                    modifier = Modifier.padding(end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("❄ ${eco.snowballs}", color = Color(0xFFFAFAFA), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text("·", color = OledColors.TextSecondary, fontSize = 13.sp)
+                    Text("Vé ${eco.eventTickets}", color = OledColors.TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+
+            // Tab gạch chân sạch (không dùng 3 hộp pill chứa emoji)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(22.dp),
+            ) {
+                listOf(
+                    0 to (if (lang == AppLanguage.EN) "Play" else "Chơi hứng tuyết"),
+                    1 to (if (lang == AppLanguage.EN) "Quests" else "Nhiệm vụ") + if (claimableCount > 0) " ($claimableCount)" else "",
+                    2 to (if (lang == AppLanguage.EN) "Rewards" else "Đổi quà"),
+                ).forEach { (idx, label) ->
+                    val sel = activeTab == idx
+                    Column(
+                        modifier = Modifier
+                            .clickable { gameRunning = false; activeTab = idx }
+                            .padding(top = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
                         Text(
-                            text = if (lang == AppLanguage.EN) "Christmas Festival 2026" else "Lễ Hội Giáng Sinh 2026",
-                            color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black,
+                            text = label,
+                            color = if (sel) Color(0xFFFAFAFA) else OledColors.TextSecondary,
+                            fontSize = 13.5.sp,
+                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                        )
+                        Spacer(Modifier.height(7.dp))
+                        Box(
+                            modifier = Modifier
+                                .width(40.dp)
+                                .height(2.dp)
+                                .background(if (sel) Color(0xFFFAFAFA) else Color.Transparent, RoundedCornerShape(99.dp)),
                         )
                     }
                 }
             }
-
-            // 3 Sub-tabs
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                listOf(
-                    0 to "❄ Hứng Tuyết",
-                    1 to "🎫 Nhiệm vụ${if (claimableCount > 0) " (+$claimableCount)" else ""}",
-                    2 to "🎁 Đổi LIMIT",
-                ).forEach { (idx, label) ->
-                    val sel = activeTab == idx
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (sel) Color.White else OledColors.Surface)
-                            .border(1.dp, if (sel) Color.White else OledColors.Divider, RoundedCornerShape(12.dp))
-                            .clickable { gameRunning = false; activeTab = idx }
-                            .padding(vertical = 9.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(label, color = if (sel) Color.Black else OledColors.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    }
-                }
-            }
+            Box(modifier = Modifier.fillMaxWidth().height(0.8.dp).background(Color.White.copy(alpha = 0.08f)))
 
             when (activeTab) {
                 0 -> {
                     val mult = if (comboCount >= 10) 2 else 1
-                    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // Màn chơi full-stage với HUD nổi trực tiếp trên bầu trời (không xếp hộp HUD tách rời)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(14.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Brush.verticalGradient(listOf(Color(0xFF071529), Color(0xFF132A46))))
+                            .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(18.dp))
+                            .onSizeChanged { canvasPx = it }
+                            .pointerInput(gameRunning) {
+                                detectTapGestures { offset ->
+                                    if (!gameRunning) return@detectTapGestures
+                                    val w = canvasPx.width.coerceAtLeast(1).toFloat()
+                                    val h = canvasPx.height.coerceAtLeast(1).toFloat()
+                                    for (i in targets.lastIndex downTo 0) {
+                                        val it = targets[i]
+                                        val tx = it.xFrac * w
+                                        val ty = it.yFrac * h
+                                        if (hypot(offset.x - tx, offset.y - ty) <= 84f) {
+                                            targets.removeAt(i)
+                                            if (it.kind == FallingKind.COAL) {
+                                                score = (score - 3).coerceAtLeast(0)
+                                                comboCount = 0
+                                                bursts.add(HitRippleBurst(it.xFrac, it.yFrac, Color(0xFFF87171)))
+                                            } else {
+                                                val pts = when (it.kind) {
+                                                    FallingKind.STAR -> 6
+                                                    FallingKind.GIFT -> 3
+                                                    else -> 1
+                                                }
+                                                val m = if (comboCount >= 10) 2 else 1
+                                                score += pts * m
+                                                comboCount += 1
+                                                val col = when (it.kind) {
+                                                    FallingKind.STAR -> Color(0xFFFDE047)
+                                                    FallingKind.GIFT -> Color(0xFF38F9FF)
+                                                    else -> Color(0xFFE0F2FE)
+                                                }
+                                                bursts.add(HitRippleBurst(it.xFrac, it.yFrac, col))
+                                            }
+                                            break
+                                        }
+                                    }
+                                }
+                            },
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val tickRead = frameTick // chỉ kích vẽ lại Canvas, không recompose cây UI!
+                            if (tickRead < 0L) return@Canvas
+                            val snowR = 21.dp.toPx()
+                            val giftSz = 34.dp.toPx()
+                            val starR = 20.dp.toPx()
+                            val coalR = 20.dp.toPx()
+                            for (i in 0 until targets.size) {
+                                val it = targets[i]
+                                val cx = it.xFrac * size.width
+                                val cy = it.yFrac * size.height
+                                when (it.kind) {
+                                    FallingKind.SNOW -> {
+                                        drawCircle(Color(0x3D38BDF8), snowR + 5.dp.toPx(), Offset(cx, cy))
+                                        drawCircle(Color(0xFFE0F2FE), snowR, Offset(cx, cy))
+                                        drawCircle(Color.White, snowR * 0.42f, Offset(cx - 4.dp.toPx(), cy - 4.dp.toPx()))
+                                    }
+                                    FallingKind.GIFT -> {
+                                        drawRoundRect(Color(0xFFEF4444), Offset(cx - giftSz / 2, cy - giftSz / 2), Size(giftSz, giftSz), CornerRadius(7.dp.toPx()))
+                                        drawRect(Color(0xFFFDE047), Offset(cx - 3.5.dp.toPx(), cy - giftSz / 2), Size(7.dp.toPx(), giftSz))
+                                        drawRect(Color(0xFFFDE047), Offset(cx - giftSz / 2, cy - 3.5.dp.toPx()), Size(giftSz, 7.dp.toPx()))
+                                    }
+                                    FallingKind.STAR -> {
+                                        drawCircle(Color(0x40FACC15), starR + 6.dp.toPx(), Offset(cx, cy))
+                                        starPath.reset()
+                                        for (k in 0 until 10) {
+                                            val rad = if (k % 2 == 0) starR else starR * 0.42f
+                                            val a = it.rot + (k / 10f) * (PI.toFloat() * 2f)
+                                            if (k == 0) starPath.moveTo(cx + cos(a) * rad, cy + sin(a) * rad)
+                                            else starPath.lineTo(cx + cos(a) * rad, cy + sin(a) * rad)
+                                        }
+                                        starPath.close()
+                                        drawPath(starPath, Color(0xFFFDE047))
+                                    }
+                                    FallingKind.COAL -> {
+                                        drawCircle(Color(0xFF1E293B), coalR, Offset(cx, cy))
+                                        drawCircle(Color(0xFFEF4444), coalR, Offset(cx, cy), style = Stroke(2.6.dp.toPx()))
+                                    }
+                                }
+                            }
+                            for (i in 0 until bursts.size) {
+                                val b = bursts[i]
+                                val a = (1f - b.life).coerceIn(0f, 1f)
+                                val r = (12.dp.toPx() + b.life * 32.dp.toPx())
+                                drawCircle(b.color.copy(alpha = a * 0.8f), r, Offset(b.xFrac * size.width, b.yFrac * size.height), style = Stroke(2.2.dp.toPx()))
+                            }
+                        }
+
+                        // HUD nổi trong suốt ngay đầu màn chơi
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(OledColors.Surface)
-                                .border(1.dp, OledColors.Divider, RoundedCornerShape(14.dp))
-                                .padding(vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
+                                .align(Alignment.TopCenter)
+                                .background(Brush.verticalGradient(listOf(Color(0xB8060C18), Color.Transparent)))
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            MiniHudCell("Thời gian", "${timeLeftSec}s", Color.White)
-                            MiniHudCell("Bóng tuyết", "$score ❄", Color(0xFF7DD3FC))
-                            MiniHudCell("Combo", "x$mult", Color(0xFFFDE047))
-                            MiniHudCell("Kỷ lục", "${eco.eventBestScore} ❄", Color(0xFF2EE6A6))
+                            Text("${timeLeftSec}s", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("$score ❄", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                                Text("×$mult", color = Color(0xFFBAE6FD), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Text("Kỷ lục ${eco.eventBestScore}❄", color = Color.White.copy(alpha = 0.72f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
                         }
 
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f)
-                                .padding(bottom = 16.dp)
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(Brush.verticalGradient(listOf(Color(0xFF071529), Color(0xFF132A46))))
-                                .border(1.dp, Color(0x557DD3FC), RoundedCornerShape(20.dp))
-                                .onSizeChanged { canvasPx = it }
-                                .pointerInput(gameRunning) {
-                                    detectTapGestures { offset ->
-                                        if (!gameRunning) return@detectTapGestures
-                                        val w = canvasPx.width.coerceAtLeast(1).toFloat()
-                                        val h = canvasPx.height.coerceAtLeast(1).toFloat()
-                                        for (i in targets.lastIndex downTo 0) {
-                                            val it = targets[i]
-                                            val tx = it.xFrac * w
-                                            val ty = it.yFrac * h
-                                            if (hypot(offset.x - tx, offset.y - ty) <= 84f) {
-                                                targets.removeAt(i)
-                                                if (it.kind == FallingKind.COAL) {
-                                                    score = (score - 3).coerceAtLeast(0)
-                                                    comboCount = 0
-                                                    bursts.add(HitRippleBurst(it.xFrac, it.yFrac, Color(0xFFF87171)))
-                                                } else {
-                                                    val pts = when (it.kind) {
-                                                        FallingKind.STAR -> 6
-                                                        FallingKind.GIFT -> 3
-                                                        else -> 1
-                                                    }
-                                                    val m = if (comboCount >= 10) 2 else 1
-                                                    score += pts * m
-                                                    comboCount += 1
-                                                    val col = when (it.kind) {
-                                                        FallingKind.STAR -> Color(0xFFFDE047)
-                                                        FallingKind.GIFT -> Color(0xFF38F9FF)
-                                                        else -> Color(0xFFE0F2FE)
-                                                    }
-                                                    bursts.add(HitRippleBurst(it.xFrac, it.yFrac, col))
-                                                }
-                                                break
-                                            }
-                                        }
-                                    }
-                                },
-                        ) {
-                            Canvas(modifier = Modifier.fillMaxSize()) {
-                                val tickRead = frameTick // chỉ kích vẽ lại Canvas, không recompose cây UI!
-                                if (tickRead < 0L) return@Canvas
-                                val snowR = 21.dp.toPx()
-                                val giftSz = 34.dp.toPx()
-                                val starR = 20.dp.toPx()
-                                val coalR = 20.dp.toPx()
-                                for (i in 0 until targets.size) {
-                                    val it = targets[i]
-                                    val cx = it.xFrac * size.width
-                                    val cy = it.yFrac * size.height
-                                    when (it.kind) {
-                                        FallingKind.SNOW -> {
-                                            drawCircle(Color(0x3D38BDF8), snowR + 5.dp.toPx(), Offset(cx, cy))
-                                            drawCircle(Color(0xFFE0F2FE), snowR, Offset(cx, cy))
-                                            drawCircle(Color.White, snowR * 0.42f, Offset(cx - 4.dp.toPx(), cy - 4.dp.toPx()))
-                                        }
-                                        FallingKind.GIFT -> {
-                                            drawRoundRect(Color(0xFFEF4444), Offset(cx - giftSz / 2, cy - giftSz / 2), Size(giftSz, giftSz), CornerRadius(7.dp.toPx()))
-                                            drawRect(Color(0xFFFDE047), Offset(cx - 3.5.dp.toPx(), cy - giftSz / 2), Size(7.dp.toPx(), giftSz))
-                                            drawRect(Color(0xFFFDE047), Offset(cx - giftSz / 2, cy - 3.5.dp.toPx()), Size(giftSz, 7.dp.toPx()))
-                                        }
-                                        FallingKind.STAR -> {
-                                            drawCircle(Color(0x40FACC15), starR + 6.dp.toPx(), Offset(cx, cy))
-                                            starPath.reset()
-                                            for (k in 0 until 10) {
-                                                val rad = if (k % 2 == 0) starR else starR * 0.42f
-                                                val a = it.rot + (k / 10f) * (PI.toFloat() * 2f)
-                                                if (k == 0) starPath.moveTo(cx + cos(a) * rad, cy + sin(a) * rad)
-                                                else starPath.lineTo(cx + cos(a) * rad, cy + sin(a) * rad)
-                                            }
-                                            starPath.close()
-                                            drawPath(starPath, Color(0xFFFDE047))
-                                        }
-                                        FallingKind.COAL -> {
-                                            drawCircle(Color(0xFF1E293B), coalR, Offset(cx, cy))
-                                            drawCircle(Color(0xFFEF4444), coalR, Offset(cx, cy), style = Stroke(2.6.dp.toPx()))
-                                        }
-                                    }
-                                }
-                                for (i in 0 until bursts.size) {
-                                    val b = bursts[i]
-                                    val a = (1f - b.life).coerceIn(0f, 1f)
-                                    val r = (12.dp.toPx() + b.life * 32.dp.toPx())
-                                    drawCircle(b.color.copy(alpha = a * 0.8f), r, Offset(b.xFrac * size.width, b.yFrac * size.height), style = Stroke(2.2.dp.toPx()))
-                                }
-                            }
-
-                            if (!gameRunning) {
-                                Box(
-                                    modifier = Modifier.fillMaxSize().background(Color(0xB8050C1A)).padding(20.dp),
-                                    contentAlignment = Alignment.Center,
+                        // Lớp bắt đầu không lồng hộp card bên trong
+                        if (!gameRunning) {
+                            Box(
+                                modifier = Modifier.fillMaxSize().background(Color(0xA6060C18)).padding(24.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(18.dp))
-                                            .background(Color(0xEE0C1628))
-                                            .border(1.dp, Color(0x667DD3FC), RoundedCornerShape(18.dp))
-                                            .padding(18.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    SnowflakeGlyphCanvas(size = 30.dp, tint = Color(0xFFE0F2FE))
+                                    Text("Hứng Bóng Tuyết", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        "❄ +1 · Quà +3 · ★ +6 · Than -3",
+                                        color = Color.White.copy(alpha = 0.72f),
+                                        fontSize = 12.5.sp,
+                                    )
+                                    if (lastEarned >= 0) {
+                                        Text("Ván trước: +$lastEarned ❄", color = Color(0xFFBAE6FD), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                    Spacer(Modifier.height(4.dp))
+                                    Button(
+                                        onClick = {
+                                            if (onSpendTicket()) {
+                                                gameRunning = true
+                                            } else {
+                                                Toast.makeText(ctx, "Hết Vé sự kiện — vào Nhiệm vụ nhận thêm!", Toast.LENGTH_SHORT).show()
+                                                activeTab = 1
+                                            }
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFAFAFA), contentColor = Color(0xFF09090B)),
                                     ) {
-                                        LimitPillBadge(XmasEventEngine.LIMIT_TAG)
-                                        Text("Hứng Bóng Tuyết Đêm Noel", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black)
-                                        Text(
-                                            "Chạm vào Bóng Tuyết (+1❄), Hộp Quà (+3❄), Sao Vàng (+6❄). Né cục Than Đen (-3❄) để giữ Combo ×2!",
-                                            color = OledColors.TextSecondary, fontSize = 12.5.sp, textAlign = TextAlign.Center,
-                                        )
-                                        if (lastEarned >= 0) {
-                                            Text("Ván vừa rồi: +$lastEarned ❄ Bóng tuyết!", color = Color(0xFF2EE6A6), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                        }
-                                        Button(
-                                            onClick = {
-                                                if (onSpendTicket()) {
-                                                    gameRunning = true
-                                                } else {
-                                                    Toast.makeText(ctx, "Hết Vé sự kiện — vào Nhiệm vụ nhận thêm!", Toast.LENGTH_SHORT).show()
-                                                    activeTab = 1
-                                                }
-                                            },
-                                            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
-                                        ) {
-                                            Text(if (eco.eventTickets >= 1) "Chơi ngay (-1 Vé sự kiện)" else "Nhận Vé ở Nhiệm vụ", fontWeight = FontWeight.Bold)
-                                        }
+                                        Text(if (eco.eventTickets >= 1) "Bắt đầu · -1 Vé" else "Nhận Vé ở Nhiệm vụ", fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
@@ -613,132 +730,186 @@ fun ChristmasEventDialog(
                     }
                 }
                 1 -> {
+                    // Danh sách nhiệm vụ phẳng kẻ mảnh liền mạch (không tách 5 hộp dày)
                     LazyColumn(
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(9.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                     ) {
                         items(quests, key = { it.claimKey }) { q ->
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(OledColors.Surface)
-                                    .border(1.dp, if (q.canClaim) Color(0x8838BDF8) else OledColors.Divider, RoundedCornerShape(14.dp))
-                                    .padding(13.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(q.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 13.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(q.title, color = Color(0xFFFAFAFA), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                                         Text(q.subtitle, color = OledColors.TextSecondary, fontSize = 11.5.sp)
+                                        LinearProgressIndicator(
+                                            progress = { (q.current.toFloat() / q.target.coerceAtLeast(1)).coerceIn(0f, 1f) },
+                                            modifier = Modifier.fillMaxWidth(0.75f).height(3.dp).clip(RoundedCornerShape(99.dp)),
+                                            color = Color(0xFFE4E4E7),
+                                            trackColor = Color.White.copy(alpha = 0.09f),
+                                        )
                                     }
-                                    Spacer(Modifier.width(8.dp))
                                     when {
                                         q.canClaim -> Button(
                                             onClick = { onClaimQuest(q.claimKey, q.ticketReward) },
-                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF38BDF8), contentColor = Color.Black),
+                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFAFAFA), contentColor = Color(0xFF09090B)),
                                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                        ) { Text("+${q.ticketReward} Vé", fontWeight = FontWeight.Bold, fontSize = 12.sp) }
-                                        q.claimed -> Text("✓ Đã nhận", color = Color(0xFF2EE6A6), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                        else -> Text("${q.current}/${q.target} · +${q.ticketReward} Vé", color = OledColors.TextSecondary, fontSize = 11.5.sp)
+                                        ) { Text("Nhận +${q.ticketReward}", fontWeight = FontWeight.Bold, fontSize = 12.sp) }
+                                        q.claimed -> Text("Đã nhận", color = OledColors.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                        else -> Text("${q.current}/${q.target} · +${q.ticketReward}", color = OledColors.TextSecondary, fontSize = 11.5.sp)
                                     }
                                 }
-                                LinearProgressIndicator(
-                                    progress = { (q.current.toFloat() / q.target.coerceAtLeast(1)).coerceIn(0f, 1f) },
-                                    modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(99.dp)),
-                                    color = Color(0xFF38BDF8),
-                                    trackColor = Color.White.copy(alpha = 0.10f),
-                                )
+                                Box(modifier = Modifier.fillMaxWidth().height(0.8.dp).background(Color.White.copy(alpha = 0.07f)))
                             }
                         }
                     }
                 }
                 else -> {
+                    val featured = XmasEventEngine.SHOP_ITEMS.first()
+                    val restPairs = remember { XmasEventEngine.SHOP_ITEMS.drop(1).chunked(2) }
+                    fun resolveItemMeta(item: XmasShopItem): Triple<String, String, CosmeticRarity> = when (item.kind) {
+                        XmasRewardKind.FRAME -> {
+                            val f = runCatching { AvatarFrame.valueOf(item.targetId) }.getOrNull()
+                            Triple(f?.label(lang) ?: item.targetId, "Khung AVT", f?.rarity ?: CosmeticRarity.EPIC)
+                        }
+                        XmasRewardKind.BANNER -> {
+                            val b = ProfileBanner.byId(item.targetId)
+                            Triple(b.label(lang), "Nền động", b.rarity)
+                        }
+                        XmasRewardKind.NAME_EFFECT -> {
+                            val n = runCatching { NameEffect.valueOf(item.targetId) }.getOrNull()
+                            Triple(n?.label(lang) ?: item.targetId, "Hiệu ứng Tên", n?.rarity ?: CosmeticRarity.MYTHIC)
+                        }
+                        XmasRewardKind.NAME_FONT -> {
+                            val fn = runCatching { NameFont.valueOf(item.targetId) }.getOrNull()
+                            Triple(fn?.label(lang) ?: item.targetId, "Font Tên", fn?.rarity ?: CosmeticRarity.LEGENDARY)
+                        }
+                        XmasRewardKind.TITLE -> {
+                            val tl = ProfileTitle.byId(item.targetId)
+                            Triple(tl?.badge(lang) ?: item.targetId, "Danh hiệu", CosmeticRarity.MYTHIC)
+                        }
+                        XmasRewardKind.GACHA_TICKET -> Triple("Vé Gacha Tên ×1", "Vé Gacha", CosmeticRarity.RARE)
+                    }
+
                     LazyColumn(
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        items(XmasEventEngine.SHOP_ITEMS, key = { it.id }) { item ->
-                            val owned = XmasEventEngine.isOwned(item, eco)
-                            val (label, kindTxt, rarity) = when (item.kind) {
-                                XmasRewardKind.FRAME -> {
-                                    val f = runCatching { AvatarFrame.valueOf(item.targetId) }.getOrNull()
-                                    Triple(f?.label(lang) ?: item.targetId, "Khung AVT", f?.rarity ?: CosmeticRarity.EPIC)
-                                }
-                                XmasRewardKind.BANNER -> {
-                                    val b = ProfileBanner.byId(item.targetId)
-                                    Triple(b.label(lang), "Nền ảnh động", b.rarity)
-                                }
-                                XmasRewardKind.NAME_EFFECT -> {
-                                    val n = runCatching { NameEffect.valueOf(item.targetId) }.getOrNull()
-                                    Triple(n?.label(lang) ?: item.targetId, "Hiệu ứng Tên", n?.rarity ?: CosmeticRarity.MYTHIC)
-                                }
-                                XmasRewardKind.NAME_FONT -> {
-                                    val fn = runCatching { NameFont.valueOf(item.targetId) }.getOrNull()
-                                    Triple(fn?.label(lang) ?: item.targetId, "Font Tên", fn?.rarity ?: CosmeticRarity.LEGENDARY)
-                                }
-                                XmasRewardKind.TITLE -> {
-                                    val tl = ProfileTitle.byId(item.targetId)
-                                    Triple(tl?.badge(lang) ?: item.targetId, "Danh hiệu", CosmeticRarity.MYTHIC)
-                                }
-                                XmasRewardKind.GACHA_TICKET -> Triple("Vé Quay Gacha Tên & Font ×1", "Vé Gacha", CosmeticRarity.RARE)
-                            }
+                        // 1 Vật phẩm nổi bật đầu tiên tạo phân cấp thị giác rõ ràng
+                        item(key = "xmas_featured") {
+                            val (fLabel, fKind, fRarity) = resolveItemMeta(featured)
+                            val fOwned = XmasEventEngine.isOwned(featured, eco)
+                            val fFrame = runCatching { AvatarFrame.valueOf(featured.targetId) }.getOrDefault(AvatarFrame.NONE)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(OledColors.Surface)
-                                    .border(1.dp, Color(rarity.colorHex).copy(alpha = 0.40f), RoundedCornerShape(16.dp))
-                                    .padding(12.dp),
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Color(0xFF111214))
+                                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                                    .padding(14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
-                                when (item.kind) {
-                                    XmasRewardKind.FRAME -> {
-                                        val f = runCatching { AvatarFrame.valueOf(item.targetId) }.getOrDefault(AvatarFrame.NONE)
-                                        AvatarCircle(library.profile.avatarPath, library.profile.name, 56.dp, frame = f)
-                                    }
-                                    XmasRewardKind.BANNER -> {
-                                        Box(modifier = Modifier.size(68.dp, 46.dp).clip(RoundedCornerShape(10.dp))) {
-                                            AnimatedProfileBannerCanvas(ProfileBanner.byId(item.targetId), Color(0xFF0A192F), Modifier.fillMaxSize())
-                                        }
-                                    }
-                                    else -> {
-                                        Box(
-                                            modifier = Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(Color(rarity.colorHex).copy(alpha = 0.16f)),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color(rarity.colorHex), modifier = Modifier.size(24.dp))
-                                        }
-                                    }
-                                }
+                                AvatarCircle(library.profile.avatarPath, library.profile.name, 64.dp, frame = fFrame)
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        LimitPillBadge(item.limitTag, compact = true)
-                                        Text(rarity.label(lang), color = Color(rarity.colorHex), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        LimitPillBadge(featured.limitTag, compact = true)
+                                        Text(fRarity.label(lang), color = OledColors.TextSecondary, fontSize = 10.5.sp)
                                     }
-                                    Text(label, color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(kindTxt, color = OledColors.TextSecondary, fontSize = 11.sp)
+                                    Text(fLabel, color = Color(0xFFFAFAFA), fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(fKind, color = OledColors.TextSecondary, fontSize = 11.5.sp)
                                 }
-                                if (owned) {
+                                if (fOwned) {
                                     Button(
-                                        onClick = { onEquipReward(item.kind, item.targetId); Toast.makeText(ctx, "Đã trang bị!", Toast.LENGTH_SHORT).show() },
-                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2EE6A6), contentColor = Color.Black),
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                    ) { Text("Đeo", fontWeight = FontWeight.Bold, fontSize = 12.sp) }
+                                        onClick = { onEquipReward(featured.kind, featured.targetId); Toast.makeText(ctx, "Đã trang bị!", Toast.LENGTH_SHORT).show() },
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF202127), contentColor = Color(0xFFFAFAFA)),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                    ) { Text("Đeo", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
                                 } else {
                                     Button(
                                         onClick = {
-                                            val res = onRedeemItem(item)
+                                            val res = onRedeemItem(featured)
                                             Toast.makeText(ctx, res.getOrElse { it.message ?: "Chưa đủ Bóng Tuyết" }, Toast.LENGTH_SHORT).show()
                                         },
                                         colors = ButtonDefaults.buttonColors(
-                                            containerColor = if (eco.snowballs >= item.snowballCost) Color.White else OledColors.SurfaceElevated,
-                                            contentColor = if (eco.snowballs >= item.snowballCost) Color.Black else OledColors.TextSecondary,
+                                            containerColor = if (eco.snowballs >= featured.snowballCost) Color(0xFFFAFAFA) else Color(0xFF202127),
+                                            contentColor = if (eco.snowballs >= featured.snowballCost) Color(0xFF09090B) else OledColors.TextSecondary,
                                         ),
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                    ) { Text("❄ ${item.snowballCost}", fontWeight = FontWeight.Bold, fontSize = 12.sp) }
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                    ) { Text("❄ ${featured.snowballCost}", fontWeight = FontWeight.Bold, fontSize = 12.sp) }
                                 }
+                            }
+                        }
+
+                        // Lưới 2 cột thoáng nhẹ, không viền màu sặc sỡ
+                        items(restPairs, key = { pair -> pair.joinToString("_") { it.id } }) { pair ->
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                pair.forEach { item ->
+                                    val (label, kindTxt, rarity) = resolveItemMeta(item)
+                                    val owned = XmasEventEngine.isOwned(item, eco)
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(Color(0xFF111214))
+                                            .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(14.dp))
+                                            .padding(12.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Box(modifier = Modifier.height(62.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                            when (item.kind) {
+                                                XmasRewardKind.FRAME -> {
+                                                    val f = runCatching { AvatarFrame.valueOf(item.targetId) }.getOrDefault(AvatarFrame.NONE)
+                                                    AvatarCircle(library.profile.avatarPath, library.profile.name, 56.dp, frame = f)
+                                                }
+                                                XmasRewardKind.BANNER -> {
+                                                    Box(modifier = Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(10.dp))) {
+                                                        AnimatedProfileBannerCanvas(ProfileBanner.byId(item.targetId), Color(0xFF0A192F), Modifier.fillMaxSize())
+                                                    }
+                                                }
+                                                else -> Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color(0xFFE4E4E7), modifier = Modifier.size(26.dp))
+                                            }
+                                        }
+                                        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(label, color = Color(0xFFFAFAFA), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                Text("$kindTxt · ${rarity.label(lang)}", color = OledColors.TextSecondary, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                                LimitPillBadge("LIMIT", compact = true)
+                                            }
+                                        }
+                                        if (owned) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(9.dp))
+                                                    .background(Color(0xFF202127))
+                                                    .clickable { onEquipReward(item.kind, item.targetId); Toast.makeText(ctx, "Đã trang bị!", Toast.LENGTH_SHORT).show() }
+                                                    .padding(vertical = 7.dp),
+                                                contentAlignment = Alignment.Center,
+                                            ) { Text("Trang bị", color = Color(0xFFFAFAFA), fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold) }
+                                        } else {
+                                            val canBuy = eco.snowballs >= item.snowballCost
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(9.dp))
+                                                    .background(if (canBuy) Color(0xFFFAFAFA) else Color(0xFF202127))
+                                                    .clickable {
+                                                        val res = onRedeemItem(item)
+                                                        Toast.makeText(ctx, res.getOrElse { it.message ?: "Chưa đủ Bóng Tuyết" }, Toast.LENGTH_SHORT).show()
+                                                    }
+                                                    .padding(vertical = 7.dp),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Text("❄ ${item.snowballCost}", color = if (canBuy) Color(0xFF09090B) else OledColors.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                    }
+                                }
+                                if (pair.size == 1) Spacer(Modifier.weight(1f))
                             }
                         }
                     }
