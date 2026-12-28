@@ -3146,12 +3146,12 @@ function extractLatestNotesText(raw) {
 
 // ---- Cập nhật Windows 1 chạm (Kiểm tra + Dự phòng Atom không giới hạn API + Tải trực tiếp) ----
 const WEB_WHATS_NEW = {
-  sig: 'v2026_xmas_rebalance_rankbar_profile_v2',
-  title: 'Có gì mới — Tab Rank đáy, Hồ sơ Discord bỏ viền & Mini-game 60fps',
+  sig: 'v2026_monochrome_discord_profile_v3',
+  title: 'Có gì mới — Hồ sơ Discord tối giản đơn sắc, Tab Rank đáy & Mini-game 60fps',
   bullets: [
+    'Tối giản Hồ sơ Discord sang nền đen lì đơn sắc (#111214), xóa hết nút/viền gradient màu mè, hiển thị rõ số Khung AVT · Danh hiệu · Rank và bỏ sạch viền hộp quanh khung.',
     'Đưa tab Rank (Phòng trưng bày đĩa nhạc) thẳng ra thanh công cụ chính (Trang chủ · Tìm kiếm · Rank · Thư viện · Hồ sơ).',
-    'Mini-game Hứng Tuyết viết lại 60–120fps siêu mượt (Canvas DPR tối ưu, bỏ shadowBlur lag) & cân bằng lại giá đổi quà LIMIT (260–1.200❄) xứng tầm hàng hiếm.',
-    'Gom lại thành 1 Hồ sơ Discord sạch lỗi: nền động mờ dần nối thân thẻ, hiển thị rõ số Khung AVT (X/70) · Danh hiệu (Y/89) · Rank (cả trên hồ sơ công khai) và xóa sạch viền hộp quanh khung/danh hiệu.',
+    'Mini-game Hứng Tuyết viết lại 60–120fps siêu mượt & cân bằng lại giá đổi quà Noel LIMIT (260–1.200❄) xứng tầm hàng hiếm.',
   ],
 };
 
