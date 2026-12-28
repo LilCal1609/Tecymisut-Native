@@ -317,6 +317,7 @@ class LibraryStore(private val context: Context) {
     }
 
     fun updateAvatarFrame(frame: AvatarFrame) {
+        if (frame.isExperimental) return
         val cur = _state.value
         if (cur.profile.avatarFrame == frame) return
         commit(cur.copy(profile = cur.profile.copy(avatarFrame = frame, profileUpdatedAtMs = System.currentTimeMillis())), urgent = true)
@@ -561,7 +562,7 @@ class LibraryStore(private val context: Context) {
         val cur = _state.value
         val eco = cur.profile.economy
         val now = System.currentTimeMillis()
-        val allFrames = AvatarFrame.entries.filter { it != AvatarFrame.NONE }.map { it.name }.toSet()
+        val allFrames = AvatarFrame.publicEntries.filter { it != AvatarFrame.NONE }.map { it.name }.toSet()
         val allCards = ProfileCardEffect.entries.filter { it != ProfileCardEffect.NONE }.map { it.name }.toSet()
         val allNames = NameEffect.entries.filter { it != NameEffect.DEFAULT }.map { it.name }.toSet()
         val allFonts = NameFont.entries.filter { it != NameFont.DEFAULT }.map { it.name }.toSet()
@@ -593,7 +594,7 @@ class LibraryStore(private val context: Context) {
         val eco = cur.profile.economy
         val now = System.currentTimeMillis()
         val nextEco = when (category) {
-            "frames" -> eco.copy(ownedFrames = eco.ownedFrames + AvatarFrame.entries.filter { it != AvatarFrame.NONE }.map { it.name }, updatedAtMs = now)
+            "frames" -> eco.copy(ownedFrames = eco.ownedFrames + AvatarFrame.publicEntries.filter { it != AvatarFrame.NONE }.map { it.name }, updatedAtMs = now)
             "cards" -> eco.copy(ownedCardEffects = eco.ownedCardEffects + ProfileCardEffect.entries.filter { it != ProfileCardEffect.NONE }.map { it.name }, updatedAtMs = now)
             "names" -> eco.copy(ownedNameEffects = eco.ownedNameEffects + NameEffect.entries.filter { it != NameEffect.DEFAULT }.map { it.name }, updatedAtMs = now)
             "fonts" -> eco.copy(ownedNameFonts = eco.ownedNameFonts + NameFont.entries.filter { it != NameFont.DEFAULT }.map { it.name }, updatedAtMs = now)
@@ -1232,7 +1233,7 @@ class LibraryStore(private val context: Context) {
                 cloudProfileNewer -> cp.avatarFrame
                 lp.avatarFrame == AvatarFrame.NONE && cp.avatarFrame != AvatarFrame.NONE -> cp.avatarFrame
                 else -> lp.avatarFrame
-            }
+            }.let { if (it.isExperimental) AvatarFrame.NONE else it }
             val mergedNameEffect = when {
                 cloudProfileNewer -> cp.nameEffect
                 lp.nameEffect == NameEffect.DEFAULT && cp.nameEffect != NameEffect.DEFAULT -> cp.nameEffect
@@ -1618,7 +1619,7 @@ class LibraryStore(private val context: Context) {
                 val lyricsStyle = runCatching { LyricsStyle.valueOf(profObj.optString("lyricsStyle")) }.getOrDefault(LyricsStyle.CLASSIC)
                 val streamMode = runCatching { StreamSourceMode.valueOf(profObj.optString("streamMode")) }.getOrDefault(StreamSourceMode.AUTO_FASTEST)
                 val searchScope = runCatching { SearchScope.valueOf(profObj.optString("searchScope")) }.getOrDefault(SearchScope.ALL)
-                val avatarFrame = runCatching { AvatarFrame.valueOf(profObj.optString("avatarFrame")) }.getOrDefault(AvatarFrame.NONE)
+                val avatarFrame = runCatching { AvatarFrame.valueOf(profObj.optString("avatarFrame")) }.getOrDefault(AvatarFrame.NONE).let { if (it.isExperimental) AvatarFrame.NONE else it }
                 val nameEffect = runCatching { NameEffect.valueOf(profObj.optString("nameEffect")) }.getOrDefault(NameEffect.DEFAULT)
                 val nameFont = runCatching { NameFont.valueOf(profObj.optString("nameFont")) }.getOrDefault(NameFont.DEFAULT)
                 val cardEffect = runCatching { ProfileCardEffect.valueOf(profObj.optString("profileCardEffect")) }.getOrDefault(ProfileCardEffect.NONE)

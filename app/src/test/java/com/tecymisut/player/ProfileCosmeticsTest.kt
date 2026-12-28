@@ -194,20 +194,24 @@ class ProfileCosmeticsTest {
     @Test
     fun expansionPackAdds25Frames25CardEffects50Titles25CardColors() {
         assertEquals(70, AvatarFrame.entries.size)
+        assertEquals(56, AvatarFrame.publicEntries.size)
         val lottieFrames = AvatarFrame.entries.filter { it.lottieAsset != null }
         assertEquals(4, lottieFrames.size)
         lottieFrames.forEach {
             assertTrue(it.lottieAsset!!.endsWith(".json"))
-            assertTrue(it.isUnlocked(totalListenSec = 0))
+            assertTrue(it.isExperimental)
+            assertFalse("Experimental Lottie frames must stay quarantined & locked in production", it.isUnlocked(totalListenSec = 0))
         }
         val peakFrames = AvatarFrame.entries.filter { it.isPeak && !it.eventOnly }
         assertEquals(10, peakFrames.size)
         peakFrames.forEach {
             assertTrue(it.animated)
-            assertTrue(it.isUnlocked(totalListenSec = 0))
+            assertTrue(it.isExperimental)
+            assertFalse("Experimental PEAK frames must stay quarantined & locked in production", it.isUnlocked(totalListenSec = 0))
         }
         val xmasLimitFrames = AvatarFrame.entries.filter { it.isPeak && it.eventOnly }
         assertEquals(4, xmasLimitFrames.size)
+        assertTrue(xmasLimitFrames.all { !it.isExperimental && !it.isUnlocked(totalListenSec = 0) })
         assertEquals(32, ProfileCardEffect.entries.size)
         assertEquals(89, ProfileTitle.entries.size)
         assertEquals(33, com.tecymisut.player.model.PROFILE_CARD_PALETTE.size)

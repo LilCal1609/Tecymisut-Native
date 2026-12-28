@@ -131,7 +131,7 @@ fun AdminPanelDialog(
                     .padding(horizontal = 12.dp, vertical = 10.dp),
             ) {
                 Text(
-                    text = "Khung: $frameCount/${AvatarFrame.entries.size} · Thẻ: $cardCount/${ProfileCardEffect.entries.size - 1} · Tên: $nameCount/${NameEffect.entries.size} · Phông: $fontCount/${NameFont.entries.size} · Danh hiệu: $titleCount/${ProfileTitle.entries.size} · Gem: ${eco.gems}",
+                    text = "Khung: $frameCount/${AvatarFrame.publicEntries.size - 1} · Thẻ: $cardCount/${ProfileCardEffect.entries.size - 1} · Tên: $nameCount/${NameEffect.entries.size} · Phông: $fontCount/${NameFont.entries.size} · Danh hiệu: $titleCount/${ProfileTitle.entries.size} · Gem: ${eco.gems}",
                     color = Color(0xFFE2E8F0),
                     fontSize = 11.5.sp,
                     lineHeight = 16.sp,

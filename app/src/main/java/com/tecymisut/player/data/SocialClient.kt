@@ -887,7 +887,7 @@ object SocialClient {
             }
         }
         val rankedArr = JSONArray().apply {
-            showcase.rankedTracks.filter { it.totalSec >= 600 }.take(18).forEach { t ->
+            showcase.rankedTracks.filter { it.totalSec >= 600 }.take(80).forEach { t ->
                 put(
                     JSONObject()
                         .put("trackId", t.trackId)
@@ -957,7 +957,7 @@ object SocialClient {
                 totalPlays = fallbackPlays,
             )
         }
-        val frame = runCatching { AvatarFrame.valueOf(payload.optString("avatarFrame")) }.getOrDefault(AvatarFrame.NONE)
+        val frame = runCatching { AvatarFrame.valueOf(payload.optString("avatarFrame")) }.getOrDefault(AvatarFrame.NONE).let { if (it.isExperimental) AvatarFrame.NONE else it }
         val effect = runCatching { NameEffect.valueOf(payload.optString("nameEffect")) }.getOrDefault(NameEffect.DEFAULT)
         val font = runCatching { NameFont.valueOf(payload.optString("nameFont")) }.getOrDefault(NameFont.DEFAULT)
         val cardEffect = runCatching { ProfileCardEffect.valueOf(payload.optString("profileCardEffect")) }.getOrDefault(ProfileCardEffect.NONE)
@@ -1005,7 +1005,7 @@ object SocialClient {
                     )
                 }
             }
-        }.take(18)
+        }.take(80)
         val topArtists = buildList {
             val arr = payload.optJSONArray("topArtists")
             if (arr != null) {

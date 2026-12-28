@@ -1,3 +1,8 @@
+### Có gì mới — Hiện toàn bộ Rank đĩa trong Hồ sơ, Gỡ 14 khung thử nghiệm & Cải thiện thông báo cập nhật
+- **Hiện đầy đủ 100% bài hát đã lên hạng trong mục Rank của Hồ sơ cá nhân & Hồ sơ công khai**: Không còn bị cắt còn 6–8 bài hay chỉ hiện thanh đếm tổng — toàn bộ đĩa đã lên hạng nay hiển thị trực tiếp trong Hồ sơ (chạm vào bài là phát ngay) và đồng bộ lên hồ sơ công khai tối đa 80 đĩa.
+- **Gỡ hoàn toàn 14 khung thử nghiệm (4 Lottie + 10 PEAK thử nghiệm) khỏi bản chính**: Không còn hiển thị hoặc mở miễn phí các khung thử nghiệm chưa phát hành, đồng thời giữ nguyên 4 khung Giáng Sinh 2026 `LIMIT` và toàn bộ khung chính thức.
+- **Cải thiện độ ổn định thông báo cập nhật Android**: Thêm tuyến dự phòng không giới hạn rate-limit qua `/releases/latest` (redirect 302) để không bao giờ bị mất bản Android khi danh sách phát hành Windows nhiều hơn 10 bản.
+
 ### Có gì mới — Sửa lỗi tìm kiếm HTTP 403 (YouTube WAF) trên Android & Windows
 - **Khắc phục triệt để lỗi `HTTP 403` khi tìm kiếm nhạc**: Tự động lấy & lưu phiên `visitorData` (`X-Goog-Visitor-Id`) kèm header client YouTube 2026 mới (`X-YouTube-Client-Name`, `X-YouTube-Client-Version`, `SOCS=CAI`), tự làm mới phiên và thử lại nếu gặp 403, đồng thời dự phòng đọc trực tiếp trang tìm kiếm YouTube (`ytInitialData`) khi API bị chặn theo IP.
 

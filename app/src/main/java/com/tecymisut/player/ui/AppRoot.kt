@@ -376,7 +376,29 @@ fun AppRoot(
                 monthSeconds = monthRecap.totalSeconds.toLong(),
                 totalPlays = allRecap.totalPlays,
                 topTracks = allRecap.topTracks.take(3),
-                rankedTracks = allRecap.topTracks.filter { it.totalSec >= 600 }.take(18),
+                rankedTracks = run {
+                    val knownTracks = (library.recent + library.liked).associateBy { it.id }
+                    val playsByTrack = library.listenEvents.groupingBy { it.trackId }.eachCount()
+                    library.listenSecondsByTrack.entries
+                        .filter { it.value >= 600 }
+                        .sortedByDescending { it.value }
+                        .take(80)
+                        .mapNotNull { (tid, sec) ->
+                            val tk = knownTracks[tid]
+                            val ev = if (tk == null) library.listenEvents.firstOrNull { it.trackId == tid } else null
+                            val title = tk?.title ?: ev?.title ?: return@mapNotNull null
+                            val artist = tk?.artist ?: ev?.artist.orEmpty()
+                            val thumb = tk?.thumbUrl ?: ev?.thumbUrl
+                            com.tecymisut.player.model.TrackStat(
+                                trackId = tid,
+                                title = title,
+                                artist = artist,
+                                thumbUrl = thumb,
+                                playCount = playsByTrack[tid] ?: 1,
+                                totalSec = sec,
+                            )
+                        }
+                },
                 topArtists = allRecap.topArtists.take(3),
                 profileUpdatedAtMs = library.profile.profileUpdatedAtMs,
                 nameUpdatedAtMs = library.profile.nameUpdatedAtMs,

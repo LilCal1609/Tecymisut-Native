@@ -263,6 +263,11 @@ assert.ok(cosUiSrc.includes('discord-profile-card') && cosUiSrc.includes('discor
 assert.ok(webAppSrc.includes("CORE_PAGER_TABS = ['home', 'search', 'rank', 'library', 'profile']"), 'Bottom nav & core pager must expose Rank as a dedicated core tab');
 assert.ok(webAppSrc.includes('home-snow-tile') && webAppSrc.includes('id="home-open-xmas"'), 'Home screen must include compact falling-snow event tile');
 assert.ok(cosUiSrc.includes('data-pub-achtab="frames"') && cosUiSrc.includes('data-pub-achtab="ranks"') && cosUiSrc.includes('data-pub-ranked='), 'Public Profile modal must display full unlocked Frames, Titles, and Ranked Discs');
+assert.ok(!cosUiSrc.includes('rankedTracks.slice(0, 6)') && !cosUiSrc.includes('pubRankedList.slice(0, 8)'), 'Profile and Public Profile must render ALL ranked tracks without truncating to 6-8');
+const expFrames = AVATAR_FRAMES.filter((f) => f.lottie || (f.peak && !f.eventOnly));
+assert.equal(expFrames.length, 14, '14 experimental test frames must be quarantined from production');
+assert.ok(expFrames.every((f) => !isFrameUnlocked(f, 999999, {})), 'Experimental test frames must NEVER be unlocked for free in production');
+assert.ok(cosUiSrc.includes('PUBLIC_AVATAR_FRAMES'), 'Web UI must list only PUBLIC_AVATAR_FRAMES');
 assert.ok(webAppSrc.includes('fetch_latest_windows_release') && webAppSrc.includes('WEB_WHATS_NEW'), 'Windows/Web updater must include rate-limit-free Atom fallback and What\'s New popup');
 
 const tauriConf = JSON.parse(fs.readFileSync(path.join(__dirname, 'src-tauri', 'tauri.conf.json'), 'utf8'));

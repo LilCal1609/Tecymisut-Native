@@ -162,6 +162,39 @@ class AppUpdater(private val context: Context) {
                     http.newCall(req).execute().use { resp ->
                         if (resp.isSuccessful) parseLatestAndroidRelease(JSONArray(resp.body?.string().orEmpty())) else null
                     }
+                }.getOrNull() ?: runCatching {
+                    // Tuyến dự phòng KHÔNG giới hạn rate-limit & KHÔNG bị cắt 10 mục như Atom:
+                    // GET https://github.com/.../releases/latest tự redirect 302 sang /releases/tag/native-build-XXX
+                    val reqHtml = Request.Builder()
+                        .url("https://github.com/LilCal1609/Tecymisut-Native/releases/latest")
+                        .cacheControl(CacheControl.FORCE_NETWORK)
+                        .header("User-Agent", "Tecymisut-Android/${BuildConfig.VERSION_NAME}")
+                        .build()
+                    val redirectInfo = http.newCall(reqHtml).execute().use { resp ->
+                        val finalUrl = resp.request.url.toString()
+                        val m = Regex("""/releases/tag/native-build-(\d+)""").find(finalUrl)
+                        val bNum = m?.groupValues?.getOrNull(1)?.toIntOrNull()
+                        if (bNum != null && bNum > 0) {
+                            val tag = "native-build-$bNum"
+                            UpdateInfo(
+                                buildNumber = bNum,
+                                tagName = tag,
+                                apkUrl = "https://github.com/LilCal1609/Tecymisut-Native/releases/download/$tag/Tecymisut.apk",
+                                sizeBytes = 0L,
+                                releaseNotes = "",
+                            )
+                        } else null
+                    }
+                    if (redirectInfo != null) {
+                        val notes = runCatching {
+                            val reqNotes = Request.Builder()
+                                .url(RAW_RELEASE_NOTES_URL)
+                                .cacheControl(CacheControl.FORCE_NETWORK)
+                                .build()
+                            http.newCall(reqNotes).execute().use { r -> if (r.isSuccessful) r.body?.string().orEmpty().trim() else "" }
+                        }.getOrDefault("")
+                        redirectInfo.copy(releaseNotes = notes)
+                    } else null
                 }.getOrNull() ?: run {
                     // Dự phòng không giới hạn rate-limit qua Atom feed khi GitHub API 60 req/h bị 403
                     val reqAtom = Request.Builder()

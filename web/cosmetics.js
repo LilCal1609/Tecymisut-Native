@@ -4521,6 +4521,10 @@ export const RARITY_META = {
   SUPREME: { label: 'Tối Thượng', labelEn: 'Supreme', color: '#FFE57F' },
 };
 
+export function isExperimentalFrame(frame) {
+  return Boolean(frame && (frame.lottie || (frame.peak && !frame.eventOnly)));
+}
+export const PUBLIC_AVATAR_FRAMES = AVATAR_FRAMES.filter((f) => !isExperimentalFrame(f));
 export const FRAME_BY_ID = Object.fromEntries(AVATAR_FRAMES.map((x) => [x.id, x]));
 export const CARD_EFFECT_BY_ID = Object.fromEntries(CARD_EFFECTS.map((x) => [x.id, x]));
 export const NAME_EFFECT_BY_ID = Object.fromEntries(NAME_EFFECTS.map((x) => [x.id, x]));
@@ -4536,6 +4540,7 @@ export function argbToHex(argb, fallback = '#142E27') {
 
 export function isFrameUnlocked(frame, totalListenSec, eco) {
   if (!frame) return true;
+  if (isExperimentalFrame(frame)) return false;
   if ((eco?.ownedFrames || []).includes(frame.id)) return true;
   if (frame.eventOnly || frame.gachaPool) return false;
   if (frame.gemPrice > 0 || frame.rewardTitleId) return false;

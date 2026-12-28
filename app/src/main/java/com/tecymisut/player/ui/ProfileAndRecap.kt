@@ -2507,11 +2507,11 @@ fun PublicProfileDialog(
                 resolveProfileFlexTheme(showcase.avatarFrame, showcase.profileCardEffect)
             }
             val pubBanner = remember(showcase.profileBanner) { ProfileBanner.byId(showcase.profileBanner) }
-            val pubTotalFrames = AvatarFrame.entries.size - 1
+            val pubTotalFrames = AvatarFrame.publicEntries.size - 1
             val pubUnlockedFrames = remember(showcase.totalSeconds, showcase.economy) {
                 val owned = showcase.economy?.ownedFrames ?: emptySet()
                 val secInt = showcase.totalSeconds.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-                AvatarFrame.entries.filter { it != AvatarFrame.NONE && it.isUnlocked(secInt, owned) }
+                AvatarFrame.publicEntries.filter { it != AvatarFrame.NONE && it.isUnlocked(secInt, owned) }
             }
             val pubUnlockedTitles = remember(showcase.economy, showcase.titleId) {
                 val ids = (showcase.economy?.claimedTitleIds ?: emptySet()) + setOfNotNull(showcase.titleId)
@@ -2837,7 +2837,7 @@ fun PublicProfileDialog(
                                     if (pubRankedList.isNotEmpty()) {
                                         val rankedPlayList = pubRankedList.map { it.track }
                                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            pubRankedList.take(6).forEach { entry ->
+                                            pubRankedList.forEach { entry ->
                                                 Row(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
@@ -3623,7 +3623,7 @@ fun ProfileScreen(
         ProfileTitle.entries.filter { it.id in profile.economy.claimedTitleIds || (it == ProfileTitle.NEWBIE && it in eligibleTitles) }
     }
     val unlockedFramesList = remember(library.totalListenSec, profile.economy.ownedFrames) {
-        AvatarFrame.entries.filter { it != AvatarFrame.NONE && it.isUnlocked(library.totalListenSec, profile.economy.ownedFrames) }
+        AvatarFrame.publicEntries.filter { it != AvatarFrame.NONE && it.isUnlocked(library.totalListenSec, profile.economy.ownedFrames) }
     }
     val rankedTracksList = remember(library.listenSecondsByTrack, library.recent, library.liked) {
         val known = (library.recent + library.liked).associateBy { it.id }
@@ -3637,7 +3637,7 @@ fun ProfileScreen(
             }
             .sortedByDescending { it.listenSec }
     }
-    val totalUnlockableFrames = AvatarFrame.entries.size - 1
+    val totalUnlockableFrames = AvatarFrame.publicEntries.size - 1
     var achTab by rememberSaveable { mutableIntStateOf(0) } // 0: Khung AVT, 1: Danh hiệu, 2: Rank đĩa
     var showSignOutConfirm by remember { mutableStateOf(false) }
 
@@ -4080,6 +4080,35 @@ fun ProfileScreen(
                                                     Text("${tier.label(profLang)} $cnt", color = OledColors.TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                                 }
                                             }
+                                        }
+                                        if (rankedTracksList.isNotEmpty()) {
+                                            val rankedPlayList = remember(rankedTracksList) { rankedTracksList.map { it.track } }
+                                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                rankedTracksList.forEach { entry ->
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .clickable { onPlayTrack(entry.track, rankedPlayList) }
+                                                            .padding(vertical = 3.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                    ) {
+                                                        ValorantRankEmblem(tier = entry.tier, size = 20.dp)
+                                                        Column(modifier = Modifier.weight(1f)) {
+                                                            Text(entry.track.title, color = Color(0xFFF4F4F5), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                            Text(entry.track.artist, color = OledColors.TextSecondary, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                        }
+                                                        Text(
+                                                            "${entry.tier?.label(profLang).orEmpty()} · ${TrackMasteryTier.formatListenShort(entry.listenSec)}",
+                                                            color = Color(entry.tier?.colorHex ?: 0xFFE4E4E7L),
+                                                            fontSize = 11.sp,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        } else {
+                                            Text(tr("Nghe một bài đủ 10 phút để lên hạng Sắt và hiện tại đây.", "Listen 10m to a song to unlock Iron rank."), color = OledColors.TextSecondary, fontSize = 11.5.sp)
                                         }
                                         Box(
                                             modifier = Modifier

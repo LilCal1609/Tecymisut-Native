@@ -5,10 +5,10 @@
 // Bạn bè & Chat nhạc, Bảng xếp hạng, Nhạc cộng đồng & Kho Beat.
 
 import {
-  AVATAR_FRAMES, CARD_EFFECTS, NAME_EFFECTS, NAME_FONTS, PROFILE_TITLES,
+  AVATAR_FRAMES, PUBLIC_AVATAR_FRAMES, CARD_EFFECTS, NAME_EFFECTS, NAME_FONTS, PROFILE_TITLES,
   FRAME_BY_ID, CARD_EFFECT_BY_ID, NAME_EFFECT_BY_ID, NAME_FONT_BY_ID, COSMETIC_COMBOS, TITLE_BY_ID,
   comboEffectivePrice, comboIsOwned, dayKeyOf, isoWeekKeyOf, evaluateUnlockedTitleIds,
-  isFrameUnlocked, isNameEffectUnlocked, isNameFontUnlocked,
+  isExperimentalFrame, isFrameUnlocked, isNameEffectUnlocked, isNameFontUnlocked,
   TRACK_MASTERY_TIERS, getTrackMasteryTier, formatTrackMasteryDuration, renderValorantRankSvg, renderTrackMasterySlotHtml,
 } from './cosmetics.js';
 import {
@@ -506,6 +506,7 @@ function loadLibrary(key) {
       profile: {
         ...defaultProfile(),
         ...(parsed.profile || {}),
+        avatarFrame: isExperimentalFrame(FRAME_BY_ID[parsed.profile?.avatarFrame]) ? 'NONE' : (parsed.profile?.avatarFrame || 'NONE'),
         economy: { ...defaultEconomy(), ...(parsed.profile?.economy || {}) },
       },
     };
@@ -824,13 +825,37 @@ function buildOwnShowcasePayload() {
     isPlaying: Boolean(player.playing),
     updatedAtMs: Date.now(),
   } : null;
+  const rankedSecMap = new Map();
+  const rankedMetaMap = new Map();
+  for (const tk of [...(library.recent || []), ...(library.liked || [])]) {
+    if (tk?.id && !rankedMetaMap.has(tk.id)) rankedMetaMap.set(tk.id, tk);
+  }
+  for (const ev of (library.listenEvents || [])) {
+    if (!ev?.trackId) continue;
+    const prev = rankedSecMap.get(ev.trackId) || { sec: 0, plays: 0 };
+    prev.sec += Math.max(0, Number(ev.listenedSec || 0));
+    prev.plays += 1;
+    rankedSecMap.set(ev.trackId, prev);
+    if (!rankedMetaMap.has(ev.trackId)) {
+      rankedMetaMap.set(ev.trackId, { id: ev.trackId, title: ev.title || 'Track', artist: ev.artist || '', thumbUrl: ev.thumbUrl || null });
+    }
+  }
+  const rankedTracks = [...rankedSecMap.entries()]
+    .filter(([, v]) => v.sec >= 600)
+    .sort((a, b) => b[1].sec - a[1].sec)
+    .slice(0, 80)
+    .map(([tid, v]) => {
+      const m = rankedMetaMap.get(tid) || {};
+      return { trackId: tid, title: m.title || 'Track', artist: m.artist || '', thumbUrl: m.thumbUrl || null, playCount: v.plays, totalSec: v.sec };
+    });
+  const safeFrame = isExperimentalFrame(FRAME_BY_ID[p.avatarFrame]) ? 'NONE' : (p.avatarFrame || 'NONE');
   return {
     userId: s.userId,
     friendCode: friendCodeOf(s.userId),
     displayName: p.name || s.displayName || 'Member',
     avatarUrl: p.avatarPath && /^https?:\/\//i.test(p.avatarPath) ? p.avatarPath : (s.avatarUrl || null),
     cardColorHex: Number(p.profileCardColorHex || 0xFF142E27),
-    avatarFrame: p.avatarFrame || 'NONE',
+    avatarFrame: safeFrame,
     nameEffect: p.nameEffect || 'DEFAULT',
     nameFont: p.nameFont || 'DEFAULT',
     profileCardEffect: p.profileCardEffect || 'NONE',
@@ -840,7 +865,7 @@ function buildOwnShowcasePayload() {
     monthSeconds: mon.totalSec,
     totalPlays: all.totalPlays,
     topTracks: all.top.slice(0, 3),
-    rankedTracks: (all.top || []).filter((x) => Number(x.totalSec || 0) >= 600).slice(0, 18),
+    rankedTracks,
     topArtists,
     profileUpdatedAtMs: Number(p.profileUpdatedAtMs || 0),
     nameUpdatedAtMs: Number(p.nameUpdatedAtMs || 0),
@@ -3151,10 +3176,12 @@ function extractLatestNotesText(raw) {
 
 // ---- Cập nhật Windows 1 chạm (Kiểm tra + Dự phòng Atom không giới hạn API + Tải trực tiếp) ----
 const WEB_WHATS_NEW = {
-  sig: 'v2026_fix_search_403_v10',
-  title: 'Có gì mới — Sửa triệt để lỗi tìm kiếm HTTP 403',
+  sig: 'v2026_full_ranks_no_test_frames_v11',
+  title: 'Có gì mới — Hiện toàn bộ Rank đĩa trong Hồ sơ & Gỡ 14 khung thử nghiệm',
   bullets: [
-    'Khắc phục lỗi HTTP 403 khi tìm kiếm nhạc trên cả Android và Windows: tự động gắn phiên visitorData (X-Goog-Visitor-Id), nâng cấp header client 2026, tự thử lại khi gặp 403 và có tuyến dự phòng HTML ytInitialData.',
+    'Hiển thị ĐẦY ĐỦ toàn bộ các bài đã lên hạng trong mục Rank của Hồ sơ cá nhân & Hồ sơ công khai (bỏ giới hạn cắt còn 6–8 bài, chạm vào bài là phát ngay).',
+    'Gỡ toàn bộ 14 khung thử nghiệm (4 Lottie + 10 PEAK thử nghiệm miễn phí) khỏi bản chính để giữ đúng giá trị các khung chính thức & khung Giáng Sinh LIMIT.',
+    'Bổ sung tuyến kiểm tra cập nhật Android không giới hạn rate-limit qua /releases/latest.',
   ],
 };
 
@@ -5425,6 +5452,29 @@ function bindCosmeticsAndSocialEvents() {
   document.getElementById('prof-open-gacha')?.addEventListener('click', () => { ui.xmasTab = 'gacha'; switchTab('xmas'); });
   document.getElementById('menu-name-gacha')?.addEventListener('click', () => { ui.xmasTab = 'gacha'; switchTab('xmas'); });
   document.getElementById('ach-open-showcase')?.addEventListener('click', () => switchTab('rank'));
+  document.querySelectorAll('[data-own-ranked]').forEach((el) => {
+    el.onclick = () => {
+      const secMap = new Map();
+      const metaMap = new Map();
+      for (const tk of [...(library.recent || []), ...(library.liked || [])]) {
+        if (tk?.id && !metaMap.has(tk.id)) metaMap.set(tk.id, tk);
+      }
+      for (const ev of (library.listenEvents || [])) {
+        if (!ev?.trackId) continue;
+        secMap.set(ev.trackId, (secMap.get(ev.trackId) || 0) + Math.max(0, Number(ev.listenedSec || 0)));
+        if (!metaMap.has(ev.trackId)) {
+          metaMap.set(ev.trackId, { id: ev.trackId, title: ev.title || 'Track', artist: ev.artist || '', thumbUrl: ev.thumbUrl || null, source: 'YOUTUBE' });
+        }
+      }
+      const list = [...secMap.entries()]
+        .filter(([, s]) => getTrackMasteryTier(s) != null)
+        .sort((a, b) => b[1] - a[1])
+        .map(([tid]) => metaMap.get(tid))
+        .filter(Boolean);
+      const tk = list[Number(el.dataset.ownRanked)];
+      if (tk) playTrack(tk, list);
+    };
+  });
   document.querySelectorAll('[data-achtab]').forEach((b) => { b.onclick = () => { ui.profAchTab = b.dataset.achtab; render(); }; });
   document.getElementById('prof-avatar-edit')?.addEventListener('click', () => { ui.custTab = 'info'; switchTab('customize'); });
   document.getElementById('prof-toggle-settings')?.addEventListener('click', () => { ui.settingsOpen = !ui.settingsOpen; render(); });
@@ -5567,7 +5617,7 @@ function bindCosmeticsAndSocialEvents() {
   document.getElementById('admin-unlock-all')?.addEventListener('click', () => {
     if (!isAdminEmail(authState.session?.email)) return;
     eco.gems = Math.max(Number(eco.gems || 0), 999999);
-    eco.ownedFrames = [...new Set([...(eco.ownedFrames || []), ...AVATAR_FRAMES.filter((f) => f.id !== 'NONE').map((f) => f.id)])];
+    eco.ownedFrames = [...new Set([...(eco.ownedFrames || []), ...PUBLIC_AVATAR_FRAMES.filter((f) => f.id !== 'NONE').map((f) => f.id)])];
     eco.ownedCardEffects = [...new Set([...(eco.ownedCardEffects || []), ...CARD_EFFECTS.filter((c) => c.id !== 'NONE').map((c) => c.id)])];
     eco.ownedNameEffects = [...new Set([...(eco.ownedNameEffects || []), ...NAME_EFFECTS.filter((n) => n.id !== 'DEFAULT').map((n) => n.id)])];
     eco.ownedNameFonts = [...new Set([...(eco.ownedNameFonts || []), ...NAME_FONTS.filter((f) => f.id !== 'DEFAULT').map((f) => f.id)])];
@@ -5580,7 +5630,7 @@ function bindCosmeticsAndSocialEvents() {
     b.onclick = () => {
       if (!isAdminEmail(authState.session?.email)) return;
       const cat = b.dataset.adminCat;
-      if (cat === 'frames') eco.ownedFrames = [...new Set([...(eco.ownedFrames || []), ...AVATAR_FRAMES.filter((f) => f.id !== 'NONE').map((f) => f.id)])];
+      if (cat === 'frames') eco.ownedFrames = [...new Set([...(eco.ownedFrames || []), ...PUBLIC_AVATAR_FRAMES.filter((f) => f.id !== 'NONE').map((f) => f.id)])];
       else if (cat === 'cards') eco.ownedCardEffects = [...new Set([...(eco.ownedCardEffects || []), ...CARD_EFFECTS.filter((c) => c.id !== 'NONE').map((c) => c.id)])];
       else if (cat === 'names') eco.ownedNameEffects = [...new Set([...(eco.ownedNameEffects || []), ...NAME_EFFECTS.filter((n) => n.id !== 'DEFAULT').map((n) => n.id)])];
       else if (cat === 'fonts') eco.ownedNameFonts = [...new Set([...(eco.ownedNameFonts || []), ...NAME_FONTS.filter((f) => f.id !== 'DEFAULT').map((f) => f.id)])];

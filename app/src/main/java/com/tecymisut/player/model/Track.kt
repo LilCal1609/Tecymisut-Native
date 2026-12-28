@@ -983,6 +983,8 @@ enum class AvatarFrame(
 
     val isStoreItem: Boolean get() = gemPrice > 0
     val isTitleReward: Boolean get() = rewardTitleId != null
+    /** 14 khung thử nghiệm (4 Lottie + 10 PEAK thử nghiệm, trừ 4 khung Giáng Sinh LIMIT) không phát hành trong bản chính. */
+    val isExperimental: Boolean get() = lottieAsset != null || (isPeak && !eventOnly)
 
     fun label(lang: AppLanguage): String = if (lang == AppLanguage.EN) labelEn else label
     fun displayLabel(lang: AppLanguage, unlocked: Boolean): String =
@@ -993,10 +995,15 @@ enum class AvatarFrame(
         if (isSecret && !unlocked) (if (lang == AppLanguage.EN) "A forbidden relic shrouded in cosmic mist. Only those who transcend 10,000 hours may witness its true form..." else "Thánh tích bị phong ấn trong màn sương vũ trụ. Chỉ ai chạm tới 10.000 giờ nghe nhạc mới có thể hé lộ chân diện...") else desc(lang)
 
     fun isUnlocked(totalListenSec: Int, ownedFrames: Set<String> = emptySet()): Boolean {
+        if (isExperimental) return false
         if (name in ownedFrames) return true
         if (eventOnly) return false
         if (gemPrice > 0 || rewardTitleId != null) return false
         return totalListenSec >= minListenMin * 60
+    }
+
+    companion object {
+        val publicEntries: List<AvatarFrame> get() = entries.filter { !it.isExperimental }
     }
 }
 

@@ -149,7 +149,7 @@ fun ProfileCustomizeScreen(
         if (ok) chosen else null
     }
     val genreCounts = remember(library.listenEvents) { ProfileCosmetics.genrePlayCounts(library.listenEvents) }
-    val frameRows = remember { AvatarFrame.entries.chunked(2) }
+    val frameRows = remember { AvatarFrame.publicEntries.chunked(2) }
     val cardEffectRows = remember { ProfileCardEffect.entries.chunked(2) }
     val colorRows = remember { PROFILE_CARD_PALETTE.chunked(6) }
 
@@ -337,7 +337,7 @@ fun ProfileCustomizeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     listOf(
-                        0 to tr("Khung AVT (${AvatarFrame.entries.size})", "Frames (${AvatarFrame.entries.size})"),
+                        0 to tr("Khung AVT (${AvatarFrame.publicEntries.size})", "Frames (${AvatarFrame.publicEntries.size})"),
                         1 to tr("Hiệu ứng Thẻ (${ProfileCardEffect.entries.size})", "Card VFX (${ProfileCardEffect.entries.size})"),
                     ).forEach { (subIdx, lbl) ->
                         val sel = visualSub == subIdx
@@ -1281,7 +1281,7 @@ fun StoreScreen(
     var storeTab by remember { mutableIntStateOf(0) } // 0=Khám phá, 1=Khung, 2=Phông chữ, 3=Thẻ VFX, 4=Tên VFX, 5=Độc quyền
     var inspectItem by remember { mutableStateOf<StoreInspectItem?>(null) }
 
-    val storeFrames = remember { AvatarFrame.entries.filter { it.isStoreItem && !it.eventOnly } }
+    val storeFrames = remember { AvatarFrame.publicEntries.filter { it.isStoreItem && !it.eventOnly } }
     val storeCardEffects = remember { ProfileCardEffect.entries.filter { it.isStoreItem } }
     val storeEffects = remember { NameEffect.entries.filter { it.isStoreItem && !it.gachaPool && !it.eventOnly } }
     val allFonts = remember { NameFont.entries.filter { it.isStoreItem && !it.gachaPool && !it.eventOnly } }

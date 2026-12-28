@@ -1,6 +1,6 @@
 // Tecymisut Windows & Web — Full v1.2.31 Cosmetics, Flex VFX, Discord Shop, Quests, Social & Clean Profile UI
 import {
-  AVATAR_FRAMES, CARD_EFFECTS, NAME_EFFECTS, NAME_FONTS, COSMETIC_COMBOS, PROFILE_TITLES, CARD_PALETTE,
+  AVATAR_FRAMES, PUBLIC_AVATAR_FRAMES, CARD_EFFECTS, NAME_EFFECTS, NAME_FONTS, COSMETIC_COMBOS, PROFILE_TITLES, CARD_PALETTE,
   RARITY_META, FRAME_BY_ID, CARD_EFFECT_BY_ID, NAME_EFFECT_BY_ID, NAME_FONT_BY_ID, TITLE_BY_ID,
   argbToHex, isFrameUnlocked, isCardEffectUnlocked, isNameEffectUnlocked, isNameFontUnlocked,
   comboOriginalPrice, comboIsOwned, comboEffectivePrice, resolveFlexTheme,
@@ -275,9 +275,9 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
 
   // Compute achieved Titles, Frames & Ranked Vinyl Tracks for Discord "Đã đạt được" Showcase
   const unlockedTitles = PROFILE_TITLES.filter((tl) => claimedSet.has(tl.id) || (tl.id === 'newbie' && eligible.has('newbie')));
-  const totalFramesCount = AVATAR_FRAMES.length - 1;
+  const totalFramesCount = PUBLIC_AVATAR_FRAMES.length - 1;
   const totalTitlesCount = PROFILE_TITLES.length;
-  const unlockedFrames = AVATAR_FRAMES.filter((f) => f.id !== 'NONE' && isFrameUnlocked(f, totalSec, eco));
+  const unlockedFrames = PUBLIC_AVATAR_FRAMES.filter((f) => f.id !== 'NONE' && isFrameUnlocked(f, totalSec, eco));
   const listenByTrack = new Map();
   const trackMeta = new Map();
   for (const tk of [...(library.recent || []), ...(library.liked || [])]) {
@@ -436,8 +436,8 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
                 </div>
                 ${rankedTracks.length ? `
                   <div class="ach-ranked-list">
-                    ${rankedTracks.slice(0, 6).map((entry) => `
-                      <div class="ach-ranked-row">
+                    ${rankedTracks.map((entry, idx) => `
+                      <div class="ach-ranked-row" data-own-ranked="${idx}" style="cursor:pointer">
                         ${renderValorantRankSvg(entry.tier.id, 24)}
                         <div class="grow" style="min-width:0">
                           <div class="trunc" style="font-weight:700;font-size:12.5px">${esc(entry.track?.title || 'Track')}</div>
@@ -790,7 +790,7 @@ export function renderShopTab({ library, ui }) {
         }).join('')}
       </div>`;
   } else if (stTab === 'frames') {
-    const items = AVATAR_FRAMES.filter((x) => x.gemPrice > 0 && !x.eventOnly);
+    const items = PUBLIC_AVATAR_FRAMES.filter((x) => x.gemPrice > 0 && !x.eventOnly);
     gridHtml = `<div class="shop-item-grid">${items.map((f) => {
       const owned = (eco.ownedFrames || []).includes(f.id);
       const rMeta = RARITY_META[f.rarity] || RARITY_META.RARE;
@@ -901,7 +901,7 @@ export function renderShopTab({ library, ui }) {
     <div class="row wrap" style="margin-bottom:16px">
       ${[
         ['combos', `${tecyIcon('sparkles', 14)} ${t('Combo Bộ 3', 'Bundles')} (3)`],
-        ['frames', `${tecyIcon('frame', 14)} ${t('Khung AVT', 'Frames')} (${AVATAR_FRAMES.filter((x) => x.gemPrice > 0 && !x.eventOnly).length})`],
+        ['frames', `${tecyIcon('frame', 14)} ${t('Khung AVT', 'Frames')} (${PUBLIC_AVATAR_FRAMES.filter((x) => x.gemPrice > 0 && !x.eventOnly).length})`],
         ['cards', `${tecyIcon('card_vfx', 14)} ${t('Hiệu ứng Thẻ', 'Card VFX')} (${CARD_EFFECTS.filter((x) => x.gemPrice > 0).length})`],
         ['names', `${tecyIcon('flame', 14)} ${t('Hiệu ứng Tên', 'Name VFX')} (${NAME_EFFECTS.filter((x) => x.gemPrice > 0 && !x.gachaPool && !x.eventOnly).length})`],
         ['fonts', `${tecyIcon('font', 14)} ${t('Phông chữ', 'Fonts')} (${NAME_FONTS.filter((x) => x.gemPrice > 0 && !x.gachaPool && !x.eventOnly).length})`],
@@ -944,7 +944,7 @@ export function renderCustomizeTab({ library, ui, totalSec }) {
   if (mainGroup === 'visual') {
     subBar = `
       <div class="sub-pills">
-        <button class="sub-pill ${subKey === 'frames' ? 'active' : ''}" data-custtab="frames">${tecyIcon('frame', 13)} ${t('Khung AVT', 'Frames')} (${AVATAR_FRAMES.length})</button>
+        <button class="sub-pill ${subKey === 'frames' ? 'active' : ''}" data-custtab="frames">${tecyIcon('frame', 13)} ${t('Khung AVT', 'Frames')} (${PUBLIC_AVATAR_FRAMES.length})</button>
         <button class="sub-pill ${subKey === 'banners' ? 'active' : ''}" data-custtab="banners">${tecyIcon('sparkles', 13)} ${t('Nền ảnh động', 'Animated Banners')} (${PROFILE_BANNERS.length})</button>
         <button class="sub-pill ${subKey === 'cards' ? 'active' : ''}" data-custtab="cards">${tecyIcon('card_vfx', 13)} ${t('Hiệu ứng Thẻ', 'Card VFX')} (${CARD_EFFECTS.length})</button>
       </div>`;
@@ -972,7 +972,7 @@ export function renderCustomizeTab({ library, ui, totalSec }) {
           </div>`;
       }).join('')}</div>`;
     } else if (subKey === 'frames') {
-      body = `<div class="shop-item-grid">${AVATAR_FRAMES.map((f) => {
+      body = `<div class="shop-item-grid">${PUBLIC_AVATAR_FRAMES.map((f) => {
         const unlocked = isFrameUnlocked(f, totalSec, eco);
         const active = p.avatarFrame === f.id;
         const rMeta = RARITY_META[f.rarity] || RARITY_META.BASIC;
@@ -1455,9 +1455,9 @@ export function renderPublicProfileModal({ ui, authState, lang = 'VI' }) {
   const frameAccent = (FRAME_BY_ID[sc.avatarFrame]?.colors?.[0]) || '#2ee6a6';
   const live = sc.nowPlaying && isNowPlayingLive(sc.nowPlaying) ? sc.nowPlaying : null;
   const isSupreme = sc.avatarFrame === 'ETERNAL_SOVEREIGN';
-  const pubTotalFrames = AVATAR_FRAMES.length - 1;
+  const pubTotalFrames = PUBLIC_AVATAR_FRAMES.length - 1;
   const pubEco = sc.economy || {};
-  const pubUnlockedFramesList = AVATAR_FRAMES.filter((f) => f.id !== 'NONE' && isFrameUnlocked(f, sc.totalSeconds || 0, pubEco));
+  const pubUnlockedFramesList = PUBLIC_AVATAR_FRAMES.filter((f) => f.id !== 'NONE' && isFrameUnlocked(f, sc.totalSeconds || 0, pubEco));
   const pubClaimedSet = new Set(pubEco.claimedTitleIds || []);
   if (sc.titleId) pubClaimedSet.add(sc.titleId);
   const pubUnlockedTitlesList = PROFILE_TITLES.filter((tl) => pubClaimedSet.has(tl.id));
@@ -1576,7 +1576,7 @@ export function renderPublicProfileModal({ ui, authState, lang = 'VI' }) {
                   </div>
                   ${pubRankedList.length ? `
                     <div class="ach-ranked-list">
-                      ${pubRankedList.slice(0, 8).map((entry, idx) => `
+                      ${pubRankedList.map((entry, idx) => `
                         <div class="ach-ranked-row" data-pub-ranked="${idx}" style="cursor:pointer">
                           ${renderValorantRankSvg(entry.tier.id, 22)}
                           <div class="grow" style="min-width:0">
@@ -1643,7 +1643,7 @@ export function renderAdminModal({ library, authState }) {
           <button class="icon-btn" id="admin-close" aria-label="Close">✕</button>
         </div>
         <div class="card" style="padding:10px 12px;margin-bottom:12px;font-size:12px;line-height:1.55;color:#e2e8f0">
-          Khung: <strong>${(eco.ownedFrames || []).length}/${AVATAR_FRAMES.length}</strong> ·
+          Khung: <strong>${(eco.ownedFrames || []).length}/${PUBLIC_AVATAR_FRAMES.length - 1}</strong> ·
           Thẻ: <strong>${(eco.ownedCardEffects || []).length}/${CARD_EFFECTS.length - 1}</strong> ·
           Tên: <strong>${(eco.ownedNameEffects || []).length}/${NAME_EFFECTS.length}</strong> ·
           Phông: <strong>${(eco.ownedNameFonts || []).length}/${NAME_FONTS.length}</strong> ·

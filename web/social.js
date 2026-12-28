@@ -136,7 +136,7 @@ export function encodePublicProfileShowcase(sc) {
       trackId: t.trackId, title: String(t.title || '').slice(0, 100), artist: String(t.artist || '').slice(0, 80),
       playCount: Number(t.playCount || 0), totalSec: Number(t.totalSec || 0), thumbUrl: t.thumbUrl || null,
     })),
-    rankedTracks: (sc.rankedTracks || []).filter((t) => Number(t.totalSec || 0) >= 600).slice(0, 18).map((t) => ({
+    rankedTracks: (sc.rankedTracks || []).filter((t) => Number(t.totalSec || 0) >= 600).slice(0, 80).map((t) => ({
       trackId: t.trackId, title: String(t.title || '').slice(0, 100), artist: String(t.artist || '').slice(0, 80),
       playCount: Number(t.playCount || 0), totalSec: Number(t.totalSec || 0), thumbUrl: t.thumbUrl || null,
     })),
@@ -212,7 +212,7 @@ export function decodePublicProfileShowcase(userId, friendCode, displayName, ava
     monthSeconds: Math.max(Number(payload.monthSeconds || 0), base.monthSeconds),
     totalPlays: Math.max(Number(payload.totalPlays || 0), base.totalPlays),
     topTracks: Array.isArray(payload.topTracks) ? payload.topTracks.slice(0, 3) : [],
-    rankedTracks: Array.isArray(payload.rankedTracks) ? payload.rankedTracks.slice(0, 18) : [],
+    rankedTracks: Array.isArray(payload.rankedTracks) ? payload.rankedTracks.slice(0, 80) : [],
     topArtists: Array.isArray(payload.topArtists) ? payload.topArtists.slice(0, 3) : [],
     profileUpdatedAtMs: Math.max(0, Number(payload.profileUpdatedAtMs || 0)),
     nameUpdatedAtMs: Math.max(0, Number(payload.nameUpdatedAtMs || 0)),
