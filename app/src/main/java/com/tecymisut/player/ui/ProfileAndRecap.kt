@@ -2463,64 +2463,76 @@ fun PublicProfileDialog(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Hero Banner VIP kiểu thẻ thành viên có hào quang + Hiệu ứng Thẻ Discord VFX + Flex Impact Shake
+            // Hero Banner đơn sắc + Hiệu ứng Thẻ gộp vào Banner + Mờ chuyển mịn ở giữa
             val pubFlexTheme = remember(showcase.avatarFrame, showcase.profileCardEffect) {
                 resolveProfileFlexTheme(showcase.avatarFrame, showcase.profileCardEffect)
             }
+            val pubCardSurface = Color(0xFF111214)
+            val pubBannerH = 118.dp
+            val pubAvatarSize = 90.dp
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .flexImpactShake(if (pubFlexTheme != ProfileFlexTheme.NONE) "${showcase.userId}:${showcase.avatarFrame}:${showcase.profileCardEffect}" else null)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(cardTint.copy(alpha = 0.95f), Color(0xFF0B0E15)),
-                            radius = 520f,
-                        )
-                    )
-                    .border(
-                        1.dp,
-                        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.28f), frameAccent.copy(alpha = 0.3f), Color.Transparent)),
-                        RoundedCornerShape(22.dp),
-                    ),
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(pubCardSurface)
+                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp)),
             ) {
-                ProfileCardEffectOverlay(
-                    effect = showcase.profileCardEffect,
-                    modifier = Modifier.matchParentSize(),
-                )
-                Box(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.align(Alignment.TopEnd).size(28.dp),
-                    ) {
-                        Icon(Icons.Rounded.Close, contentDescription = tr("Đóng", "Close"), tint = Color.White.copy(alpha = 0.78f), modifier = Modifier.size(18.dp))
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(pubBannerH),
+                        ) {
+                            AnimatedProfileBannerCanvas(banner = ProfileBanner.BANNER_DEFAULT, cardTint = cardTint, modifier = Modifier.fillMaxSize())
+                            ProfileCardEffectOverlay(effect = showcase.profileCardEffect, modifier = Modifier.fillMaxSize())
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(74.dp)
+                                    .align(Alignment.BottomCenter)
+                                    .background(
+                                        Brush.verticalGradient(
+                                            0.0f to Color.Transparent,
+                                            0.32f to pubCardSurface.copy(alpha = 0.24f),
+                                            0.64f to pubCardSurface.copy(alpha = 0.68f),
+                                            0.88f to pubCardSurface.copy(alpha = 0.94f),
+                                            1.0f to pubCardSurface,
+                                        ),
+                                    ),
+                            )
+                            IconButton(
+                                onClick = onDismiss,
+                                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(28.dp),
+                            ) {
+                                Icon(Icons.Rounded.Close, contentDescription = tr("Đóng", "Close"), tint = Color.White.copy(alpha = 0.82f), modifier = Modifier.size(18.dp))
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = pubBannerH - pubAvatarSize * 0.50f)
+                                .clip(CircleShape)
+                                .background(pubCardSurface)
+                                .padding(3.dp),
+                        ) {
+                            AvatarCircle(
+                                avatarPath = showcase.avatarUrl,
+                                name = showcase.displayName,
+                                size = pubAvatarSize,
+                                frame = showcase.avatarFrame,
+                            )
+                        }
                     }
+
                     Column(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 14.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         if (showcase.avatarFrame == AvatarFrame.ETERNAL_SOVEREIGN) {
-                            Spacer(Modifier.height(14.dp))
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(99.dp))
-                                    .background(Brush.horizontalGradient(listOf(Color(0x55FFE57F), Color(0x55C084FC), Color(0x5567E8F9))))
-                                    .border(1.dp, Color(0xFFFFE57F), RoundedCornerShape(99.dp))
-                                    .padding(horizontal = 10.dp, vertical = 2.5.dp),
-                            ) {
-                                Text(tr("✦ 10.000 GIỜ · TỐI THƯỢNG ✦", "✦ 10,000H · SUPREME SOVEREIGN ✦"), color = Color(0xFFFFF8DC), fontSize = 9.5.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
-                            }
-                            Spacer(Modifier.height(10.dp))
-                        }
-                        AvatarCircle(
-                            avatarPath = showcase.avatarUrl,
-                            name = showcase.displayName,
-                            size = 94.dp,
-                            frame = showcase.avatarFrame,
-                        )
-                        if (showcase.avatarFrame == AvatarFrame.ETERNAL_SOVEREIGN) {
-                            Spacer(Modifier.height(6.dp))
+                            Text("10.000H SUPREME", color = OledColors.TextSecondary, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                         }
                         StyledProfileName(
                             text = if (isMe) "${showcase.displayName} (${tr("Bạn", "You")})" else showcase.displayName,
@@ -2530,7 +2542,7 @@ fun PublicProfileDialog(
                             textAlign = TextAlign.Center,
                         )
                         if (activeTitle != null) {
-                            ProfileTitleBadge(title = activeTitle)
+                            ProfileTitleBadge(title = activeTitle, compact = true)
                         }
                         val pubTotalFrames = AvatarFrame.entries.size - 1
                         val pubFrameCount = remember(showcase.totalSeconds, showcase.economy) {
@@ -3525,13 +3537,13 @@ fun ProfileScreen(
             }
         }
 
-        // 2. Thẻ Hồ Sơ Discord tối giản đơn sắc (Matte #111214, không màu mè AI, bỏ viền mục đã đạt được)
+        // 2. Thẻ Hồ Sơ Discord tối giản đơn sắc (Hiệu ứng Thẻ gộp vào Banner + Mờ chuyển mịn ở giữa để thân dưới dễ nhìn)
         item(key = "card_profile_hero") {
             val cardTint = Color(profile.profileCardColorHex)
             val banner = remember(profile.profileBanner) { ProfileBanner.byId(profile.profileBanner) }
             val isSupremeEquipped = profile.avatarFrame == AvatarFrame.ETERNAL_SOVEREIGN
             val session = cloud.session
-            val bannerH = if (isCompact) 110.dp else 124.dp
+            val bannerH = if (isCompact) 136.dp else 152.dp
             val avatarSize = if (isCompact) 74.dp else 82.dp
             val cardSurface = Color(0xFF111214)
 
@@ -3547,7 +3559,7 @@ fun ProfileScreen(
                     .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp)),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    // Banner đỉnh + Scrim mờ dần nối liền mặt thẻ + Avatar nổi
+                    // Banner đỉnh + Hiệu ứng Thẻ gộp thẳng vào Banner + Lớp mờ chuyển mịn 5 bậc ở giữa
                     Box(modifier = Modifier.fillMaxWidth()) {
                         Box(
                             modifier = Modifier
@@ -3555,12 +3567,21 @@ fun ProfileScreen(
                                 .height(bannerH),
                         ) {
                             AnimatedProfileBannerCanvas(banner = banner, cardTint = cardTint, modifier = Modifier.fillMaxSize())
+                            ProfileCardEffectOverlay(effect = profile.profileCardEffect, modifier = Modifier.fillMaxSize())
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(48.dp)
+                                    .height(86.dp)
                                     .align(Alignment.BottomCenter)
-                                    .background(Brush.verticalGradient(listOf(Color.Transparent, cardSurface))),
+                                    .background(
+                                        Brush.verticalGradient(
+                                            0.0f to Color.Transparent,
+                                            0.30f to cardSurface.copy(alpha = 0.22f),
+                                            0.62f to cardSurface.copy(alpha = 0.66f),
+                                            0.86f to cardSurface.copy(alpha = 0.93f),
+                                            1.0f to cardSurface,
+                                        ),
+                                    ),
                             )
                             Row(
                                 modifier = Modifier
@@ -3644,16 +3665,13 @@ fun ProfileScreen(
                         }
                     }
 
-                    // Phần thân bên dưới banner
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        ProfileCardEffectOverlay(effect = profile.profileCardEffect, modifier = Modifier.matchParentSize())
-
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 15.dp, end = 15.dp, top = 8.dp, bottom = 15.dp),
-                            verticalArrangement = Arrangement.spacedBy(11.dp),
-                        ) {
+                    // Phần thân bên dưới sạch VFX để chữ & mục Đã đạt được cực kỳ dễ nhìn
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 15.dp, end = 15.dp, top = 8.dp, bottom = 15.dp),
+                        verticalArrangement = Arrangement.spacedBy(11.dp),
+                    ) {
                             // Tên, danh hiệu & trạng thái đồng bộ
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 if (isSupremeEquipped) {
@@ -3888,7 +3906,6 @@ fun ProfileScreen(
                             }
                         }
                     }
-                }
                 ProfileFlexOverlay(frame = profile.avatarFrame, cardEffect = profile.profileCardEffect, modifier = Modifier.matchParentSize())
             }
         }

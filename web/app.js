@@ -3146,12 +3146,12 @@ function extractLatestNotesText(raw) {
 
 // ---- Cập nhật Windows 1 chạm (Kiểm tra + Dự phòng Atom không giới hạn API + Tải trực tiếp) ----
 const WEB_WHATS_NEW = {
-  sig: 'v2026_monochrome_discord_profile_v3',
-  title: 'Có gì mới — Hồ sơ Discord tối giản đơn sắc, Tab Rank đáy & Mini-game 60fps',
+  sig: 'v2026_banner_card_vfx_feather_v4',
+  title: 'Có gì mới — Gộp Hiệu ứng Thẻ thành Banner & Mờ chuyển mịn giữa thẻ',
   bullets: [
-    'Tối giản Hồ sơ Discord sang nền đen lì đơn sắc (#111214), xóa hết nút/viền gradient màu mè, hiển thị rõ số Khung AVT · Danh hiệu · Rank và bỏ sạch viền hộp quanh khung.',
-    'Đưa tab Rank (Phòng trưng bày đĩa nhạc) thẳng ra thanh công cụ chính (Trang chủ · Tìm kiếm · Rank · Thư viện · Hồ sơ).',
-    'Mini-game Hứng Tuyết viết lại 60–120fps siêu mượt & cân bằng lại giá đổi quà Noel LIMIT (260–1.200❄) xứng tầm hàng hiếm.',
+    'Gộp toàn bộ 32 Hiệu ứng Thẻ (Card VFX) thẳng lên vùng Banner đỉnh thẻ Hồ sơ & Hồ sơ công khai, giữ thân dưới tối giản sắc nét và dễ đọc.',
+    'Thêm lớp mờ chuyển mịn (blur + gradient 5 bậc) nối phần Banner hiệu ứng với nền đen lì #111214 ở giữa để không bị cắt gắt hay rối mắt.',
+    'Giữ trọn bố cục Hồ sơ Discord đơn sắc, tab Rank ở thanh đáy và mini-game Hứng Tuyết 60–120fps.',
   ],
 };
 

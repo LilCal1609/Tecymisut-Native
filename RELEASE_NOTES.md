@@ -1,3 +1,7 @@
+### Có gì mới — Gộp Hiệu ứng Thẻ thành Banner & Mờ chuyển mịn giữa thẻ Hồ sơ
+- **Đưa toàn bộ 32 Hiệu ứng Thẻ (Card VFX) lên làm Banner đỉnh thẻ Hồ sơ (cả Hồ sơ cá nhân & Hồ sơ công khai)**: Xóa VFX rối phía sau chữ/thống kê ở thân dưới để mọi thông tin, số Khung/Danh hiệu và mục Đã đạt được cực kỳ sắc nét và dễ đọc.
+- **Lớp mờ chuyển mượt ở giữa (`blur` + gradient 5 bậc)**: Nối phần Banner hiệu ứng phía trên với phần thân đen lì `#111214` phía dưới một cách tự nhiên, không còn ranh giới cứng hay chói mắt.
+
 ### Có gì mới — Hồ sơ Discord tối giản đơn sắc (Anti-AI), Tab Rank ở thanh công cụ & Mini-game 60–120fps
 - **Tối giản Hồ sơ Discord sang nền đen lì đơn sắc (`#111214`), bỏ toàn bộ nút/viền gradient màu mè**: Xóa các nút gradient xanh-tím/đỏ-cam chói mắt, đưa nền mặc định về xám than tối giản (không đốm sáng màu mè), giữ đúng 2 nút gọn `Tùy chỉnh hồ sơ · Cửa hàng` trong thẻ, đưa Sự kiện Noel & Gacha Tên xuống danh sách menu đơn sắc bên dưới, hiển thị rõ số Khung/Danh hiệu/Rank và xóa sạch viền hộp quanh khung.
 - **Đưa tab `Rank` (Phòng trưng bày đĩa nhạc) thẳng xuống thanh công cụ đáy & thanh bên**: Không còn phải vào sâu trong Thư viện — chuyển 1 chạm giữa `Trang chủ · Tìm kiếm · Rank · Thư viện · Hồ sơ` kèm trượt trang liên mạch.

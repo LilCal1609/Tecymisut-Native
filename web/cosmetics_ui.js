@@ -312,12 +312,14 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
         </div>
       </div>
 
-      <!-- 2. Matte Monochrome Discord-Style Profile Card -->
+      <!-- 2. Matte Monochrome Discord-Style Profile Card (Card VFX merged into Banner with silky middle blur fade) -->
       <div class="discord-profile-card">
         ${renderFlexOverlay(p.avatarFrame, p.profileCardEffect, ui.flexNonce)}
 
         <div class="discord-banner">
           <canvas class="profile-banner-canvas" data-banner-id="${esc(bannerId)}" data-banner-tint="${esc(cardHex)}"></canvas>
+          ${renderCardEffectLayer(p.profileCardEffect)}
+          <div class="discord-banner-feather" aria-hidden="true"></div>
           <div class="discord-banner-top-pills">
             ${bannerObj.isLimit ? `<span class="limit-pill">${esc(bannerObj.seasonTag || 'LIMIT')}</span>` : ''}
             <button class="discord-banner-edit" id="prof-edit-banner">${t('Đổi nền', 'Banner')}</button>
@@ -325,7 +327,6 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
         </div>
 
         <div class="discord-body">
-          ${renderCardEffectLayer(p.profileCardEffect)}
           <div class="discord-body-inner">
             <div class="discord-avatar-row">
               <div class="discord-avatar-anchor">
@@ -1453,26 +1454,32 @@ export function renderPublicProfileModal({ ui, authState, lang = 'VI' }) {
   return `
     <div class="modal-backdrop" id="pub-prof-backdrop">
       <div class="modal-card pub-profile-modal">
-        <div class="vip-hero-card" style="--card-tint:${cardHex};--frame-accent:${frameAccent};margin-bottom:12px">
-          ${renderCardEffectLayer(sc.profileCardEffect)}
+        <div class="discord-profile-card" style="margin-bottom:12px">
           ${renderFlexOverlay(sc.avatarFrame, sc.profileCardEffect, ui.pubFlexNonce)}
-          <div class="vip-hero-inner" style="text-align:center;align-items:center">
-            <button class="icon-btn pub-close-btn" id="pub-prof-close" aria-label="Close">✕</button>
-            ${isSupreme ? `<div style="font-size:10px;font-weight:900;letter-spacing:1.2px;color:#ffe57f;margin-bottom:8px">${t('✦ 10.000 GIỜ · TỐI THƯỢNG ✦', '✦ 10,000H · SUPREME ✦')}</div>` : ''}
-            <div style="margin:${isSupreme ? '14px 0 8px' : '4px 0 6px'}">
-              ${renderFramedAvatar({ avatarUrl: sc.avatarUrl, name: sc.displayName, frameId: sc.avatarFrame, size: 100 })}
-            </div>
-            <div>${renderStyledName({ text: isMe ? `${sc.displayName} (${t('Bạn', 'You')})` : sc.displayName, effectId: sc.nameEffect, fontId: sc.nameFont, sizePx: 22 })}</div>
-            ${sc.titleId ? `<div style="margin-top:4px">${renderTitleBadge(sc.titleId, lang)}</div>` : ''}
-            <div style="margin-top:6px;font-size:11.5px;color:rgba(255,255,255,0.74);font-weight:600">
-              ${pubUnlockedFrames}/${pubTotalFrames} ${t('Khung AVT', 'Frames')} · ${pubTitleCount}/${PROFILE_TITLES.length} ${t('Danh hiệu', 'Titles')}
-            </div>
-            <div class="row" style="justify-content:center;margin-top:8px">
-              <span class="track-sub">${esc(sc.friendCode)}</span>
-              ${(!isMe || ui.viewingLikeCount > 0) ? `
-                <button class="pill-btn sm ${ui.viewingLikedByMe ? 'danger' : ''}" id="pub-like-btn" ${isMe || !authState.session || ui.viewingLikedByMe ? 'disabled' : ''}>
-                  ${tecyIcon(ui.viewingLikedByMe ? 'heart' : 'heart_outline', 14)} ${ui.viewingLikedByMe ? t(`Đã thích (${ui.viewingLikeCount})`, `Liked (${ui.viewingLikeCount})`) : t(`Thích (${ui.viewingLikeCount})`, `Like (${ui.viewingLikeCount})`)}
-                </button>` : ''}
+          <div class="discord-banner" style="height:124px">
+            <canvas class="profile-banner-canvas" data-banner-id="${esc(sc.profileBanner || 'BANNER_DEFAULT')}" data-banner-tint="${esc(cardHex)}"></canvas>
+            ${renderCardEffectLayer(sc.profileCardEffect)}
+            <div class="discord-banner-feather" aria-hidden="true"></div>
+            <button class="icon-btn pub-close-btn" id="pub-prof-close" aria-label="Close" style="z-index:5">✕</button>
+          </div>
+          <div class="discord-body" style="text-align:center;padding-top:0">
+            <div style="display:flex;flex-direction:column;align-items:center;margin-top:-48px;position:relative;z-index:4">
+              ${isSupreme ? `<div style="font-size:10px;font-weight:800;letter-spacing:1px;color:#e4e4e7;margin-bottom:6px">10.000H SUPREME</div>` : ''}
+              <div class="discord-avatar-anchor" style="margin-bottom:8px">
+                ${renderFramedAvatar({ avatarUrl: sc.avatarUrl, name: sc.displayName, frameId: sc.avatarFrame, size: 92 })}
+              </div>
+              <div>${renderStyledName({ text: isMe ? `${sc.displayName} (${t('Bạn', 'You')})` : sc.displayName, effectId: sc.nameEffect, fontId: sc.nameFont, sizePx: 21 })}</div>
+              ${sc.titleId ? `<div style="margin-top:4px">${renderTitleBadge(sc.titleId, lang, true)}</div>` : ''}
+              <div style="margin-top:6px;font-size:11.5px;color:rgba(255,255,255,0.72);font-weight:600">
+                ${pubUnlockedFrames}/${pubTotalFrames} ${t('Khung AVT', 'Frames')} · ${pubTitleCount}/${PROFILE_TITLES.length} ${t('Danh hiệu', 'Titles')}
+              </div>
+              <div class="row" style="justify-content:center;margin-top:8px">
+                <span class="track-sub">${esc(sc.friendCode)}</span>
+                ${(!isMe || ui.viewingLikeCount > 0) ? `
+                  <button class="pill-btn sm ${ui.viewingLikedByMe ? 'danger' : ''}" id="pub-like-btn" ${isMe || !authState.session || ui.viewingLikedByMe ? 'disabled' : ''}>
+                    ${tecyIcon(ui.viewingLikedByMe ? 'heart' : 'heart_outline', 14)} ${ui.viewingLikedByMe ? t(`Đã thích (${ui.viewingLikeCount})`, `Liked (${ui.viewingLikeCount})`) : t(`Thích (${ui.viewingLikeCount})`, `Like (${ui.viewingLikeCount})`)}
+                  </button>` : ''}
+              </div>
             </div>
           </div>
         </div>
