@@ -103,15 +103,16 @@ fun LimitPillBadge(
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(999.dp))
-            .background(Brush.linearGradient(listOf(Color(0xFFEF4444), Color(0xFFF59E0B))))
+            .background(Color.White.copy(alpha = 0.12f))
+            .border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(999.dp))
             .padding(horizontal = if (compact) 5.dp else 7.dp, vertical = if (compact) 1.dp else 2.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = text,
-            color = Color.White,
+            color = Color(0xFFF4F4F5),
             fontSize = if (compact) 8.5.sp else 9.5.sp,
-            fontWeight = FontWeight.Black,
+            fontWeight = FontWeight.Bold,
             letterSpacing = 0.5.sp,
             maxLines = 1,
             softWrap = false,
@@ -250,11 +251,7 @@ fun AnimatedProfileBannerCanvas(
                 }
             }
             ProfileBanner.BANNER_DEFAULT -> {
-                drawRect(Brush.linearGradient(listOf(cardTint, Color(0xFF0E141D), Color(0xFF080B10))))
-                drawCircle(
-                    Brush.radialGradient(listOf(Color.White.copy(alpha = 0.13f), Color.Transparent), Offset(w * 0.82f, h * 0.22f), w * 0.55f),
-                    radius = w * 0.55f, center = Offset(w * 0.82f, h * 0.22f),
-                )
+                drawRect(Brush.verticalGradient(listOf(Color(0xFF1D1E23), Color(0xFF111214))))
             }
         }
     }

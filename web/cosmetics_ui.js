@@ -306,22 +306,21 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
           <span class="badge">${esc(friendCodeOf(authState.session?.userId))}</span>
         </div>
         <div class="row wrap" style="gap:6px">
-          ${isAdminEmail(authState.session?.email) ? `<button class="pill-btn sm" id="prof-open-admin" style="background:rgba(255,213,79,0.20);border-color:rgba(255,213,79,0.72);color:#ffe57f;font-weight:900">ADMIN</button>` : ''}
-          <button class="xmas-currency-pill sm" id="prof-open-xmas-pill" title="${t('Sự kiện Giáng Sinh 2026', 'Christmas 2026 Event')}">❄ <strong>${Number(eco.snowballs || 0)}</strong></button>
+          ${isAdminEmail(authState.session?.email) ? `<button class="pill-btn sm" id="prof-open-admin" style="font-weight:800;letter-spacing:0.5px">ADMIN</button>` : ''}
           <button class="gem-pill" id="prof-open-store" title="${t('Mở Cửa hàng Gem', 'Open Gem Shop')}">${tecyIcon('gem', 15)} <span>${Number(eco.gems || 0).toLocaleString()}</span></button>
           <button class="pill-btn sm" id="prof-toggle-settings">${ico('sliders', 15)}<span>${ui.settingsOpen ? t('Đóng', 'Close') : t('Cài đặt', 'Settings')}</span></button>
         </div>
       </div>
 
-      <!-- 2. Unified Clean Discord-Style Profile Card (Zero overlap glitches, borderless collection) -->
-      <div class="discord-profile-card" style="--card-tint:${cardHex};--frame-accent:${frameAccent}">
+      <!-- 2. Matte Monochrome Discord-Style Profile Card -->
+      <div class="discord-profile-card">
         ${renderFlexOverlay(p.avatarFrame, p.profileCardEffect, ui.flexNonce)}
 
         <div class="discord-banner">
           <canvas class="profile-banner-canvas" data-banner-id="${esc(bannerId)}" data-banner-tint="${esc(cardHex)}"></canvas>
           <div class="discord-banner-top-pills">
             ${bannerObj.isLimit ? `<span class="limit-pill">${esc(bannerObj.seasonTag || 'LIMIT')}</span>` : ''}
-            <button class="discord-banner-edit" id="prof-edit-banner">${tecyIcon('sparkles', 13)} ${t('Đổi nền động', 'Banner')}</button>
+            <button class="discord-banner-edit" id="prof-edit-banner">${t('Đổi nền', 'Banner')}</button>
           </div>
         </div>
 
@@ -330,24 +329,24 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
           <div class="discord-body-inner">
             <div class="discord-avatar-row">
               <div class="discord-avatar-anchor">
-                ${renderFramedAvatar({ avatarUrl: p.avatarPath, name: p.name, frameId: p.avatarFrame, size: 96, clickId: 'prof-avatar-edit' })}
-                <span class="discord-status-dot ${player.playing ? 'playing' : ''}" title="${player.playing ? t('Đang nghe nhạc', 'Listening') : t('Trực tuyến', 'Online')}"></span>
+                ${renderFramedAvatar({ avatarUrl: p.avatarPath, name: p.name, frameId: p.avatarFrame, size: 92, clickId: 'prof-avatar-edit' })}
+                <span class="discord-status-dot" title="${player.playing ? t('Đang nghe nhạc', 'Listening') : t('Trực tuyến', 'Online')}"></span>
               </div>
               <div class="discord-collection-counters" title="${t('Bộ sưu tập đã mở khóa', 'Unlocked Collection')}">
-                <button class="coll-stat" data-achtab="frames"><strong>${unlockedFrames.length}<span>/${totalFramesCount}</span></strong><em>${t('Khung AVT', 'Frames')}</em></button>
+                <button class="coll-stat" data-achtab="frames"><strong>${unlockedFrames.length}<span>/${totalFramesCount}</span></strong><em>${t('Khung', 'Frames')}</em></button>
                 <button class="coll-stat" data-achtab="titles"><strong>${unlockedTitles.length}<span>/${totalTitlesCount}</span></strong><em>${t('Danh hiệu', 'Titles')}</em></button>
-                <button class="coll-stat" data-achtab="ranks"><strong>${rankedTracks.length}</strong><em>${t('Đĩa Rank', 'Ranks')}</em></button>
+                <button class="coll-stat" data-achtab="ranks"><strong>${rankedTracks.length}</strong><em>Rank</em></button>
               </div>
             </div>
 
             <div class="discord-identity-clean">
               <div class="row wrap" style="gap:8px;align-items:center">
-                ${renderStyledName({ text: p.name, effectId: p.nameEffect, fontId: p.nameFont, sizePx: 25 })}
-                ${isSupreme ? `<span class="badge" style="color:#ffe57f;border-color:#ffe57f66">✦ 10.000H SUPREME</span>` : ''}
+                ${renderStyledName({ text: p.name, effectId: p.nameEffect, fontId: p.nameFont, sizePx: 23 })}
+                ${isSupreme ? `<span class="badge">10.000H SUPREME</span>` : ''}
               </div>
               <div class="row wrap" style="gap:8px;align-items:center;margin-top:5px">
-                ${activeTitleId ? renderTitleBadge(activeTitleId, lang) : ''}
-                ${frameObj.isLimit ? `<span class="limit-pill">${esc(frameObj.seasonTag || 'LIMIT')}</span>` : ''}
+                ${activeTitleId ? renderTitleBadge(activeTitleId, lang, true) : ''}
+                ${frameObj.isLimit ? `<span class="limit-pill mini">${esc(frameObj.seasonTag || 'LIMIT')}</span>` : ''}
                 ${authState.session ? `
                   <button class="prof-sync-line" id="btn-sync" style="background:none;border:0;padding:0;cursor:pointer">
                     <span class="dot" style="background:${syncDot}"></span>
@@ -366,12 +365,8 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
               })}</div>` : ''}
 
               <div class="discord-quick-actions">
-                <button class="pill-btn sm xmas-cta-btn" id="prof-open-xmas">
-                  ❄ ${t('Noel 2026', 'Xmas')} <span class="limit-pill mini">LIMIT</span>${xmasClaimable > 0 ? `<span class="hub-badge inline">+${xmasClaimable}</span>` : ''}
-                </button>
-                <button class="pill-btn sm" id="prof-open-gacha">${tecyIcon('sparkles', 14)} ${t('Gacha Tên', 'Name Gacha')}</button>
-                <button class="pill-btn sm" id="prof-open-cust">${tecyIcon('frame', 14)} ${t('Tùy chỉnh', 'Customize')}</button>
-                <button class="pill-btn primary sm" id="prof-open-store-2">${tecyIcon('shop', 14)} ${t('Cửa hàng', 'Shop')}</button>
+                <button class="pill-btn sm" id="prof-open-cust" style="flex:1;justify-content:center">${t('Tùy chỉnh hồ sơ', 'Edit Profile')}</button>
+                <button class="pill-btn primary sm" id="prof-open-store-2" style="flex:1;justify-content:center">${t('Cửa hàng', 'Shop')}</button>
               </div>
 
               <div class="discord-stats-bar" id="btn-recap" title="${t('Chạm để xem Recap chi tiết', 'Click to view Recap')}">
@@ -461,8 +456,16 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
             </div>`).join('') : `<div class="track-sub">${t('Nghe nhạc để hiện bảng xếp hạng theo thời gian nghe.', 'Listen to songs to see your personal Recap by listening time.')}</div>`}
         </div>` : ''}
 
-      <!-- 4. Single Unified Compact Menu (Zero duplicate 2x2 hub blocks) -->
+      <!-- 4. Single Unified Compact Menu (Monochrome, zero rainbow buttons) -->
       <div class="compact-menu">
+        <button class="menu-row" id="menu-xmas">
+          <span class="menu-ico">${tecyIcon('snowflake', 18)}</span><span class="grow">${t('Sự kiện Giáng Sinh 2026', 'Christmas 2026 Event')} <span class="limit-pill mini" style="margin-left:5px">LIMIT</span></span>
+          <span class="menu-trail">${xmasClaimable > 0 ? `+${xmasClaimable} ${t('vé', 'tix')}` : `${Number(eco.snowballs || 0)} ❄`}</span><span class="menu-chev">›</span>
+        </button>
+        <button class="menu-row" id="menu-name-gacha">
+          <span class="menu-ico">${tecyIcon('sparkles', 18)}</span><span class="grow">${t('Gacha Font & Hiệu ứng Tên', 'Name Font & VFX Gacha')}</span>
+          <span class="menu-trail">${Number(eco.gachaTickets ?? 1)} ${t('vé', 'tix')}</span><span class="menu-chev">›</span>
+        </button>
         <button class="menu-row" id="hub-quests">
           <span class="menu-ico">${tecyIcon('target', 18)}</span><span class="grow">${t('Nhiệm vụ Gem hàng ngày', 'Daily Gem Quests')}</span>
           <span class="menu-trail ${claimableQuests > 0 ? 'on' : ''}">${claimableQuests > 0 ? `+${claimableQuests} ${t('chờ nhận', 'ready')}` : t('Kiếm Gem', 'Earn')}</span><span class="menu-chev">›</span>

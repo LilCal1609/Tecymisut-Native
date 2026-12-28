@@ -629,17 +629,11 @@ export function drawProfileBanner(ctx, W, H, bannerId, tSec, cardHex = '#142E27'
     return;
   }
 
-  // BANNER_DEFAULT: rich subtle OLED gradient using user's profileCardColorHex
-  const def = ctx.createLinearGradient(0, 0, W, H);
-  def.addColorStop(0, cardHex || '#142E27');
-  def.addColorStop(0.7, '#0E141D');
-  def.addColorStop(1, '#080B10');
+  // BANNER_DEFAULT: clean matte dark Discord charcoal (no flashy AI glow/orb)
+  const def = ctx.createLinearGradient(0, 0, 0, H);
+  def.addColorStop(0, '#1D1E23');
+  def.addColorStop(1, '#111214');
   ctx.fillStyle = def;
-  ctx.fillRect(0, 0, W, H);
-  const sheen = ctx.createRadialGradient(W * 0.82, H * 0.18, 4, W * 0.82, H * 0.18, W * 0.55);
-  sheen.addColorStop(0, 'rgba(255,255,255,0.12)');
-  sheen.addColorStop(1, 'transparent');
-  ctx.fillStyle = sheen;
   ctx.fillRect(0, 0, W, H);
 }
 
