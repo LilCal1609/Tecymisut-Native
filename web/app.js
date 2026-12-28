@@ -3176,12 +3176,11 @@ function extractLatestNotesText(raw) {
 
 // ---- Cập nhật Windows 1 chạm (Kiểm tra + Dự phòng Atom không giới hạn API + Tải trực tiếp) ----
 const WEB_WHATS_NEW = {
-  sig: 'v2026_full_ranks_no_test_frames_v11',
-  title: 'Có gì mới — Hiện toàn bộ Rank đĩa trong Hồ sơ & Gỡ 14 khung thử nghiệm',
+  sig: 'v2026_rank_6tier_grid_sync_v12',
+  title: 'Có gì mới — Lưới đủ 6 bậc Rank trong Hồ sơ & Đồng bộ đủ đĩa Rank',
   bullets: [
-    'Hiển thị ĐẦY ĐỦ toàn bộ các bài đã lên hạng trong mục Rank của Hồ sơ cá nhân & Hồ sơ công khai (bỏ giới hạn cắt còn 6–8 bài, chạm vào bài là phát ngay).',
-    'Gỡ toàn bộ 14 khung thử nghiệm (4 Lottie + 10 PEAK thử nghiệm miễn phí) khỏi bản chính để giữ đúng giá trị các khung chính thức & khung Giáng Sinh LIMIT.',
-    'Bổ sung tuyến kiểm tra cập nhật Android không giới hạn rate-limit qua /releases/latest.',
+    'Hiển thị trọn vẹn cả 6 bậc Rank (Kim Cương · Bạch Kim · Vàng · Bạc · Đồng · Sắt) dạng lưới 3×2 trong Hồ sơ cá nhân & Hồ sơ công khai (không còn bị khuất bậc Đồng/Sắt do cuộn ngang).',
+    'Sửa lỗi đồng bộ Hồ sơ công khai bị kẹt danh sách đĩa Rank cũ từ phiên bản trước.',
   ],
 };
 

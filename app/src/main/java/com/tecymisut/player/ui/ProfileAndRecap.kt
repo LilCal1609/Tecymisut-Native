@@ -2822,15 +2822,30 @@ fun PublicProfileDialog(
                                     }
                                 }
                                 else -> {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    ) {
-                                        TrackMasteryTier.entries.reversed().forEach { tier ->
-                                            val cnt = pubRankedList.count { it.tier == tier }
-                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                ValorantRankEmblem(tier = tier, size = 16.dp)
-                                                Text("${tier.label(lang)} $cnt", color = OledColors.TextPrimary, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        TrackMasteryTier.entries.reversed().chunked(3).forEach { rowTiers ->
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                rowTiers.forEach { tier ->
+                                                    val cnt = pubRankedList.count { it.tier == tier }
+                                                    Row(
+                                                        modifier = Modifier.weight(1f),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                    ) {
+                                                        ValorantRankEmblem(tier = tier, size = 16.dp)
+                                                        Text(
+                                                            "${tier.label(lang)} $cnt",
+                                                            color = if (cnt > 0) Color(tier.colorHex) else OledColors.TextSecondary,
+                                                            fontSize = 10.5.sp,
+                                                            fontWeight = if (cnt > 0) FontWeight.Bold else FontWeight.Medium,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -4065,19 +4080,30 @@ fun ProfileScreen(
                                         }
                                     }
                                     else -> {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        ) {
-                                            TrackMasteryTier.entries.reversed().forEach { tier ->
-                                                val cnt = rankedTracksList.count { it.tier == tier }
+                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            TrackMasteryTier.entries.reversed().chunked(3).forEach { rowTiers ->
                                                 Row(
-                                                    modifier = Modifier.padding(vertical = 4.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                                 ) {
-                                                    ValorantRankEmblem(tier = tier, size = 18.dp)
-                                                    Text("${tier.label(profLang)} $cnt", color = OledColors.TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                                    rowTiers.forEach { tier ->
+                                                        val cnt = rankedTracksList.count { it.tier == tier }
+                                                        Row(
+                                                            modifier = Modifier.weight(1f).padding(vertical = 2.dp),
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                                        ) {
+                                                            ValorantRankEmblem(tier = tier, size = 18.dp)
+                                                            Text(
+                                                                "${tier.label(profLang)} $cnt",
+                                                                color = if (cnt > 0) Color(tier.colorHex) else OledColors.TextSecondary,
+                                                                fontSize = 11.sp,
+                                                                fontWeight = if (cnt > 0) FontWeight.Bold else FontWeight.Medium,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                            )
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }

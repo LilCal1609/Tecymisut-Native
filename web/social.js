@@ -263,10 +263,12 @@ export async function syncPublicProfileShowcase(session, showcase) {
       const rEcoTs = Number(rp.economy?.updatedAtMs || 0);
       const lEcoTs = Number(showcase.economy?.updatedAtMs || 0);
       const rNpTs = Number(rp.nowPlaying?.updatedAtMs || 0);
+      const rRankedCount = Array.isArray(rp.rankedTracks) ? rp.rankedTracks.length : 0;
+      const localMoreRanked = (showcase.rankedTracks || []).length > rRankedCount;
       const localNewerName = Number(showcase.nameUpdatedAtMs || 0) > rNameTs;
       const localNewerNp = Number(showcase.nowPlaying?.updatedAtMs || 0) > rNpTs;
-      if (!localNewerName && !localNewerNp && rProfTs > Number(showcase.profileUpdatedAtMs || 0) && rEcoTs >= lEcoTs) return false;
-      if (!localNewerName && !localNewerNp && rEcoTs > lEcoTs && rProfTs >= Number(showcase.profileUpdatedAtMs || 0)) return false;
+      if (!localNewerName && !localNewerNp && !localMoreRanked && rProfTs > Number(showcase.profileUpdatedAtMs || 0) && rEcoTs >= lEcoTs) return false;
+      if (!localNewerName && !localNewerNp && !localMoreRanked && rEcoTs > lEcoTs && rProfTs >= Number(showcase.profileUpdatedAtMs || 0)) return false;
     }
     const post = await fetch(`${SOCIAL_URL}/rest/v1/shared_music`, {
       method: 'POST',

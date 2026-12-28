@@ -2437,9 +2437,9 @@ body.low-spec .view-inner {
   max-width: 100%;
 }
 .ach-rank-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 16px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 10px;
   margin-bottom: 10px;
 }
 .ach-rank-chip {

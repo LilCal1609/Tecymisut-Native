@@ -1,3 +1,7 @@
+### Có gì mới — Lưới đủ 6 bậc Rank trong Hồ sơ & Đồng bộ đầy đủ đĩa Rank lên Hồ sơ công khai
+- **Hiện trọn vẹn cả 6 bậc Rank (Kim Cương · Bạch Kim · Vàng · Bạc · Đồng · Sắt) dạng lưới 3×2 trong Hồ sơ**: Bỏ kiểu cuộn ngang 1 dòng bị che mất bậc Đồng & Sắt trên màn hình điện thoại; tô sáng màu bậc cho các hạng đã có bài.
+- **Sửa lỗi đồng bộ Hồ sơ công khai bị kẹt số đĩa Rank cũ**: Khi tài khoản có nhiều đĩa Rank hơn bản lưu trên máy chủ, app tự động đồng bộ lại đầy đủ lên Hồ sơ công khai ngay lập tức.
+
 ### Có gì mới — Hiện toàn bộ Rank đĩa trong Hồ sơ, Gỡ 14 khung thử nghiệm & Cải thiện thông báo cập nhật
 - **Hiện đầy đủ 100% bài hát đã lên hạng trong mục Rank của Hồ sơ cá nhân & Hồ sơ công khai**: Không còn bị cắt còn 6–8 bài hay chỉ hiện thanh đếm tổng — toàn bộ đĩa đã lên hạng nay hiển thị trực tiếp trong Hồ sơ (chạm vào bài là phát ngay) và đồng bộ lên hồ sơ công khai tối đa 80 đĩa.
 - **Gỡ hoàn toàn 14 khung thử nghiệm (4 Lottie + 10 PEAK thử nghiệm) khỏi bản chính**: Không còn hiển thị hoặc mở miễn phí các khung thử nghiệm chưa phát hành, đồng thời giữ nguyên 4 khung Giáng Sinh 2026 `LIMIT` và toàn bộ khung chính thức.

@@ -1158,12 +1158,14 @@ object SocialClient {
                 val remoteEcoTs = remotePayload.optJSONObject("economy")?.optLong("updatedAtMs", 0L) ?: 0L
                 val localEcoTs = showcase.economy?.updatedAtMs ?: 0L
                 val remoteNpTs = remotePayload.optJSONObject("nowPlaying")?.optLong("updatedAtMs", 0L) ?: 0L
+                val remoteRankedCount = remotePayload.optJSONArray("rankedTracks")?.length() ?: 0
+                val localHasMoreRanked = showcase.rankedTracks.size > remoteRankedCount
                 val localHasNewerName = showcase.nameUpdatedAtMs > remoteNameTs
                 val localHasNewerNowPlaying = (showcase.nowPlaying?.updatedAtMs ?: 0L) > remoteNpTs
-                if (!localHasNewerName && !localHasNewerNowPlaying && remoteProfTs > showcase.profileUpdatedAtMs && remoteEcoTs >= localEcoTs) {
+                if (!localHasNewerName && !localHasNewerNowPlaying && !localHasMoreRanked && remoteProfTs > showcase.profileUpdatedAtMs && remoteEcoTs >= localEcoTs) {
                     return@runCatching false
                 }
-                if (!localHasNewerName && !localHasNewerNowPlaying && remoteEcoTs > localEcoTs && remoteProfTs >= showcase.profileUpdatedAtMs) {
+                if (!localHasNewerName && !localHasNewerNowPlaying && !localHasMoreRanked && remoteEcoTs > localEcoTs && remoteProfTs >= showcase.profileUpdatedAtMs) {
                     return@runCatching false
                 }
             }
