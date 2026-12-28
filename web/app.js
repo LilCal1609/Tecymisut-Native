@@ -3149,11 +3149,11 @@ function extractLatestNotesText(raw) {
 
 // ---- Cập nhật Windows 1 chạm (Kiểm tra + Dự phòng Atom không giới hạn API + Tải trực tiếp) ----
 const WEB_WHATS_NEW = {
-  sig: 'v2026_skip_middle_pager_slide_v7',
-  title: 'Có gì mới — Chuyển tab xa siêu mượt (bỏ qua trang ở giữa)',
+  sig: 'v2026_event_tile_grid_v8',
+  title: 'Có gì mới — Lưới từng ô đều đẹp cho Sự kiện & Trượt tab xa siêu mượt',
   bullets: [
-    'Khi bấm chuyển tab xa (ví dụ từ Trang chủ sang Rank hoặc Hồ sơ), 2 trang tự ghép sát cạnh nhau và bỏ qua trang ở giữa — trượt mượt đúng 1 màn hình như chuyển trang liền kề, hết giật và không còn lướt qua tab thừa.',
-    'Kéo tay / kéo giọt nước trên thanh đáy vẫn giữ trượt liên tục 1:1 qua cả 5 trang.',
+    'Đưa toàn bộ Nhiệm vụ và Gian đổi quà trong Sự kiện Giáng Sinh sang dạng lưới từng ô 2 cột đều gọn đẹp (bỏ kiểu xếp từng hàng đơn điệu).',
+    'Chuyển tab xa (ví dụ trang 1 sang 3 hoặc 5) ghép 2 trang sát nhau bỏ qua trang ở giữa để trượt mượt 1 màn hình không giật.',
   ],
 };
 

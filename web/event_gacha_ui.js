@@ -62,32 +62,29 @@ export function renderChristmasEventTab({ library, ui }) {
       </div>`;
   } else if (sub === 'quests') {
     bodyHtml = `
-      <div class="xmas-quest-list">
+      <div class="xmas-quest-grid">
         ${quests.map((q) => {
           const pct = Math.min(100, Math.round((q.current / Math.max(1, q.target)) * 100));
           return `
-            <div class="xmas-quest-row">
-              <div class="grow" style="min-width:0">
+            <div class="xmas-quest-tile">
+              <div class="row between" style="gap:6px;align-items:flex-start">
                 <div class="xmas-quest-title">${esc(q.title)}</div>
-                <div class="track-sub" style="font-size:11.5px;margin-top:2px">${esc(q.subtitle)}</div>
-                <div class="xmas-qbar"><div style="width:${pct}%"></div></div>
+                <span class="xmas-q-reward">+${q.ticketReward} ${t('Vé', 'Tix')}</span>
               </div>
-              <div class="xmas-quest-act">
+              <div class="track-sub" style="font-size:11.5px;line-height:1.4">${esc(q.subtitle)}</div>
+              <div class="xmas-qbar"><div style="width:${pct}%"></div></div>
+              <div style="margin-top:auto;padding-top:6px">
                 ${q.canClaim
-                  ? `<button class="pill-btn primary sm" data-claim-xquest="${esc(q.claimKey)}:${q.ticketReward}">${t(`Nhận +${q.ticketReward} Vé`, `Claim +${q.ticketReward}`)}</button>`
+                  ? `<button class="pill-btn primary sm" style="width:100%;justify-content:center" data-claim-xquest="${esc(q.claimKey)}:${q.ticketReward}">${t(`Nhận +${q.ticketReward} Vé`, `Claim +${q.ticketReward}`)}</button>`
                   : q.claimed
-                    ? `<span class="xmas-q-done">${t('Đã nhận', 'Claimed')}</span>`
-                    : `<span class="xmas-q-prog">${q.current}/${q.target} · +${q.ticketReward}</span>`}
+                    ? `<div class="xmas-q-btn-muted">${t('Đã nhận', 'Claimed')}</div>`
+                    : `<div class="xmas-q-btn-muted">${q.current}/${q.target}</div>`}
               </div>
             </div>`;
         }).join('')}
       </div>`;
   } else {
-    const featured = XMAS_2026_SHOP_ITEMS[0];
-    const restItems = XMAS_2026_SHOP_ITEMS.slice(1);
-    const featMeta = resolveXmasShopItemMeta(featured, lang);
-    const featOwned = isXmasShopItemOwned(featured, eco);
-    const renderPreview = (item, meta, size = 76) => {
+    const renderPreview = (item, meta, size = 72) => {
       if (item.kind === 'frame') {
         return `<div class="xmas-item-stage">${renderFramedAvatar({ avatarUrl: p.avatarPath, name: p.name, frameId: item.targetId, size })}</div>`;
       }
@@ -106,25 +103,8 @@ export function renderChristmasEventTab({ library, ui }) {
       return `<div class="xmas-item-stage">${tecyIcon('sparkles', 24)}</div>`;
     };
     bodyHtml = `
-      <div class="xmas-featured">
-        <div class="xmas-featured-art">${renderFramedAvatar({ avatarUrl: p.avatarPath, name: p.name, frameId: featured.targetId, size: 84 })}</div>
-        <div class="grow" style="min-width:0">
-          <div class="row" style="gap:6px;margin-bottom:4px">
-            <span class="limit-pill mini">${esc(featured.limitTag)}</span>
-            <span class="track-sub" style="font-size:11px">${t('Vật phẩm nổi bật', 'Featured')}</span>
-          </div>
-          <div style="font-size:16px;font-weight:700">${esc(featMeta.label)}</div>
-          <div class="track-sub" style="font-size:12px;margin-top:2px">${esc(featMeta.desc)}</div>
-        </div>
-        <div style="flex:0 0 auto">
-          ${featOwned
-            ? `<button class="pill-btn primary sm" data-xmas-equip="${esc(featured.kind)}:${esc(featured.targetId)}">${t('Trang bị', 'Equip')}</button>`
-            : `<button class="pill-btn sm ${snowballs >= featured.snowballCost ? 'primary' : ''}" data-xmas-redeem="${esc(featured.id)}">❄ ${featured.snowballCost}</button>`}
-        </div>
-      </div>
-
       <div class="xmas-shop-grid">
-        ${restItems.map((item) => {
+        ${XMAS_2026_SHOP_ITEMS.map((item) => {
           const meta = resolveXmasShopItemMeta(item, lang);
           const owned = isXmasShopItemOwned(item, eco);
           const rMeta = RARITY_META[meta.rarity] || RARITY_META.EPIC;

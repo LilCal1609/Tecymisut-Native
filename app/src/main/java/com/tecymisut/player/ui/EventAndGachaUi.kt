@@ -730,45 +730,72 @@ fun ChristmasEventDialog(
                     }
                 }
                 1 -> {
-                    // Danh sách nhiệm vụ phẳng kẻ mảnh liền mạch (không tách 5 hộp dày)
+                    // Lưới 2 cột từng ô nhiệm vụ gọn đều
+                    val questPairs = remember(quests) { quests.chunked(2) }
                     LazyColumn(
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        items(quests, key = { it.claimKey }) { q ->
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 13.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Text(q.title, color = Color(0xFFFAFAFA), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                                        Text(q.subtitle, color = OledColors.TextSecondary, fontSize = 11.5.sp)
+                        items(questPairs, key = { pair -> pair.joinToString("_") { it.claimKey } }) { pair ->
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                pair.forEach { q ->
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(Color(0xFF111214))
+                                            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                                            .padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(7.dp),
+                                    ) {
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
+                                            Text(q.title, color = Color(0xFFFAFAFA), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("+${q.ticketReward} Vé", color = Color(0xFFE4E4E7), fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                                        }
+                                        Text(q.subtitle, color = OledColors.TextSecondary, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                         LinearProgressIndicator(
                                             progress = { (q.current.toFloat() / q.target.coerceAtLeast(1)).coerceIn(0f, 1f) },
-                                            modifier = Modifier.fillMaxWidth(0.75f).height(3.dp).clip(RoundedCornerShape(99.dp)),
+                                            modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(99.dp)),
                                             color = Color(0xFFE4E4E7),
                                             trackColor = Color.White.copy(alpha = 0.09f),
                                         )
-                                    }
-                                    when {
-                                        q.canClaim -> Button(
-                                            onClick = { onClaimQuest(q.claimKey, q.ticketReward) },
-                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFAFAFA), contentColor = Color(0xFF09090B)),
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                        ) { Text("Nhận +${q.ticketReward}", fontWeight = FontWeight.Bold, fontSize = 12.sp) }
-                                        q.claimed -> Text("Đã nhận", color = OledColors.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                                        else -> Text("${q.current}/${q.target} · +${q.ticketReward}", color = OledColors.TextSecondary, fontSize = 11.5.sp)
+                                        when {
+                                            q.canClaim -> Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(9.dp))
+                                                    .background(Color(0xFFFAFAFA))
+                                                    .clickable { onClaimQuest(q.claimKey, q.ticketReward) }
+                                                    .padding(vertical = 7.dp),
+                                                contentAlignment = Alignment.Center,
+                                            ) { Text("Nhận +${q.ticketReward} Vé", color = Color(0xFF09090B), fontSize = 11.5.sp, fontWeight = FontWeight.Bold) }
+                                            q.claimed -> Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(9.dp))
+                                                    .background(Color.White.copy(alpha = 0.05f))
+                                                    .padding(vertical = 7.dp),
+                                                contentAlignment = Alignment.Center,
+                                            ) { Text("Đã nhận", color = OledColors.TextSecondary, fontSize = 11.5.sp, fontWeight = FontWeight.Medium) }
+                                            else -> Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(9.dp))
+                                                    .background(Color.White.copy(alpha = 0.05f))
+                                                    .padding(vertical = 7.dp),
+                                                contentAlignment = Alignment.Center,
+                                            ) { Text("${q.current}/${q.target}", color = OledColors.TextSecondary, fontSize = 11.5.sp, fontWeight = FontWeight.Medium) }
+                                        }
                                     }
                                 }
-                                Box(modifier = Modifier.fillMaxWidth().height(0.8.dp).background(Color.White.copy(alpha = 0.07f)))
+                                if (pair.size == 1) Spacer(Modifier.weight(1f))
                             }
                         }
                     }
                 }
                 else -> {
-                    val featured = XmasEventEngine.SHOP_ITEMS.first()
-                    val restPairs = remember { XmasEventEngine.SHOP_ITEMS.drop(1).chunked(2) }
+                    val allPairs = remember { XmasEventEngine.SHOP_ITEMS.chunked(2) }
                     fun resolveItemMeta(item: XmasShopItem): Triple<String, String, CosmeticRarity> = when (item.kind) {
                         XmasRewardKind.FRAME -> {
                             val f = runCatching { AvatarFrame.valueOf(item.targetId) }.getOrNull()
@@ -797,54 +824,8 @@ fun ChristmasEventDialog(
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        // 1 Vật phẩm nổi bật đầu tiên tạo phân cấp thị giác rõ ràng
-                        item(key = "xmas_featured") {
-                            val (fLabel, fKind, fRarity) = resolveItemMeta(featured)
-                            val fOwned = XmasEventEngine.isOwned(featured, eco)
-                            val fFrame = runCatching { AvatarFrame.valueOf(featured.targetId) }.getOrDefault(AvatarFrame.NONE)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(Color(0xFF111214))
-                                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
-                                    .padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                            ) {
-                                AvatarCircle(library.profile.avatarPath, library.profile.name, 64.dp, frame = fFrame)
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        LimitPillBadge(featured.limitTag, compact = true)
-                                        Text(fRarity.label(lang), color = OledColors.TextSecondary, fontSize = 10.5.sp)
-                                    }
-                                    Text(fLabel, color = Color(0xFFFAFAFA), fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(fKind, color = OledColors.TextSecondary, fontSize = 11.5.sp)
-                                }
-                                if (fOwned) {
-                                    Button(
-                                        onClick = { onEquipReward(featured.kind, featured.targetId); Toast.makeText(ctx, "Đã trang bị!", Toast.LENGTH_SHORT).show() },
-                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF202127), contentColor = Color(0xFFFAFAFA)),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                    ) { Text("Đeo", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
-                                } else {
-                                    Button(
-                                        onClick = {
-                                            val res = onRedeemItem(featured)
-                                            Toast.makeText(ctx, res.getOrElse { it.message ?: "Chưa đủ Bóng Tuyết" }, Toast.LENGTH_SHORT).show()
-                                        },
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = if (eco.snowballs >= featured.snowballCost) Color(0xFFFAFAFA) else Color(0xFF202127),
-                                            contentColor = if (eco.snowballs >= featured.snowballCost) Color(0xFF09090B) else OledColors.TextSecondary,
-                                        ),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                    ) { Text("❄ ${featured.snowballCost}", fontWeight = FontWeight.Bold, fontSize = 12.sp) }
-                                }
-                            }
-                        }
-
-                        // Lưới 2 cột thoáng nhẹ, không viền màu sặc sỡ
-                        items(restPairs, key = { pair -> pair.joinToString("_") { it.id } }) { pair ->
+                        // Toàn bộ vật phẩm xếp lưới 2 cột đều nhau dạng từng ô
+                        items(allPairs, key = { pair -> pair.joinToString("_") { it.id } }) { pair ->
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 pair.forEach { item ->
                                     val (label, kindTxt, rarity) = resolveItemMeta(item)

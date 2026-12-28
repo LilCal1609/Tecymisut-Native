@@ -1,3 +1,6 @@
+### Có gì mới — Lưới từng ô gọn đẹp cho Sự kiện Giáng Sinh & Trượt tab xa siêu mượt
+- **Chuyển toàn bộ mục Nhiệm vụ & Đổi quà Sự kiện sang lưới từng ô đều đẹp**: Bỏ kiểu danh sách từng hàng dài ở cả Nhiệm vụ lẫn vật phẩm nổi bật — mọi nhiệm vụ và tất cả 12 vật phẩm đổi quà `LIMIT` nay nằm gọn trong lưới 2 cột cân đối trên cả Android và Windows/Web.
+
 ### Có gì mới — Chuyển tab xa siêu mượt (ghép 2 trang sát nhau, bỏ qua trang ở giữa)
 - **Hết giật khi bấm nhảy tab xa (ví dụ từ trang 1 sang 3 hoặc 5)**: Cả Android (`rememberGraphicsLayer` GPU RenderNode) lẫn Windows/Web tự ghép trang hiện tại và trang đích nằm sát cạnh nhau, bỏ qua toàn bộ các trang ở giữa để trượt mượt đúng 1 màn hình như chuyển trang liền kề (giảm tải `beyondViewportPageCount = 1` trên Android).
 - Kéo tay trực tiếp hoặc kéo giọt nước trên thanh đáy vẫn trượt 1:1 liên mạch qua đủ 5 trang.
