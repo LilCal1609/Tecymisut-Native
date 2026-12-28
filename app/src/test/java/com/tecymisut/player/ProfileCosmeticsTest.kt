@@ -385,4 +385,41 @@ class ProfileCosmeticsTest {
         assertNotNull(mixes[1].leftThumb)
         assertNotNull(mixes[1].rightThumb)
     }
+
+    @Test
+    fun rankedTracksBuilderAndMergePreserveAllTiersWithoutDroppingUncompletedTracks() {
+        val playlistTrack = Track("t_iron", "Bài Sắt", "Ca sĩ A", 210, "https://img/iron.jpg")
+        val snap = LibrarySnapshot(
+            playlists = listOf(com.tecymisut.player.model.UserPlaylist(id = "pl1", name = "Chill", tracks = listOf(playlistTrack))),
+            listenEvents = listOf(
+                com.tecymisut.player.model.ListenEvent("t_silver", "Bài Bạc", "Ca sĩ B", null, timestampMs = 1_000L, listenedSec = 3700, completed = true),
+                com.tecymisut.player.model.ListenEvent("t_bronze", "Bài Đồng", "Ca sĩ C", null, timestampMs = 2_000L, listenedSec = 2000, completed = false),
+                com.tecymisut.player.model.ListenEvent("t_iron", "", "", null, timestampMs = 3_000L, listenedSec = 700, completed = false),
+                com.tecymisut.player.model.ListenEvent("t_gold", "Bài Vàng", "Ca sĩ D", null, timestampMs = 4_000L, listenedSec = 18_500, completed = true),
+                com.tecymisut.player.model.ListenEvent("t_under", "Chưa lên hạng", "Ca sĩ E", null, timestampMs = 5_000L, listenedSec = 590, completed = true),
+            ),
+        )
+        val built = LibraryStore.buildRankedTrackStats(snap)
+        assertEquals(listOf("t_gold", "t_silver", "t_bronze", "t_iron"), built.map { it.trackId })
+        assertEquals("Bài Sắt", built.last().title)
+
+        // Merging a truncated showcase (only Silver from an older Leaderboard sync) must NOT drop Gold/Bronze/Iron
+        val truncated = listOf(com.tecymisut.player.model.TrackStat("t_silver", "Bài Bạc", "Ca sĩ B", null, playCount = 2, totalSec = 4300))
+        val merged = LibraryStore.mergeRankedTrackStats(truncated, built)
+        assertEquals(listOf("t_gold", "t_silver", "t_bronze", "t_iron"), merged.map { it.trackId })
+        assertEquals(4300, merged.first { it.trackId == "t_silver" }.totalSec)
+
+        // Showcase round-trip & fingerprint sensitivity to tier upgrades
+        val sc1 = PublicProfileShowcase(userId = "u1", friendCode = "USR#U1", displayName = "Test", avatarUrl = null, rankedTracks = built)
+        val sc2 = sc1.copy(rankedTracks = merged)
+        assertTrue(SocialClient.showcaseFingerprint(sc1) != SocialClient.showcaseFingerprint(sc2))
+        val decoded = SocialClient.decodePublicProfileShowcase("u1", "USR#U1", "Test", null, SocialClient.encodePublicProfileShowcase(sc2))
+        assertEquals(4, decoded.rankedTracks.size)
+        assertEquals(setOf(
+            com.tecymisut.player.model.TrackMasteryTier.GOLD,
+            com.tecymisut.player.model.TrackMasteryTier.SILVER,
+            com.tecymisut.player.model.TrackMasteryTier.BRONZE,
+            com.tecymisut.player.model.TrackMasteryTier.IRON,
+        ), decoded.rankedTracks.mapNotNull { com.tecymisut.player.model.TrackMasteryTier.fromListenSeconds(it.totalSec) }.toSet())
+    }
 }

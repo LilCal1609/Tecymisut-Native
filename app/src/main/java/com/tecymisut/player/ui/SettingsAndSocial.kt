@@ -3322,7 +3322,14 @@ fun ListeningLeaderboardScreen(
         )
     }
 
-    val selfShowcase = remember(selfEntry, allRecap, library.profile.profileUpdatedAtMs, library.profile.economy) {
+    val selfShowcase = remember(
+        selfEntry,
+        allRecap,
+        library.listenSecondsByTrack,
+        library.profile.profileBanner,
+        library.profile.profileUpdatedAtMs,
+        library.profile.economy,
+    ) {
         PublicProfileShowcase(
             userId = selfEntry.userId,
             friendCode = selfEntry.friendCode,
@@ -3339,7 +3346,7 @@ fun ListeningLeaderboardScreen(
             monthSeconds = selfEntry.monthSeconds,
             totalPlays = selfEntry.totalPlays,
             topTracks = allRecap.topTracks.take(3),
-            rankedTracks = allRecap.topTracks.filter { it.totalSec >= 600 }.take(18),
+            rankedTracks = LibraryStore.buildRankedTrackStats(library),
             topArtists = allRecap.topArtists.take(3),
             profileUpdatedAtMs = library.profile.profileUpdatedAtMs,
             nameUpdatedAtMs = library.profile.nameUpdatedAtMs,

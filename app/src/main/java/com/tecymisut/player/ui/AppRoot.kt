@@ -312,11 +312,13 @@ fun AppRoot(
         library.profile.nameEffect,
         library.profile.nameFont,
         library.profile.profileCardEffect,
+        library.profile.profileBanner,
         library.profile.selectedTitleId,
         library.profile.profileUpdatedAtMs,
         library.profile.nameUpdatedAtMs,
         library.profile.economy,
         library.listenEvents.size,
+        library.totalListenSec,
         playback.currentTrack?.id,
         playback.isPlaying,
         presenceHeartbeat,
@@ -376,29 +378,7 @@ fun AppRoot(
                 monthSeconds = monthRecap.totalSeconds.toLong(),
                 totalPlays = allRecap.totalPlays,
                 topTracks = allRecap.topTracks.take(3),
-                rankedTracks = run {
-                    val knownTracks = (library.recent + library.liked).associateBy { it.id }
-                    val playsByTrack = library.listenEvents.groupingBy { it.trackId }.eachCount()
-                    library.listenSecondsByTrack.entries
-                        .filter { it.value >= 600 }
-                        .sortedByDescending { it.value }
-                        .take(80)
-                        .mapNotNull { (tid, sec) ->
-                            val tk = knownTracks[tid]
-                            val ev = if (tk == null) library.listenEvents.firstOrNull { it.trackId == tid } else null
-                            val title = tk?.title ?: ev?.title ?: return@mapNotNull null
-                            val artist = tk?.artist ?: ev?.artist.orEmpty()
-                            val thumb = tk?.thumbUrl ?: ev?.thumbUrl
-                            com.tecymisut.player.model.TrackStat(
-                                trackId = tid,
-                                title = title,
-                                artist = artist,
-                                thumbUrl = thumb,
-                                playCount = playsByTrack[tid] ?: 1,
-                                totalSec = sec,
-                            )
-                        }
-                },
+                rankedTracks = LibraryStore.buildRankedTrackStats(library),
                 topArtists = allRecap.topArtists.take(3),
                 profileUpdatedAtMs = library.profile.profileUpdatedAtMs,
                 nameUpdatedAtMs = library.profile.nameUpdatedAtMs,

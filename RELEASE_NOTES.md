@@ -1,3 +1,7 @@
+### Có gì mới — Sửa triệt để lỗi xem Hồ sơ người khác chỉ hiện 1 bậc Rank
+- **Sửa lỗi Bảng xếp hạng Android ghi đè danh sách Rank đĩa trên Cloud**: Trước đây màn Bảng xếp hạng dùng `allRecap.topTracks` (chỉ gồm tối đa 10 bài đã nghe trọn vẹn 100%) để đẩy lại lên Hồ sơ công khai, làm mất các đĩa Rank Sắt/Đồng/Bạc khác. Nay toàn bộ màn hình dùng chung một bộ tính `rankedTracks` từ đầy đủ lịch sử nghe (tối đa 80 đĩa).
+- **Bảo vệ & tự động khôi phục Rank đĩa khi đồng bộ và khi xem Hồ sơ người khác**: Cả Android và Windows/Web luôn gộp `rankedTracks` giữa bản mới và các bản lưu gần nhất trên Cloud (không bao giờ ghi đè mất đĩa đã lên hạng), đồng thời hiển thị rõ tên bậc Rank + thời lượng nghe trên từng dòng trong Hồ sơ công khai.
+
 ### Có gì mới — Lưới đủ 6 bậc Rank trong Hồ sơ & Đồng bộ đầy đủ đĩa Rank lên Hồ sơ công khai
 - **Hiện trọn vẹn cả 6 bậc Rank (Kim Cương · Bạch Kim · Vàng · Bạc · Đồng · Sắt) dạng lưới 3×2 trong Hồ sơ**: Bỏ kiểu cuộn ngang 1 dòng bị che mất bậc Đồng & Sắt trên màn hình điện thoại; tô sáng màu bậc cho các hạng đã có bài.
 - **Sửa lỗi đồng bộ Hồ sơ công khai bị kẹt số đĩa Rank cũ**: Khi tài khoản có nhiều đĩa Rank hơn bản lưu trên máy chủ, app tự động đồng bộ lại đầy đủ lên Hồ sơ công khai ngay lập tức.

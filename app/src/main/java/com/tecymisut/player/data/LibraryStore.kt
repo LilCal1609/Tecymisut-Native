@@ -2052,6 +2052,58 @@ class LibraryStore(private val context: Context) {
             return map
         }
 
+        fun buildRankedTrackStats(snapshot: LibrarySnapshot, limit: Int = 80): List<TrackStat> {
+            val known = indexKnownTracks(snapshot)
+            val playsByTrack = snapshot.listenEvents.groupingBy { it.trackId }.eachCount()
+            val eventMetaByTrack = HashMap<String, ListenEvent>()
+            snapshot.listenEvents.forEach { ev ->
+                if (ev.title.isNotBlank()) eventMetaByTrack.putIfAbsent(ev.trackId, ev)
+            }
+            return snapshot.listenSecondsByTrack.entries
+                .asSequence()
+                .filter { it.value >= com.tecymisut.player.model.TrackMasteryTier.FIRST_TIER_SEC }
+                .sortedByDescending { it.value }
+                .mapNotNull { (tid, sec) ->
+                    val tk = known[tid]
+                    val ev = eventMetaByTrack[tid]
+                    val title = tk?.title?.takeIf { it.isNotBlank() } ?: ev?.title?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    val artist = tk?.artist?.takeIf { it.isNotBlank() } ?: ev?.artist.orEmpty()
+                    val thumb = tk?.thumbUrl?.takeIf { it.isNotBlank() } ?: ev?.thumbUrl
+                    TrackStat(
+                        trackId = tid,
+                        title = title,
+                        artist = artist,
+                        thumbUrl = thumb,
+                        playCount = playsByTrack[tid] ?: 1,
+                        totalSec = sec,
+                    )
+                }
+                .take(limit.coerceAtLeast(1))
+                .toList()
+        }
+
+        fun mergeRankedTrackStats(vararg lists: List<TrackStat>, limit: Int = 80): List<TrackStat> {
+            val minSec = com.tecymisut.player.model.TrackMasteryTier.FIRST_TIER_SEC
+            val merged = LinkedHashMap<String, TrackStat>()
+            for (list in lists) {
+                for (st in list) {
+                    if (st.trackId.isBlank() || st.title.isBlank() || st.totalSec < minSec) continue
+                    val prev = merged[st.trackId]
+                    merged[st.trackId] = if (prev == null) st else TrackStat(
+                        trackId = st.trackId,
+                        title = prev.title.ifBlank { st.title },
+                        artist = prev.artist.ifBlank { st.artist },
+                        thumbUrl = prev.thumbUrl?.takeIf { it.isNotBlank() } ?: st.thumbUrl,
+                        playCount = maxOf(prev.playCount, st.playCount),
+                        totalSec = maxOf(prev.totalSec, st.totalSec),
+                    )
+                }
+            }
+            return merged.values
+                .sortedByDescending { it.totalSec }
+                .take(limit.coerceAtLeast(1))
+        }
+
         private fun trackFromEvent(e: ListenEvent, known: Map<String, Track>): Track =
             known[e.trackId] ?: Track(
                 id = e.trackId,

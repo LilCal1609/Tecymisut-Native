@@ -118,6 +118,39 @@ export async function uploadProfileAvatar(userId, jpegBlob) {
 }
 
 // ---- 2. Public Profile Showcase + Live Now Playing ----
+export function mergeRankedTracks(...lists) {
+  const byId = new Map();
+  for (const list of lists) {
+    if (!Array.isArray(list)) continue;
+    for (const t of list) {
+      if (!t?.trackId || !t.title) continue;
+      const sec = Math.max(0, Number(t.totalSec || 0));
+      if (sec < 600) continue;
+      const prev = byId.get(t.trackId);
+      if (!prev) {
+        byId.set(t.trackId, {
+          trackId: t.trackId,
+          title: String(t.title || '').slice(0, 100),
+          artist: String(t.artist || '').slice(0, 80),
+          playCount: Math.max(0, Number(t.playCount || 0)),
+          totalSec: sec,
+          thumbUrl: t.thumbUrl || null,
+        });
+      } else {
+        byId.set(t.trackId, {
+          trackId: t.trackId,
+          title: prev.title || String(t.title || '').slice(0, 100),
+          artist: prev.artist || String(t.artist || '').slice(0, 80),
+          playCount: Math.max(prev.playCount, Math.max(0, Number(t.playCount || 0))),
+          totalSec: Math.max(prev.totalSec, sec),
+          thumbUrl: prev.thumbUrl || t.thumbUrl || null,
+        });
+      }
+    }
+  }
+  return [...byId.values()].sort((a, b) => b.totalSec - a.totalSec).slice(0, 80);
+}
+
 export function encodePublicProfileShowcase(sc) {
   const out = {
     displayName: String(sc.displayName || 'Member').slice(0, 40),
@@ -226,10 +259,12 @@ function showcaseSig(userId, sc) {
     ? `${sc.nowPlaying.trackId}:${sc.nowPlaying.isPlaying}:${Math.floor((sc.nowPlaying.updatedAtMs || 0) / 240_000)}`
     : '';
   const eco = sc.economy || {};
+  const rankedList = sc.rankedTracks || [];
+  const rankedBucket = rankedList.reduce((acc, t) => acc + Math.floor(Number(t.totalSec || 0) / 600), 0);
   const raw = [
     sc.displayName, sc.avatarUrl || '', sc.cardColorHex, sc.avatarFrame, sc.nameEffect,
     sc.nameFont, sc.profileCardEffect, sc.profileBanner || 'BANNER_DEFAULT', sc.titleId || '', Math.floor((sc.totalSeconds || 0) / 60),
-    sc.totalPlays || 0, (sc.rankedTracks || []).length, sc.profileUpdatedAtMs || 0, sc.nameUpdatedAtMs || 0,
+    sc.totalPlays || 0, rankedList.length, rankedBucket, sc.profileUpdatedAtMs || 0, sc.nameUpdatedAtMs || 0,
     eco.gems || 0, (eco.ownedFrames || []).length, (eco.ownedCardEffects || []).length,
     (eco.ownedNameEffects || []).length, (eco.ownedNameFonts || []).length,
     (eco.claimedTitleIds || []).length, (eco.claimedQuestKeys || []).length, npPart,
@@ -257,31 +292,41 @@ export async function syncPublicProfileShowcase(session, showcase) {
       return true;
     }
     const rp = remoteRow?.payload;
+    let effective = showcase;
     if (rp) {
+      const mergedRanked = mergeRankedTracks(showcase.rankedTracks, rp.rankedTracks, showcase.topTracks, rp.topTracks);
+      effective = { ...showcase, rankedTracks: mergedRanked };
       const rProfTs = Number(rp.profileUpdatedAtMs || 0);
       const rNameTs = Number(rp.nameUpdatedAtMs || 0);
       const rEcoTs = Number(rp.economy?.updatedAtMs || 0);
       const lEcoTs = Number(showcase.economy?.updatedAtMs || 0);
       const rNpTs = Number(rp.nowPlaying?.updatedAtMs || 0);
-      const rRankedCount = Array.isArray(rp.rankedTracks) ? rp.rankedTracks.length : 0;
-      const localMoreRanked = (showcase.rankedTracks || []).length > rRankedCount;
+      const rRankedList = Array.isArray(rp.rankedTracks) ? rp.rankedTracks : [];
+      const rRankedBucket = rRankedList.reduce((acc, t) => acc + Math.floor(Number(t?.totalSec || 0) / 600), 0);
+      const mRankedBucket = mergedRanked.reduce((acc, t) => acc + Math.floor(Number(t?.totalSec || 0) / 600), 0);
+      const localMoreRanked = mergedRanked.length > rRankedList.length || mRankedBucket > rRankedBucket;
       const localNewerName = Number(showcase.nameUpdatedAtMs || 0) > rNameTs;
       const localNewerNp = Number(showcase.nowPlaying?.updatedAtMs || 0) > rNpTs;
       if (!localNewerName && !localNewerNp && !localMoreRanked && rProfTs > Number(showcase.profileUpdatedAtMs || 0) && rEcoTs >= lEcoTs) return false;
       if (!localNewerName && !localNewerNp && !localMoreRanked && rEcoTs > lEcoTs && rProfTs >= Number(showcase.profileUpdatedAtMs || 0)) return false;
+    }
+    const effectiveSig = showcaseSig(session.userId, effective);
+    if (remoteRow?.note === effectiveSig) {
+      lastShowcaseSig = sig;
+      return true;
     }
     const post = await fetch(`${SOCIAL_URL}/rest/v1/shared_music`, {
       method: 'POST',
       headers: authHeaders(token, { 'Content-Type': 'application/json', Prefer: 'return=minimal' }),
       body: JSON.stringify({
         sender_id: session.userId,
-        sender_name: String(showcase.displayName || 'Member').slice(0, 40),
+        sender_name: String(effective.displayName || 'Member').slice(0, 40),
         receiver_id: PROFILE_SHOWCASE_RECEIVER,
         item_kind: PROFILE_SHOWCASE_KIND,
-        title: String(showcase.displayName || 'Member').slice(0, 120),
-        subtitle: `${showcase.avatarFrame || 'NONE'}|${showcase.nameEffect || 'DEFAULT'}|${showcase.titleId || ''}`,
-        note: sig.slice(0, 240),
-        payload: encodePublicProfileShowcase(showcase),
+        title: String(effective.displayName || 'Member').slice(0, 120),
+        subtitle: `${effective.avatarFrame || 'NONE'}|${effective.nameEffect || 'DEFAULT'}|${effective.titleId || ''}`,
+        note: effectiveSig.slice(0, 240),
+        payload: encodePublicProfileShowcase(effective),
       }),
     });
     if (post.ok) lastShowcaseSig = sig;
@@ -322,8 +367,16 @@ export async function fetchPublicProfileMap(limit = 150) {
     const map = {};
     for (const o of arr || []) {
       const uid = o?.sender_id;
-      if (!uid || map[uid]) continue;
-      map[uid] = decodePublicProfileShowcase(uid, friendCodeOf(uid), o.sender_name, null, o.payload);
+      if (!uid) continue;
+      const decoded = decodePublicProfileShowcase(uid, friendCodeOf(uid), o.sender_name, null, o.payload);
+      if (!map[uid]) {
+        map[uid] = { ...decoded, rankedTracks: mergeRankedTracks(decoded.rankedTracks, decoded.topTracks) };
+      } else if ((decoded.rankedTracks && decoded.rankedTracks.length) || (decoded.topTracks && decoded.topTracks.length)) {
+        map[uid] = {
+          ...map[uid],
+          rankedTracks: mergeRankedTracks(map[uid].rankedTracks, decoded.rankedTracks, decoded.topTracks),
+        };
+      }
     }
     return map;
   } catch {
@@ -354,17 +407,26 @@ export async function fetchPublicProfile(userId, fallback = {}) {
       }
     } catch {}
   }
-  let payload = null;
+  let payloads = [];
   if (token) {
     try {
+      // Đọc 8 bản ghi mới nhất (shared_music append-only) để khôi phục đủ rankedTracks nếu bản ghi mới nhất bị ghi thiếu
       const r = await fetch(
-        `${SOCIAL_URL}/rest/v1/shared_music?select=payload,sender_name&sender_id=eq.${encUid}&receiver_id=eq.${PROFILE_SHOWCASE_RECEIVER}&item_kind=eq.${PROFILE_SHOWCASE_KIND}&order=created_at.desc&limit=1`,
+        `${SOCIAL_URL}/rest/v1/shared_music?select=payload,sender_name&sender_id=eq.${encUid}&receiver_id=eq.${PROFILE_SHOWCASE_RECEIVER}&item_kind=eq.${PROFILE_SHOWCASE_KIND}&order=created_at.desc&limit=8`,
         { headers: authHeaders(token) },
       );
-      if (r.ok) payload = (await r.json())?.[0]?.payload || null;
+      if (r.ok) {
+        const rows = await r.json();
+        payloads = (rows || []).map((x) => x?.payload).filter(Boolean);
+      }
     } catch {}
   }
-  const decoded = decodePublicProfileShowcase(userId, lb.friendCode || friendCodeOf(userId), lb.displayName || 'Member', lb.avatarUrl || null, payload, lb);
+  const decoded = decodePublicProfileShowcase(userId, lb.friendCode || friendCodeOf(userId), lb.displayName || 'Member', lb.avatarUrl || null, payloads[0] || null, lb);
+  decoded.rankedTracks = mergeRankedTracks(
+    decoded.rankedTracks,
+    decoded.topTracks,
+    ...payloads.flatMap((p) => [p?.rankedTracks, p?.topTracks]),
+  );
   if (!decoded.topArtists.length && lb.topArtist) {
     decoded.topArtists = [{ artist: lb.topArtist, playCount: Math.max(1, decoded.totalPlays), totalSec: decoded.totalSeconds }];
   }

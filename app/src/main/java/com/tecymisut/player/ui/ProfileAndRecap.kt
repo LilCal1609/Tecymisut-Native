@@ -2518,7 +2518,7 @@ fun PublicProfileDialog(
                 ProfileTitle.entries.filter { it.id in ids }
             }
             val pubRankedList = remember(showcase.rankedTracks, showcase.topTracks) {
-                val src = if (showcase.rankedTracks.isNotEmpty()) showcase.rankedTracks else showcase.topTracks.filter { it.totalSec >= 600 }
+                val src = LibraryStore.mergeRankedTrackStats(showcase.rankedTracks, showcase.topTracks)
                 src.mapNotNull { st ->
                     val tier = TrackMasteryTier.fromListenSeconds(st.totalSec) ?: return@mapNotNull null
                     TrackShowcaseEntry(
@@ -2866,7 +2866,12 @@ fun PublicProfileDialog(
                                                         Text(entry.track.title, color = Color(0xFFF4F4F5), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                         Text(entry.track.artist, color = OledColors.TextSecondary, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                     }
-                                                    Text(TrackMasteryTier.formatListenShort(entry.listenSec), color = Color(entry.tier?.colorHex ?: 0xFFE4E4E7L), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                                    Text(
+                                                        "${entry.tier?.label(lang).orEmpty()} · ${TrackMasteryTier.formatListenShort(entry.listenSec, lang)}",
+                                                        color = Color(entry.tier?.colorHex ?: 0xFFE4E4E7L),
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                    )
                                                 }
                                             }
                                         }
@@ -3640,17 +3645,13 @@ fun ProfileScreen(
     val unlockedFramesList = remember(library.totalListenSec, profile.economy.ownedFrames) {
         AvatarFrame.publicEntries.filter { it != AvatarFrame.NONE && it.isUnlocked(library.totalListenSec, profile.economy.ownedFrames) }
     }
-    val rankedTracksList = remember(library.listenSecondsByTrack, library.recent, library.liked) {
-        val known = (library.recent + library.liked).associateBy { it.id }
-        library.listenSecondsByTrack.entries
-            .mapNotNull { (tid, sec) ->
-                val tier = TrackMasteryTier.fromListenSeconds(sec) ?: return@mapNotNull null
-                val tk = known[tid] ?: library.listenEvents.firstOrNull { it.trackId == tid }?.let {
-                    Track(id = tid, title = it.title, artist = it.artist, thumbUrl = it.thumbUrl)
-                } ?: return@mapNotNull null
-                TrackShowcaseEntry(tk, sec, tier)
-            }
-            .sortedByDescending { it.listenSec }
+    val rankedTracksList = remember(library.listenSecondsByTrack, library.recent, library.liked, library.playlists, library.linkedCollections) {
+        val known = (library.liked + library.recent + library.playlists.flatMap { it.tracks } + library.linkedCollections.flatMap { it.tracks }).associateBy { it.id }
+        LibraryStore.buildRankedTrackStats(library, limit = Int.MAX_VALUE).mapNotNull { st ->
+            val tier = TrackMasteryTier.fromListenSeconds(st.totalSec) ?: return@mapNotNull null
+            val tk = known[st.trackId] ?: Track(id = st.trackId, title = st.title, artist = st.artist, thumbUrl = st.thumbUrl, source = TrackSource.YOUTUBE)
+            TrackShowcaseEntry(tk, st.totalSec, tier)
+        }
     }
     val totalUnlockableFrames = AvatarFrame.publicEntries.size - 1
     var achTab by rememberSaveable { mutableIntStateOf(0) } // 0: Khung AVT, 1: Danh hiệu, 2: Rank đĩa

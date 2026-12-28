@@ -10,7 +10,7 @@ import {
 import {
   PROFILE_BANNERS, BANNER_BY_ID, isBannerUnlocked, evaluateXmasQuests, SEASON_EVENT_META,
 } from './event_gacha.js';
-import { friendCodeOf, isNowPlayingLive } from './social.js';
+import { friendCodeOf, isNowPlayingLive, mergeRankedTracks } from './social.js';
 import { tecyIcon } from './icons.js';
 import { AAA_RIGGED_FRAMES, AAA_BADGE_FRAMES, AAA_CARD_EFFECTS } from './vfx_aaa.js';
 
@@ -280,7 +280,13 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
   const unlockedFrames = PUBLIC_AVATAR_FRAMES.filter((f) => f.id !== 'NONE' && isFrameUnlocked(f, totalSec, eco));
   const listenByTrack = new Map();
   const trackMeta = new Map();
-  for (const tk of [...(library.recent || []), ...(library.liked || [])]) {
+  const allKnown = [
+    ...(library.recent || []),
+    ...(library.liked || []),
+    ...(library.playlists || []).flatMap((pl) => pl.tracks || []),
+    ...(library.linkedCollections || []).flatMap((col) => col.tracks || []),
+  ];
+  for (const tk of allKnown) {
     if (tk?.id && !trackMeta.has(tk.id)) trackMeta.set(tk.id, tk);
   }
   for (const ev of (library.listenEvents || [])) {
@@ -1461,9 +1467,7 @@ export function renderPublicProfileModal({ ui, authState, lang = 'VI' }) {
   const pubClaimedSet = new Set(pubEco.claimedTitleIds || []);
   if (sc.titleId) pubClaimedSet.add(sc.titleId);
   const pubUnlockedTitlesList = PROFILE_TITLES.filter((tl) => pubClaimedSet.has(tl.id));
-  const pubRankedRaw = (Array.isArray(sc.rankedTracks) && sc.rankedTracks.length)
-    ? sc.rankedTracks
-    : (sc.topTracks || []).filter((x) => Number(x.totalSec || 0) >= 600);
+  const pubRankedRaw = mergeRankedTracks(sc.rankedTracks, sc.topTracks);
   const pubRankedList = pubRankedRaw
     .map((s) => ({ track: s, listenSec: Number(s.totalSec || 0), tier: getTrackMasteryTier(Number(s.totalSec || 0)) }))
     .filter((x) => x.tier != null)
@@ -1583,7 +1587,7 @@ export function renderPublicProfileModal({ ui, authState, lang = 'VI' }) {
                             <div class="trunc" style="font-weight:600;font-size:12.5px">${esc(entry.track.title)}</div>
                             <div class="track-sub trunc" style="font-size:11px">${esc(entry.track.artist || '')}</div>
                           </div>
-                          <span style="font-size:11px;font-weight:600;color:${entry.tier.color}">${formatTrackMasteryDuration(entry.listenSec, lang)}</span>
+                          <span style="font-size:11px;font-weight:600;color:${entry.tier.color}">${esc(lang === 'EN' ? entry.tier.labelEn : entry.tier.labelVi)} · ${formatTrackMasteryDuration(entry.listenSec, lang)}</span>
                         </div>`).join('')}
                     </div>` : `<div class="track-sub">${t('Chưa có đĩa nào lên hạng.', 'No ranked discs yet.')}</div>`}
                 `}

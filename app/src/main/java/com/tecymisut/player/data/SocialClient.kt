@@ -1078,6 +1078,7 @@ object SocialClient {
             append(showcase.monthSeconds / 60L).append('|')
             append(showcase.totalPlays).append('|')
             append(showcase.rankedTracks.size).append('|')
+            append(showcase.rankedTracks.sumOf { it.totalSec / 600 }).append('|')
             showcase.topTracks.take(3).forEach { append(it.trackId).append(':').append(it.playCount).append(',') }
             append('|')
             showcase.topArtists.take(3).forEach { append(it.artist).append(':').append(it.playCount).append(',') }
@@ -1151,15 +1152,33 @@ object SocialClient {
                 return@runCatching true
             }
             // Không ghi đè nếu máy chủ đang giữ bản hồ sơ / ví Gem mới hơn (chống máy cũ ghi đè máy mới)
+            // Luôn gộp rankedTracks giữa máy cục bộ và máy chủ để không màn hình/thiết bị nào làm mất Rank đã đồng bộ
             val remotePayload = remoteRow?.optJSONObject("payload")
+            var effectiveShowcase = showcase
             if (remotePayload != null) {
+                val remoteDecoded = decodePublicProfileShowcase(
+                    userId = session.userId,
+                    friendCode = showcase.friendCode,
+                    displayName = showcase.displayName,
+                    avatarUrl = showcase.avatarUrl,
+                    payload = remotePayload,
+                )
+                val mergedRanked = LibraryStore.mergeRankedTrackStats(
+                    showcase.rankedTracks,
+                    remoteDecoded.rankedTracks,
+                    showcase.topTracks,
+                    remoteDecoded.topTracks,
+                )
+                effectiveShowcase = showcase.copy(rankedTracks = mergedRanked)
                 val remoteProfTs = remotePayload.optLong("profileUpdatedAtMs", 0L)
                 val remoteNameTs = remotePayload.optLong("nameUpdatedAtMs", 0L)
                 val remoteEcoTs = remotePayload.optJSONObject("economy")?.optLong("updatedAtMs", 0L) ?: 0L
                 val localEcoTs = showcase.economy?.updatedAtMs ?: 0L
                 val remoteNpTs = remotePayload.optJSONObject("nowPlaying")?.optLong("updatedAtMs", 0L) ?: 0L
-                val remoteRankedCount = remotePayload.optJSONArray("rankedTracks")?.length() ?: 0
-                val localHasMoreRanked = showcase.rankedTracks.size > remoteRankedCount
+                val remoteRankedCount = remoteDecoded.rankedTracks.size
+                val remoteRankedBucket = remoteDecoded.rankedTracks.sumOf { it.totalSec / 600 }
+                val mergedRankedBucket = mergedRanked.sumOf { it.totalSec / 600 }
+                val localHasMoreRanked = mergedRanked.size > remoteRankedCount || mergedRankedBucket > remoteRankedBucket
                 val localHasNewerName = showcase.nameUpdatedAtMs > remoteNameTs
                 val localHasNewerNowPlaying = (showcase.nowPlaying?.updatedAtMs ?: 0L) > remoteNpTs
                 if (!localHasNewerName && !localHasNewerNowPlaying && !localHasMoreRanked && remoteProfTs > showcase.profileUpdatedAtMs && remoteEcoTs >= localEcoTs) {
@@ -1169,15 +1188,20 @@ object SocialClient {
                     return@runCatching false
                 }
             }
+            val effectiveSig = "${session.userId}:${showcaseFingerprint(effectiveShowcase)}"
+            if (remoteSig == effectiveSig) {
+                lastShowcaseSig = sig
+                return@runCatching true
+            }
             val body = JSONObject()
                 .put("sender_id", session.userId)
-                .put("sender_name", showcase.displayName.take(40))
+                .put("sender_name", effectiveShowcase.displayName.take(40))
                 .put("receiver_id", PROFILE_SHOWCASE_RECEIVER)
                 .put("item_kind", PROFILE_SHOWCASE_KIND)
-                .put("title", showcase.displayName.take(120))
-                .put("subtitle", "${showcase.avatarFrame.name}|${showcase.nameEffect.name}|${showcase.titleId.orEmpty()}")
-                .put("note", sig.take(240))
-                .put("payload", encodePublicProfileShowcase(showcase))
+                .put("title", effectiveShowcase.displayName.take(120))
+                .put("subtitle", "${effectiveShowcase.avatarFrame.name}|${effectiveShowcase.nameEffect.name}|${effectiveShowcase.titleId.orEmpty()}")
+                .put("note", effectiveSig.take(240))
+                .put("payload", encodePublicProfileShowcase(effectiveShowcase))
             val postReq = Request.Builder()
                 .url("$SOCIAL_URL/rest/v1/shared_music")
                 .post(body.toString().toRequestBody(JSON_MEDIA))
@@ -1207,14 +1231,28 @@ object SocialClient {
                 for (i in 0 until arr.length()) {
                     val o = arr.optJSONObject(i) ?: continue
                     val uid = o.optString("sender_id")
-                    if (uid.isBlank() || uid in map) continue
-                    map[uid] = decodePublicProfileShowcase(
+                    if (uid.isBlank()) continue
+                    val decoded = decodePublicProfileShowcase(
                         userId = uid,
                         friendCode = friendCodeOf(uid),
                         displayName = o.optString("sender_name"),
                         avatarUrl = null,
                         payload = o.optJSONObject("payload"),
                     )
+                    val existing = map[uid]
+                    if (existing == null) {
+                        map[uid] = decoded.copy(
+                            rankedTracks = LibraryStore.mergeRankedTrackStats(decoded.rankedTracks, decoded.topTracks),
+                        )
+                    } else if (decoded.rankedTracks.isNotEmpty() || decoded.topTracks.isNotEmpty()) {
+                        map[uid] = existing.copy(
+                            rankedTracks = LibraryStore.mergeRankedTrackStats(
+                                existing.rankedTracks,
+                                decoded.rankedTracks,
+                                decoded.topTracks,
+                            ),
+                        )
+                    }
                 }
                 map
             }
@@ -1261,34 +1299,52 @@ object SocialClient {
             }
         }
 
-        val payload = if (token != null) {
+        val payloads = if (token != null) {
             runCatching {
+                // Đọc 8 bản ghi mới nhất (shared_music là append-only) để khôi phục đầy đủ rankedTracks nếu bản ghi mới nhất bị ghi thiếu từ bản cũ
                 val req = Request.Builder()
-                    .url("$SOCIAL_URL/rest/v1/shared_music?select=payload,sender_name&sender_id=eq.$encUid&receiver_id=eq.$PROFILE_SHOWCASE_RECEIVER&item_kind=eq.$PROFILE_SHOWCASE_KIND&order=created_at.desc&limit=1")
+                    .url("$SOCIAL_URL/rest/v1/shared_music?select=payload,sender_name&sender_id=eq.$encUid&receiver_id=eq.$PROFILE_SHOWCASE_RECEIVER&item_kind=eq.$PROFILE_SHOWCASE_KIND&order=created_at.desc&limit=8")
                     .get()
                     .header("apikey", SOCIAL_KEY)
                     .header("Authorization", "Bearer $token")
                     .build()
                 http.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) null
-                    else JSONArray(resp.body?.string().orEmpty()).optJSONObject(0)?.optJSONObject("payload")
+                    if (!resp.isSuccessful) emptyList()
+                    else {
+                        val arr = JSONArray(resp.body?.string().orEmpty())
+                        buildList {
+                            for (i in 0 until arr.length()) {
+                                arr.optJSONObject(i)?.optJSONObject("payload")?.let { add(it) }
+                            }
+                        }
+                    }
                 }
-            }.getOrNull()
-        } else null
+            }.getOrDefault(emptyList())
+        } else emptyList()
 
         val decoded = decodePublicProfileShowcase(
             userId = userId,
             friendCode = fallback?.friendCode ?: friendCodeOf(userId),
             displayName = lbName,
             avatarUrl = lbAvatar,
-            payload = payload,
+            payload = payloads.firstOrNull(),
             fallbackTotalSec = lbTotal,
             fallbackMonthSec = lbMonth,
             fallbackPlays = lbPlays,
         )
-        if (decoded.topArtists.isEmpty() && !lbTopArtist.isNullOrBlank()) {
-            decoded.copy(topArtists = listOf(ArtistStat(artist = lbTopArtist!!, playCount = lbPlays.coerceAtLeast(1), totalSec = lbTotal.toInt())))
-        } else decoded
+        val mergedRanked = if (payloads.isNotEmpty()) {
+            val allLists = payloads.flatMap { p ->
+                val d = decodePublicProfileShowcase(userId, decoded.friendCode, decoded.displayName, decoded.avatarUrl, p)
+                listOf(d.rankedTracks, d.topTracks)
+            }
+            LibraryStore.mergeRankedTrackStats(*allLists.toTypedArray())
+        } else {
+            LibraryStore.mergeRankedTrackStats(decoded.rankedTracks, decoded.topTracks)
+        }
+        val withRanked = decoded.copy(rankedTracks = mergedRanked)
+        if (withRanked.topArtists.isEmpty() && !lbTopArtist.isNullOrBlank()) {
+            withRanked.copy(topArtists = listOf(ArtistStat(artist = lbTopArtist!!, playCount = lbPlays.coerceAtLeast(1), totalSec = lbTotal.toInt())))
+        } else withRanked
     }
 
     // ---- 6. Chat chỉ chia sẻ nhạc giữa bạn bè ----

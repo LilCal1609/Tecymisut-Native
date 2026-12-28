@@ -17,7 +17,7 @@ import {
   likeUserProfile, syncListeningStats, fetchListeningLeaderboard, fetchFriends,
   searchDirectory, fetchSuggestedUsers, sendFriendRequest, acceptFriend,
   fetchMusicChat, shareMusicToFriend, fetchCommunityTracks, uploadCommunityAudio,
-  incrementCommunityPlay,
+  incrementCommunityPlay, mergeRankedTracks,
 } from './social.js';
 import {
   renderFramedAvatar, renderStyledName, renderProfileTab, renderShopTab,
@@ -827,7 +827,13 @@ function buildOwnShowcasePayload() {
   } : null;
   const rankedSecMap = new Map();
   const rankedMetaMap = new Map();
-  for (const tk of [...(library.recent || []), ...(library.liked || [])]) {
+  const allKnownTracks = [
+    ...(library.recent || []),
+    ...(library.liked || []),
+    ...(library.playlists || []).flatMap((pl) => pl.tracks || []),
+    ...(library.linkedCollections || []).flatMap((col) => col.tracks || []),
+  ];
+  for (const tk of allKnownTracks) {
     if (tk?.id && !rankedMetaMap.has(tk.id)) rankedMetaMap.set(tk.id, tk);
   }
   for (const ev of (library.listenEvents || [])) {
@@ -3176,11 +3182,12 @@ function extractLatestNotesText(raw) {
 
 // ---- Cập nhật Windows 1 chạm (Kiểm tra + Dự phòng Atom không giới hạn API + Tải trực tiếp) ----
 const WEB_WHATS_NEW = {
-  sig: 'v2026_rank_6tier_grid_sync_v12',
-  title: 'Có gì mới — Lưới đủ 6 bậc Rank trong Hồ sơ & Đồng bộ đủ đĩa Rank',
+  sig: 'v2026_pub_profile_all_ranks_v13',
+  title: 'Có gì mới — Sửa triệt để lỗi xem Hồ sơ người khác chỉ hiện 1 bậc Rank',
   bullets: [
-    'Hiển thị trọn vẹn cả 6 bậc Rank (Kim Cương · Bạch Kim · Vàng · Bạc · Đồng · Sắt) dạng lưới 3×2 trong Hồ sơ cá nhân & Hồ sơ công khai (không còn bị khuất bậc Đồng/Sắt do cuộn ngang).',
-    'Sửa lỗi đồng bộ Hồ sơ công khai bị kẹt danh sách đĩa Rank cũ từ phiên bản trước.',
+    'Sửa lỗi màn Bảng xếp hạng Android ghi đè danh sách Rank đĩa trên Cloud bằng Top 10 đã hoàn thành (khiến người khác xem hồ sơ chỉ thấy mỗi bậc Bạc/vài bài).',
+    'Gộp an toàn toàn bộ Rank đĩa (từ Sắt đến Kim Cương) khi đồng bộ & khi xem Hồ sơ người khác — không bao giờ làm mất đĩa đã lên hạng và tự khôi phục từ các bản đồng bộ gần nhất.',
+    'Hiển thị rõ tên bậc Rank kèm thời lượng nghe ở từng đĩa trong Hồ sơ công khai (VD: Đồng · 35p, Sắt · 14p).',
   ],
 };
 
@@ -5977,7 +5984,7 @@ function bindCosmeticsAndSocialEvents() {
   document.querySelectorAll('[data-pub-ranked]').forEach((el) => {
     el.onclick = () => {
       const sc = ui.viewingProfile;
-      const src = (sc?.rankedTracks?.length ? sc.rankedTracks : (sc?.topTracks || []).filter((x) => Number(x.totalSec || 0) >= 600));
+      const src = mergeRankedTracks(sc?.rankedTracks, sc?.topTracks);
       const list = src.map((s) => ({ id: s.trackId, title: s.title, artist: s.artist, thumbUrl: s.thumbUrl, source: 'YOUTUBE' }));
       const tk = list[Number(el.dataset.pubRanked)];
       if (tk) { ui.viewingProfile = null; playTrack(tk, list); }
