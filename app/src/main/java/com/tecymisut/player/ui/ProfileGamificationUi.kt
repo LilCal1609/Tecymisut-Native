@@ -1281,10 +1281,10 @@ fun StoreScreen(
     var storeTab by remember { mutableIntStateOf(0) } // 0=Khám phá, 1=Khung, 2=Phông chữ, 3=Thẻ VFX, 4=Tên VFX, 5=Độc quyền
     var inspectItem by remember { mutableStateOf<StoreInspectItem?>(null) }
 
-    val storeFrames = remember { AvatarFrame.entries.filter { it.isStoreItem } }
+    val storeFrames = remember { AvatarFrame.entries.filter { it.isStoreItem && !it.eventOnly } }
     val storeCardEffects = remember { ProfileCardEffect.entries.filter { it.isStoreItem } }
-    val storeEffects = remember { NameEffect.entries.filter { it.isStoreItem } }
-    val allFonts = remember { NameFont.entries }
+    val storeEffects = remember { NameEffect.entries.filter { it.isStoreItem && !it.gachaPool && !it.eventOnly } }
+    val allFonts = remember { NameFont.entries.filter { it.isStoreItem && !it.gachaPool && !it.eventOnly } }
     val titleRewardFrames = remember { AvatarFrame.entries.filter { it.isTitleReward } }
 
     // Danh sách nổi bật ưu tiên loạt Khung AAA & Hiệu ứng Thẻ mới nhất xen kẽ kiểu Discord Shop

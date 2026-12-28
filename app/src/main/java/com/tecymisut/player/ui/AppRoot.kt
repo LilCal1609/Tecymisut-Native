@@ -1809,10 +1809,14 @@ fun AppRoot(
                 )
             }
 
-            if (xmasEventOpen) {
+            if (xmasEventOpen || nameGachaOpen) {
                 ChristmasEventDialog(
                     library = library,
-                    onDismiss = { xmasEventOpen = false },
+                    initialTab = if (nameGachaOpen && !xmasEventOpen) 1 else 0,
+                    onDismiss = {
+                        xmasEventOpen = false
+                        nameGachaOpen = false
+                    },
                     onClaimQuest = { key, tix -> libraryStore.claimXmasQuest(key, tix) },
                     onSpendTicket = { libraryStore.spendEventTicketForGame() },
                     onFinishGame = { earned, sc -> libraryStore.awardSnowballs(earned, sc) },
@@ -1837,14 +1841,7 @@ fun AppRoot(
                             com.tecymisut.player.model.XmasRewardKind.GACHA_TICKET -> Unit
                         }
                     },
-                )
-            }
-
-            if (nameGachaOpen) {
-                NameStyleGachaDialog(
-                    library = library,
-                    onDismiss = { nameGachaOpen = false },
-                    onPull = { cnt, mode, useTix -> libraryStore.pullNameStyleGacha(cnt, mode, useTix) },
+                    onPullGacha = { cnt, mode, useTix -> libraryStore.pullNameStyleGacha(cnt, mode, useTix) },
                     onEquipFx = { fx -> libraryStore.updateNameEffect(fx) },
                     onEquipFont = { fn -> libraryStore.updateNameFont(fn) },
                 )

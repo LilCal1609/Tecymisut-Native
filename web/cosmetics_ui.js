@@ -155,7 +155,7 @@ export function renderFramedAvatar({ avatarUrl, name = 'T', frameId = 'NONE', si
   `;
 }
 
-// ---- 2. Styled Profile Name (Effects + Gacha VFX + Fonts + LIMIT support) ----
+// ---- 2. Styled Profile Name (Effects + Snowfall/Aurora/Ember Particle Overlay + Fonts + LIMIT support) ----
 export function renderStyledName({ text, effectId = 'DEFAULT', fontId = 'DEFAULT', sizePx = 20, extraClass = '' }) {
   const fx = NAME_EFFECT_BY_ID[effectId] || NAME_EFFECT_BY_ID.DEFAULT;
   const fn = NAME_FONT_BY_ID[fontId] || NAME_FONT_BY_ID.DEFAULT;
@@ -169,10 +169,21 @@ export function renderStyledName({ text, effectId = 'DEFAULT', fontId = 'DEFAULT
   const grad = isGrad ? `background-image:linear-gradient(90deg,${[...colors, colors[0]].join(',')});` : `color:${colors[0]};`;
   const glow = fx?.glow ? `filter:drop-shadow(0 0 8px ${fx.glow}99);` : '';
   const glitchCls = fx?.specialStyle === 'glitch' ? 'name-glitch' : fx?.specialStyle === 'prism' ? 'name-prism' : '';
-  const vfxGlyph = fx?.vfx && fx.vfx !== 'NONE'
-    ? ({ SPARKLE: 'sparkles', FLAME: 'flame', THUNDER: 'lightning', PETALS: 'sakura', FROST: 'snowflake', PRISM: 'card_vfx' }[fx.vfx] || '')
+  const vfx = fx?.vfx || 'NONE';
+  let vfxLayer = '';
+  if (vfx === 'SNOWFALL') {
+    vfxLayer = `<span class="name-vfx-layer vfx-snow" aria-hidden="true">${[8, 22, 39, 54, 71, 86].map((left, i) => `<i style="left:${left}%;animation-delay:-${(i * 0.42).toFixed(2)}s;animation-duration:${(2.0 + (i % 3) * 0.55).toFixed(2)}s"></i>`).join('')}</span>`;
+  } else if (vfx === 'AURORA') {
+    vfxLayer = `<span class="name-vfx-layer vfx-aurora" style="--ac0:${colors[0]};--ac1:${colors[1] || colors[0]};--ac2:${colors[2] || colors[0]}" aria-hidden="true"></span>`;
+  } else if (vfx === 'EMBER' || vfx === 'FLAME') {
+    vfxLayer = `<span class="name-vfx-layer vfx-ember" style="--ec:${colors[0]}" aria-hidden="true">${[10, 28, 46, 65, 83].map((left, i) => `<i style="left:${left}%;animation-delay:-${(i * 0.36).toFixed(2)}s;animation-duration:${(1.7 + (i % 3) * 0.45).toFixed(2)}s"></i>`).join('')}</span>`;
+  } else if (vfx === 'FROST' || vfx === 'SPARKLE' || vfx === 'PRISM') {
+    vfxLayer = `<span class="name-vfx-layer vfx-sparkle" style="--sc:${colors[0]}" aria-hidden="true">${[12, 38, 66, 88].map((left, i) => `<i style="left:${left}%;animation-delay:-${(i * 0.45).toFixed(2)}s"></i>`).join('')}</span>`;
+  }
+  const vfxGlyph = vfx !== 'NONE'
+    ? ({ SPARKLE: 'sparkles', FLAME: 'flame', EMBER: 'flame', THUNDER: 'lightning', PETALS: 'sakura', FROST: 'snowflake', SNOWFALL: 'snowflake', AURORA: 'sparkles', PRISM: 'card_vfx' }[vfx] || '')
     : '';
-  return `<span class="styled-name ${isGrad ? 'grad' : ''} ${fx?.animated ? 'anim' : ''} ${glitchCls} ${extraClass}" style="font-size:${scaled}px;${fam}${lSp}${tTr}${fSt}${grad}${glow}">${esc(text)}${vfxGlyph ? ` <span class="name-vfx-glyph">${tecyIcon(vfxGlyph, Math.max(12, Math.round(scaled * 0.62)))}</span>` : ''}</span>`;
+  return `<span class="styled-name-wrap ${extraClass}">${vfxLayer}<span class="styled-name ${isGrad ? 'grad' : ''} ${fx?.animated ? 'anim' : ''} ${glitchCls}" style="font-size:${scaled}px;${fam}${lSp}${tTr}${fSt}${grad}${glow}">${esc(text)}${vfxGlyph ? ` <span class="name-vfx-glyph">${tecyIcon(vfxGlyph, Math.max(12, Math.round(scaled * 0.62)))}</span>` : ''}</span></span>`;
 }
 
 // ---- 3. Title Badge ----
@@ -460,12 +471,8 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
       <!-- 4. Single Unified Compact Menu (Monochrome, zero rainbow buttons) -->
       <div class="compact-menu">
         <button class="menu-row" id="menu-xmas">
-          <span class="menu-ico">${tecyIcon('snowflake', 18)}</span><span class="grow">${t('Sự kiện Giáng Sinh 2026', 'Christmas 2026 Event')} <span class="limit-pill mini" style="margin-left:5px">LIMIT</span></span>
+          <span class="menu-ico">${tecyIcon('snowflake', 18)}</span><span class="grow">${t('Sự kiện Giáng Sinh 2026 & Máy Gacha', 'Christmas 2026 Event & Gumball Gacha')} <span class="limit-pill mini" style="margin-left:5px">LIMIT</span></span>
           <span class="menu-trail">${xmasClaimable > 0 ? `+${xmasClaimable} ${t('vé', 'tix')}` : `${Number(eco.snowballs || 0)} ❄`}</span><span class="menu-chev">›</span>
-        </button>
-        <button class="menu-row" id="menu-name-gacha">
-          <span class="menu-ico">${tecyIcon('sparkles', 18)}</span><span class="grow">${t('Gacha Font & Hiệu ứng Tên', 'Name Font & VFX Gacha')}</span>
-          <span class="menu-trail">${Number(eco.gachaTickets ?? 1)} ${t('vé', 'tix')}</span><span class="menu-chev">›</span>
         </button>
         <button class="menu-row" id="hub-quests">
           <span class="menu-ico">${tecyIcon('target', 18)}</span><span class="grow">${t('Nhiệm vụ Gem hàng ngày', 'Daily Gem Quests')}</span>
@@ -783,7 +790,7 @@ export function renderShopTab({ library, ui }) {
         }).join('')}
       </div>`;
   } else if (stTab === 'frames') {
-    const items = AVATAR_FRAMES.filter((x) => x.gemPrice > 0);
+    const items = AVATAR_FRAMES.filter((x) => x.gemPrice > 0 && !x.eventOnly);
     gridHtml = `<div class="shop-item-grid">${items.map((f) => {
       const owned = (eco.ownedFrames || []).includes(f.id);
       const rMeta = RARITY_META[f.rarity] || RARITY_META.RARE;
@@ -823,7 +830,7 @@ export function renderShopTab({ library, ui }) {
         </div>`;
     }).join('')}</div>`;
   } else if (stTab === 'names') {
-    const items = NAME_EFFECTS.filter((x) => x.gemPrice > 0);
+    const items = NAME_EFFECTS.filter((x) => x.gemPrice > 0 && !x.gachaPool && !x.eventOnly);
     gridHtml = `<div class="shop-item-grid">${items.map((fx) => {
       const owned = (eco.ownedNameEffects || []).includes(fx.id);
       const rMeta = RARITY_META[fx.rarity] || RARITY_META.RARE;
@@ -841,7 +848,8 @@ export function renderShopTab({ library, ui }) {
         </div>`;
     }).join('')}</div>`;
   } else {
-    gridHtml = `<div class="shop-item-grid">${NAME_FONTS.map((fn) => {
+    const storeFonts = NAME_FONTS.filter((fn) => fn.gemPrice > 0 && !fn.gachaPool && !fn.eventOnly);
+    gridHtml = `<div class="shop-item-grid">${storeFonts.map((fn) => {
       const owned = isNameFontUnlocked(fn, eco);
       const rMeta = RARITY_META[fn.rarity] || RARITY_META.BASIC;
       return `
@@ -893,10 +901,10 @@ export function renderShopTab({ library, ui }) {
     <div class="row wrap" style="margin-bottom:16px">
       ${[
         ['combos', `${tecyIcon('sparkles', 14)} ${t('Combo Bộ 3', 'Bundles')} (3)`],
-        ['frames', `${tecyIcon('frame', 14)} ${t('Khung AVT', 'Frames')} (${AVATAR_FRAMES.filter((x) => x.gemPrice > 0).length})`],
+        ['frames', `${tecyIcon('frame', 14)} ${t('Khung AVT', 'Frames')} (${AVATAR_FRAMES.filter((x) => x.gemPrice > 0 && !x.eventOnly).length})`],
         ['cards', `${tecyIcon('card_vfx', 14)} ${t('Hiệu ứng Thẻ', 'Card VFX')} (${CARD_EFFECTS.filter((x) => x.gemPrice > 0).length})`],
-        ['names', `${tecyIcon('flame', 14)} ${t('Hiệu ứng Tên', 'Name VFX')} (${NAME_EFFECTS.filter((x) => x.gemPrice > 0).length})`],
-        ['fonts', `${tecyIcon('font', 14)} ${t('Phông chữ', 'Fonts')} (${NAME_FONTS.length})`],
+        ['names', `${tecyIcon('flame', 14)} ${t('Hiệu ứng Tên', 'Name VFX')} (${NAME_EFFECTS.filter((x) => x.gemPrice > 0 && !x.gachaPool && !x.eventOnly).length})`],
+        ['fonts', `${tecyIcon('font', 14)} ${t('Phông chữ', 'Fonts')} (${NAME_FONTS.filter((x) => x.gemPrice > 0 && !x.gachaPool && !x.eventOnly).length})`],
       ].map(([k, l]) => `<button class="pill-btn sm ${stTab === k ? 'primary' : ''}" data-shoptab="${k}">${l}</button>`).join('')}
     </div>
 

@@ -181,7 +181,7 @@ object XmasEventEngine {
     }
 }
 
-enum class NameGachaBannerMode { ALL, FX, FONT }
+enum class NameGachaBannerMode { XMAS, FX, FONT, ALL }
 
 @Immutable
 data class NameGachaEntry(
@@ -223,17 +223,24 @@ object NameStyleGachaEngine {
     const val RATE_LEGENDARY = 0.0325
     const val RATE_EPIC = 0.135
 
-    fun pool(mode: NameGachaBannerMode = NameGachaBannerMode.ALL): List<NameGachaEntry> {
-        val fx = NameEffect.entries.filter { it.gachaPool }.map {
+    fun pool(mode: NameGachaBannerMode = NameGachaBannerMode.XMAS): List<NameGachaEntry> {
+        val fxAll = NameEffect.entries.filter { it.gachaPool }.map {
             NameGachaEntry(it.name, false, it.rarity, it.label, it.labelEn, it.colors.firstOrNull() ?: 0xFF38BDF8)
         }
-        val fonts = NameFont.entries.filter { it.gachaPool }.map {
+        val fontsAll = NameFont.entries.filter { it.gachaPool }.map {
+            NameGachaEntry(it.name, true, it.rarity, it.label, it.labelEn, it.accentHex)
+        }
+        val xmasFx = NameEffect.entries.filter { it.gachaPool && it.isLimit }.map {
+            NameGachaEntry(it.name, false, it.rarity, it.label, it.labelEn, it.colors.firstOrNull() ?: 0xFF7DD3FC)
+        }
+        val xmasFonts = NameFont.entries.filter { it.gachaPool && it.isLimit }.map {
             NameGachaEntry(it.name, true, it.rarity, it.label, it.labelEn, it.accentHex)
         }
         return when (mode) {
-            NameGachaBannerMode.FX -> fx
-            NameGachaBannerMode.FONT -> fonts
-            NameGachaBannerMode.ALL -> fx + fonts
+            NameGachaBannerMode.XMAS -> xmasFx + xmasFonts
+            NameGachaBannerMode.FX -> xmasFx
+            NameGachaBannerMode.FONT -> xmasFonts
+            NameGachaBannerMode.ALL -> fxAll + fontsAll
         }
     }
 

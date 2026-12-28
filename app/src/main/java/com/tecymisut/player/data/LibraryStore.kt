@@ -324,12 +324,15 @@ class LibraryStore(private val context: Context) {
 
     fun updateNameEffect(effect: NameEffect) {
         val cur = _state.value
+        val eco = cur.profile.economy
+        if ((effect.gachaPool || effect.eventOnly || effect.gemPrice > 0) && effect.name !in eco.ownedNameEffects) return
         if (cur.profile.nameEffect == effect) return
         commit(cur.copy(profile = cur.profile.copy(nameEffect = effect, profileUpdatedAtMs = System.currentTimeMillis())), urgent = true)
     }
 
     fun updateNameFont(font: NameFont) {
         val cur = _state.value
+        if (!font.isUnlocked(cur.profile.economy.ownedNameFonts)) return
         if (cur.profile.nameFont == font) return
         commit(cur.copy(profile = cur.profile.copy(nameFont = font, profileUpdatedAtMs = System.currentTimeMillis())), urgent = true)
     }
@@ -683,7 +686,9 @@ class LibraryStore(private val context: Context) {
             updateNameEffect(effect)
             return Result.success(Unit)
         }
-        if (effect.gemPrice <= 0) return Result.failure(IllegalStateException(if (en) "This effect is not sold in the Store" else "Hiệu ứng này không bán trong Cửa hàng"))
+        if (effect.gachaPool || effect.eventOnly || effect.gemPrice <= 0) {
+            return Result.failure(IllegalStateException(if (en) "Obtain this effect from Christmas Event / Gacha Machine" else "Hiệu ứng này chỉ nhận qua Sự kiện Giáng Sinh / Máy Gacha"))
+        }
         if (eco.gems < effect.gemPrice) return Result.failure(IllegalStateException(if (en) "Need ${effect.gemPrice - eco.gems} more Gems" else "Cần thêm ${effect.gemPrice - eco.gems} Gem để mua hiệu ứng này"))
         val now = System.currentTimeMillis()
         commit(
@@ -707,9 +712,12 @@ class LibraryStore(private val context: Context) {
         val cur = _state.value
         val eco = cur.profile.economy
         val en = cur.profile.language == AppLanguage.EN
-        if (font.gemPrice <= 0 || font.name in eco.ownedNameFonts) {
+        if (font.isUnlocked(eco.ownedNameFonts)) {
             updateNameFont(font)
             return Result.success(Unit)
+        }
+        if (font.gachaPool || font.eventOnly || font.gemPrice <= 0) {
+            return Result.failure(IllegalStateException(if (en) "Obtain this font from Christmas Event / Gacha Machine" else "Phông chữ này chỉ nhận qua Sự kiện Giáng Sinh / Máy Gacha"))
         }
         if (eco.gems < font.gemPrice) return Result.failure(IllegalStateException(if (en) "Need ${font.gemPrice - eco.gems} more Gems" else "Cần thêm ${font.gemPrice - eco.gems} Gem để mua phông chữ này"))
         val now = System.currentTimeMillis()

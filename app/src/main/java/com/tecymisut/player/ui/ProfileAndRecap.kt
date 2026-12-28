@@ -136,6 +136,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -1389,41 +1390,23 @@ fun AvatarCircle(
     }
 }
 
-private val nameFontFamilies: Map<NameFont, FontFamily> by lazy {
-    val royal = FontFamily(Font(R.font.font_royal_serif))
-    val cyber = FontFamily(Font(R.font.font_cyber_tech))
-    val calli = FontFamily(Font(R.font.font_calligraphy))
-    val pixel = FontFamily(Font(R.font.font_pixel_retro))
-    val street = FontFamily(Font(R.font.font_street_bold))
-    val stencil = FontFamily(Font(R.font.font_stencil_tactical))
-    val script = FontFamily(Font(R.font.font_retro_script))
+private val baseNameFontFamilies: Map<String, FontFamily> by lazy {
     mapOf(
-        NameFont.DEFAULT to FontFamily.Default,
-        NameFont.ROYAL_SERIF to royal,
-        NameFont.CYBER_TECH to cyber,
-        NameFont.CALLIGRAPHY to calli,
-        NameFont.PIXEL_RETRO to pixel,
-        NameFont.STREET_BOLD to street,
-        NameFont.STENCIL_TACTICAL to stencil,
-        NameFont.RETRO_SCRIPT to script,
-        NameFont.XMAS_2026_ROYAL to royal,
-        NameFont.GACHA_FONT_SOVEREIGN to royal,
-        NameFont.GACHA_FONT_PHANTOM_SCRIPT to calli,
-        NameFont.GACHA_FONT_MECHA_APEX to cyber,
-        NameFont.GACHA_FONT_STENCIL_OPS to stencil,
-        NameFont.GACHA_FONT_VINTAGE_INK to script,
-        NameFont.GACHA_FONT_STREET_TAG to street,
-        NameFont.GACHA_FONT_PIXEL_HERO to pixel,
-        NameFont.GACHA_FONT_EDITORIAL to FontFamily.Serif,
-        NameFont.GACHA_FONT_MONO_CODE to FontFamily.Monospace,
-        NameFont.GACHA_FONT_ROUND_SOFT to FontFamily.SansSerif,
-        NameFont.GACHA_FONT_CONDENSED_PRO to FontFamily.SansSerif,
-        NameFont.GACHA_FONT_ITALIC_LUX to FontFamily.Serif,
-        NameFont.GACHA_FONT_WIDE_CLEAN to FontFamily.SansSerif,
+        "default" to FontFamily.Default,
+        "royal" to FontFamily(Font(R.font.font_royal_serif)),
+        "cyber" to FontFamily(Font(R.font.font_cyber_tech)),
+        "calli" to FontFamily(Font(R.font.font_calligraphy)),
+        "pixel" to FontFamily(Font(R.font.font_pixel_retro)),
+        "street" to FontFamily(Font(R.font.font_street_bold)),
+        "stencil" to FontFamily(Font(R.font.font_stencil_tactical)),
+        "script" to FontFamily(Font(R.font.font_retro_script)),
+        "serif" to FontFamily.Serif,
+        "mono" to FontFamily.Monospace,
+        "sans" to FontFamily.SansSerif,
     )
 }
 
-fun NameFont.toFontFamily(): FontFamily = nameFontFamilies[this] ?: FontFamily.Default
+fun NameFont.toFontFamily(): FontFamily = baseNameFontFamilies[baseFamilyKey] ?: FontFamily.Default
 
 @Composable
 fun StyledProfileName(
@@ -1440,14 +1423,19 @@ fun StyledProfileName(
     val lowSpec = LocalLowSpecMode.current
     val resolvedFamily = remember(font) { font.toFontFamily() }
     val resolvedSize = remember(fontSize, font) { (fontSize.value * font.scaleFactor).sp }
-    val resolvedWeight = if (font == NameFont.DEFAULT) fontWeight else FontWeight.Normal
+    val resolvedWeight = if (font == NameFont.DEFAULT || font.baseFamilyKey in setOf("sans", "serif", "mono")) fontWeight else FontWeight.Normal
+    val resolvedStyle = if (font.italic) FontStyle.Italic else FontStyle.Normal
+    val resolvedSpacing = if (font.letterSpacingSp > 0f) font.letterSpacingSp.sp else TextUnit.Unspecified
+    val displayText = if (font.allCaps) text.uppercase() else text
     if (effect == NameEffect.DEFAULT || effect.colors.size <= 1) {
         Text(
-            text = text,
+            text = displayText,
             color = if (effect == NameEffect.DEFAULT) defaultColor else Color(effect.colors.first()),
             fontSize = resolvedSize,
             fontFamily = resolvedFamily,
+            fontStyle = resolvedStyle,
             fontWeight = resolvedWeight,
+            letterSpacing = resolvedSpacing,
             maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
             textAlign = textAlign,
@@ -1498,12 +1486,14 @@ fun StyledProfileName(
     )
     Box(modifier = modifier, contentAlignment = Alignment.CenterStart) {
         Text(
-            text = text,
+            text = displayText,
             style = TextStyle(
                 brush = brush,
                 fontSize = resolvedSize,
                 fontFamily = resolvedFamily,
+                fontStyle = resolvedStyle,
                 fontWeight = resolvedWeight,
+                letterSpacing = resolvedSpacing,
                 textAlign = textAlign ?: TextAlign.Start,
                 shadow = glowShadow,
             ),
@@ -1579,6 +1569,55 @@ fun StyledProfileName(
                             val sx = w * (0.06f + ((i * 0.17f + t * 0.15f) % 0.90f))
                             val sy = h * (0.20f + 0.60f * (0.5f + 0.5f * sin(t * twoPi + i)))
                             drawFourPointStar(sx, sy, h * 0.16f * (0.4f + 0.6f * a), colors[i % colors.size].copy(alpha = a))
+                        }
+                    }
+                    NameVfxStyle.SNOWFALL -> {
+                        for (i in 0 until 9) {
+                            val t = ((vfxPhase * (0.85f + (i % 3) * 0.22f) + i / 9f) % 1f)
+                            val a = sin(t * PI.toFloat()).coerceIn(0f, 1f)
+                            val sx = w * (0.04f + ((i * 0.115f) % 0.92f)) + sin(t * twoPi + i * 1.4f) * 5.5f
+                            val sy = -h * 0.10f + t * h * 1.25f
+                            val rad = (h * (0.055f + (i % 3) * 0.025f))
+                            if (i % 3 == 0) {
+                                drawFourPointStar(sx, sy, rad * 1.9f, Color(0xFFE0F2FE).copy(alpha = a * 0.95f))
+                            } else {
+                                drawCircle(color = Color.White.copy(alpha = a * 0.90f), radius = rad, center = Offset(sx, sy))
+                            }
+                        }
+                    }
+                    NameVfxStyle.AURORA -> {
+                        val ribbonY = h * (0.46f + 0.16f * sin(vfxPhase * twoPi))
+                        drawLine(
+                            brush = Brush.horizontalGradient(
+                                listOf(
+                                    Color.Transparent,
+                                    colors.first().copy(alpha = 0.42f),
+                                    colors[colors.size / 2].copy(alpha = 0.48f),
+                                    colors.last().copy(alpha = 0.36f),
+                                    Color.Transparent,
+                                )
+                            ),
+                            start = Offset(0f, ribbonY),
+                            end = Offset(w, h - ribbonY),
+                            strokeWidth = h * 0.34f,
+                            cap = StrokeCap.Round,
+                        )
+                        for (i in 0 until 4) {
+                            val t = ((vfxPhase + i * 0.25f) % 1f)
+                            val a = sin(t * PI.toFloat()).coerceIn(0f, 1f)
+                            val sx = w * (0.10f + i * 0.26f)
+                            val sy = h * (0.25f + 0.50f * (0.5f + 0.5f * sin(t * twoPi + i)))
+                            drawFourPointStar(sx, sy, h * 0.12f * a, Color(0xFFE0F2FE).copy(alpha = a * 0.85f))
+                        }
+                    }
+                    NameVfxStyle.EMBER -> {
+                        for (i in 0 until 8) {
+                            val t = ((vfxPhase * (0.9f + (i % 3) * 0.2f) + i / 8f) % 1f)
+                            val a = sin(t * PI.toFloat()).coerceIn(0f, 1f)
+                            val sx = w * (0.06f + ((i * 0.125f) % 0.88f)) + sin(t * twoPi * 1.5f + i) * 5f
+                            val sy = h * 1.05f - t * h * 1.25f
+                            val col = if (i % 2 == 0) Color(0xFFFDE047) else Color(0xFFF97316)
+                            drawCircle(color = col.copy(alpha = a * 0.92f), radius = h * (0.06f + (i % 2) * 0.03f) * a, center = Offset(sx, sy))
                         }
                     }
                     NameVfxStyle.NONE -> Unit
@@ -4073,18 +4112,10 @@ fun ProfileScreen(
             ) {
                 ProfileCompactRow(
                     icon = Icons.Rounded.AutoAwesome,
-                    title = tr("Sự kiện Giáng Sinh 2026 · LIMIT", "Christmas 2026 Event · LIMIT"),
+                    title = tr("Sự kiện Giáng Sinh 2026 & Máy Gacha · LIMIT", "Christmas 2026 Event & Gumball · LIMIT"),
                     trailing = if (xmasClaimableCount > 0) "+$xmasClaimableCount vé" else "${profile.economy.snowballs} ❄",
                     trailingAccent = false,
                     onClick = onOpenXmasEvent,
-                )
-                Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(OledColors.Divider))
-                ProfileCompactRow(
-                    icon = Icons.Rounded.Palette,
-                    title = tr("Gacha Font & Hiệu ứng Tên", "Name Font & VFX Gacha"),
-                    trailing = "${profile.economy.gachaTickets} vé",
-                    trailingAccent = false,
-                    onClick = onOpenNameGacha,
                 )
                 Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(OledColors.Divider))
                 ProfileCompactRow(

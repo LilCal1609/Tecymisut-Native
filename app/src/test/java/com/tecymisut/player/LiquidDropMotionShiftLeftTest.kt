@@ -300,16 +300,29 @@ class LiquidDropMotionShiftLeftTest {
         assertEquals(0f, bwdStart.outgoingTx, 0.01f)
         assertEquals(-1020f, bwdStart.incomingTx, 0.01f)
 
-        val pool = com.tecymisut.player.model.NameStyleGachaEngine.pool(com.tecymisut.player.model.NameGachaBannerMode.ALL)
+        // +50 new Fonts (72 total) & +50 new Name Effects (81 total) + Shop gacha-leak prevention + Christmas Gumball Machine
+        assertEquals(72, com.tecymisut.player.model.NameFont.entries.size)
+        assertEquals(81, com.tecymisut.player.model.NameEffect.entries.size)
+        val gachaFonts = com.tecymisut.player.model.NameFont.entries.filter { it.gachaPool }
+        assertTrue("Gacha fonts must NEVER be unlocked for free", gachaFonts.all { !it.isUnlocked(emptySet()) && !it.isStoreItem })
+        val shopUiSrc = File("$rootPrefixCheck/com/tecymisut/player/ui/ProfileGamificationUi.kt").readText()
+        assertTrue("Android Shop must exclude gachaPool & eventOnly fonts", shopUiSrc.contains("NameFont.entries.filter { it.isStoreItem && !it.gachaPool && !it.eventOnly }"))
+        assertTrue("Christmas Event must embed Gumball Gacha machine & Fever Bell mini-game", eventUiSrc.contains("GumballGachaMachineCanvas") && eventUiSrc.contains("FallingKind.BELL"))
+
+        val xmasFxPool = com.tecymisut.player.model.NameStyleGachaEngine.pool(com.tecymisut.player.model.NameGachaBannerMode.FX)
+        val xmasFontPool = com.tecymisut.player.model.NameStyleGachaEngine.pool(com.tecymisut.player.model.NameGachaBannerMode.FONT)
+        val pool = com.tecymisut.player.model.NameStyleGachaEngine.pool(com.tecymisut.player.model.NameGachaBannerMode.XMAS)
+        assertEquals(10, xmasFxPool.size)
+        assertEquals(15, xmasFontPool.size)
         assertEquals(3, pool.count { it.rarity == com.tecymisut.player.model.CosmeticRarity.MYTHIC })
         assertEquals(5, pool.count { it.rarity == com.tecymisut.player.model.CosmeticRarity.LEGENDARY })
         assertEquals(10, pool.count { it.rarity == com.tecymisut.player.model.CosmeticRarity.EPIC })
-        assertEquals(10, pool.count { it.rarity == com.tecymisut.player.model.CosmeticRarity.UNCOMMON })
+        assertEquals(7, pool.count { it.rarity == com.tecymisut.player.model.CosmeticRarity.UNCOMMON })
 
         val out = com.tecymisut.player.model.NameStyleGachaEngine.pull(
             eco = com.tecymisut.player.model.ProfileEconomy(gems = 1080),
             count = 10,
-            mode = com.tecymisut.player.model.NameGachaBannerMode.ALL,
+            mode = com.tecymisut.player.model.NameGachaBannerMode.XMAS,
             useTicket = false,
             rng = kotlin.random.Random(42),
         )

@@ -1165,13 +1165,55 @@ body.glass .bottom-nav {
 
 /* ---- Styled Profile Name ---- */
 @keyframes nameGradShift { 0% { background-position: 0% 50%; } 100% { background-position: 200% 50%; } }
-.styled-name { font-weight: 900; line-height: 1.25; display: inline-block; max-width: 100%; padding: 0 3px; }
+@keyframes nameSnowDrop {
+  0% { transform: translate3d(0, -10px, 0) scale(0.7); opacity: 0; }
+  20% { opacity: 0.95; }
+  80% { opacity: 0.9; }
+  100% { transform: translate3d(7px, 26px, 0) scale(1); opacity: 0; }
+}
+@keyframes nameEmberRise {
+  0% { transform: translate3d(0, 12px, 0) scale(0.6); opacity: 0; }
+  25% { opacity: 0.95; }
+  100% { transform: translate3d(-5px, -20px, 0) scale(1.1); opacity: 0; }
+}
+@keyframes nameAuroraWave {
+  0%, 100% { opacity: 0.36; transform: translateX(-8%) scaleY(0.95); }
+  50% { opacity: 0.62; transform: translateX(8%) scaleY(1.1); }
+}
+@keyframes nameSparklePop {
+  0%, 100% { opacity: 0; transform: scale(0.4) rotate(0deg); }
+  50% { opacity: 0.95; transform: scale(1.15) rotate(45deg); }
+}
+.styled-name-wrap { position: relative; display: inline-flex; align-items: center; max-width: 100%; overflow: visible; }
+.styled-name { position: relative; z-index: 1; font-weight: 900; line-height: 1.25; display: inline-block; max-width: 100%; padding: 0 3px; }
 .styled-name.grad {
   background-size: 200% auto;
   -webkit-background-clip: text; background-clip: text;
   color: transparent; -webkit-text-fill-color: transparent;
 }
 .styled-name.grad.anim { animation: nameGradShift 4.5s linear infinite; }
+.name-vfx-layer { position: absolute; inset: -4px -2px; pointer-events: none; z-index: 2; overflow: hidden; }
+.name-vfx-layer.vfx-snow i {
+  position: absolute; top: 0; width: 4px; height: 4px; border-radius: 50%;
+  background: #f0f9ff; box-shadow: 0 0 6px #bae6fd;
+  animation: nameSnowDrop 2.4s linear infinite;
+}
+.name-vfx-layer.vfx-ember i {
+  position: absolute; bottom: 0; width: 3.5px; height: 3.5px; border-radius: 50%;
+  background: var(--ec, #fde047); box-shadow: 0 0 6px var(--ec, #f97316);
+  animation: nameEmberRise 1.9s ease-out infinite;
+}
+.name-vfx-layer.vfx-aurora {
+  z-index: 0; border-radius: 999px; filter: blur(9px);
+  background: linear-gradient(90deg, transparent, var(--ac0, #2ee6a6), var(--ac1, #38f9ff), var(--ac2, #c084fc), transparent);
+  animation: nameAuroraWave 3.6s ease-in-out infinite;
+}
+.name-vfx-layer.vfx-sparkle i {
+  position: absolute; top: 22%; width: 5px; height: 5px;
+  background: var(--sc, #fff); clip-path: polygon(50% 0%, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0% 50%, 38% 38%);
+  animation: nameSparklePop 2s ease-in-out infinite;
+}
+.low-spec .name-vfx-layer { display: none; }
 .name-vfx-glyph { font-size: 0.72em; -webkit-text-fill-color: initial; vertical-align: middle; }
 select, select option { background: #141824; color: #f4f6fa; }
 
@@ -2547,7 +2589,10 @@ body.low-spec .view-inner {
   gap: 20px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   margin-bottom: 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
+.xmas-tabs::-webkit-scrollbar { display: none; }
 .xmas-tab {
   padding: 8px 2px 10px;
   background: none;
@@ -2558,10 +2603,77 @@ body.low-spec .view-inner {
   font-weight: 600;
   cursor: pointer;
   margin-bottom: -1px;
+  white-space: nowrap;
 }
 .xmas-tab.active {
   color: #fafafa;
   border-bottom-color: #fafafa;
+}
+/* Vintage Gumball Capsule Gacha Machine inside Christmas Event */
+.gumball-hub { display: flex; flex-direction: column; gap: 14px; }
+.gumball-head-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.gumball-machine-layout {
+  display: grid;
+  grid-template-columns: minmax(250px, 320px) minmax(0, 1fr);
+  gap: 18px;
+  align-items: center;
+  padding: 16px;
+  border-radius: 16px;
+  background: #111214;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+@media (max-width: 720px) {
+  .gumball-machine-layout { grid-template-columns: 1fr; }
+}
+.gumball-canvas-col { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.gumball-canvas-frame { position: relative; width: 260px; max-width: 100%; aspect-ratio: 320 / 390; }
+.gumball-canvas { display: block; width: 100%; height: 100%; }
+.gumball-dial-hit {
+  position: absolute;
+  left: 50%;
+  top: 68.2%;
+  width: 76px;
+  height: 76px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+.gumball-dial-hit:hover { box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.45); }
+.gumball-crank-hint { font-size: 11px; color: var(--muted); text-align: center; }
+.gumball-controls-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.gumball-showcase {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+.gumball-showcase-lbl { font-size: 10px; font-weight: 800; letter-spacing: 0.9px; color: var(--muted); }
+.gumball-pity-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.gumball-pity-item {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.gumball-btn-stack { display: flex; flex-direction: column; gap: 8px; }
+.gumball-pool-details {
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #111214;
+  padding: 10px 14px;
+}
+.gumball-pool-details summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+  color: #e4e4e7;
 }
 .xmas-stage {
   position: relative;

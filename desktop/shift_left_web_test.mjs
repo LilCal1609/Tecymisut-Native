@@ -228,20 +228,37 @@ assert.ok(XMAS_2026_SHOP_ITEMS[0].snowballCost >= 1000, 'Rebalanced Christmas My
 const xQuests = evaluateXmasQuests({ listenEvents: [], profile: { economy: {} } });
 assert.ok(xQuests.length >= 5 && xQuests[0].canClaim && xQuests[0].ticketReward === 1, 'Daily Christmas check-in quest must grant balanced 1 ticket');
 
-// Name Font & Effect Gacha: halved Mythic/Legendary/Epic pool & rates
-const gachaPool = getNameGachaPool('ALL');
-assert.equal(gachaPool.filter((x) => x.rarity === 'MYTHIC').length, 3, 'Gacha Mythic pool halved from 5 -> 3');
-assert.equal(gachaPool.filter((x) => x.rarity === 'LEGENDARY').length, 5, 'Gacha Legendary pool halved from 10 -> 5');
-assert.equal(gachaPool.filter((x) => x.rarity === 'EPIC').length, 10, 'Gacha Epic pool halved from 20 -> 10');
+// Name Font & Effect Gacha inside Christmas Event + Shop leak prevention + +50 Fonts & +50 Name Effects
+assert.equal(NAME_FONTS.length, 72, 'Must include +50 new fonts (22 -> 72 total)');
+assert.equal(NAME_EFFECTS.length, 81, 'Must include +50 new name effects (31 -> 81 total)');
+const shopFonts = NAME_FONTS.filter((fn) => fn.gemPrice > 0 && !fn.gachaPool && !fn.eventOnly);
+assert.ok(shopFonts.length >= 40 && shopFonts.every((fn) => !fn.gachaPool && !fn.eventOnly && fn.gemPrice > 0), 'Shop fonts must exclude gacha/event items and never be free');
+assert.ok(
+  cosUiSrc.includes('NAME_FONTS.filter((fn) => fn.gemPrice > 0 && !fn.gachaPool && !fn.eventOnly)'),
+  'Web Shop UI must filter out gacha/event fonts',
+);
+const xmasGachaFx = getNameGachaPool('FX');
+const xmasGachaFonts = getNameGachaPool('FONT');
+const xmasGachaPool = getNameGachaPool('XMAS');
+assert.equal(xmasGachaFx.length, 10, 'Christmas Gacha must include 10 seasonal Christmas Name Effects (snowfall/aurora/ember/frost)');
+assert.equal(xmasGachaFonts.length, 15, 'Christmas Gacha must include 15 seasonal Christmas Fonts');
+assert.equal(xmasGachaPool.length, 25, 'Christmas Gacha banner must combine 10 FX + 15 Fonts');
+assert.ok(xmasGachaFx.some((x) => x.item?.vfx === 'SNOWFALL') && xmasGachaFx.some((x) => x.item?.vfx === 'AURORA') && xmasGachaFx.some((x) => x.item?.vfx === 'EMBER'), 'Christmas Gacha FX must feature Snowfall, Aurora & Ember VFX');
+assert.equal(xmasGachaPool.filter((x) => x.rarity === 'MYTHIC').length, 3, 'Christmas Gacha Mythic pool = 3');
+assert.equal(xmasGachaPool.filter((x) => x.rarity === 'LEGENDARY').length, 5, 'Christmas Gacha Legendary pool = 5');
+assert.equal(xmasGachaPool.filter((x) => x.rarity === 'EPIC').length, 10, 'Christmas Gacha Epic pool = 10');
 assert.equal(NAME_GACHA_CONFIG.RATE_MYTHIC, 0.0075);
 assert.equal(NAME_GACHA_CONFIG.RATE_LEGENDARY, 0.0325);
 assert.equal(NAME_GACHA_CONFIG.RATE_EPIC, 0.135);
-const gachaFxMythic = NAME_EFFECTS.find((x) => x.id === 'GACHA_FX_PRISM_NOVA');
-assert.ok(gachaFxMythic && !isNameEffectUnlocked(gachaFxMythic, 999999, {}), 'Gacha Name VFX must require ownership');
-const gachaFontMythic = NAME_FONTS.find((x) => x.id === 'GACHA_FONT_SOVEREIGN');
-assert.ok(gachaFontMythic && !isNameFontUnlocked(gachaFontMythic, {}), 'Gacha Name Font must require ownership');
-const ticketPull = runNameStyleGachaPull({ gems: 0, gachaTickets: 1, ownedNameEffects: [], ownedNameFonts: [] }, 1, 'ALL', true, () => 0.001);
+const gachaFxMythic = NAME_EFFECTS.find((x) => x.id === 'XMAS_GACHA_FX_BLIZZARD_CROWN');
+assert.ok(gachaFxMythic && !isNameEffectUnlocked(gachaFxMythic, 999999, {}), 'Christmas Gacha Name VFX must require ownership');
+const gachaFontMythic = NAME_FONTS.find((x) => x.id === 'XMAS_GACHA_FONT_NORTH_STAR');
+assert.ok(gachaFontMythic && !isNameFontUnlocked(gachaFontMythic, {}), 'Christmas Gacha Name Font must require ownership');
+const ticketPull = runNameStyleGachaPull({ gems: 0, gachaTickets: 1, ownedNameEffects: [], ownedNameFonts: [] }, 1, 'XMAS', true, () => 0.001);
 assert.ok(ticketPull.success && ticketPull.results.length === 1 && ticketPull.patch.gachaTickets === 0 && ticketPull.results[0].rarity === 'MYTHIC');
+const eventGachaUiSrc = fs.readFileSync(path.join(__dirname, '..', 'web', 'event_gacha_ui.js'), 'utf8');
+assert.ok(eventGachaUiSrc.includes('data-xmastab="gacha"') && eventGachaUiSrc.includes('gumball-machine-canvas'), 'Gumball Gacha Machine must live inside Christmas Event');
+assert.ok(eventGachaUiSrc.includes('drawBellSprite') && eventGachaUiSrc.includes('bladeTrail'), 'Christmas mini-game must include Golden Fever Bell & ice blade swipe trail');
 assert.ok(cosUiSrc.includes('discord-profile-card') && cosUiSrc.includes('discord-ach-section') && cosUiSrc.includes('discord-collection-counters') && cosUiSrc.includes('data-achtab="ranks"'), 'Discord Profile must include animated banner, visible collection counts, and borderless Achievements showcase');
 assert.ok(webAppSrc.includes("CORE_PAGER_TABS = ['home', 'search', 'rank', 'library', 'profile']"), 'Bottom nav & core pager must expose Rank as a dedicated core tab');
 assert.ok(webAppSrc.includes('home-snow-tile') && webAppSrc.includes('id="home-open-xmas"'), 'Home screen must include compact falling-snow event tile');

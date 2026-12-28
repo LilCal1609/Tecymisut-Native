@@ -8,6 +8,7 @@ import {
   AVATAR_FRAMES, CARD_EFFECTS, NAME_EFFECTS, NAME_FONTS, PROFILE_TITLES,
   FRAME_BY_ID, CARD_EFFECT_BY_ID, NAME_EFFECT_BY_ID, NAME_FONT_BY_ID, COSMETIC_COMBOS, TITLE_BY_ID,
   comboEffectivePrice, comboIsOwned, dayKeyOf, isoWeekKeyOf, evaluateUnlockedTitleIds,
+  isFrameUnlocked, isNameEffectUnlocked, isNameFontUnlocked,
   TRACK_MASTERY_TIERS, getTrackMasteryTier, formatTrackMasteryDuration, renderValorantRankSvg, renderTrackMasterySlotHtml,
 } from './cosmetics.js';
 import {
@@ -24,11 +25,12 @@ import {
   renderCommunityTab, renderPublicProfileModal, renderAdminModal, isAdminEmail, trOf,
 } from './cosmetics_ui.js';
 import {
-  BANNER_BY_ID, XMAS_2026_SHOP_ITEMS, isXmasShopItemOwned, runNameStyleGachaPull,
+  BANNER_BY_ID, XMAS_2026_SHOP_ITEMS, isXmasShopItemOwned, isBannerUnlocked, runNameStyleGachaPull,
   mountProfileBannerCanvases,
 } from './event_gacha.js';
 import {
   renderChristmasEventTab, renderNameGachaTab, startSnowballMiniGame, stopSnowballMiniGame,
+  mountGumballMachineCanvas, stopGumballMachineCanvas, triggerGumballSpinVisual,
 } from './event_gacha_ui.js';
 import { fetchSmartLyrics, activeLineIndex, formatCodingLyrics, renderCodingTokensHtml } from './lyrics.js';
 import { tecyIcon } from './icons.js';
@@ -3149,11 +3151,12 @@ function extractLatestNotesText(raw) {
 
 // ---- Cập nhật Windows 1 chạm (Kiểm tra + Dự phòng Atom không giới hạn API + Tải trực tiếp) ----
 const WEB_WHATS_NEW = {
-  sig: 'v2026_event_tile_grid_v8',
-  title: 'Có gì mới — Lưới từng ô đều đẹp cho Sự kiện & Trượt tab xa siêu mượt',
+  sig: 'v2026_xmas_gumball_100cos_v9',
+  title: 'Có gì mới — Máy Gacha Kẹo Bi Giáng Sinh, +100 Font/Hiệu ứng Tên & Mini-game mới',
   bullets: [
-    'Đưa toàn bộ Nhiệm vụ và Gian đổi quà trong Sự kiện Giáng Sinh sang dạng lưới từng ô 2 cột đều gọn đẹp (bỏ kiểu xếp từng hàng đơn điệu).',
-    'Chuyển tab xa (ví dụ trang 1 sang 3 hoặc 5) ghép 2 trang sát nhau bỏ qua trang ở giữa để trượt mượt 1 màn hình không giật.',
+    'Sửa triệt để lỗi Font Gacha hiện miễn phí trong Cửa hàng; chuyển toàn bộ Máy Gacha vào thẳng tab "Máy Gacha" trong Sự kiện Giáng Sinh với máy xoay nút thả bóng kẹo bi 60fps.',
+    'Thêm +50 Font mới (tổng 72) & +50 Hiệu ứng Tên mới (tổng 81), trong đó có 10 Hiệu ứng Tên Giáng Sinh Gacha có tuyết rơi, cực quang & tàn lửa lò sưởi bay qua tên.',
+    'Làm lại hoàn toàn đồ họa & gameplay Mini-game Đêm Tuyết Rơi: bầu trời cực quang + rừng thông, vật phẩm vẽ chi tiết, Chuông Vàng Fever ×2 (+3s) và vuốt chém tia băng mượt 60fps.',
   ],
 };
 
@@ -3904,8 +3907,7 @@ function render() {
     ['leaderboard', 'trophy', trOf(lang, 'Xếp hạng', 'Leaderboard')],
   ];
   const navTools = [
-    ['xmas', 'sparkles', trOf(lang, 'Sự kiện Noel', 'Xmas Event')],
-    ['namegacha', 'sparkles', trOf(lang, 'Gacha Tên', 'Name Gacha')],
+    ['xmas', 'snowflake', trOf(lang, 'Sự kiện Noel', 'Xmas Event')],
     ['shop', 'store', trOf(lang, 'Cửa hàng', 'Shop')],
     ['audiolab', 'sliders', 'Audio Lab'],
     ['profile', 'user', trOf(lang, 'Hồ sơ', 'Profile')],
@@ -5422,8 +5424,8 @@ function bindCosmeticsAndSocialEvents() {
   document.getElementById('prof-open-xmas-pill')?.addEventListener('click', () => switchTab('xmas'));
   document.getElementById('menu-xmas')?.addEventListener('click', () => switchTab('xmas'));
   document.getElementById('goto-xmas-from-cust')?.addEventListener('click', () => { ui.xmasTab = 'shop'; switchTab('xmas'); });
-  document.getElementById('prof-open-gacha')?.addEventListener('click', () => switchTab('namegacha'));
-  document.getElementById('menu-name-gacha')?.addEventListener('click', () => switchTab('namegacha'));
+  document.getElementById('prof-open-gacha')?.addEventListener('click', () => { ui.xmasTab = 'gacha'; switchTab('xmas'); });
+  document.getElementById('menu-name-gacha')?.addEventListener('click', () => { ui.xmasTab = 'gacha'; switchTab('xmas'); });
   document.getElementById('ach-open-showcase')?.addEventListener('click', () => switchTab('rank'));
   document.querySelectorAll('[data-achtab]').forEach((b) => { b.onclick = () => { ui.profAchTab = b.dataset.achtab; render(); }; });
   document.getElementById('prof-avatar-edit')?.addEventListener('click', () => { ui.custTab = 'info'; switchTab('customize'); });
@@ -5440,13 +5442,16 @@ function bindCosmeticsAndSocialEvents() {
 
   // Back buttons
   for (const id of ['shop-back', 'cust-back', 'quests-back', 'fr-back', 'lb-back', 'comm-back', 'xmas-back', 'ngacha-back']) {
-    document.getElementById(id)?.addEventListener('click', () => { stopSnowballMiniGame(); switchTab('profile'); });
+    document.getElementById(id)?.addEventListener('click', () => { stopSnowballMiniGame(); stopGumballMachineCanvas(); switchTab('profile'); });
   }
 
   // Christmas 2026 Event handlers
   document.querySelectorAll('[data-xmastab]').forEach((b) => {
-    b.onclick = () => { stopSnowballMiniGame(); ui.xmasTab = b.dataset.xmastab; render(); };
+    b.onclick = () => { stopSnowballMiniGame(); stopGumballMachineCanvas(); ui.xmasTab = b.dataset.xmastab; render(); };
   });
+  const gumballCanvas = document.getElementById('gumball-machine-canvas');
+  if (gumballCanvas) mountGumballMachineCanvas(gumballCanvas);
+  else stopGumballMachineCanvas();
   document.getElementById('xmas-start-game')?.addEventListener('click', () => {
     const tix = Number(eco.eventTickets ?? 2);
     if (tix < 1) { showToast('Hết Vé sự kiện — làm nhiệm vụ để nhận thêm!'); return; }
@@ -5462,10 +5467,10 @@ function bindCosmeticsAndSocialEvents() {
     const comboEl = document.getElementById('xmas-g-combo');
     startSnowballMiniGame({
       canvas,
-      onHud: ({ timeLeft, score, combo }) => {
+      onHud: ({ timeLeft, score, combo, comboLabel }) => {
         if (timeEl) timeEl.textContent = `${timeLeft}s`;
         if (scoreEl) scoreEl.textContent = `${score} ❄`;
-        if (comboEl) comboEl.textContent = `x${combo}`;
+        if (comboEl) comboEl.textContent = comboLabel || `×${combo}`;
       },
       onComplete: ({ earned, maxCombo }) => {
         eco.snowballs = Number(eco.snowballs || 0) + earned;
@@ -5521,19 +5526,28 @@ function bindCosmeticsAndSocialEvents() {
     };
   });
 
-  // Name Font & Effect Gacha handlers
+  // Christmas Gumball Machine Gacha handlers (with interactive crank twist & capsule drop animation)
   document.querySelectorAll('[data-ngmode]').forEach((b) => {
     b.onclick = () => { ui.nameGachaMode = b.dataset.ngmode; render(); };
   });
   const doNameGacha = (count, useTicket = false) => {
-    const res = runNameStyleGachaPull(eco, count, ui.nameGachaMode || 'ALL', useTicket);
+    const res = runNameStyleGachaPull(eco, count, ui.nameGachaMode || 'XMAS', useTicket);
     if (!res.success) { showToast(res.error || 'Không thể quay Gacha'); return; }
-    Object.assign(eco, res.patch);
-    ui.nameGachaLastResults = res.results;
     const best = res.results.find((r) => r.rarity === 'MYTHIC') || res.results.find((r) => r.rarity === 'LEGENDARY') || res.results[0];
-    showToast(`Trúng ${best.label}${res.totalRefund > 0 ? ` (+${res.totalRefund} Gem hoàn trùng)` : ''}!`);
-    touchEco();
+    const rCol = { MYTHIC: '#ff4d6d', LEGENDARY: '#facc15', EPIC: '#c084fc', UNCOMMON: '#34d399' }[best?.rarity] || '#38bdf8';
+    const commitPull = () => {
+      Object.assign(eco, res.patch);
+      ui.nameGachaLastResults = res.results;
+      showToast(`Rớt bóng ${best.label}${res.totalRefund > 0 ? ` (+${res.totalRefund} Gem hoàn trùng)` : ''}!`);
+      touchEco();
+    };
+    const animated = triggerGumballSpinVisual(rCol, commitPull);
+    if (!animated) commitPull();
   };
+  document.getElementById('gumball-crank-btn')?.addEventListener('click', () => {
+    const hasTix = Number(eco.gachaTickets || 0) > 0;
+    doNameGacha(1, hasTix);
+  });
   document.getElementById('ngacha-pull-ticket')?.addEventListener('click', () => doNameGacha(1, true));
   document.getElementById('ngacha-pull-1')?.addEventListener('click', () => doNameGacha(1, false));
   document.getElementById('ngacha-pull-10')?.addEventListener('click', () => doNameGacha(10, false));
@@ -5654,7 +5668,7 @@ function bindCosmeticsAndSocialEvents() {
     b.onclick = () => {
       const [kind, id] = b.dataset.buy.split(':');
       const item = kind === 'frame' ? FRAME_BY_ID[id] : kind === 'card' ? CARD_EFFECT_BY_ID[id] : kind === 'banner' ? BANNER_BY_ID[id] : kind === 'name' ? NAME_EFFECT_BY_ID[id] : NAME_FONT_BY_ID[id];
-      if (!item || !item.gemPrice) return;
+      if (!item || !item.gemPrice || item.gachaPool || item.eventOnly) return;
       if (Number(eco.gems || 0) < item.gemPrice) { showToast(`Cần ${item.gemPrice.toLocaleString()} Gem (bạn đang có ${Number(eco.gems || 0).toLocaleString()} Gem)`); return; }
       eco.gems -= item.gemPrice;
       if (kind === 'frame') { eco.ownedFrames = [...new Set([...(eco.ownedFrames || []), id])]; library.profile.avatarFrame = id; }
@@ -5700,16 +5714,33 @@ function bindCosmeticsAndSocialEvents() {
     };
   });
 
-  // Equip Cosmetics & Titles
+  // Equip Cosmetics & Titles (ownership-guarded)
   document.querySelectorAll('[data-equip]').forEach((b) => {
     b.onclick = () => {
       const [kind, id] = b.dataset.equip.split(':');
-      if (kind === 'frame') library.profile.avatarFrame = id;
-      else if (kind === 'card') library.profile.profileCardEffect = id;
-      else if (kind === 'banner') library.profile.profileBanner = id;
-      else if (kind === 'name') library.profile.nameEffect = id;
-      else if (kind === 'font') library.profile.nameFont = id;
-      else if (kind === 'title') library.profile.selectedTitleId = id || null;
+      const totalSec = totalListenSecondsOf(library);
+      if (kind === 'frame') {
+        const f = FRAME_BY_ID[id];
+        if (!f || !isFrameUnlocked(f, totalSec, eco)) { showToast('Bạn chưa sở hữu khung này!'); return; }
+        library.profile.avatarFrame = id;
+      } else if (kind === 'card') {
+        if (id !== 'NONE' && !(eco.ownedCardEffects || []).includes(id)) { showToast('Bạn chưa sở hữu hiệu ứng thẻ này!'); return; }
+        library.profile.profileCardEffect = id;
+      } else if (kind === 'banner') {
+        const bn = BANNER_BY_ID[id];
+        if (!bn || !isBannerUnlocked(bn, eco)) { showToast('Bạn chưa sở hữu nền ảnh động này!'); return; }
+        library.profile.profileBanner = id;
+      } else if (kind === 'name') {
+        const fx = NAME_EFFECT_BY_ID[id];
+        if (!fx || !isNameEffectUnlocked(fx, totalSec, eco)) { showToast('Hiệu ứng tên này chưa mở khóa (quay tại Máy Gacha Giáng Sinh)!'); return; }
+        library.profile.nameEffect = id;
+      } else if (kind === 'font') {
+        const fn = NAME_FONT_BY_ID[id];
+        if (!fn || !isNameFontUnlocked(fn, eco)) { showToast('Phông chữ này chưa mở khóa (quay tại Máy Gacha Giáng Sinh)!'); return; }
+        library.profile.nameFont = id;
+      } else if (kind === 'title') {
+        library.profile.selectedTitleId = id || null;
+      }
       ui.flexNonce += 1;
       showToast('Đã áp dụng lên Hồ sơ!');
       touchProfile();

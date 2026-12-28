@@ -281,17 +281,17 @@ export const NAME_GACHA_CONFIG = {
   RATE_UNCOMMON: 0.825,
 };
 
-export function getNameGachaPool(bannerMode = 'ALL') {
-  const fxItems = NAME_EFFECTS.filter((x) => x.gachaPool).map((x) => ({
+export function getNameGachaPool(bannerMode = 'XMAS') {
+  const mapFx = (x) => ({
     id: x.id,
     kind: 'name',
     rarity: x.rarity,
     label: x.label,
     labelEn: x.labelEn,
-    accent: x.colors?.[0] || '#38BDF8',
+    accent: x.colors?.[0] || '#7DD3FC',
     item: x,
-  }));
-  const fontItems = NAME_FONTS.filter((x) => x.gachaPool).map((x) => ({
+  });
+  const mapFont = (x) => ({
     id: x.id,
     kind: 'font',
     rarity: x.rarity,
@@ -299,10 +299,16 @@ export function getNameGachaPool(bannerMode = 'ALL') {
     labelEn: x.labelEn,
     accent: x.accent || '#FACC15',
     item: x,
-  }));
-  if (bannerMode === 'FX') return fxItems;
-  if (bannerMode === 'FONT') return fontItems;
-  return [...fxItems, ...fontItems];
+  });
+  const xmasFx = NAME_EFFECTS.filter((x) => x.gachaPool && x.isLimit).map(mapFx);
+  const xmasFonts = NAME_FONTS.filter((x) => x.gachaPool && x.isLimit).map(mapFont);
+  if (bannerMode === 'XMAS') return [...xmasFx, ...xmasFonts];
+  if (bannerMode === 'FX') return xmasFx;
+  if (bannerMode === 'FONT') return xmasFonts;
+  return [
+    ...NAME_EFFECTS.filter((x) => x.gachaPool).map(mapFx),
+    ...NAME_FONTS.filter((x) => x.gachaPool).map(mapFont),
+  ];
 }
 
 export function nameGachaDuplicateRefund(rarity) {
@@ -312,7 +318,7 @@ export function nameGachaDuplicateRefund(rarity) {
   return 20;
 }
 
-export function runNameStyleGachaPull(eco, count = 1, bannerMode = 'ALL', useTicket = false, rng = Math.random) {
+export function runNameStyleGachaPull(eco, count = 1, bannerMode = 'XMAS', useTicket = false, rng = Math.random) {
   const n = count >= 10 ? 10 : 1;
   const pool = getNameGachaPool(bannerMode);
   if (!pool.length) return { success: false, error: 'Bể Gacha trống', results: [] };

@@ -1,3 +1,9 @@
+### Có gì mới — Máy Gacha Kẹo Bi trong Sự kiện Giáng Sinh, +100 Font/Hiệu ứng Tên & Mini-game Đêm Tuyết Rơi mới
+- **Sửa triệt để lỗi Font Gacha hiện miễn phí trong Cửa hàng**: Chặn hoàn toàn mọi Font & Hiệu ứng thuộc bể Gacha / Sự kiện `LIMIT` khỏi Cửa hàng Gem và khóa kiểm tra quyền sở hữu khi mua/trang bị trên cả Android lẫn Windows/Web.
+- **Đưa Máy Gacha vào thẳng Sự kiện Giáng Sinh với máy xoay kẹo bi (Gumball Capsule Machine)**: Bấm xoay núm vặn kim loại 360° trực tiếp trên máy kính để bóng kẹo tung tăng, rớt xuống cửa thả và bung mở phần thưởng ngay bên trong tab **Máy Gacha** của Sự kiện.
+- **Bổ sung +50 Phông chữ mới (tổng 72) & +50 Hiệu ứng Tên mới (tổng 81)**: Bao gồm **10 Hiệu ứng Tên Giáng Sinh Gacha** có hạt tuyết rơi, dải cực quang, tàn lửa lò sưởi & sao đêm bay trực tiếp qua tên cùng **15 Font Noel LIMIT**, cộng thêm **35 Font & 40 Hiệu ứng Tên** bán trong Cửa hàng.
+- **Làm lại toàn bộ đồ họa & lối chơi Mini-game Đêm Tuyết Rơi 60–120fps**: Bầu trời đêm sao + trăng lưỡi liềm + dải cực quang + rừng thông tuyết phủ, vật phẩm vẽ chi tiết (Bóng Tuyết Pha Lê, Hộp Quà nơ 3D, Sao Bắc Đẩu có đuôi sao chổi, **Chuông Vàng Fever ×2 +3s**, Bom Than nứt dung nham), hỗ trợ **vuốt chém tia băng** kèm mảnh vỡ pha lê và rung nhẹ màn hình.
+
 ### Có gì mới — Lưới từng ô gọn đẹp cho Sự kiện Giáng Sinh & Trượt tab xa siêu mượt
 - **Chuyển toàn bộ mục Nhiệm vụ & Đổi quà Sự kiện sang lưới từng ô đều đẹp**: Bỏ kiểu danh sách từng hàng dài ở cả Nhiệm vụ lẫn vật phẩm nổi bật — mọi nhiệm vụ và tất cả 12 vật phẩm đổi quà `LIMIT` nay nằm gọn trong lưới 2 cột cân đối trên cả Android và Windows/Web.
 
