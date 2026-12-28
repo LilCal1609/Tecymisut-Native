@@ -1,3 +1,6 @@
+### Có gì mới — Sửa lỗi tìm kiếm HTTP 403 (YouTube WAF) trên Android & Windows
+- **Khắc phục triệt để lỗi `HTTP 403` khi tìm kiếm nhạc**: Tự động lấy & lưu phiên `visitorData` (`X-Goog-Visitor-Id`) kèm header client YouTube 2026 mới (`X-YouTube-Client-Name`, `X-YouTube-Client-Version`, `SOCS=CAI`), tự làm mới phiên và thử lại nếu gặp 403, đồng thời dự phòng đọc trực tiếp trang tìm kiếm YouTube (`ytInitialData`) khi API bị chặn theo IP.
+
 ### Có gì mới — Máy Gacha Kẹo Bi trong Sự kiện Giáng Sinh, +100 Font/Hiệu ứng Tên & Mini-game Đêm Tuyết Rơi mới
 - **Sửa triệt để lỗi Font Gacha hiện miễn phí trong Cửa hàng**: Chặn hoàn toàn mọi Font & Hiệu ứng thuộc bể Gacha / Sự kiện `LIMIT` khỏi Cửa hàng Gem và khóa kiểm tra quyền sở hữu khi mua/trang bị trên cả Android lẫn Windows/Web.
 - **Đưa Máy Gacha vào thẳng Sự kiện Giáng Sinh với máy xoay kẹo bi (Gumball Capsule Machine)**: Bấm xoay núm vặn kim loại 360° trực tiếp trên máy kính để bóng kẹo tung tăng, rớt xuống cửa thả và bung mở phần thưởng ngay bên trong tab **Máy Gacha** của Sự kiện.

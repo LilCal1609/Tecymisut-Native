@@ -3151,12 +3151,10 @@ function extractLatestNotesText(raw) {
 
 // ---- Cập nhật Windows 1 chạm (Kiểm tra + Dự phòng Atom không giới hạn API + Tải trực tiếp) ----
 const WEB_WHATS_NEW = {
-  sig: 'v2026_xmas_gumball_100cos_v9',
-  title: 'Có gì mới — Máy Gacha Kẹo Bi Giáng Sinh, +100 Font/Hiệu ứng Tên & Mini-game mới',
+  sig: 'v2026_fix_search_403_v10',
+  title: 'Có gì mới — Sửa triệt để lỗi tìm kiếm HTTP 403',
   bullets: [
-    'Sửa triệt để lỗi Font Gacha hiện miễn phí trong Cửa hàng; chuyển toàn bộ Máy Gacha vào thẳng tab "Máy Gacha" trong Sự kiện Giáng Sinh với máy xoay nút thả bóng kẹo bi 60fps.',
-    'Thêm +50 Font mới (tổng 72) & +50 Hiệu ứng Tên mới (tổng 81), trong đó có 10 Hiệu ứng Tên Giáng Sinh Gacha có tuyết rơi, cực quang & tàn lửa lò sưởi bay qua tên.',
-    'Làm lại hoàn toàn đồ họa & gameplay Mini-game Đêm Tuyết Rơi: bầu trời cực quang + rừng thông, vật phẩm vẽ chi tiết, Chuông Vàng Fever ×2 (+3s) và vuốt chém tia băng mượt 60fps.',
+    'Khắc phục lỗi HTTP 403 khi tìm kiếm nhạc trên cả Android và Windows: tự động gắn phiên visitorData (X-Goog-Visitor-Id), nâng cấp header client 2026, tự thử lại khi gặp 403 và có tuyến dự phòng HTML ytInitialData.',
   ],
 };
 

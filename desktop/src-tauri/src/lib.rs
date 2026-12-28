@@ -12,6 +12,102 @@ use tokio::net::TcpListener;
 use tokio::sync::oneshot;
 
 static OAUTH_CANCEL: OnceLock<Mutex<Option<oneshot::Sender<()>>>> = OnceLock::new();
+static VISITOR_DATA_CACHE: OnceLock<Mutex<Option<(String, Instant)>>> = OnceLock::new();
+
+const CHROME_SEARCH_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36";
+const WEB_REMIX_VER: &str = "1.20260401.01.00";
+const WEB_CLIENT_VER: &str = "2.20260401.01.00";
+
+fn extract_visitor_data_from_sw_js(raw: &str) -> Option<String> {
+    let bytes = raw.as_bytes();
+    let mut i = 0;
+    while i + 16 < bytes.len() {
+        if bytes[i] == b'"' && bytes[i + 1] == b'C' && bytes[i + 2] == b'g' {
+            let start = i + 1;
+            let mut end = start + 2;
+            while end < bytes.len() && bytes[end] != b'"' {
+                end += 1;
+            }
+            if end < bytes.len() && end - start >= 12 {
+                let candidate = &raw[start..end];
+                if candidate
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'%' | b'-'))
+                {
+                    return Some(candidate.to_string());
+                }
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+fn extract_yt_initial_data(html: &str) -> Option<Value> {
+    let start_pos = html
+        .find("var ytInitialData = ")
+        .map(|p| p + "var ytInitialData = ".len())
+        .or_else(|| html.find("ytInitialData = ").map(|p| p + "ytInitialData = ".len()))?;
+    let tail = &html[start_pos..];
+    let brace_offset = tail.find('{')?;
+    let slice = &tail[brace_offset..];
+    let mut depth = 0i32;
+    let mut in_str = false;
+    let mut escaped = false;
+    for (idx, ch) in slice.char_indices() {
+        if in_str {
+            if escaped {
+                escaped = false;
+            } else if ch == '\\' {
+                escaped = true;
+            } else if ch == '"' {
+                in_str = false;
+            }
+        } else {
+            match ch {
+                '"' => in_str = true,
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return serde_json::from_str::<Value>(&slice[..=idx]).ok();
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    None
+}
+
+async fn get_visitor_data(client: &reqwest::Client, force_refresh: bool) -> Option<String> {
+    let cache = VISITOR_DATA_CACHE.get_or_init(|| Mutex::new(None));
+    if !force_refresh {
+        if let Ok(guard) = cache.lock() {
+            if let Some((ref vd, at)) = *guard {
+                if at.elapsed() < Duration::from_secs(6 * 3600) {
+                    return Some(vd.clone());
+                }
+            }
+        }
+    }
+    let resp = client
+        .get("https://www.youtube.com/sw.js_data")
+        .header("User-Agent", CHROME_SEARCH_UA)
+        .header("Cookie", "SOCS=CAI")
+        .send()
+        .await
+        .ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    let txt = resp.text().await.ok()?;
+    let vd = extract_visitor_data_from_sw_js(&txt)?;
+    if let Ok(mut guard) = cache.lock() {
+        *guard = Some((vd.clone(), Instant::now()));
+    }
+    Some(vd)
+}
 
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -24,30 +120,104 @@ struct TrackDto {
     source: &'static str,
 }
 
-async fn fetch_yt_music_tracks(client: &reqwest::Client, query: &str) -> Result<Vec<TrackDto>, String> {
-    let body = json!({
-        "context": {
-            "client": {
-                "clientName": "WEB_REMIX",
-                "clientVersion": "1.20250210.01.00",
-                "hl": "vi",
-                "gl": "VN"
-            }
-        },
-        "query": query,
-        "params": "EgWKAQIIAWoMEAMQBBAJEAoQBRAV"
-    });
+async fn post_innertube_search_json(
+    client: &reqwest::Client,
+    url: &str,
+    client_name: &str,
+    client_ver: &str,
+    client_id_hdr: &str,
+    origin: &str,
+    referer: &str,
+    query: &str,
+    params: Option<&str>,
+) -> Result<Value, String> {
+    for attempt in 0..2 {
+        let vd = get_visitor_data(client, attempt > 0).await;
+        let mut client_obj = json!({
+            "clientName": client_name,
+            "clientVersion": client_ver,
+            "hl": "vi",
+            "gl": "VN"
+        });
+        if let Some(ref v) = vd {
+            client_obj["visitorData"] = Value::String(v.clone());
+        }
+        let mut body = json!({
+            "context": { "client": client_obj },
+            "query": query
+        });
+        if let Some(p) = params {
+            body["params"] = Value::String(p.to_string());
+        }
+        let mut req = client
+            .post(url)
+            .header("User-Agent", CHROME_SEARCH_UA)
+            .header("Origin", origin)
+            .header("Referer", referer)
+            .header("X-YouTube-Client-Name", client_id_hdr)
+            .header("X-YouTube-Client-Version", client_ver)
+            .header("Cookie", "SOCS=CAI")
+            .json(&body);
+        if let Some(ref v) = vd {
+            req = req.header("X-Goog-Visitor-Id", v);
+        }
+        let resp = req.send().await.map_err(|e| e.to_string())?;
+        let status = resp.status();
+        if status.as_u16() == 403 && attempt == 0 {
+            continue;
+        }
+        if !status.is_success() {
+            return Err(format!("HTTP {}", status.as_u16()));
+        }
+        return resp.json::<Value>().await.map_err(|e| e.to_string());
+    }
+    Err("HTTP 403".to_string())
+}
 
+async fn fetch_yt_html_fallback(client: &reqwest::Client, query: &str) -> Result<Vec<TrackDto>, String> {
+    let mut url = reqwest::Url::parse("https://www.youtube.com/results").map_err(|e| e.to_string())?;
+    url.query_pairs_mut()
+        .append_pair("search_query", query)
+        .append_pair("hl", "vi")
+        .append_pair("gl", "VN");
     let resp = client
-        .post("https://music.youtube.com/youtubei/v1/search?prettyPrint=false")
-        .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
-        .header("Origin", "https://music.youtube.com")
-        .json(&body)
+        .get(url)
+        .header("User-Agent", CHROME_SEARCH_UA)
+        .header("Accept-Language", "vi-VN,vi;q=0.9,en;q=0.8")
+        .header("Cookie", "CONSENT=YES+cb.20230531-07-p0.en+FX+417; SOCS=CAI")
         .send()
         .await
         .map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        return Err(format!("HTTP {}", resp.status().as_u16()));
+    }
+    let html = resp.text().await.map_err(|e| e.to_string())?;
+    if let Some(vd) = extract_visitor_data_from_sw_js(&html) {
+        let cache = VISITOR_DATA_CACHE.get_or_init(|| Mutex::new(None));
+        if let Ok(mut guard) = cache.lock() {
+            *guard = Some((vd, Instant::now()));
+        }
+    }
+    let root = extract_yt_initial_data(&html).ok_or_else(|| "Missing ytInitialData".to_string())?;
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    collect_yt_videos(&root, &mut out, &mut seen);
+    Ok(out)
+}
 
-    let root: Value = resp.json().await.map_err(|e| e.to_string())?;
+async fn fetch_yt_music_tracks(client: &reqwest::Client, query: &str) -> Result<Vec<TrackDto>, String> {
+    let root = post_innertube_search_json(
+        client,
+        "https://music.youtube.com/youtubei/v1/search?prettyPrint=false",
+        "WEB_REMIX",
+        WEB_REMIX_VER,
+        "67",
+        "https://music.youtube.com",
+        "https://music.youtube.com/",
+        query,
+        Some("EgWKAQIIAWoMEAMQBBAJEAoQBRAV"),
+    )
+    .await?;
     let mut out = Vec::new();
     let mut seen = HashSet::new();
     collect_tracks(&root, &mut out, &mut seen);
@@ -55,33 +225,30 @@ async fn fetch_yt_music_tracks(client: &reqwest::Client, query: &str) -> Result<
 }
 
 async fn fetch_yt_video_tracks(client: &reqwest::Client, query: &str) -> Result<Vec<TrackDto>, String> {
-    let body = json!({
-        "context": {
-            "client": {
-                "clientName": "WEB",
-                "clientVersion": "2.20250210.01.00",
-                "hl": "vi",
-                "gl": "VN"
+    match post_innertube_search_json(
+        client,
+        "https://www.youtube.com/youtubei/v1/search?prettyPrint=false",
+        "WEB",
+        WEB_CLIENT_VER,
+        "1",
+        "https://www.youtube.com",
+        "https://www.youtube.com/",
+        query,
+        None,
+    )
+    .await
+    {
+        Ok(root) => {
+            let mut out = Vec::new();
+            let mut seen = HashSet::new();
+            collect_yt_videos(&root, &mut out, &mut seen);
+            if !out.is_empty() {
+                return Ok(out);
             }
-        },
-        "query": query
-    });
-
-    let resp = client
-        .post("https://www.youtube.com/youtubei/v1/search?prettyPrint=false")
-        .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
-        .header("Origin", "https://www.youtube.com")
-        .header("Referer", "https://www.youtube.com/")
-        .json(&body)
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-
-    let root: Value = resp.json().await.map_err(|e| e.to_string())?;
-    let mut out = Vec::new();
-    let mut seen = HashSet::new();
-    collect_yt_videos(&root, &mut out, &mut seen);
-    Ok(out)
+            fetch_yt_html_fallback(client, query).await
+        }
+        Err(_) => fetch_yt_html_fallback(client, query).await,
+    }
 }
 
 fn merge_interleaved_tracks(ytm: Vec<TrackDto>, yt: Vec<TrackDto>, limit: usize) -> Vec<TrackDto> {
@@ -118,7 +285,10 @@ async fn yt_search(query: String, scope: Option<String>) -> Result<Vec<TrackDto>
 
     match scope.as_deref().map(str::trim).unwrap_or("ALL") {
         "YOUTUBE" => fetch_yt_video_tracks(&client, &query).await,
-        "YT_MUSIC" => fetch_yt_music_tracks(&client, &query).await,
+        "YT_MUSIC" => match fetch_yt_music_tracks(&client, &query).await {
+            Ok(v) if !v.is_empty() => Ok(v),
+            _ => fetch_yt_video_tracks(&client, &query).await,
+        },
         _ => {
             let (ytm_res, yt_res) = tokio::join!(
                 fetch_yt_music_tracks(&client, &query),
@@ -145,26 +315,34 @@ async fn yt_suggest(query: String) -> Result<Vec<String>, String> {
         .build()
         .map_err(|e| e.to_string())?;
 
+    let vd = get_visitor_data(&client, false).await;
+    let mut client_obj = json!({
+        "clientName": "WEB_REMIX",
+        "clientVersion": WEB_REMIX_VER,
+        "hl": "vi",
+        "gl": "VN"
+    });
+    if let Some(ref v) = vd {
+        client_obj["visitorData"] = Value::String(v.clone());
+    }
     let body = json!({
-        "context": {
-            "client": {
-                "clientName": "WEB_REMIX",
-                "clientVersion": "1.20250210.01.00",
-                "hl": "vi",
-                "gl": "VN"
-            }
-        },
+        "context": { "client": client_obj },
         "input": q
     });
 
-    if let Ok(resp) = client
+    let mut req = client
         .post("https://music.youtube.com/youtubei/v1/music/get_search_suggestions?prettyPrint=false")
-        .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+        .header("User-Agent", CHROME_SEARCH_UA)
         .header("Origin", "https://music.youtube.com")
-        .json(&body)
-        .send()
-        .await
-    {
+        .header("Referer", "https://music.youtube.com/")
+        .header("X-YouTube-Client-Name", "67")
+        .header("X-YouTube-Client-Version", WEB_REMIX_VER)
+        .header("Cookie", "SOCS=CAI")
+        .json(&body);
+    if let Some(ref v) = vd {
+        req = req.header("X-Goog-Visitor-Id", v);
+    }
+    if let Ok(resp) = req.send().await {
         if let Ok(root) = resp.json::<Value>().await {
             let mut out = Vec::new();
             let mut seen = HashSet::new();
@@ -1778,6 +1956,19 @@ mod tests {
 
         let cleared = discord_rpc::build_listening_activity_payload(4242, "", "", None, false, None, None, "n2");
         assert!(cleared["args"]["activity"].is_null());
+    }
+
+    #[test]
+    fn extracts_visitor_data_and_yt_initial_data_for_403_fallback() {
+        let sw = r#")]}'
+[["CgtXb3dmN3ZtN0RjQSiEnsrZBjIKCgJWThIEGgAg",12345]]"#;
+        assert_eq!(
+            extract_visitor_data_from_sw_js(sw).as_deref(),
+            Some("CgtXb3dmN3ZtN0RjQSiEnsrZBjIKCgJWThIEGgAg")
+        );
+        let html = r#"<html><script>var ytInitialData = {"contents":{"nested":{"title":"a}b"}}};</script></html>"#;
+        let parsed = extract_yt_initial_data(html).expect("must extract ytInitialData JSON");
+        assert_eq!(parsed["contents"]["nested"]["title"], "a}b");
     }
 
     #[test]

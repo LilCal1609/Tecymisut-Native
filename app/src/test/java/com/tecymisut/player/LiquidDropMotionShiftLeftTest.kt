@@ -341,5 +341,15 @@ class LiquidDropMotionShiftLeftTest {
         assertEquals(122, parsed?.buildNumber)
         assertEquals("native-build-122", parsed?.tagName)
         assertTrue(parsed?.apkUrl?.endsWith("/native-build-122/Tecymisut.apk") == true)
+
+        // Verify HTTP 403 search anti-WAF visitorData & ytInitialData HTML fallback parsers
+        val swSample = """)]}\'[["CgtXb3dmN3ZtN0RjQSiEnsrZBjIKCgJWThIEGgAg",123]]"""
+        assertEquals(
+            "CgtXb3dmN3ZtN0RjQSiEnsrZBjIKCgJWThIEGgAg",
+            com.tecymisut.player.data.InnerTubeClient.extractVisitorDataFromSwJs(swSample),
+        )
+        val htmlSample = """<html><script>var ytInitialData = {"contents":{"title":"hello}world"}};</script></html>"""
+        val initJson = com.tecymisut.player.data.InnerTubeClient.extractYtInitialDataJson(htmlSample)
+        assertEquals("hello}world", initJson?.optJSONObject("contents")?.optString("title"))
     }
 }

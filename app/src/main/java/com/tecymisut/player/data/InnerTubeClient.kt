@@ -66,6 +66,101 @@ data class StreamRouteProbe(
 object InnerTubeClient {
     const val DEFAULT_USER_AGENT =
         "Mozilla/5.0 (Windows NT 10.0; rv:128.0) Gecko/20100101 Firefox/128.0"
+    private const val CHROME_SEARCH_UA =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36"
+    private const val WEB_REMIX_CLIENT_VERSION = "1.20260401.01.00"
+    private const val WEB_CLIENT_VERSION = "2.20260401.01.00"
+    private const val VISITOR_DATA_TTL_MS = 6L * 60L * 60L * 1000L
+    private val VISITOR_DATA_REGEX = Regex("\"(Cg[a-zA-Z0-9_%-]{10,})\"")
+
+    @Volatile private var cachedVisitorData: String? = null
+    @Volatile private var cachedVisitorDataAtMs: Long = 0L
+
+    internal fun extractVisitorDataFromSwJs(raw: String): String? =
+        VISITOR_DATA_REGEX.find(raw)?.groupValues?.getOrNull(1)?.takeIf { it.length >= 12 }
+
+    internal fun extractYtInitialDataJson(html: String): JSONObject? {
+        val marker = "var ytInitialData = "
+        val startIdx = html.indexOf(marker).let { if (it >= 0) it + marker.length else html.indexOf("ytInitialData = ").takeIf { idx -> idx >= 0 }?.plus("ytInitialData = ".length) ?: -1 }
+        if (startIdx < 0) return null
+        val jsonStart = html.indexOf('{', startIdx)
+        if (jsonStart < 0) return null
+        var depth = 0
+        var inString = false
+        var escaped = false
+        for (i in jsonStart until html.length) {
+            val ch = html[i]
+            if (inString) {
+                if (escaped) escaped = false
+                else if (ch == '\\') escaped = true
+                else if (ch == '"') inString = false
+            } else {
+                when (ch) {
+                    '"' -> inString = true
+                    '{' -> depth++
+                    '}' -> {
+                        depth--
+                        if (depth == 0) {
+                            return runCatching { JSONObject(html.substring(jsonStart, i + 1)) }.getOrNull()
+                        }
+                    }
+                }
+            }
+        }
+        return null
+    }
+
+    private fun ensureVisitorData(forceRefresh: Boolean = false): String? {
+        val now = System.currentTimeMillis()
+        val existing = cachedVisitorData
+        if (!forceRefresh && !existing.isNullOrBlank() && now - cachedVisitorDataAtMs < VISITOR_DATA_TTL_MS) {
+            return existing
+        }
+        return synchronized(this) {
+            val again = cachedVisitorData
+            if (!forceRefresh && !again.isNullOrBlank() && System.currentTimeMillis() - cachedVisitorDataAtMs < VISITOR_DATA_TTL_MS) {
+                return@synchronized again
+            }
+            val fetched = runCatching {
+                val req = Request.Builder()
+                    .url("https://www.youtube.com/sw.js_data")
+                    .header("User-Agent", CHROME_SEARCH_UA)
+                    .header("Cookie", "SOCS=CAI")
+                    .build()
+                httpClient.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) null
+                    else extractVisitorDataFromSwJs(resp.body?.string().orEmpty())
+                }
+            }.getOrNull()
+            if (!fetched.isNullOrBlank()) {
+                cachedVisitorData = fetched
+                cachedVisitorDataAtMs = System.currentTimeMillis()
+                fetched
+            } else {
+                cachedVisitorData
+            }
+        }
+    }
+
+    private fun ytmSearchHeaders(visitorData: String? = ensureVisitorData()): Map<String, String> = buildMap {
+        put("User-Agent", CHROME_SEARCH_UA)
+        put("Origin", "https://music.youtube.com")
+        put("Referer", "https://music.youtube.com/")
+        put("X-YouTube-Client-Name", "67")
+        put("X-YouTube-Client-Version", WEB_REMIX_CLIENT_VERSION)
+        put("Cookie", "SOCS=CAI")
+        if (!visitorData.isNullOrBlank()) put("X-Goog-Visitor-Id", visitorData)
+    }
+
+    private fun ytWebSearchHeaders(visitorData: String? = ensureVisitorData()): Map<String, String> = buildMap {
+        put("User-Agent", CHROME_SEARCH_UA)
+        put("Origin", "https://www.youtube.com")
+        put("Referer", "https://www.youtube.com/")
+        put("X-YouTube-Client-Name", "1")
+        put("X-YouTube-Client-Version", WEB_CLIENT_VERSION)
+        put("Cookie", "SOCS=CAI")
+        if (!visitorData.isNullOrBlank()) put("X-Goog-Visitor-Id", visitorData)
+    }
 
     private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
     internal const val STREAM_TTL_MS = 25L * 60L * 1000L
@@ -183,18 +278,17 @@ object InnerTubeClient {
         newPipeInitialized = true
     }
 
-    private fun webRemixContext(): JSONObject {
+    private fun webRemixContext(visitorData: String? = ensureVisitorData()): JSONObject {
         val locale = Locale.getDefault()
         val hl = locale.language.ifBlank { "vi" }
         val gl = locale.country.ifBlank { "VN" }
-        return JSONObject().put(
-            "client",
-            JSONObject()
-                .put("clientName", "WEB_REMIX")
-                .put("clientVersion", "1.20250210.01.00")
-                .put("hl", hl)
-                .put("gl", gl)
-        )
+        val client = JSONObject()
+            .put("clientName", "WEB_REMIX")
+            .put("clientVersion", WEB_REMIX_CLIENT_VERSION)
+            .put("hl", hl)
+            .put("gl", gl)
+        if (!visitorData.isNullOrBlank()) client.put("visitorData", visitorData)
+        return JSONObject().put("client", client)
     }
 
     /** Cụm đề xuất mặc định cho người dùng mới mở app lần đầu (nhạc trẻ & Rap Việt: MCK, B Ray, Lil Liem, Kiddi, tlinh, Obito...). */
@@ -241,27 +335,22 @@ object InnerTubeClient {
         val json = postJson(
             url = "https://music.youtube.com/youtubei/v1/browse?prettyPrint=false",
             body = body,
-            headers = mapOf(
-                "User-Agent" to DEFAULT_USER_AGENT,
-                "Origin" to "https://music.youtube.com",
-                "Referer" to "https://music.youtube.com/",
-            )
+            headers = ytmSearchHeaders(),
         )
         parseHomeSections(json)
     }
 
-    private fun webContext(): JSONObject {
+    private fun webContext(visitorData: String? = ensureVisitorData()): JSONObject {
         val locale = Locale.getDefault()
         val hl = locale.language.ifBlank { "vi" }
         val gl = locale.country.ifBlank { "VN" }
-        return JSONObject().put(
-            "client",
-            JSONObject()
-                .put("clientName", "WEB")
-                .put("clientVersion", "2.20250210.01.00")
-                .put("hl", hl)
-                .put("gl", gl)
-        )
+        val client = JSONObject()
+            .put("clientName", "WEB")
+            .put("clientVersion", WEB_CLIENT_VERSION)
+            .put("hl", hl)
+            .put("gl", gl)
+        if (!visitorData.isNullOrBlank()) client.put("visitorData", visitorData)
+        return JSONObject().put("client", client)
     }
 
     suspend fun searchSongs(
@@ -272,30 +361,28 @@ object InnerTubeClient {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return@withContext emptyList()
 
-        val ytmHeaders = mapOf(
-            "User-Agent" to DEFAULT_USER_AGENT,
-            "Origin" to "https://music.youtube.com",
-            "Referer" to "https://music.youtube.com/",
-        )
+        val vd = ensureVisitorData()
+        val ytmHeaders = ytmSearchHeaders(vd)
 
         if (!extended) {
             return@withContext when (scope) {
                 SearchScope.YOUTUBE -> searchYouTubeVideos(trimmed).take(25)
                 SearchScope.YT_MUSIC -> {
                     val body = JSONObject()
-                        .put("context", webRemixContext())
+                        .put("context", webRemixContext(vd))
                         .put("query", trimmed)
                         .put("params", "EgWKAQIIAWoMEAMQBBAJEAoQBRAV")
-                    runCatching {
+                    val ytm = runCatching {
                         parseTracksFromNode(
                             postJson("https://music.youtube.com/youtubei/v1/search?prettyPrint=false", body, ytmHeaders)
                         )
                     }.getOrDefault(emptyList())
+                    ytm.ifEmpty { runCatching { searchYouTubeVideos(trimmed).take(25) }.getOrDefault(emptyList()) }
                 }
                 SearchScope.ALL -> coroutineScope {
                     val ytmJob = async {
                         val body = JSONObject()
-                            .put("context", webRemixContext())
+                            .put("context", webRemixContext(vd))
                             .put("query", trimmed)
                             .put("params", "EgWKAQIIAWoMEAMQBBAJEAoQBRAV")
                         runCatching {
@@ -327,19 +414,19 @@ object InnerTubeClient {
                 SearchScope.YT_MUSIC -> {
                     val allJob = async {
                         runCatching {
-                            val b = JSONObject().put("context", webRemixContext()).put("query", trimmed)
+                            val b = JSONObject().put("context", webRemixContext(vd)).put("query", trimmed)
                             parseTracksFromNode(postJson("https://music.youtube.com/youtubei/v1/search?prettyPrint=false", b, ytmHeaders))
                         }.getOrDefault(emptyList())
                     }
                     val songsJob = async {
                         runCatching {
-                            val b = JSONObject().put("context", webRemixContext()).put("query", trimmed).put("params", "EgWKAQIIAWoMEAMQBBAJEAoQBRAV")
+                            val b = JSONObject().put("context", webRemixContext(vd)).put("query", trimmed).put("params", "EgWKAQIIAWoMEAMQBBAJEAoQBRAV")
                             parseTracksFromNode(postJson("https://music.youtube.com/youtubei/v1/search?prettyPrint=false", b, ytmHeaders))
                         }.getOrDefault(emptyList())
                     }
                     val vidsJob = async {
                         runCatching {
-                            val b = JSONObject().put("context", webRemixContext()).put("query", trimmed).put("params", "EgWKAQIQAWoMEAMQBBAJEAoQBRAV")
+                            val b = JSONObject().put("context", webRemixContext(vd)).put("query", trimmed).put("params", "EgWKAQIQAWoMEAMQBBAJEAoQBRAV")
                             parseTracksFromNode(postJson("https://music.youtube.com/youtubei/v1/search?prettyPrint=false", b, ytmHeaders))
                         }.getOrDefault(emptyList())
                     }
@@ -348,18 +435,18 @@ object InnerTubeClient {
                         ytmSongs = songsJob.await(),
                         ytVideos = vidsJob.await(),
                         limit = 60,
-                    )
+                    ).ifEmpty { runCatching { searchYouTubeVideos(trimmed).take(40) }.getOrDefault(emptyList()) }
                 }
                 SearchScope.ALL -> {
                     val allJob = async {
                         runCatching {
-                            val b = JSONObject().put("context", webRemixContext()).put("query", trimmed)
+                            val b = JSONObject().put("context", webRemixContext(vd)).put("query", trimmed)
                             parseTracksFromNode(postJson("https://music.youtube.com/youtubei/v1/search?prettyPrint=false", b, ytmHeaders))
                         }.getOrDefault(emptyList())
                     }
                     val songsJob = async {
                         runCatching {
-                            val b = JSONObject().put("context", webRemixContext()).put("query", trimmed).put("params", "EgWKAQIIAWoMEAMQBBAJEAoQBRAV")
+                            val b = JSONObject().put("context", webRemixContext(vd)).put("query", trimmed).put("params", "EgWKAQIIAWoMEAMQBBAJEAoQBRAV")
                             parseTracksFromNode(postJson("https://music.youtube.com/youtubei/v1/search?prettyPrint=false", b, ytmHeaders))
                         }.getOrDefault(emptyList())
                     }
@@ -377,31 +464,30 @@ object InnerTubeClient {
         }
     }
 
-    /** Tìm trực tiếp trên YouTube thường (www.youtube.com/youtubei/v1/search) để lấy MV, remix, slowed, lofi, cover, beat, underground. */
+    /** Tìm trực tiếp trên YouTube thường (www.youtube.com/youtubei/v1/search) kèm fallback HTML /results (ytInitialData) chống lỗi HTTP 403. */
     suspend fun searchYouTubeVideos(query: String): List<Track> = withContext(Dispatchers.IO) {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return@withContext emptyList()
-        val headers = mapOf(
-            "User-Agent" to DEFAULT_USER_AGENT,
-            "Origin" to "https://www.youtube.com",
-            "Referer" to "https://www.youtube.com/",
-        )
+        val vd = ensureVisitorData()
+        val headers = ytWebSearchHeaders(vd)
         val body = JSONObject()
-            .put("context", webContext())
+            .put("context", webContext(vd))
             .put("query", trimmed)
-        val json = postJson("https://www.youtube.com/youtubei/v1/search?prettyPrint=false", body, headers)
+        val json = runCatching {
+            postJson("https://www.youtube.com/youtubei/v1/search?prettyPrint=false", body, headers)
+        }.getOrNull() ?: searchYouTubeHtmlFallback(trimmed) ?: throw IOException("Không thể kết nối tìm kiếm YouTube")
+
         val out = LinkedHashMap<String, Track>()
         parseYouTubeVideoRenderers(json).forEach { out.putIfAbsent(it.id, it) }
 
-        // Lấy thêm 1 trang continuation nếu trang đầu ít hơn 28 video để danh sách tìm kiếm thật đầy đủ
         if (out.size < 28) {
             val token = extractContinuationToken(json)
             if (!token.isNullOrBlank()) {
                 val contBody = JSONObject()
-                    .put("context", webContext())
+                    .put("context", webContext(ensureVisitorData()))
                     .put("continuation", token)
                 runCatching {
-                    postJson("https://www.youtube.com/youtubei/v1/search?prettyPrint=false", contBody, headers)
+                    postJson("https://www.youtube.com/youtubei/v1/search?prettyPrint=false", contBody, ytWebSearchHeaders())
                 }.getOrNull()?.let { contJson ->
                     parseYouTubeVideoRenderers(contJson).forEach { out.putIfAbsent(it.id, it) }
                 }
@@ -409,6 +495,25 @@ object InnerTubeClient {
         }
         out.values.toList()
     }
+
+    private fun searchYouTubeHtmlFallback(query: String): JSONObject? = runCatching {
+        val enc = java.net.URLEncoder.encode(query, "UTF-8")
+        val req = Request.Builder()
+            .url("https://www.youtube.com/results?search_query=$enc&hl=vi&gl=VN")
+            .header("User-Agent", CHROME_SEARCH_UA)
+            .header("Accept-Language", "vi-VN,vi;q=0.9,en;q=0.8")
+            .header("Cookie", "CONSENT=YES+cb.20230531-07-p0.en+FX+417; SOCS=CAI")
+            .build()
+        httpClient.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return@use null
+            val html = resp.body?.string().orEmpty()
+            extractVisitorDataFromSwJs(html)?.let { freshVd ->
+                cachedVisitorData = freshVd
+                cachedVisitorDataAtMs = System.currentTimeMillis()
+            }
+            extractYtInitialDataJson(html)
+        }
+    }.getOrNull()
 
     /**
      * Gộp thông minh kết quả tìm kiếm: đặt Top Result lên đầu, sau đó xen kẽ YT Music Songs & YouTube thường
@@ -452,11 +557,7 @@ object InnerTubeClient {
             val json = postJson(
                 url = "https://music.youtube.com/youtubei/v1/music/get_search_suggestions?prettyPrint=false",
                 body = body,
-                headers = mapOf(
-                    "User-Agent" to DEFAULT_USER_AGENT,
-                    "Origin" to "https://music.youtube.com",
-                    "Referer" to "https://music.youtube.com/",
-                )
+                headers = ytmSearchHeaders(),
             )
             parseYtMusicSuggestions(json)
         }.getOrDefault(emptyList())
@@ -547,11 +648,7 @@ object InnerTubeClient {
         val cleanId = playlistId.removePrefix("VL").trim()
         if (cleanId.isEmpty()) return@withContext "" to emptyList()
         val limit = maxTracks.coerceIn(1, 200)
-        val headers = mapOf(
-            "User-Agent" to DEFAULT_USER_AGENT,
-            "Origin" to "https://music.youtube.com",
-            "Referer" to "https://music.youtube.com/",
-        )
+        val headers = ytmSearchHeaders()
         val body = JSONObject()
             .put("context", webRemixContext())
             .put("browseId", "VL$cleanId")
@@ -642,10 +739,7 @@ object InnerTubeClient {
             val json = postJson(
                 url = "https://music.youtube.com/youtubei/v1/search?prettyPrint=false",
                 body = body,
-                headers = mapOf(
-                    "User-Agent" to DEFAULT_USER_AGENT,
-                    "Origin" to "https://music.youtube.com",
-                )
+                headers = ytmSearchHeaders(),
             )
             val out = mutableListOf<AlbumItem>()
             collectAlbums(json, out, HashSet())
@@ -1292,12 +1386,24 @@ object InnerTubeClient {
         streamCache.remove(videoId)
     }
 
-    private fun postJson(url: String, body: JSONObject, headers: Map<String, String>): JSONObject {
+    private fun postJson(url: String, body: JSONObject, headers: Map<String, String>, retryOn403: Boolean = true): JSONObject {
         val reqBuilder = Request.Builder()
             .url(url)
             .post(body.toString().toRequestBody(JSON_MEDIA))
         headers.forEach { (k, v) -> reqBuilder.header(k, v) }
         httpClient.newCall(reqBuilder.build()).execute().use { resp ->
+            if (resp.code == 403 && retryOn403 && url.contains("/youtubei/v1/")) {
+                val freshVd = ensureVisitorData(forceRefresh = true)
+                if (!freshVd.isNullOrBlank()) {
+                    val patchedBody = JSONObject(body.toString())
+                    patchedBody.optJSONObject("context")?.optJSONObject("client")?.put("visitorData", freshVd)
+                    val patchedHeaders = headers.toMutableMap().apply {
+                        put("X-Goog-Visitor-Id", freshVd)
+                        put("Cookie", "SOCS=CAI")
+                    }
+                    return postJson(url, patchedBody, patchedHeaders, retryOn403 = false)
+                }
+            }
             if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
             val text = resp.body?.string().orEmpty()
             return JSONObject(text)
