@@ -252,6 +252,31 @@ object LiquidDropPhysics {
             else -> TabIconTransform(scale = baseScale + 0.08f * p, translationY = -1.8f * p, rotationZ = 0f)
         }
     }
+
+    data class AdjacentJumpOffsets(
+        val outgoingTx: Float,
+        val incomingTx: Float,
+    )
+
+    /** Bấm nhảy xa (>= 2 trang, vd 1 -> 3) thì ghép 2 trang sát nhau và bỏ qua trang giữa để không giật. */
+    fun shouldUseAdjacentSkipJump(fromIdx: Int, toIdx: Int, lowSpec: Boolean = false): Boolean =
+        !lowSpec && kotlin.math.abs(toIdx - fromIdx) > 1
+
+    /** Vị trí X của trang cũ (trượt ra) và trang đích (nằm sát ngay cạnh, trượt vào đúng 1 màn hình). */
+    fun computeAdjacentJumpOffsets(
+        progress: Float,
+        forward: Boolean,
+        widthPx: Float,
+        spacingPx: Float = 0f,
+    ): AdjacentJumpOffsets {
+        val p = progress.coerceIn(0f, 1f)
+        val stride = (widthPx + spacingPx).coerceAtLeast(1f)
+        return if (forward) {
+            AdjacentJumpOffsets(outgoingTx = -p * stride, incomingTx = (1f - p) * stride)
+        } else {
+            AdjacentJumpOffsets(outgoingTx = p * stride, incomingTx = -(1f - p) * stride)
+        }
+    }
 }
 
 /**

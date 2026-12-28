@@ -41,7 +41,7 @@ import {
   shouldAutoResumeAfterBackgroundPause, bindMediaSessionHandlers,
   syncMediaSessionMetadata, syncMediaSessionPlaybackState, syncDesktopKeepAwake,
 } from './bg_playback.js';
-import { syncLiquidNavDrops, clearLiquidNavState, computePagerPaneVisuals } from './liquid_motion.js';
+import { syncLiquidNavDrops, clearLiquidNavState, computePagerPaneVisuals, computeAdjacentSkipPlan } from './liquid_motion.js';
 
 const SUPABASE_URL = 'https://ykekybcmliysyvqfyytx.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_WsvPSq1B93IpX_wMdnXKyA_ZiQ2vkqT';
@@ -3149,11 +3149,11 @@ function extractLatestNotesText(raw) {
 
 // ---- Cập nhật Windows 1 chạm (Kiểm tra + Dự phòng Atom không giới hạn API + Tải trực tiếp) ----
 const WEB_WHATS_NEW = {
-  sig: 'v2026_full_public_profile_v6',
-  title: 'Có gì mới — Hồ sơ công khai hiển thị đầy đủ như Hồ sơ cá nhân',
+  sig: 'v2026_skip_middle_pager_slide_v7',
+  title: 'Có gì mới — Chuyển tab xa siêu mượt (bỏ qua trang ở giữa)',
   bullets: [
-    'Khi xem Hồ sơ của người khác, nay hiển thị trọn vẹn Nền ảnh động + Hiệu ứng Thẻ mờ giữa, bộ đếm Khung AVT / Danh hiệu / Rank đĩa và đầy đủ 3 tab "Đã đạt được" (xem hết khung, danh hiệu & đĩa rank của bạn bè, chạm bài rank để phát ngay).',
-    'Đồng bộ thêm profileBanner và danh sách đĩa có Rank (tối đa 18 đĩa) lên Cloud Supabase để bạn bè trên Android & Windows/Web thấy nhau đầy đủ 100%.',
+    'Khi bấm chuyển tab xa (ví dụ từ Trang chủ sang Rank hoặc Hồ sơ), 2 trang tự ghép sát cạnh nhau và bỏ qua trang ở giữa — trượt mượt đúng 1 màn hình như chuyển trang liền kề, hết giật và không còn lướt qua tab thừa.',
+    'Kéo tay / kéo giọt nước trên thanh đáy vẫn giữ trượt liên tục 1:1 qua cả 5 trang.',
   ],
 };
 
@@ -4413,10 +4413,22 @@ function syncCorePagerDepth(activeSlot) {
   }
 }
 
+let pagerSkipTimer = 0;
+let pagerSkipCleanupFn = null;
+function clearPagerSkipState(snapToTabIdx = null) {
+  if (pagerSkipTimer) { clearTimeout(pagerSkipTimer); pagerSkipTimer = 0; }
+  if (pagerSkipCleanupFn) {
+    const fn = pagerSkipCleanupFn;
+    pagerSkipCleanupFn = null;
+    fn(snapToTabIdx);
+  }
+}
+
 function scrubCorePager(continuousSlot, scrubbing) {
   const track = document.getElementById('core-pager-track');
   if (!track) return;
   if (scrubbing && Number.isFinite(continuousSlot)) {
+    clearPagerSkipState(null);
     const clamped = Math.max(0, Math.min(CORE_PAGER_TABS.length - 1, continuousSlot));
     track.classList.add('scrubbing');
     track.style.transform = `translate3d(${(-clamped * 100).toFixed(3)}%, 0, 0)`;
@@ -4430,16 +4442,52 @@ function switchTab(nextTab) {
   const coreNextIdx = CORE_PAGER_TABS.indexOf(nextTab);
   const track = document.getElementById('core-pager-track');
   if (track && CORE_PAGER_TABS.includes(ui.tab) && coreNextIdx >= 0) {
+    const curIdx = CORE_PAGER_TABS.indexOf(ui.tab);
+    const lowSpec = Boolean(library.profile?.lowSpecMode);
+    clearPagerSkipState(curIdx);
     ui.tab = nextTab;
     lastRenderedTab = nextTab;
-    track.classList.remove('scrubbing');
-    track.style.transform = `translate3d(-${coreNextIdx * 100}%, 0, 0)`;
-    syncCorePagerDepth(coreNextIdx);
+    const plan = computeAdjacentSkipPlan(curIdx, coreNextIdx, lowSpec);
+    if (plan.skip) {
+      const panes = [...track.querySelectorAll('.pager-pane')];
+      const restore = (finalIdx) => {
+        track.removeEventListener('transitionend', onEnd);
+        track.classList.add('scrubbing');
+        panes.forEach((p) => p.classList.remove('pager-skip-hidden'));
+        if (Number.isFinite(finalIdx)) {
+          track.style.transform = `translate3d(-${finalIdx * 100}%, 0, 0)`;
+          syncCorePagerDepth(finalIdx);
+        }
+        void track.offsetWidth;
+        track.classList.remove('scrubbing');
+      };
+      const onEnd = (e) => {
+        if (e.target !== track || e.propertyName !== 'transform') return;
+        clearPagerSkipState(coreNextIdx);
+      };
+      pagerSkipCleanupFn = restore;
+      track.classList.add('scrubbing');
+      plan.hiddenIndices.forEach((hi) => panes[hi]?.classList.add('pager-skip-hidden'));
+      track.style.transform = `translate3d(-${plan.startVisualIdx * 100}%, 0, 0)`;
+      if (panes[curIdx]) { panes[curIdx].style.opacity = '1'; panes[curIdx].style.transform = 'scale(1)'; }
+      if (panes[coreNextIdx]) { panes[coreNextIdx].style.opacity = '0.92'; panes[coreNextIdx].style.transform = 'scale(0.985)'; }
+      void track.offsetWidth;
+      track.classList.remove('scrubbing');
+      track.addEventListener('transitionend', onEnd);
+      track.style.transform = `translate3d(-${plan.endVisualIdx * 100}%, 0, 0)`;
+      if (panes[curIdx]) { panes[curIdx].style.opacity = '0.86'; panes[curIdx].style.transform = 'scale(0.98)'; }
+      if (panes[coreNextIdx]) { panes[coreNextIdx].style.opacity = '1'; panes[coreNextIdx].style.transform = 'scale(1)'; }
+      pagerSkipTimer = setTimeout(() => clearPagerSkipState(coreNextIdx), 480);
+    } else {
+      track.classList.remove('scrubbing');
+      track.style.transform = `translate3d(-${coreNextIdx * 100}%, 0, 0)`;
+      syncCorePagerDepth(coreNextIdx);
+    }
     document.querySelectorAll('.bottom-nav .nav-item[data-tab], .sidebar .side-btn[data-tab]').forEach((b) => {
       b.classList.toggle('active', b.dataset.tab === nextTab);
     });
     syncLiquidNavDrops({
-      lowSpec: Boolean(library.profile?.lowSpecMode),
+      lowSpec,
       glass: ['LIQUID_GLASS', 'LIQUID_GLASS_26', 'MOTION_PRO'].includes(library.profile?.uiStyle),
       liquid26: library.profile?.uiStyle === 'LIQUID_GLASS_26',
       onSelectTab: switchTab,
@@ -4447,6 +4495,7 @@ function switchTab(nextTab) {
     });
     return;
   }
+  clearPagerSkipState(null);
   ui.tab = nextTab;
   if (nextTab === 'profile' || nextTab === 'customize' || nextTab === 'shop') ui.flexNonce += 1;
   if (nextTab === 'friends') loadFriendsData();

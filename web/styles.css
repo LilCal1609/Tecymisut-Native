@@ -102,6 +102,9 @@ body.low-spec .pager-track,
 body.low-spec .pager-pane {
   transition: none !important;
 }
+.pager-pane.pager-skip-hidden {
+  display: none !important;
+}
 .pager-pane {
   flex: 0 0 100%;
   width: 100%;

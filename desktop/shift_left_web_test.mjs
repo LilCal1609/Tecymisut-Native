@@ -15,6 +15,7 @@ import {
   computeSpringStep,
   computeContinuousNavSlot,
   computePagerPaneVisuals,
+  computeAdjacentSkipPlan,
   shouldEnableLiquidMotion,
   sminCubic,
   WATER_DROP_FRAG_SRC,
@@ -155,6 +156,11 @@ assert.equal(computeContinuousNavSlot(-20, 400, 4), 0, 'Negative relX clamps to 
 assert.equal(computeContinuousNavSlot(500, 400, 4), 3, 'Overflow relX clamps to count-1');
 assert.deepEqual(computePagerPaneVisuals(1, 1, false), { scale: 1, opacity: 1 });
 assert.deepEqual(computePagerPaneVisuals(0, 1, true), { scale: 1, opacity: 1 });
+assert.deepEqual(computeAdjacentSkipPlan(0, 1, false), { skip: false, hiddenIndices: [], startVisualIdx: 0, endVisualIdx: 1 });
+assert.deepEqual(computeAdjacentSkipPlan(0, 2, false), { skip: true, hiddenIndices: [1], startVisualIdx: 0, endVisualIdx: 1 });
+assert.deepEqual(computeAdjacentSkipPlan(0, 4, false), { skip: true, hiddenIndices: [1, 2, 3], startVisualIdx: 0, endVisualIdx: 1 });
+assert.deepEqual(computeAdjacentSkipPlan(4, 1, false), { skip: true, hiddenIndices: [2, 3], startVisualIdx: 2, endVisualIdx: 1 });
+assert.deepEqual(computeAdjacentSkipPlan(0, 3, true), { skip: false, hiddenIndices: [], startVisualIdx: 0, endVisualIdx: 3 });
 const midVis = computePagerPaneVisuals(0, 0.5, false);
 assert.ok(midVis.scale > 0.97 && midVis.scale < 0.99 && midVis.opacity > 0.80 && midVis.opacity < 0.90, 'Mid-slide pane must gently blend scale and opacity');
 assert.ok(WATER_DROP_FRAG_SRC.includes('float smin(') && !WATER_DROP_FRAG_SRC.includes('pow('), 'WebGL water-drop SDF shader must use smin metaballs without undefined pow()');

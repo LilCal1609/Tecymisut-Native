@@ -1,3 +1,7 @@
+### Có gì mới — Chuyển tab xa siêu mượt (ghép 2 trang sát nhau, bỏ qua trang ở giữa)
+- **Hết giật khi bấm nhảy tab xa (ví dụ từ trang 1 sang 3 hoặc 5)**: Cả Android (`rememberGraphicsLayer` GPU RenderNode) lẫn Windows/Web tự ghép trang hiện tại và trang đích nằm sát cạnh nhau, bỏ qua toàn bộ các trang ở giữa để trượt mượt đúng 1 màn hình như chuyển trang liền kề (giảm tải `beyondViewportPageCount = 1` trên Android).
+- Kéo tay trực tiếp hoặc kéo giọt nước trên thanh đáy vẫn trượt 1:1 liên mạch qua đủ 5 trang.
+
 ### Có gì mới — Hồ sơ công khai hiển thị đầy đủ Nền động, Hiệu ứng, Khung, Danh hiệu & Rank đĩa
 - **Xem Hồ sơ người khác đầy đủ 100% như Hồ sơ cá nhân**: Hiển thị trọn vẹn **Nền ảnh động + Hiệu ứng Thẻ gộp vào Banner (mờ chuyển mịn ở giữa)**, bộ đếm **Khung AVT / Danh hiệu / Rank**, và đủ 3 tab **Đã đạt được không viền** (**Khung AVT**, **Danh hiệu**, **Rank đĩa** — chạm vào đĩa có Rank để nghe ngay).
 - **Đồng bộ Cloud `profileBanner` & `rankedTracks`**: Tự động đồng bộ nền ảnh động và tối đa 18 đĩa đã lên hạng lên hồ sơ công khai trên cả Android lẫn Windows/Web.

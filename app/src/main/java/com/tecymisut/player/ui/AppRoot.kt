@@ -137,9 +137,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -424,13 +427,35 @@ fun AppRoot(
         pageCount = { NavTab.entries.size },
     )
     var navScrubSlot by remember { mutableStateOf<Float?>(null) }
+    val pagerCaptureLayer = rememberGraphicsLayer()
+    var jumpSlideActive by remember { mutableStateOf(false) }
+    var jumpForward by remember { mutableStateOf(true) }
+    val jumpSlideProgress = remember { Animatable(1f) }
+    var jumpSlideJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val selectTab: (NavTab) -> Unit = { target ->
         navScrubSlot = null
+        val fromIdx = tabPagerState.currentPage
         currentTab = target
-        scope.launch {
-            if (library.profile.lowSpecMode) {
+        jumpSlideJob?.cancel()
+        if (library.profile.lowSpecMode) {
+            jumpSlideActive = false
+            jumpSlideJob = scope.launch { tabPagerState.scrollToPage(target.ordinal) }
+        } else if (LiquidDropPhysics.shouldUseAdjacentSkipJump(fromIdx, target.ordinal, lowSpec = false)) {
+            // Nhảy xa (>= 2 trang): giữ ảnh GPU trang hiện tại, nhảy thẳng tới trang đích và trượt 2 trang sát nhau bỏ qua trang giữa!
+            jumpForward = target.ordinal > fromIdx
+            jumpSlideActive = true
+            jumpSlideJob = scope.launch {
+                jumpSlideProgress.snapTo(0f)
                 tabPagerState.scrollToPage(target.ordinal)
-            } else {
+                jumpSlideProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(dampingRatio = 0.90f, stiffness = 380f),
+                )
+                jumpSlideActive = false
+            }
+        } else {
+            jumpSlideActive = false
+            jumpSlideJob = scope.launch {
                 tabPagerState.animateScrollToPage(
                     page = target.ordinal,
                     animationSpec = spring(dampingRatio = 0.86f, stiffness = 360f),
@@ -439,13 +464,17 @@ fun AppRoot(
         }
     }
     LaunchedEffect(tabPagerState.settledPage) {
-        if (navScrubSlot == null) {
+        if (navScrubSlot == null && !jumpSlideActive) {
             val settled = NavTab.entries.getOrNull(tabPagerState.settledPage) ?: NavTab.HOME
             if (currentTab != settled) currentTab = settled
         }
     }
     LaunchedEffect(navScrubSlot) {
         val s = navScrubSlot ?: return@LaunchedEffect
+        if (jumpSlideActive) {
+            jumpSlideJob?.cancel()
+            jumpSlideActive = false
+        }
         val (page, frac) = LiquidDropPhysics.continuousSlotToPager(s, NavTab.entries.size)
         tabPagerState.scrollToPage(page, frac)
     }
@@ -1143,8 +1172,8 @@ fun AppRoot(
                         .fillMaxWidth()
                         .height(240.dp)
                         .graphicsLayer {
-                            val p = (tabPagerState.currentPage + tabPagerState.currentPageOffsetFraction).coerceIn(0f, 3f)
-                            translationX = -(p - 1.5f) * 18.dp.toPx()
+                            val p = (tabPagerState.currentPage + tabPagerState.currentPageOffsetFraction).coerceIn(0f, NavTab.entries.lastIndex.toFloat())
+                            translationX = -(p - NavTab.entries.lastIndex * 0.5f) * 18.dp.toPx()
                         }
                         .background(Brush.verticalGradient(listOf(topGlow, Color.Transparent)))
                 )
@@ -1159,15 +1188,33 @@ fun AppRoot(
                     )
                 }
 
-                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    // Cả 4 trang xếp liền nhau thành 1 dải trượt ngang có chiều sâu, khoảng thở & hoà mờ mượt (0 recomposition khi kéo)
+                Box(modifier = Modifier.weight(1f).fillMaxHeight().clipToBounds()) {
+                    // Trượt liền kề mượt: khi bấm nhảy xa (>= 2 trang), ghép thẳng trang cũ (GPU layer) cạnh trang đích & bỏ qua trang giữa!
                     HorizontalPager(
                         state = tabPagerState,
                         pageSpacing = if (lowSpec) 0.dp else 12.dp,
-                        beyondViewportPageCount = if (lowSpec) 1 else 3,
-                        userScrollEnabled = !lowSpec,
+                        beyondViewportPageCount = 1,
+                        userScrollEnabled = !lowSpec && !jumpSlideActive,
                         key = { NavTab.entries[it].name },
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                if (jumpSlideActive) {
+                                    val p = jumpSlideProgress.value.coerceIn(0f, 1f)
+                                    val offsets = LiquidDropPhysics.computeAdjacentJumpOffsets(p, jumpForward, size.width, 12.dp.toPx())
+                                    val vis = LiquidDropPhysics.computePagerPageVisuals(1f - p, lowSpec = false)
+                                    translationX = offsets.incomingTx
+                                    scaleX = vis.scale
+                                    scaleY = vis.scale
+                                    alpha = vis.alpha
+                                }
+                            }
+                            .drawWithContent {
+                                if (!jumpSlideActive) {
+                                    pagerCaptureLayer.record { this@drawWithContent.drawContent() }
+                                }
+                                drawContent()
+                            },
                     ) { pageIndex ->
                         Box(
                             modifier = Modifier
@@ -1421,6 +1468,25 @@ fun AppRoot(
                 }
                         }
             }
+                    // Trang cũ đóng băng trên GPU RenderNode trượt sát cạnh trang đích khi bấm nhảy xa (>= 2 trang)
+                    if (jumpSlideActive) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    val p = jumpSlideProgress.value.coerceIn(0f, 1f)
+                                    val offsets = LiquidDropPhysics.computeAdjacentJumpOffsets(p, jumpForward, size.width, 12.dp.toPx())
+                                    val vis = LiquidDropPhysics.computePagerPageVisuals(p, lowSpec = false)
+                                    translationX = offsets.outgoingTx
+                                    scaleX = vis.scale
+                                    scaleY = vis.scale
+                                    alpha = vis.alpha
+                                }
+                                .drawWithContent {
+                                    drawLayer(pagerCaptureLayer)
+                                },
+                        )
+                    }
 
             Column(
                 modifier = Modifier

@@ -34,6 +34,24 @@ export function shouldEnableLiquidMotion({ lowSpec = false, reducedMotion = fals
   return !lowSpec && !reducedMotion;
 }
 
+// Khi bấm nhảy xa (>= 2 trang, vd 1 -> 3), ẩn tạm các trang ở giữa để 2 trang đích nằm sát nhau trượt đúng 1 bề rộng màn hình
+export function computeAdjacentSkipPlan(curIdx, nextIdx, lowSpec = false) {
+  if (lowSpec || !Number.isFinite(curIdx) || !Number.isFinite(nextIdx) || Math.abs(nextIdx - curIdx) <= 1) {
+    return { skip: false, hiddenIndices: [], startVisualIdx: curIdx, endVisualIdx: nextIdx };
+  }
+  const lo = Math.min(curIdx, nextIdx);
+  const hi = Math.max(curIdx, nextIdx);
+  const hiddenIndices = [];
+  for (let i = lo + 1; i < hi; i++) hiddenIndices.push(i);
+  const forward = nextIdx > curIdx;
+  return {
+    skip: true,
+    hiddenIndices,
+    startVisualIdx: forward ? lo : lo + 1,
+    endVisualIdx: forward ? lo + 1 : lo,
+  };
+}
+
 // Pure SDF smooth-minimum helper exported for Shift-Left parity testing
 export function sminCubic(a, b, k) {
   if (k <= 0.0001) return Math.min(a, b);
