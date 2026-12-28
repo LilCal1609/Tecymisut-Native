@@ -239,6 +239,7 @@ assert.ok(ticketPull.success && ticketPull.results.length === 1 && ticketPull.pa
 assert.ok(cosUiSrc.includes('discord-profile-card') && cosUiSrc.includes('discord-ach-section') && cosUiSrc.includes('discord-collection-counters') && cosUiSrc.includes('data-achtab="ranks"'), 'Discord Profile must include animated banner, visible collection counts, and borderless Achievements showcase');
 assert.ok(webAppSrc.includes("CORE_PAGER_TABS = ['home', 'search', 'rank', 'library', 'profile']"), 'Bottom nav & core pager must expose Rank as a dedicated core tab');
 assert.ok(webAppSrc.includes('home-snow-tile') && webAppSrc.includes('id="home-open-xmas"'), 'Home screen must include compact falling-snow event tile');
+assert.ok(cosUiSrc.includes('data-pub-achtab="frames"') && cosUiSrc.includes('data-pub-achtab="ranks"') && cosUiSrc.includes('data-pub-ranked='), 'Public Profile modal must display full unlocked Frames, Titles, and Ranked Discs');
 assert.ok(webAppSrc.includes('fetch_latest_windows_release') && webAppSrc.includes('WEB_WHATS_NEW'), 'Windows/Web updater must include rate-limit-free Atom fallback and What\'s New popup');
 
 const tauriConf = JSON.parse(fs.readFileSync(path.join(__dirname, 'src-tauri', 'tauri.conf.json'), 'utf8'));

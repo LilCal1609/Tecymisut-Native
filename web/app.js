@@ -711,6 +711,7 @@ function mergeOwnShowcase(sc) {
     nameEffect: scNewer ? (sc.nameEffect || lp.nameEffect) : lp.nameEffect,
     nameFont: scNewer ? (sc.nameFont || lp.nameFont) : lp.nameFont,
     profileCardEffect: scNewer ? (sc.profileCardEffect || lp.profileCardEffect) : lp.profileCardEffect,
+    profileBanner: scNewer ? (sc.profileBanner || lp.profileBanner || 'BANNER_DEFAULT') : (lp.profileBanner || 'BANNER_DEFAULT'),
     selectedTitleId: scNewer ? (sc.titleId ?? lp.selectedTitleId) : lp.selectedTitleId,
     profileUpdatedAtMs: Math.max(Number(lp.profileUpdatedAtMs || 0), Number(sc.profileUpdatedAtMs || 0)),
     economy: mergeEconomy(lp.economy, sc.economy),
@@ -831,11 +832,13 @@ function buildOwnShowcasePayload() {
     nameEffect: p.nameEffect || 'DEFAULT',
     nameFont: p.nameFont || 'DEFAULT',
     profileCardEffect: p.profileCardEffect || 'NONE',
+    profileBanner: p.profileBanner || 'BANNER_DEFAULT',
     titleId: p.selectedTitleId || null,
     totalSeconds: all.totalSec,
     monthSeconds: mon.totalSec,
     totalPlays: all.totalPlays,
     topTracks: all.top.slice(0, 3),
+    rankedTracks: (all.top || []).filter((x) => Number(x.totalSec || 0) >= 600).slice(0, 18),
     topArtists,
     profileUpdatedAtMs: Number(p.profileUpdatedAtMs || 0),
     nameUpdatedAtMs: Number(p.nameUpdatedAtMs || 0),
@@ -3146,11 +3149,11 @@ function extractLatestNotesText(raw) {
 
 // ---- Cập nhật Windows 1 chạm (Kiểm tra + Dự phòng Atom không giới hạn API + Tải trực tiếp) ----
 const WEB_WHATS_NEW = {
-  sig: 'v2026_home_snow_event_layout_v5',
-  title: 'Có gì mới — Ô Sự kiện tuyết rơi ở Trang chủ & Bố cục Sự kiện tối giản',
+  sig: 'v2026_full_public_profile_v6',
+  title: 'Có gì mới — Hồ sơ công khai hiển thị đầy đủ như Hồ sơ cá nhân',
   bullets: [
-    'Đặt 1 ô Sự kiện Giáng Sinh 2026 vừa vặn ngay ngoài Trang chủ với biểu tượng bông tuyết & hiệu ứng tuyết rơi nhẹ để bấm vào 1 chạm.',
-    'Thiết kế lại hoàn toàn bố cục màn Sự kiện Giáng Sinh: tiêu đề gọn mở không hộp thừa, tab gạch chân, HUD nổi thẳng trong màn chơi, danh sách nhiệm vụ kẻ mảnh và gian đổi quà có mục nổi bật + lưới thoáng.',
+    'Khi xem Hồ sơ của người khác, nay hiển thị trọn vẹn Nền ảnh động + Hiệu ứng Thẻ mờ giữa, bộ đếm Khung AVT / Danh hiệu / Rank đĩa và đầy đủ 3 tab "Đã đạt được" (xem hết khung, danh hiệu & đĩa rank của bạn bè, chạm bài rank để phát ngay).',
+    'Đồng bộ thêm profileBanner và danh sách đĩa có Rank (tối đa 18 đĩa) lên Cloud Supabase để bạn bè trên Android & Windows/Web thấy nhau đầy đủ 100%.',
   ],
 };
 
@@ -5840,6 +5843,18 @@ function bindCosmeticsAndSocialEvents() {
     const tk = { id: np.trackId, title: np.title, artist: np.artist, thumbUrl: np.thumbUrl, source: 'YOUTUBE' };
     ui.viewingProfile = null;
     playTrack(tk, [tk]);
+  });
+  document.querySelectorAll('[data-pub-achtab]').forEach((b) => {
+    b.onclick = () => { ui.pubAchTab = b.dataset.pubAchtab; render(); };
+  });
+  document.querySelectorAll('[data-pub-ranked]').forEach((el) => {
+    el.onclick = () => {
+      const sc = ui.viewingProfile;
+      const src = (sc?.rankedTracks?.length ? sc.rankedTracks : (sc?.topTracks || []).filter((x) => Number(x.totalSec || 0) >= 600));
+      const list = src.map((s) => ({ id: s.trackId, title: s.title, artist: s.artist, thumbUrl: s.thumbUrl, source: 'YOUTUBE' }));
+      const tk = list[Number(el.dataset.pubRanked)];
+      if (tk) { ui.viewingProfile = null; playTrack(tk, list); }
+    };
   });
   document.querySelectorAll('[data-pub-track]').forEach((el) => {
     el.onclick = () => {

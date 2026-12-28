@@ -1448,59 +1448,140 @@ export function renderPublicProfileModal({ ui, authState, lang = 'VI' }) {
   const live = sc.nowPlaying && isNowPlayingLive(sc.nowPlaying) ? sc.nowPlaying : null;
   const isSupreme = sc.avatarFrame === 'ETERNAL_SOVEREIGN';
   const pubTotalFrames = AVATAR_FRAMES.length - 1;
-  const pubUnlockedFrames = AVATAR_FRAMES.filter((f) => f.id !== 'NONE' && isFrameUnlocked(f, sc.totalSeconds || 0, sc.economy || {})).length;
-  const pubTitleCount = (sc.economy?.claimedTitleIds || []).length || (sc.titleId ? 1 : 0);
+  const pubEco = sc.economy || {};
+  const pubUnlockedFramesList = AVATAR_FRAMES.filter((f) => f.id !== 'NONE' && isFrameUnlocked(f, sc.totalSeconds || 0, pubEco));
+  const pubClaimedSet = new Set(pubEco.claimedTitleIds || []);
+  if (sc.titleId) pubClaimedSet.add(sc.titleId);
+  const pubUnlockedTitlesList = PROFILE_TITLES.filter((tl) => pubClaimedSet.has(tl.id));
+  const pubRankedRaw = (Array.isArray(sc.rankedTracks) && sc.rankedTracks.length)
+    ? sc.rankedTracks
+    : (sc.topTracks || []).filter((x) => Number(x.totalSec || 0) >= 600);
+  const pubRankedList = pubRankedRaw
+    .map((s) => ({ track: s, listenSec: Number(s.totalSec || 0), tier: getTrackMasteryTier(Number(s.totalSec || 0)) }))
+    .filter((x) => x.tier != null)
+    .sort((a, b) => b.listenSec - a.listenSec);
+  const pubRankCounts = Object.fromEntries(TRACK_MASTERY_TIERS.map((tr) => [tr.id, 0]));
+  for (const r of pubRankedList) pubRankCounts[r.tier.id] += 1;
+  const pubAchTab = ui.pubAchTab || 'frames';
+  const pubBannerObj = BANNER_BY_ID[sc.profileBanner || 'BANNER_DEFAULT'] || BANNER_BY_ID.BANNER_DEFAULT;
+  const pubFrameObj = FRAME_BY_ID[sc.avatarFrame] || FRAME_BY_ID.NONE;
 
   return `
     <div class="modal-backdrop" id="pub-prof-backdrop">
       <div class="modal-card pub-profile-modal">
         <div class="discord-profile-card" style="margin-bottom:12px">
           ${renderFlexOverlay(sc.avatarFrame, sc.profileCardEffect, ui.pubFlexNonce)}
-          <div class="discord-banner" style="height:124px">
+          <div class="discord-banner" style="height:142px">
             <canvas class="profile-banner-canvas" data-banner-id="${esc(sc.profileBanner || 'BANNER_DEFAULT')}" data-banner-tint="${esc(cardHex)}"></canvas>
             ${renderCardEffectLayer(sc.profileCardEffect)}
             <div class="discord-banner-feather" aria-hidden="true"></div>
+            <div class="discord-banner-top-pills" style="right:46px">
+              ${pubBannerObj.isLimit ? `<span class="limit-pill mini">${esc(pubBannerObj.seasonTag || 'LIMIT')}</span>` : ''}
+            </div>
             <button class="icon-btn pub-close-btn" id="pub-prof-close" aria-label="Close" style="z-index:5">✕</button>
           </div>
-          <div class="discord-body" style="text-align:center;padding-top:0">
-            <div style="display:flex;flex-direction:column;align-items:center;margin-top:-48px;position:relative;z-index:4">
-              ${isSupreme ? `<div style="font-size:10px;font-weight:800;letter-spacing:1px;color:#e4e4e7;margin-bottom:6px">10.000H SUPREME</div>` : ''}
-              <div class="discord-avatar-anchor" style="margin-bottom:8px">
-                ${renderFramedAvatar({ avatarUrl: sc.avatarUrl, name: sc.displayName, frameId: sc.avatarFrame, size: 92 })}
+          <div class="discord-body">
+            <div class="discord-body-inner">
+              <div class="discord-avatar-row">
+                <div class="discord-avatar-anchor">
+                  ${renderFramedAvatar({ avatarUrl: sc.avatarUrl, name: sc.displayName, frameId: sc.avatarFrame, size: 88 })}
+                  ${live ? `<span class="discord-status-dot" title="${t('Đang nghe nhạc', 'Listening')}"></span>` : ''}
+                </div>
+                <div class="discord-collection-counters">
+                  <button class="coll-stat" data-pub-achtab="frames"><strong>${pubUnlockedFramesList.length}<span>/${pubTotalFrames}</span></strong><em>${t('Khung', 'Frames')}</em></button>
+                  <button class="coll-stat" data-pub-achtab="titles"><strong>${pubUnlockedTitlesList.length}<span>/${PROFILE_TITLES.length}</span></strong><em>${t('Danh hiệu', 'Titles')}</em></button>
+                  <button class="coll-stat" data-pub-achtab="ranks"><strong>${pubRankedList.length}</strong><em>Rank</em></button>
+                </div>
               </div>
-              <div>${renderStyledName({ text: isMe ? `${sc.displayName} (${t('Bạn', 'You')})` : sc.displayName, effectId: sc.nameEffect, fontId: sc.nameFont, sizePx: 21 })}</div>
-              ${sc.titleId ? `<div style="margin-top:4px">${renderTitleBadge(sc.titleId, lang, true)}</div>` : ''}
-              <div style="margin-top:6px;font-size:11.5px;color:rgba(255,255,255,0.72);font-weight:600">
-                ${pubUnlockedFrames}/${pubTotalFrames} ${t('Khung AVT', 'Frames')} · ${pubTitleCount}/${PROFILE_TITLES.length} ${t('Danh hiệu', 'Titles')}
+
+              <div class="discord-identity-clean">
+                <div class="row wrap" style="gap:7px;align-items:center">
+                  ${renderStyledName({ text: isMe ? `${sc.displayName} (${t('Bạn', 'You')})` : sc.displayName, effectId: sc.nameEffect, fontId: sc.nameFont, sizePx: 21 })}
+                  ${isSupreme ? `<span class="badge">10.000H SUPREME</span>` : ''}
+                </div>
+                <div class="row wrap" style="gap:7px;align-items:center;margin-top:5px">
+                  ${sc.titleId ? renderTitleBadge(sc.titleId, lang, true) : ''}
+                  ${pubFrameObj.isLimit ? `<span class="limit-pill mini">${esc(pubFrameObj.seasonTag || 'LIMIT')}</span>` : ''}
+                  <span class="track-sub">${esc(sc.friendCode)}</span>
+                  ${(!isMe || ui.viewingLikeCount > 0) ? `
+                    <button class="pill-btn sm ${ui.viewingLikedByMe ? 'danger' : ''}" id="pub-like-btn" ${isMe || !authState.session || ui.viewingLikedByMe ? 'disabled' : ''}>
+                      ${tecyIcon(ui.viewingLikedByMe ? 'heart' : 'heart_outline', 14)} ${ui.viewingLikedByMe ? t(`Đã thích (${ui.viewingLikeCount})`, `Liked (${ui.viewingLikeCount})`) : t(`Thích (${ui.viewingLikeCount})`, `Like (${ui.viewingLikeCount})`)}
+                    </button>` : ''}
+                </div>
+
+                ${live ? `<div style="margin-top:12px">${renderNowPlayingCard({
+                  title: live.title,
+                  artist: live.artist,
+                  thumbUrl: live.thumbUrl,
+                  actionLabel: live.trackId && !live.trackId.startsWith('local:') ? t('Nghe cùng', 'Listen') : '',
+                  btnId: live.trackId && !live.trackId.startsWith('local:') ? 'pub-listen-along' : '',
+                  lang,
+                })}</div>` : (!ui.loadingProfile ? `
+                  <div class="np-idle-pill" style="margin-top:10px"><span class="dot"></span><span>${t('Hiện không phát nhạc', 'Not listening right now')}</span></div>` : '')}
+
+                <div class="discord-stats-bar" style="cursor:default">
+                  <div class="stat-cell"><div class="stat-val">${fmtTotalLang(sc.totalSeconds, lang)}</div><div class="stat-lbl">${t('Tổng nghe', 'Total')}</div></div>
+                  <div class="stat-div"></div>
+                  <div class="stat-cell"><div class="stat-val">${fmtTotalLang(sc.monthSeconds, lang)}</div><div class="stat-lbl">${t('Tháng này', 'Month')}</div></div>
+                  <div class="stat-div"></div>
+                  <div class="stat-cell"><div class="stat-val">${sc.totalPlays}</div><div class="stat-lbl">${t('Lượt nghe', 'Plays')}</div></div>
+                </div>
               </div>
-              <div class="row" style="justify-content:center;margin-top:8px">
-                <span class="track-sub">${esc(sc.friendCode)}</span>
-                ${(!isMe || ui.viewingLikeCount > 0) ? `
-                  <button class="pill-btn sm ${ui.viewingLikedByMe ? 'danger' : ''}" id="pub-like-btn" ${isMe || !authState.session || ui.viewingLikedByMe ? 'disabled' : ''}>
-                    ${tecyIcon(ui.viewingLikedByMe ? 'heart' : 'heart_outline', 14)} ${ui.viewingLikedByMe ? t(`Đã thích (${ui.viewingLikeCount})`, `Liked (${ui.viewingLikeCount})`) : t(`Thích (${ui.viewingLikeCount})`, `Like (${ui.viewingLikeCount})`)}
-                  </button>` : ''}
+
+              <!-- Full Borderless "Đã đạt được" Showcase of Viewed User (Frames · Titles · Ranks) -->
+              <div class="discord-ach-section">
+                <div class="row between wrap" style="gap:8px;margin-bottom:10px">
+                  <span style="font-weight:700;font-size:13.5px">${t('Đã đạt được', 'Collection')}</span>
+                  <div class="discord-ach-tabs">
+                    <button class="ach-tab ${pubAchTab === 'frames' ? 'active' : ''}" data-pub-achtab="frames">${t('Khung', 'Frames')} (${pubUnlockedFramesList.length})</button>
+                    <button class="ach-tab ${pubAchTab === 'titles' ? 'active' : ''}" data-pub-achtab="titles">${t('Danh hiệu', 'Titles')} (${pubUnlockedTitlesList.length})</button>
+                    <button class="ach-tab ${pubAchTab === 'ranks' ? 'active' : ''}" data-pub-achtab="ranks">Rank (${pubRankedList.length})</button>
+                  </div>
+                </div>
+
+                ${pubAchTab === 'frames' ? `
+                  <div class="ach-frame-grid">
+                    ${pubUnlockedFramesList.length ? pubUnlockedFramesList.slice(0, 18).map((f) => `
+                      <div class="ach-frame-tile ${sc.avatarFrame === f.id ? 'active' : ''}" style="cursor:default">
+                        ${f.isLimit ? `<span class="limit-pill mini" style="position:absolute;top:2px;right:4px;z-index:4">LIMIT</span>` : ''}
+                        ${renderFramedAvatar({ avatarUrl: sc.avatarUrl, name: sc.displayName, frameId: f.id, size: 54 })}
+                        <span class="trunc ach-frame-lbl">${sc.avatarFrame === f.id ? '● ' : ''}${esc(lang === 'EN' ? f.labelEn : f.label)}</span>
+                      </div>`).join('') : `<div class="track-sub">${t('Chưa mở khóa khung nào.', 'No frames unlocked yet.')}</div>`}
+                  </div>
+                ` : pubAchTab === 'titles' ? `
+                  <div class="ach-pill-grid">
+                    ${pubUnlockedTitlesList.length ? pubUnlockedTitlesList.slice(0, 20).map((tl) => `
+                      <span class="ach-title-btn ${sc.titleId === tl.id ? 'active' : ''}" style="cursor:default">
+                        ${renderTitleBadge(tl.id, lang, true, true)}
+                      </span>`).join('') : `<div class="track-sub">${t('Chưa có danh hiệu nào.', 'No titles yet.')}</div>`}
+                  </div>
+                ` : `
+                  <div class="ach-rank-summary">
+                    ${[...TRACK_MASTERY_TIERS].reverse().map((tier) => `
+                      <div class="ach-rank-chip">
+                        ${renderValorantRankSvg(tier.id, 20)}
+                        <div>
+                          <div style="font-size:10.5px;font-weight:700;color:${tier.color}">${lang === 'EN' ? tier.labelEn : tier.labelVi}</div>
+                          <div style="font-size:11.5px;font-weight:700">${pubRankCounts[tier.id] || 0}</div>
+                        </div>
+                      </div>`).join('')}
+                  </div>
+                  ${pubRankedList.length ? `
+                    <div class="ach-ranked-list">
+                      ${pubRankedList.slice(0, 8).map((entry, idx) => `
+                        <div class="ach-ranked-row" data-pub-ranked="${idx}" style="cursor:pointer">
+                          ${renderValorantRankSvg(entry.tier.id, 22)}
+                          <div class="grow" style="min-width:0">
+                            <div class="trunc" style="font-weight:600;font-size:12.5px">${esc(entry.track.title)}</div>
+                            <div class="track-sub trunc" style="font-size:11px">${esc(entry.track.artist || '')}</div>
+                          </div>
+                          <span style="font-size:11px;font-weight:600;color:${entry.tier.color}">${formatTrackMasteryDuration(entry.listenSec, lang)}</span>
+                        </div>`).join('')}
+                    </div>` : `<div class="track-sub">${t('Chưa có đĩa nào lên hạng.', 'No ranked discs yet.')}</div>`}
+                `}
               </div>
             </div>
           </div>
-        </div>
-
-        <!-- Live Now Playing Music Presence -->
-        ${live ? renderNowPlayingCard({
-          title: live.title,
-          artist: live.artist,
-          thumbUrl: live.thumbUrl,
-          actionLabel: live.trackId && !live.trackId.startsWith('local:') ? t('Nghe cùng', 'Listen') : '',
-          btnId: live.trackId && !live.trackId.startsWith('local:') ? 'pub-listen-along' : '',
-          lang,
-        }) : (!ui.loadingProfile ? `
-          <div class="np-idle-pill"><span class="dot"></span><span>${t('Hiện không phát nhạc', 'Not listening right now')}</span></div>` : '')}
-
-        <div class="stat-strip" style="margin:12px 0;cursor:default">
-          <div class="stat-cell"><div class="stat-val" style="color:var(--accent);font-size:15px">${fmtTotalLang(sc.totalSeconds, lang)}</div><div class="stat-lbl">${t('Tổng nghe', 'Total')}</div></div>
-          <div class="stat-div"></div>
-          <div class="stat-cell"><div class="stat-val" style="color:#38bdf8;font-size:15px">${fmtTotalLang(sc.monthSeconds, lang)}</div><div class="stat-lbl">${t('Tháng này', 'Month')}</div></div>
-          <div class="stat-div"></div>
-          <div class="stat-cell"><div class="stat-val" style="color:#ffd54f;font-size:15px">${sc.totalPlays}</div><div class="stat-lbl">${t('Lượt nghe', 'Plays')}</div></div>
         </div>
 
         ${sc.topTracks?.length ? `

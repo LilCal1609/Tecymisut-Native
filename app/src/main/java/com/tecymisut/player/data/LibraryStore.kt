@@ -1100,6 +1100,7 @@ class LibraryStore(private val context: Context) {
                 nameEffect = showcase.nameEffect,
                 nameFont = showcase.nameFont,
                 profileCardEffect = showcase.profileCardEffect,
+                profileBanner = showcase.profileBanner,
                 selectedTitleId = showcase.titleId,
                 profileUpdatedAtMs = showcase.profileUpdatedAtMs,
                 nameUpdatedAtMs = showcase.nameUpdatedAtMs,

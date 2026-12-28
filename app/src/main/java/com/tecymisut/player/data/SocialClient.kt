@@ -886,6 +886,19 @@ object SocialClient {
                 )
             }
         }
+        val rankedArr = JSONArray().apply {
+            showcase.rankedTracks.filter { it.totalSec >= 600 }.take(18).forEach { t ->
+                put(
+                    JSONObject()
+                        .put("trackId", t.trackId)
+                        .put("title", t.title.take(100))
+                        .put("artist", t.artist.take(80))
+                        .put("thumbUrl", t.thumbUrl ?: JSONObject.NULL)
+                        .put("playCount", t.playCount)
+                        .put("totalSec", t.totalSec)
+                )
+            }
+        }
         return JSONObject()
             .put("displayName", showcase.displayName.take(40))
             .put("avatarUrl", showcase.avatarUrl ?: JSONObject.NULL)
@@ -894,11 +907,13 @@ object SocialClient {
             .put("nameEffect", showcase.nameEffect.name)
             .put("nameFont", showcase.nameFont.name)
             .put("profileCardEffect", showcase.profileCardEffect.name)
+            .put("profileBanner", showcase.profileBanner)
             .put("titleId", showcase.titleId ?: JSONObject.NULL)
             .put("totalSeconds", showcase.totalSeconds.coerceAtLeast(0L))
             .put("monthSeconds", showcase.monthSeconds.coerceAtLeast(0L))
             .put("totalPlays", showcase.totalPlays.coerceAtLeast(0))
             .put("topTracks", tracksArr)
+            .put("rankedTracks", rankedArr)
             .put("topArtists", artistsArr)
             .put("profileUpdatedAtMs", showcase.profileUpdatedAtMs)
             .put("nameUpdatedAtMs", showcase.nameUpdatedAtMs)
@@ -946,6 +961,7 @@ object SocialClient {
         val effect = runCatching { NameEffect.valueOf(payload.optString("nameEffect")) }.getOrDefault(NameEffect.DEFAULT)
         val font = runCatching { NameFont.valueOf(payload.optString("nameFont")) }.getOrDefault(NameFont.DEFAULT)
         val cardEffect = runCatching { ProfileCardEffect.valueOf(payload.optString("profileCardEffect")) }.getOrDefault(ProfileCardEffect.NONE)
+        val bannerId = payload.optString("profileBanner").takeIf { it.isNotBlank() && it != "null" } ?: "BANNER_DEFAULT"
         val titleId = payload.optString("titleId").takeIf { it.isNotBlank() && it != "null" }
         val topTracks = buildList {
             val arr = payload.optJSONArray("topTracks")
@@ -968,6 +984,28 @@ object SocialClient {
                 }
             }
         }.take(3)
+        val rankedTracks = buildList {
+            val arr = payload.optJSONArray("rankedTracks")
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val id = o.optString("trackId")
+                    val title = o.optString("title")
+                    val sec = o.optInt("totalSec", 0).coerceAtLeast(0)
+                    if (id.isBlank() || title.isBlank() || sec < 600) continue
+                    add(
+                        TrackStat(
+                            trackId = id,
+                            title = title,
+                            artist = o.optString("artist"),
+                            thumbUrl = o.optString("thumbUrl").takeIf { it.isNotBlank() && it != "null" },
+                            playCount = o.optInt("playCount", 0).coerceAtLeast(0),
+                            totalSec = sec,
+                        )
+                    )
+                }
+            }
+        }.take(18)
         val topArtists = buildList {
             val arr = payload.optJSONArray("topArtists")
             if (arr != null) {
@@ -1009,11 +1047,13 @@ object SocialClient {
             nameEffect = effect,
             nameFont = font,
             profileCardEffect = cardEffect,
+            profileBanner = bannerId,
             titleId = titleId,
             totalSeconds = maxOf(payload.optLong("totalSeconds", 0L), fallbackTotalSec),
             monthSeconds = maxOf(payload.optLong("monthSeconds", 0L), fallbackMonthSec),
             totalPlays = maxOf(payload.optInt("totalPlays", 0), fallbackPlays),
             topTracks = topTracks,
+            rankedTracks = rankedTracks,
             topArtists = topArtists,
             profileUpdatedAtMs = payload.optLong("profileUpdatedAtMs", 0L).coerceAtLeast(0L),
             nameUpdatedAtMs = payload.optLong("nameUpdatedAtMs", 0L).coerceAtLeast(0L),
@@ -1032,10 +1072,12 @@ object SocialClient {
             append(showcase.nameEffect.name).append('|')
             append(showcase.nameFont.name).append('|')
             append(showcase.profileCardEffect.name).append('|')
+            append(showcase.profileBanner).append('|')
             append(showcase.titleId.orEmpty()).append('|')
             append(showcase.totalSeconds / 60L).append('|')
             append(showcase.monthSeconds / 60L).append('|')
             append(showcase.totalPlays).append('|')
+            append(showcase.rankedTracks.size).append('|')
             showcase.topTracks.take(3).forEach { append(it.trackId).append(':').append(it.playCount).append(',') }
             append('|')
             showcase.topArtists.take(3).forEach { append(it.artist).append(':').append(it.playCount).append(',') }

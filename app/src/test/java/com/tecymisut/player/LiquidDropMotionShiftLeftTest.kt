@@ -272,6 +272,18 @@ class LiquidDropMotionShiftLeftTest {
         assertTrue("Home screen must render compact falling-snow event tile", appRootSrc.contains("HomeSnowEventTile("))
         val eventUiSrc = File("$rootPrefixCheck/com/tecymisut/player/ui/EventAndGachaUi.kt").readText()
         assertTrue("Snowball mini-game must use vsync withFrameNanos for 60-120fps smoothness", eventUiSrc.contains("withFrameNanos"))
+        val pubSc = com.tecymisut.player.model.PublicProfileShowcase(
+            userId = "u1",
+            friendCode = "#ABC123",
+            displayName = "Tester",
+            profileBanner = "BANNER_XMAS_2026_AURORA",
+            rankedTracks = listOf(com.tecymisut.player.model.TrackStat("t1", "Song", "Artist", null, 5, 3600)),
+        )
+        val encodedPub = com.tecymisut.player.data.SocialClient.encodePublicProfileShowcase(pubSc)
+        val decodedPub = com.tecymisut.player.data.SocialClient.decodePublicProfileShowcase("u1", "#ABC123", "Tester", null, encodedPub)
+        assertEquals("BANNER_XMAS_2026_AURORA", decodedPub.profileBanner)
+        assertEquals(1, decodedPub.rankedTracks.size)
+        assertEquals(3600, decodedPub.rankedTracks.first().totalSec)
 
         val pool = com.tecymisut.player.model.NameStyleGachaEngine.pool(com.tecymisut.player.model.NameGachaBannerMode.ALL)
         assertEquals(3, pool.count { it.rarity == com.tecymisut.player.model.CosmeticRarity.MYTHIC })

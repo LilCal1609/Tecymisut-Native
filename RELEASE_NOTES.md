@@ -1,3 +1,7 @@
+### Có gì mới — Hồ sơ công khai hiển thị đầy đủ Nền động, Hiệu ứng, Khung, Danh hiệu & Rank đĩa
+- **Xem Hồ sơ người khác đầy đủ 100% như Hồ sơ cá nhân**: Hiển thị trọn vẹn **Nền ảnh động + Hiệu ứng Thẻ gộp vào Banner (mờ chuyển mịn ở giữa)**, bộ đếm **Khung AVT / Danh hiệu / Rank**, và đủ 3 tab **Đã đạt được không viền** (**Khung AVT**, **Danh hiệu**, **Rank đĩa** — chạm vào đĩa có Rank để nghe ngay).
+- **Đồng bộ Cloud `profileBanner` & `rankedTracks`**: Tự động đồng bộ nền ảnh động và tối đa 18 đĩa đã lên hạng lên hồ sơ công khai trên cả Android lẫn Windows/Web.
+
 ### Có gì mới — Ô Sự kiện bông tuyết rơi ở Trang chủ & Thiết kế lại bố cục Sự kiện
 - **Ô Sự kiện Giáng Sinh 2026 vừa vặn ngay ngoài Trang chủ**: Có biểu tượng bông tuyết sắc nét, tuyết rơi nhẹ 60fps và số Bóng tuyết hiện tại để bấm vào chơi 1 chạm.
 - **Thiết kế lại bố cục màn Sự kiện gọn gàng, tự nhiên (không còn hộp chồng hộp kiểu AI)**: Header mở 1 hàng + tab gạch chân tối giản, HUD nổi thẳng trong màn chơi Hứng Tuyết (bỏ hộp thông số thừa & hộp thoại lồng trong màn chơi), danh sách nhiệm vụ kẻ mảnh liền mạch và mục đổi quà có vật phẩm nổi bật + lưới thoáng 2 cột.
