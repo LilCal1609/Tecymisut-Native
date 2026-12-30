@@ -394,5 +394,11 @@ class LiquidDropMotionShiftLeftTest {
         assertFalse(com.tecymisut.player.model.UiStyle.DEFAULT.isTranslucentGlass())
         assertTrue("AppRoot must live-blur outside content only for Translucent Glass", appRootSrc.contains("if (uiStyle.isTranslucentGlass())") && appRootSrc.contains("createBlurEffect"))
         assertTrue("FullPlayerSheet must omit opaque background only when translucentActive", compSrc.contains("if (translucentActive) m else m.background(OledColors.Bg)"))
+
+        // Verify switchable Classic 5-tab lightweight nav bar vs Liquid 3+1 dock
+        assertEquals(2, com.tecymisut.player.model.NavBarStyle.entries.size)
+        assertTrue("BottomNavBar must render lightweight Classic 5-tab bar when NavBarStyle.CLASSIC", appRootSrc.contains("if (navBarStyle == NavBarStyle.CLASSIC)"))
+        val settingsSrc = File("$rootPrefix/com/tecymisut/player/ui/SettingsAndSocial.kt").readText()
+        assertTrue("SettingsScreen must expose Bottom Navigation Bar style switcher", settingsSrc.contains("onChangeNavBarStyle: (NavBarStyle) -> Unit"))
     }
 }

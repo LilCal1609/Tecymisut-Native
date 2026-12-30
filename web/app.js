@@ -460,6 +460,7 @@ function defaultProfile() {
     selectedGenres: [],
     onboardingDone: true,
     uiStyle: 'DEFAULT',
+    navBarStyle: 'LIQUID_3_1',
     language: 'VI',
     lowSpecMode: false,
     vinylMode: true,
@@ -778,6 +779,7 @@ function mergeCloudBackup(root) {
       avatarPath: (cloudNewer && cp.avatarPath && /^https?:\/\//i.test(cp.avatarPath)) ? cp.avatarPath : (lp.avatarPath || cp.avatarPath || authState.session?.avatarUrl || null),
       selectedGenres: uniqBy([...(lp.selectedGenres || []), ...(cp.selectedGenres || [])], (x) => x),
       uiStyle: cp.uiStyle || lp.uiStyle,
+      navBarStyle: lp.navBarStyle || 'LIQUID_3_1',
       language: cloudNewer ? (cp.language || lp.language) : lp.language,
       lowSpecMode: Boolean(lp.lowSpecMode),
       vinylMode: cp.vinylMode ?? lp.vinylMode,
@@ -3194,13 +3196,12 @@ function extractLatestNotesText(raw) {
 
 // ---- Cập nhật Windows 1 chạm (Kiểm tra + Dự phòng Atom không giới hạn API + Tải trực tiếp) ----
 const WEB_WHATS_NEW = {
-  sig: 'v2026_liquid_dock_morph_translucent_v14',
-  title: 'Có gì mới — Dock Liquid Glass 3+1, Kéo trình phát 1:1 & Theme Kính Xuyên Thấu',
+  sig: 'v2026_switchable_nav_bar_v15',
+  title: 'Có gì mới — Đổi qua lại Thanh Liquid 3+1 & Thanh cũ 5 mục nhẹ cho máy yếu',
   bullets: [
-    'Thanh Dock Liquid Glass 3+1 mới (nút tròn Trang chủ tách trái, thanh kính 3 mục + nút bung Hồ sơ đàn hồi không viền, Blur 5px · Dark 25% · viền bắt sáng 135° đồng bộ Mini-Player).',
-    'Kéo trực tiếp Mini-Player lên ↔ Full Player xuống morph 1:1 bám tay + thanh tua lượn sóng M3 Expressive duỗi phẳng nở đàn hồi cho mọi giao diện.',
-    'Thêm theme riêng Kính Xuyên Thấu trong Cài đặt: kéo trình phát lên nhìn xuyên ra màn hình ngoài làm mờ kính thật.',
-    'Xoá viền tròn thô và hào quang mờ quanh khung Avatar trong Hồ sơ & Bảng xếp hạng để khung hiển thị sắc nét, không bị cắt mép.',
+    'Thêm mục Thanh công cụ đáy trong Cài đặt: đổi 1 chạm giữa Liquid 3+1 (kính mờ + giọt nước SDF) và Thanh cũ (Nhẹ) 5 mục truyền thống.',
+    'Thanh cũ 5 mục tắt hoàn toàn backdrop blur và shader WebGL/AGSL trên thanh đáy, giúp máy yếu chạy cực mượt và tiết kiệm pin.',
+    'Ghi nhớ riêng theo từng thiết bị (máy yếu chọn Thanh cũ, máy mạnh vẫn dùng Liquid 3+1 không đè nhau).',
   ],
 };
 
@@ -4010,6 +4011,11 @@ function render() {
           </div>
           <div class="mini-bar"><div id="mini-progress" style="width:${player.durMs ? (player.posMs / player.durMs) * 100 : 0}%"></div></div>
         </div>` : ''}
+      ${library.profile?.navBarStyle === 'CLASSIC' ? `
+        <nav class="bottom-nav classic-nav" aria-label="Điều hướng chính">
+          ${[['home','home','Trang chủ'],['search','search','Tìm kiếm'],['rank','trophy','Rank'],['library','library','Thư viện'],['profile','user','Hồ sơ']].map(([k, ic, lb]) =>
+            `<button class="nav-item ${ui.tab === k ? 'active' : ''}" data-tab="${k}">${ico(ic, 19)}<span>${lb}</span></button>`).join('')}
+        </nav>` : `
       <div class="bottom-nav-row ${(ui.navProfilePopped || ui.tab === 'profile') ? 'is-popped' : ''}">
         <button class="nav-orb nav-home-orb ${ui.tab === 'home' ? 'active' : ''}" data-tab="home" aria-label="Trang chủ">
           <span class="orb-lens"></span>
@@ -4024,7 +4030,7 @@ function render() {
           <span class="orb-lens"></span>
           ${library.profile?.avatarPath ? `<img class="orb-avt" src="${esc(library.profile.avatarPath)}" alt=""/>` : ico('user', 20)}
         </button>
-      </div>
+      </div>`}
     </div>
 
     ${ui.whatsNewOpen && !ui.updateModalOpen ? `
@@ -4565,7 +4571,7 @@ function switchTab(nextTab) {
     document.querySelectorAll('.nav-orb[data-tab], .bottom-nav .nav-item[data-tab], .sidebar .side-btn[data-tab]').forEach((b) => {
       const active = b.dataset.tab === nextTab;
       b.classList.toggle('active', active);
-      if (active && !lowSpec && (b.classList.contains('nav-orb') || b.classList.contains('nav-item'))) {
+      if (active && !lowSpec && library.profile?.navBarStyle !== 'CLASSIC' && (b.classList.contains('nav-orb') || b.classList.contains('nav-item'))) {
         b.classList.remove('lg-jelly-bounce');
         void b.offsetWidth;
         b.classList.add('lg-jelly-bounce');
@@ -4843,6 +4849,8 @@ function bindEvents(disSet) {
   document.getElementById('ui-liquid26')?.addEventListener('click', () => { library.profile.uiStyle = 'LIQUID_GLASS_26'; saveLibrary(true); showToast('Đã bật Liquid Glass 26'); render(); });
   document.getElementById('ui-motionpro')?.addEventListener('click', () => { library.profile.uiStyle = 'MOTION_PRO'; saveLibrary(true); showToast('Đã bật Motion Pro (Fluid Mesh)'); render(); });
   document.getElementById('ui-translucent')?.addEventListener('click', () => { library.profile.uiStyle = 'TRANSLUCENT_GLASS'; saveLibrary(true); showToast('Đã bật Kính Xuyên Thấu'); render(); });
+  document.getElementById('nav-style-liquid')?.addEventListener('click', () => { library.profile.navBarStyle = 'LIQUID_3_1'; saveLibrary(true); showToast('Đã chuyển sang thanh Liquid 3+1'); render(); });
+  document.getElementById('nav-style-classic')?.addEventListener('click', () => { library.profile.navBarStyle = 'CLASSIC'; saveLibrary(true); showToast('Đã chuyển sang thanh cũ 5 mục siêu nhẹ'); render(); });
   document.getElementById('set-lowspec')?.addEventListener('click', () => {
     library.profile.lowSpecMode = !library.profile.lowSpecMode;
     saveLibrary(true);

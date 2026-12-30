@@ -188,6 +188,7 @@ import com.tecymisut.player.data.SupabaseSync
 import com.tecymisut.player.data.TecymisutMessagingService
 import com.tecymisut.player.model.AlbumItem
 import com.tecymisut.player.model.ClockStyle
+import com.tecymisut.player.model.NavBarStyle
 import com.tecymisut.player.model.CommunityUpload
 import com.tecymisut.player.model.FriendEntry
 import com.tecymisut.player.model.GENRE_QUERIES
@@ -1314,8 +1315,8 @@ fun AppRoot(
                             }
                             .liquidGlassBackdropHost(
                                 state = dockBackdropState,
-                                blurEnabled = uiStyle.isAnyGlass() && !lowSpec,
-                                scrimEnabled = dockScrimHeight > 0.dp,
+                                blurEnabled = uiStyle.isAnyGlass() && !lowSpec && (library.profile.navBarStyle != NavBarStyle.CLASSIC || dockHasMini),
+                                scrimEnabled = dockScrimHeight > 0.dp && (library.profile.navBarStyle != NavBarStyle.CLASSIC || dockHasMini),
                                 scrimHeightDp = dockScrimHeight,
                             ),
                     ) {
@@ -1718,6 +1719,7 @@ fun AppRoot(
                             pagerPosition = livePagerPos,
                             isPagerScrolling = tabPagerState.isScrollInProgress,
                             accentTint = activeAccent,
+                            navBarStyle = library.profile.navBarStyle,
                             profileAvatarPath = library.profile.avatarPath,
                             profileName = library.profile.name,
                             onScrubPage = { continuous -> navScrubSlot = continuous },
@@ -1763,6 +1765,7 @@ fun AppRoot(
                     onRequestNotifPermission = onRequestNotifPermission,
                     onChangeLanguage = { libraryStore.updateLanguage(it) },
                     onChangeUiStyle = { libraryStore.updateUiStyle(it) },
+                    onChangeNavBarStyle = { libraryStore.updateNavBarStyle(it) },
                     onToggleLowSpec = { libraryStore.updateLowSpecMode(it) },
                     onChangeClockStyle = { libraryStore.updateClockStyle(it) },
                     onChangeNotifArtStyle = { style ->
@@ -2176,6 +2179,7 @@ private fun BottomNavBar(
     pagerPosition: Float,
     isPagerScrolling: Boolean,
     accentTint: Color,
+    navBarStyle: NavBarStyle = NavBarStyle.LIQUID_3_1,
     profileAvatarPath: String? = null,
     profileName: String = "Bạn",
     onScrubPage: (Float) -> Unit,
@@ -2195,6 +2199,55 @@ private fun BottomNavBar(
         NavTab.RANK -> "Rank"
         NavTab.LIBRARY -> str.tabLibrary
         NavTab.PROFILE -> str.tabProfile
+    }
+
+    // Thanh cũ 5 mục siêu nhẹ (0% shader SDF, 0% GPU backdrop blur — tối ưu tuyệt đối cho máy yếu)
+    if (navBarStyle == NavBarStyle.CLASSIC) {
+        val navShape = RoundedCornerShape(22.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 6.dp)
+                .clip(navShape)
+                .background(Color(0xF50E1016))
+                .border(1.dp, Color.White.copy(alpha = 0.10f), navShape)
+                .padding(horizontal = 4.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            NavTab.entries.forEach { tab ->
+                val active = tab == current
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (active) Color.White.copy(alpha = 0.11f) else Color.Transparent)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) { onSelect(tab) }
+                        .padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Icon(
+                        imageVector = tab.icon,
+                        contentDescription = tabLabel(tab),
+                        tint = if (active) Color(0xFFF7F7FA) else Color(0xFF9EA4B3),
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Text(
+                        text = tabLabel(tab),
+                        color = if (active) Color(0xFFF7F7FA) else Color(0xFF9EA4B3),
+                        fontSize = 10.sp,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        return
     }
 
     val dockRadius = LiquidGlassDockTokens.dockCornerRadius(

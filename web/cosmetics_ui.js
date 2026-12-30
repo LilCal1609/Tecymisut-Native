@@ -544,6 +544,16 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
             </div>
             <div class="set-row inline">
               <div>
+                <div class="set-row-title">${t('Thanh công cụ đáy', 'Bottom Navigation Bar')}</div>
+                <div class="set-row-sub">${t('Đổi qua lại giữa thanh Liquid 3+1 và thanh cũ 5 mục siêu nhẹ cho máy yếu', 'Switch between Liquid 3+1 glass dock and lightweight 5-tab bar')}</div>
+              </div>
+              <div class="seg-bar compact">
+                <button class="seg-btn ${p.navBarStyle !== 'CLASSIC' ? 'active' : ''}" id="nav-style-liquid">Liquid 3+1</button>
+                <button class="seg-btn ${p.navBarStyle === 'CLASSIC' ? 'active' : ''}" id="nav-style-classic">${t('Thanh cũ (Nhẹ)', 'Classic (Light)')}</button>
+              </div>
+            </div>
+            <div class="set-row inline">
+              <div>
                 <div class="set-row-title">${t('Chế độ máy yếu (Animation nhẹ)', 'Low-Spec Mode (Light Motion)')}</div>
                 <div class="set-row-sub">${t('Tắt hiệu ứng kính khúc xạ & spring nặng, giữ chuyển động nhẹ cũ', 'Disable heavy glass refraction & springs, keep fast legacy fades')}</div>
               </div>

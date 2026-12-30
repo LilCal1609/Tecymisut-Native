@@ -32,6 +32,7 @@ import com.tecymisut.player.model.StreamSourceMode
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.TrackSource
 import com.tecymisut.player.model.TrackStat
+import com.tecymisut.player.model.NavBarStyle
 import com.tecymisut.player.model.UiStyle
 import com.tecymisut.player.model.UserPlaylist
 import com.tecymisut.player.model.UserProfile
@@ -171,6 +172,12 @@ class LibraryStore(private val context: Context) {
         val cur = _state.value
         if (cur.profile.uiStyle == style) return
         commit(cur.copy(profile = cur.profile.copy(uiStyle = style)))
+    }
+
+    fun updateNavBarStyle(style: NavBarStyle) {
+        val cur = _state.value
+        if (cur.profile.navBarStyle == style) return
+        commit(cur.copy(profile = cur.profile.copy(navBarStyle = style)))
     }
 
     fun updateLanguage(language: AppLanguage) {
@@ -1327,6 +1334,7 @@ class LibraryStore(private val context: Context) {
                     selectedGenres = mergedGenres,
                     onboardingDone = mergedOnboarded,
                     uiStyle = mergedUiStyle,
+                    navBarStyle = lp.navBarStyle,
                     joinedAtMs = mergedJoined,
                     language = lp.language,
                     lowSpecMode = lp.lowSpecMode,
@@ -1539,6 +1547,7 @@ class LibraryStore(private val context: Context) {
                 .put("selectedGenres", JSONArray(snapshot.profile.selectedGenres))
                 .put("onboardingDone", snapshot.profile.onboardingDone)
                 .put("uiStyle", snapshot.profile.uiStyle.name)
+                .put("navBarStyle", snapshot.profile.navBarStyle.name)
                 .put("joinedAtMs", snapshot.profile.joinedAtMs)
                 .put("language", snapshot.profile.language.name)
                 .put("lowSpecMode", snapshot.profile.lowSpecMode)
@@ -1612,6 +1621,7 @@ class LibraryStore(private val context: Context) {
             val profObj = root.optJSONObject("profile")
             val profile = if (profObj != null) {
                 val style = runCatching { UiStyle.valueOf(profObj.optString("uiStyle")) }.getOrDefault(UiStyle.DEFAULT)
+                val navBarStyle = runCatching { NavBarStyle.valueOf(profObj.optString("navBarStyle")) }.getOrDefault(NavBarStyle.LIQUID_3_1)
                 val lang = runCatching { AppLanguage.valueOf(profObj.optString("language")) }.getOrDefault(AppLanguage.VI)
                 val clock = runCatching { ClockStyle.valueOf(profObj.optString("clockStyle")) }.getOrDefault(ClockStyle.DIGITAL)
                 val notifStyle = runCatching { NotifArtStyle.valueOf(profObj.optString("notifArtStyle")) }.getOrDefault(NotifArtStyle.NORMAL)
@@ -1647,6 +1657,7 @@ class LibraryStore(private val context: Context) {
                     selectedGenres = decodeStringsStatic(profObj.optJSONArray("selectedGenres")),
                     onboardingDone = profObj.optBoolean("onboardingDone", false),
                     uiStyle = style,
+                    navBarStyle = navBarStyle,
                     joinedAtMs = profObj.optLong("joinedAtMs", 0L),
                     language = lang,
                     lowSpecMode = profObj.optBoolean("lowSpecMode", false),

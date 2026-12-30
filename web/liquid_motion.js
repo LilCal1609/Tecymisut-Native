@@ -669,7 +669,7 @@ export function syncLiquidNavDrops({ lowSpec = false, glass = false, liquid26 = 
 
   const strength = liquid26 ? 1.0 : (glass ? 0.84 : 0.62);
 
-  const bottomNav = document.querySelector('.bottom-nav');
+  const bottomNav = document.querySelector('.bottom-nav:not(.classic-nav)');
   if (bottomNav) {
     const handle = mountWaterCanvas(
       'bottom-nav', bottomNav, '.nav-item.active', 'x',
@@ -1004,7 +1004,7 @@ function clearMorphInlineStyles() {
     appBody.style.borderRadius = '';
     appBody.style.willChange = '';
   }
-  const navRow = document.querySelector('.bottom-nav-row');
+  const navRow = document.querySelector('.bottom-nav-row, .bottom-nav.classic-nav');
   if (navRow) {
     navRow.style.transform = '';
     navRow.style.opacity = '';
@@ -1107,7 +1107,7 @@ function applyPlayerSheetMorph(rawP) {
     appBody.style.borderRadius = `${(pc * 22).toFixed(1)}px`;
   }
 
-  const navRow = document.querySelector('.bottom-nav-row');
+  const navRow = document.querySelector('.bottom-nav-row, .bottom-nav.classic-nav');
   if (navRow) {
     navRow.style.transform = `translate3d(0, ${vis.navOffsetY.toFixed(1)}px, 0)`;
     navRow.style.opacity = vis.navAlpha.toFixed(3);

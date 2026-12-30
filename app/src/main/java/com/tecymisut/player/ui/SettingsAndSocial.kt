@@ -166,6 +166,7 @@ import com.tecymisut.player.model.RecapPeriod
 import com.tecymisut.player.model.SharedMusicItem
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.TrackReview
+import com.tecymisut.player.model.NavBarStyle
 import com.tecymisut.player.model.UiStyle
 import com.tecymisut.player.model.UserPlaylist
 import com.tecymisut.player.model.formatListenTotal
@@ -297,6 +298,7 @@ fun SettingsScreen(
     onRequestNotifPermission: () -> Unit,
     onChangeLanguage: (AppLanguage) -> Unit,
     onChangeUiStyle: (UiStyle) -> Unit,
+    onChangeNavBarStyle: (NavBarStyle) -> Unit = {},
     onToggleLowSpec: (Boolean) -> Unit,
     onChangeClockStyle: (ClockStyle) -> Unit,
     onChangeNotifArtStyle: (NotifArtStyle) -> Unit,
@@ -577,6 +579,32 @@ fun SettingsScreen(
                                 }
                             }
                             if (idx < UiStyle.entries.lastIndex) SettingsInnerDivider()
+                        }
+
+                        SettingsInnerDivider()
+
+                        // Kiểu thanh công cụ đáy (Liquid 3+1 vs Thanh cũ 5 mục nhẹ cho máy yếu)
+                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column {
+                                Text(
+                                    text = if (lang == AppLanguage.EN) "Bottom Navigation Bar" else "Thanh công cụ đáy",
+                                    color = OledColors.TextPrimary,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Text(
+                                    text = if (lang == AppLanguage.EN) "Switch between Liquid 3+1 glass dock and lightweight 5-tab bar" else "Đổi qua lại giữa thanh Liquid 3+1 và thanh cũ 5 mục siêu nhẹ cho máy yếu",
+                                    color = OledColors.TextSecondary,
+                                    fontSize = 11.5.sp,
+                                    lineHeight = 15.sp,
+                                )
+                            }
+                            SettingsSegmentBar(
+                                labels = NavBarStyle.entries.map { it.label(lang) },
+                                selectedIndex = NavBarStyle.entries.indexOf(profile.navBarStyle).coerceAtLeast(0),
+                                activeColor = activePillBg,
+                                onSelect = { onChangeNavBarStyle(NavBarStyle.entries[it]) },
+                            )
                         }
 
                         SettingsInnerDivider()

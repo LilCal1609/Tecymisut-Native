@@ -77,6 +77,12 @@ enum class ClockStyle(val label: String, val labelEn: String = label) {
     fun label(lang: AppLanguage): String = if (lang == AppLanguage.EN) labelEn else label
 }
 
+enum class NavBarStyle(val label: String, val labelEn: String = label) {
+    LIQUID_3_1("Liquid 3+1", "Liquid 3+1"),
+    CLASSIC("Thanh cũ (Nhẹ)", "Classic (Light)");
+    fun label(lang: AppLanguage): String = if (lang == AppLanguage.EN) labelEn else label
+}
+
 enum class MusicPlatform(val label: String) {
     YOUTUBE_MUSIC("YouTube Music"),
     SPOTIFY("Spotify"),
@@ -1958,6 +1964,7 @@ data class UserProfile(
     val selectedGenres: List<String> = emptyList(),
     val onboardingDone: Boolean = false,
     val uiStyle: UiStyle = UiStyle.DEFAULT,
+    val navBarStyle: NavBarStyle = NavBarStyle.LIQUID_3_1,
     val joinedAtMs: Long = 0L,
     val language: AppLanguage = AppLanguage.VI,
     val lowSpecMode: Boolean = false,
