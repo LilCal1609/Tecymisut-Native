@@ -1,3 +1,6 @@
+### Có gì mới — Khôi phục đúng Thanh công cụ cũ 5 mục nguyên bản (đổi qua lại với Liquid 3+1)
+- **Đưa lại nguyên bản Thanh công cụ cũ 5 mục (`Trang chủ · Tìm kiếm · Rank · Thư viện · Hồ sơ`)**: Đổi 1 chạm trong **Cài đặt → Thanh công cụ đáy** (`Liquid 3+1` ↔ `Thanh cũ (5 mục)`) — giữ trọn trải nghiệm kéo 1:1 qua cả 5 trang quen thuộc của bản cũ, không dùng GPU backdrop blur nền nặng (nhẹ cho máy yếu, bật thêm Chế độ máy yếu sẽ tắt luôn shader giọt nước).
+
 ### Có gì mới — Cho phép đổi qua lại Thanh công cụ Liquid 3+1 & Thanh cũ 5 mục siêu nhẹ cho máy yếu
 - **Tùy chọn đổi kiểu Thanh công cụ đáy trong Cài đặt (`Liquid 3+1` ↔ `Thanh cũ (Nhẹ)`)**: Người dùng máy yếu có thể chuyển ngay sang **Thanh cũ 5 mục** (`Trang chủ · Tìm kiếm · Rank · Thư viện · Hồ sơ`) nền tối lì gọn gàng — tắt hoàn toàn GPU backdrop blur và shader giọt nước SDF cho thanh đáy để tiết kiệm pin và mượt tuyệt đối; bất cứ lúc nào cũng đổi lại **Liquid 3+1** chỉ với 1 chạm (đồng bộ trên cả Android lẫn Windows/Web).
 

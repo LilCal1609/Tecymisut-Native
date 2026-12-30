@@ -79,7 +79,7 @@ enum class ClockStyle(val label: String, val labelEn: String = label) {
 
 enum class NavBarStyle(val label: String, val labelEn: String = label) {
     LIQUID_3_1("Liquid 3+1", "Liquid 3+1"),
-    CLASSIC("Thanh cũ (Nhẹ)", "Classic (Light)");
+    CLASSIC("Thanh cũ (5 mục)", "Classic (5 tabs)");
     fun label(lang: AppLanguage): String = if (lang == AppLanguage.EN) labelEn else label
 }
 

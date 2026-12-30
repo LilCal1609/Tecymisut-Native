@@ -766,26 +766,25 @@ body.low-spec .wavy-seek-wrap input[type="range"].seek {
   width: 100%;
   height: 54px;
 }
-/* Thanh cũ 5 mục siêu nhẹ (0% backdrop blur, 0% WebGL SDF shader — tối ưu máy yếu) */
+/* Thanh công cụ cũ 5 mục nguyên bản (không dùng backdrop blur nặng, nhẹ hơn & giữ trượt 5 tab) */
 .bottom-nav.classic-nav {
   width: 100%;
-  height: 54px;
+  height: 56px;
   padding: 4px;
-  border-radius: 22px !important;
-  background: rgba(14, 16, 22, 0.96) !important;
+  border-radius: 999px !important;
+  background: rgba(12, 14, 20, 0.94) !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
-  border: 1px solid rgba(255, 255, 255, 0.10) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42) !important;
 }
 .bottom-nav.classic-nav::after {
   display: none !important;
 }
 .bottom-nav.classic-nav .nav-item {
-  border-radius: 16px;
-  transition: background 0.14s ease, color 0.14s ease;
+  border-radius: 999px;
 }
-.bottom-nav.classic-nav .nav-item.active {
+body.low-spec .bottom-nav.classic-nav .nav-item.active {
   background: rgba(255, 255, 255, 0.11);
   color: #f7f7fa;
 }

@@ -586,7 +586,10 @@ function bindBottomNavScrub(nav, handle, onSelectTab, onScrubProgress) {
     const { canvas, cssW, cssH, target, opts } = state.handle;
     const navRect = nav.getBoundingClientRect();
     const rawRelX = e.clientX - navRect.left;
-    pullEdge = rawRelX < -14 ? -1 : (rawRelX > navRect.width - 10 || dx > navRect.width * 0.34 ? 1 : 0);
+    const isDetachedPill = items.length === 3 && items[0]?.dataset?.tab === 'search';
+    pullEdge = isDetachedPill
+      ? (rawRelX < -14 ? -1 : (rawRelX > navRect.width - 10 || dx > navRect.width * 0.34 ? 1 : 0))
+      : 0;
     const relX = Math.max(0, Math.min(navRect.width, rawRelX));
     const hw = target.w * 0.5;
     const hh = target.h * 0.5;
@@ -618,7 +621,6 @@ function bindBottomNavScrub(nav, handle, onSelectTab, onScrubProgress) {
     prevStates.set('bottom-nav', { cx, cy, hw, hh });
 
     const localSlot = computeContinuousNavSlot(relX, navRect.width, items.length);
-    const isDetachedPill = items.length === 3 && items[0]?.dataset?.tab === 'search';
     const pagerSlot = pullEdge === -1 ? 0 : (pullEdge === 1 ? 4 : (isDetachedPill ? localSlot + 1 : localSlot));
     if (typeof state.onScrubProgress === 'function') {
       state.onScrubProgress(pagerSlot, true);
@@ -669,7 +671,7 @@ export function syncLiquidNavDrops({ lowSpec = false, glass = false, liquid26 = 
 
   const strength = liquid26 ? 1.0 : (glass ? 0.84 : 0.62);
 
-  const bottomNav = document.querySelector('.bottom-nav:not(.classic-nav)');
+  const bottomNav = document.querySelector('.bottom-nav');
   if (bottomNav) {
     const handle = mountWaterCanvas(
       'bottom-nav', bottomNav, '.nav-item.active', 'x',

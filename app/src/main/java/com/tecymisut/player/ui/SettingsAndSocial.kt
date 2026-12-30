@@ -593,7 +593,7 @@ fun SettingsScreen(
                                     fontWeight = FontWeight.Medium,
                                 )
                                 Text(
-                                    text = if (lang == AppLanguage.EN) "Switch between Liquid 3+1 glass dock and lightweight 5-tab bar" else "Đổi qua lại giữa thanh Liquid 3+1 và thanh cũ 5 mục siêu nhẹ cho máy yếu",
+                                    text = if (lang == AppLanguage.EN) "Switch between the new Liquid 3+1 dock and the original 5-tab bar (lighter, no live backdrop blur)" else "Đổi qua lại giữa thanh Liquid 3+1 mới và thanh công cụ cũ 5 mục (nhẹ hơn, không blur nền)",
                                     color = OledColors.TextSecondary,
                                     fontSize = 11.5.sp,
                                     lineHeight = 15.sp,

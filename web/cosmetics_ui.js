@@ -545,11 +545,11 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
             <div class="set-row inline">
               <div>
                 <div class="set-row-title">${t('Thanh công cụ đáy', 'Bottom Navigation Bar')}</div>
-                <div class="set-row-sub">${t('Đổi qua lại giữa thanh Liquid 3+1 và thanh cũ 5 mục siêu nhẹ cho máy yếu', 'Switch between Liquid 3+1 glass dock and lightweight 5-tab bar')}</div>
+                <div class="set-row-sub">${t('Đổi qua lại giữa thanh Liquid 3+1 mới và thanh công cụ cũ 5 mục (nhẹ hơn, không blur nền)', 'Switch between the new Liquid 3+1 dock and the original 5-tab bar (lighter, no live backdrop blur)')}</div>
               </div>
               <div class="seg-bar compact">
                 <button class="seg-btn ${p.navBarStyle !== 'CLASSIC' ? 'active' : ''}" id="nav-style-liquid">Liquid 3+1</button>
-                <button class="seg-btn ${p.navBarStyle === 'CLASSIC' ? 'active' : ''}" id="nav-style-classic">${t('Thanh cũ (Nhẹ)', 'Classic (Light)')}</button>
+                <button class="seg-btn ${p.navBarStyle === 'CLASSIC' ? 'active' : ''}" id="nav-style-classic">${t('Thanh cũ (5 mục)', 'Classic (5 tabs)')}</button>
               </div>
             </div>
             <div class="set-row inline">

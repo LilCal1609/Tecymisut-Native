@@ -3196,12 +3196,12 @@ function extractLatestNotesText(raw) {
 
 // ---- Cập nhật Windows 1 chạm (Kiểm tra + Dự phòng Atom không giới hạn API + Tải trực tiếp) ----
 const WEB_WHATS_NEW = {
-  sig: 'v2026_switchable_nav_bar_v15',
-  title: 'Có gì mới — Đổi qua lại Thanh Liquid 3+1 & Thanh cũ 5 mục nhẹ cho máy yếu',
+  sig: 'v2026_restore_original_5tab_nav_v16',
+  title: 'Có gì mới — Khôi phục đúng Thanh công cụ cũ 5 mục nguyên bản (đổi qua lại với Liquid 3+1)',
   bullets: [
-    'Thêm mục Thanh công cụ đáy trong Cài đặt: đổi 1 chạm giữa Liquid 3+1 (kính mờ + giọt nước SDF) và Thanh cũ (Nhẹ) 5 mục truyền thống.',
-    'Thanh cũ 5 mục tắt hoàn toàn backdrop blur và shader WebGL/AGSL trên thanh đáy, giúp máy yếu chạy cực mượt và tiết kiệm pin.',
-    'Ghi nhớ riêng theo từng thiết bị (máy yếu chọn Thanh cũ, máy mạnh vẫn dùng Liquid 3+1 không đè nhau).',
+    'Khôi phục nguyên bản Thanh công cụ cũ 5 mục (Trang chủ · Tìm kiếm · Rank · Thư viện · Hồ sơ — kéo 1:1 qua cả 5 trang, không blur nền GPU nặng) trong mục Cài đặt → Thanh công cụ đáy.',
+    'Cho phép đổi 1 chạm qua lại giữa Liquid 3+1 mới và Thanh cũ (5 mục) để người dùng cũ hoặc máy yếu thoải mái lựa chọn.',
+    'Bật thêm Chế độ máy yếu nếu muốn tắt luôn cả hiệu ứng giọt nước trên thanh cũ.',
   ],
 };
 
@@ -4850,7 +4850,7 @@ function bindEvents(disSet) {
   document.getElementById('ui-motionpro')?.addEventListener('click', () => { library.profile.uiStyle = 'MOTION_PRO'; saveLibrary(true); showToast('Đã bật Motion Pro (Fluid Mesh)'); render(); });
   document.getElementById('ui-translucent')?.addEventListener('click', () => { library.profile.uiStyle = 'TRANSLUCENT_GLASS'; saveLibrary(true); showToast('Đã bật Kính Xuyên Thấu'); render(); });
   document.getElementById('nav-style-liquid')?.addEventListener('click', () => { library.profile.navBarStyle = 'LIQUID_3_1'; saveLibrary(true); showToast('Đã chuyển sang thanh Liquid 3+1'); render(); });
-  document.getElementById('nav-style-classic')?.addEventListener('click', () => { library.profile.navBarStyle = 'CLASSIC'; saveLibrary(true); showToast('Đã chuyển sang thanh cũ 5 mục siêu nhẹ'); render(); });
+  document.getElementById('nav-style-classic')?.addEventListener('click', () => { library.profile.navBarStyle = 'CLASSIC'; saveLibrary(true); showToast('Đã chuyển sang thanh công cụ cũ (5 mục)'); render(); });
   document.getElementById('set-lowspec')?.addEventListener('click', () => {
     library.profile.lowSpecMode = !library.profile.lowSpecMode;
     saveLibrary(true);
