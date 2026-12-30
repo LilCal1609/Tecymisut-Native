@@ -3851,19 +3851,22 @@ private fun LeaderboardPodiumSlot(
         if (elevated) {
             Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = medalColor, modifier = Modifier.size(22.dp))
         }
+        val podiumHasFrame = entry?.avatarFrame != null && entry.avatarFrame != AvatarFrame.NONE
         Box(
             modifier = Modifier
-                .clip(CircleShape)
-                .background(
-                    if (elevated) Brush.radialGradient(listOf(medalColor.copy(alpha = 0.25f), Color.Transparent))
-                    else Brush.radialGradient(listOf(Color.Transparent, Color.Transparent))
-                )
-                .border(
-                    width = if (entry?.avatarFrame == null || entry.avatarFrame == AvatarFrame.NONE) 2.dp else 0.dp,
-                    color = if (entry?.avatarFrame == null || entry.avatarFrame == AvatarFrame.NONE) medalColor.copy(alpha = if (entry != null) 0.85f else 0.2f) else Color.Transparent,
-                    shape = CircleShape,
-                )
-                .padding(2.dp),
+                .let { m ->
+                    if (!podiumHasFrame) {
+                        m.clip(CircleShape)
+                            .background(
+                                if (elevated) Brush.radialGradient(listOf(medalColor.copy(alpha = 0.25f), Color.Transparent))
+                                else Brush.radialGradient(listOf(Color.Transparent, Color.Transparent))
+                            )
+                            .border(2.dp, medalColor.copy(alpha = if (entry != null) 0.85f else 0.2f), CircleShape)
+                            .padding(2.dp)
+                    } else {
+                        m
+                    }
+                },
         ) {
             AvatarCircle(
                 avatarPath = entry?.avatarUrl,

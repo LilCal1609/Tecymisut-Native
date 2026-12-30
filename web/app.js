@@ -43,7 +43,11 @@ import {
   shouldAutoResumeAfterBackgroundPause, bindMediaSessionHandlers,
   syncMediaSessionMetadata, syncMediaSessionPlaybackState, syncDesktopKeepAwake,
 } from './bg_playback.js';
-import { syncLiquidNavDrops, clearLiquidNavState, computePagerPaneVisuals, computeAdjacentSkipPlan } from './liquid_motion.js';
+import {
+  syncLiquidNavDrops, clearLiquidNavState, computePagerPaneVisuals, computeAdjacentSkipPlan,
+  mountWavySeekbars, tickWavySeekbars, isAnyWavySeekScrubbing,
+  openPlayerSheetMorph, closePlayerSheetMorph, bindMiniPlayerMorphGesture, bindFullSheetMorphDismiss,
+} from './liquid_motion.js';
 
 const SUPABASE_URL = 'https://ykekybcmliysyvqfyytx.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_WsvPSq1B93IpX_wMdnXKyA_ZiQ2vkqT';
@@ -523,9 +527,10 @@ function syncBodyThemeClasses() {
   const style = library.profile?.uiStyle || 'DEFAULT';
   const lowSpec = Boolean(library.profile?.lowSpecMode);
   if (lowSpec) clearLiquidNavState();
-  document.body.classList.toggle('glass', style === 'LIQUID_GLASS' || style === 'LIQUID_GLASS_26' || style === 'MOTION_PRO');
+  document.body.classList.toggle('glass', style === 'LIQUID_GLASS' || style === 'LIQUID_GLASS_26' || style === 'MOTION_PRO' || style === 'TRANSLUCENT_GLASS');
   document.body.classList.toggle('liquid26', style === 'LIQUID_GLASS_26');
   document.body.classList.toggle('motion-pro', style === 'MOTION_PRO');
+  document.body.classList.toggle('translucent-glass', style === 'TRANSLUCENT_GLASS');
   document.body.classList.toggle('classic', style === 'CLASSIC');
   document.body.classList.toggle('low-spec', lowSpec);
 }
@@ -2063,15 +2068,16 @@ function animationLoop() {
     const bar = document.getElementById('mini-progress');
     if (bar) bar.style.width = `${pct}%`;
 
+    const scrubbingWavy = isAnyWavySeekScrubbing();
     for (const [seekId, curId, durId] of [['full-seek', 'full-cur', 'full-dur'], ['desk-seek', 'desk-cur', 'desk-dur']]) {
       const seek = document.getElementById(seekId);
-      if (seek && player.durMs > 0 && document.activeElement !== seek) {
+      if (seek && player.durMs > 0 && document.activeElement !== seek && !scrubbingWavy) {
         seek.max = Math.floor(player.durMs);
         seek.value = Math.floor(player.posMs);
         seek.style.setProperty('--pct', `${pct.toFixed(2)}%`);
       }
       const curEl = document.getElementById(curId);
-      if (curEl) curEl.textContent = fmtDur(player.posMs / 1000);
+      if (curEl && !scrubbingWavy) curEl.textContent = fmtDur(player.posMs / 1000);
       const durEl = document.getElementById(durId);
       if (durEl && player.durMs > 0) durEl.textContent = fmtDur(player.durMs / 1000);
     }
@@ -2080,6 +2086,12 @@ function animationLoop() {
       updateKaraokeDom(Math.max(0, player.posMs + getTrackLyricOffsetMs()));
     }
   }
+  tickWavySeekbars(performance.now(), {
+    playing: Boolean(player.playing && player.track),
+    posMs: player.posMs || 0,
+    durMs: player.durMs || 0,
+    lowSpec: Boolean(library.profile?.lowSpecMode),
+  });
   requestAnimationFrame(animationLoop);
 }
 requestAnimationFrame(animationLoop);
@@ -3182,12 +3194,13 @@ function extractLatestNotesText(raw) {
 
 // ---- Cập nhật Windows 1 chạm (Kiểm tra + Dự phòng Atom không giới hạn API + Tải trực tiếp) ----
 const WEB_WHATS_NEW = {
-  sig: 'v2026_pub_profile_all_ranks_v13',
-  title: 'Có gì mới — Sửa triệt để lỗi xem Hồ sơ người khác chỉ hiện 1 bậc Rank',
+  sig: 'v2026_liquid_dock_morph_translucent_v14',
+  title: 'Có gì mới — Dock Liquid Glass 3+1, Kéo trình phát 1:1 & Theme Kính Xuyên Thấu',
   bullets: [
-    'Sửa lỗi màn Bảng xếp hạng Android ghi đè danh sách Rank đĩa trên Cloud bằng Top 10 đã hoàn thành (khiến người khác xem hồ sơ chỉ thấy mỗi bậc Bạc/vài bài).',
-    'Gộp an toàn toàn bộ Rank đĩa (từ Sắt đến Kim Cương) khi đồng bộ & khi xem Hồ sơ người khác — không bao giờ làm mất đĩa đã lên hạng và tự khôi phục từ các bản đồng bộ gần nhất.',
-    'Hiển thị rõ tên bậc Rank kèm thời lượng nghe ở từng đĩa trong Hồ sơ công khai (VD: Đồng · 35p, Sắt · 14p).',
+    'Thanh Dock Liquid Glass 3+1 mới (nút tròn Trang chủ tách trái, thanh kính 3 mục + nút bung Hồ sơ đàn hồi không viền, Blur 5px · Dark 25% · viền bắt sáng 135° đồng bộ Mini-Player).',
+    'Kéo trực tiếp Mini-Player lên ↔ Full Player xuống morph 1:1 bám tay + thanh tua lượn sóng M3 Expressive duỗi phẳng nở đàn hồi cho mọi giao diện.',
+    'Thêm theme riêng Kính Xuyên Thấu trong Cài đặt: kéo trình phát lên nhìn xuyên ra màn hình ngoài làm mờ kính thật.',
+    'Xoá viền tròn thô và hào quang mờ quanh khung Avatar trong Hồ sơ & Bảng xếp hạng để khung hiển thị sắc nét, không bị cắt mép.',
   ],
 };
 
@@ -3997,10 +4010,21 @@ function render() {
           </div>
           <div class="mini-bar"><div id="mini-progress" style="width:${player.durMs ? (player.posMs / player.durMs) * 100 : 0}%"></div></div>
         </div>` : ''}
-      <nav class="bottom-nav">
-        ${[['home','home','Trang chủ'],['search','search','Tìm kiếm'],['rank','trophy','Rank'],['library','library','Thư viện'],['profile','user','Hồ sơ']].map(([k, ic, lb]) =>
-          `<button class="nav-item ${ui.tab === k ? 'active' : ''}" data-tab="${k}">${ico(ic, 19)}<span>${lb}</span></button>`).join('')}
-      </nav>
+      <div class="bottom-nav-row ${(ui.navProfilePopped || ui.tab === 'profile') ? 'is-popped' : ''}">
+        <button class="nav-orb nav-home-orb ${ui.tab === 'home' ? 'active' : ''}" data-tab="home" aria-label="Trang chủ">
+          <span class="orb-lens"></span>
+          ${ico('home', 20)}
+        </button>
+        <nav class="bottom-nav ${(ui.navProfilePopped || ui.tab === 'profile') ? 'is-popped' : ''}">
+          ${[['search','search','Tìm kiếm'],['rank','trophy','Rank'],['library','library','Thư viện']].map(([k, ic, lb]) =>
+            `<button class="nav-item ${ui.tab === k ? 'active' : ''}" data-tab="${k}">${ico(ic, 19)}<span>${lb}</span></button>`).join('')}
+          <button class="nav-edge-nub ${(ui.navProfilePopped || ui.tab === 'profile') ? 'hidden-nub' : ''}" id="nav-pop-btn" type="button" aria-label="Hồ sơ">›</button>
+        </nav>
+        <button class="nav-orb nav-profile-orb ${(ui.navProfilePopped || ui.tab === 'profile') ? 'is-open' : ''} ${ui.tab === 'profile' ? 'active' : ''}" data-tab="profile" aria-label="Hồ sơ">
+          <span class="orb-lens"></span>
+          ${library.profile?.avatarPath ? `<img class="orb-avt" src="${esc(library.profile.avatarPath)}" alt=""/>` : ico('user', 20)}
+        </button>
+      </div>
     </div>
 
     ${ui.whatsNewOpen && !ui.updateModalOpen ? `
@@ -4089,10 +4113,19 @@ function render() {
   if (isCorePager) syncCorePagerDepth(coreIdx);
   syncLiquidNavDrops({
     lowSpec: Boolean(library.profile?.lowSpecMode),
-    glass: ['LIQUID_GLASS', 'LIQUID_GLASS_26', 'MOTION_PRO'].includes(library.profile?.uiStyle),
+    glass: ['LIQUID_GLASS', 'LIQUID_GLASS_26', 'MOTION_PRO', 'TRANSLUCENT_GLASS'].includes(library.profile?.uiStyle),
     liquid26: library.profile?.uiStyle === 'LIQUID_GLASS_26',
     onSelectTab: switchTab,
     onScrubProgress: scrubCorePager,
+  });
+  mountWavySeekbars({
+    lowSpec: Boolean(library.profile?.lowSpecMode),
+    onScrub: (seekId, targetMs) => {
+      const curId = seekId === 'desk-seek' ? 'desk-cur' : 'full-cur';
+      const curEl = document.getElementById(curId);
+      if (curEl) curEl.textContent = fmtDur(targetMs / 1000);
+    },
+    onCommit: (targetMs) => seekToMs(targetMs),
   });
   mountAaaVfxCanvases();
   mountProfileBannerCanvases();
@@ -4204,7 +4237,10 @@ function renderDesktopBar(likedSet) {
         </div>
         <div class="desk-seek-row">
           <span class="desk-time" id="desk-cur">${fmtDur(player.posMs / 1000)}</span>
-          <input type="range" class="seek" id="desk-seek" min="0" max="${Math.floor(player.durMs || 1000)}" value="${Math.floor(player.posMs)}" style="--pct:${pct.toFixed(2)}%" aria-label="Tiến độ bài hát" />
+          <div class="wavy-seek-wrap" data-seek-for="desk-seek">
+            <input type="range" class="seek" id="desk-seek" min="0" max="${Math.floor(player.durMs || 1000)}" value="${Math.floor(player.posMs)}" style="--pct:${pct.toFixed(2)}%" aria-label="Tiến độ bài hát" />
+            <canvas class="wavy-seek-canvas" aria-hidden="true"></canvas>
+          </div>
           <span class="desk-time" id="desk-dur" style="text-align:right">${fmtDur((player.durMs || 0) / 1000)}</span>
         </div>
       </div>
@@ -4390,7 +4426,10 @@ function renderPlayerSheet(isLiked) {
           </div>
           <span class="track-sub" id="full-dur" style="font-variant-numeric:tabular-nums">${fmtDur((player.durMs || 0) / 1000)}</span>
         </div>
-        <input type="range" class="seek" id="full-seek" min="0" max="${Math.floor(player.durMs || 1000)}" value="${Math.floor(player.posMs)}" style="--pct:${pct.toFixed(2)}%" aria-label="Tiến độ phát" />
+        <div class="wavy-seek-wrap full" data-seek-for="full-seek">
+          <input type="range" class="seek" id="full-seek" min="0" max="${Math.floor(player.durMs || 1000)}" value="${Math.floor(player.posMs)}" style="--pct:${pct.toFixed(2)}%" aria-label="Tiến độ phát" />
+          <canvas class="wavy-seek-canvas" aria-hidden="true"></canvas>
+        </div>
         <div class="row" style="justify-content:center;gap:20px;margin-top:12px">
           <button class="icon-btn ${player.shuffle ? 'on' : ''}" id="full-shuf" aria-label="Trộn bài" title="Trộn bài">${ico('shuffle', 18)}</button>
           <button class="icon-btn" id="full-prev" aria-label="Bài trước">${ico('prev', 22)}</button>
@@ -4516,12 +4555,25 @@ function switchTab(nextTab) {
       track.style.transform = `translate3d(-${coreNextIdx * 100}%, 0, 0)`;
       syncCorePagerDepth(coreNextIdx);
     }
-    document.querySelectorAll('.bottom-nav .nav-item[data-tab], .sidebar .side-btn[data-tab]').forEach((b) => {
-      b.classList.toggle('active', b.dataset.tab === nextTab);
+    if (nextTab === 'profile') ui.navProfilePopped = true;
+    else if (nextTab === 'home' || (ui.navProfilePopped && nextTab === 'search')) ui.navProfilePopped = false;
+    const isPopped = Boolean(ui.navProfilePopped || nextTab === 'profile');
+    document.querySelector('.bottom-nav-row')?.classList.toggle('is-popped', isPopped);
+    document.querySelector('.bottom-nav')?.classList.toggle('is-popped', isPopped);
+    document.getElementById('nav-pop-btn')?.classList.toggle('hidden-nub', isPopped);
+    document.querySelector('.nav-profile-orb')?.classList.toggle('is-open', isPopped);
+    document.querySelectorAll('.nav-orb[data-tab], .bottom-nav .nav-item[data-tab], .sidebar .side-btn[data-tab]').forEach((b) => {
+      const active = b.dataset.tab === nextTab;
+      b.classList.toggle('active', active);
+      if (active && !lowSpec && (b.classList.contains('nav-orb') || b.classList.contains('nav-item'))) {
+        b.classList.remove('lg-jelly-bounce');
+        void b.offsetWidth;
+        b.classList.add('lg-jelly-bounce');
+      }
     });
     syncLiquidNavDrops({
       lowSpec,
-      glass: ['LIQUID_GLASS', 'LIQUID_GLASS_26', 'MOTION_PRO'].includes(library.profile?.uiStyle),
+      glass: ['LIQUID_GLASS', 'LIQUID_GLASS_26', 'MOTION_PRO', 'TRANSLUCENT_GLASS'].includes(library.profile?.uiStyle),
       liquid26: library.profile?.uiStyle === 'LIQUID_GLASS_26',
       onSelectTab: switchTab,
       onScrubProgress: scrubCorePager,
@@ -4588,6 +4640,11 @@ async function probeStreamRoutesWeb(autoApplyFastest = false) {
 
 function bindEvents(disSet) {
   document.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => switchTab(b.dataset.tab); });
+  document.getElementById('nav-pop-btn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    ui.navProfilePopped = true;
+    switchTab('profile');
+  });
   document.querySelectorAll('[data-sidepl]').forEach((b) => {
     b.onclick = () => { ui.tab = 'library'; ui.libFilter = 'playlists'; ui.selectedPlaylistId = b.dataset.sidepl; render(); };
   });
@@ -4785,6 +4842,7 @@ function bindEvents(disSet) {
   document.getElementById('ui-glass')?.addEventListener('click', () => { library.profile.uiStyle = 'LIQUID_GLASS'; saveLibrary(true); render(); });
   document.getElementById('ui-liquid26')?.addEventListener('click', () => { library.profile.uiStyle = 'LIQUID_GLASS_26'; saveLibrary(true); showToast('Đã bật Liquid Glass 26'); render(); });
   document.getElementById('ui-motionpro')?.addEventListener('click', () => { library.profile.uiStyle = 'MOTION_PRO'; saveLibrary(true); showToast('Đã bật Motion Pro (Fluid Mesh)'); render(); });
+  document.getElementById('ui-translucent')?.addEventListener('click', () => { library.profile.uiStyle = 'TRANSLUCENT_GLASS'; saveLibrary(true); showToast('Đã bật Kính Xuyên Thấu'); render(); });
   document.getElementById('set-lowspec')?.addEventListener('click', () => {
     library.profile.lowSpecMode = !library.profile.lowSpecMode;
     saveLibrary(true);
@@ -4932,26 +4990,51 @@ function bindEvents(disSet) {
     }
   });
 
-  // Desktop Player Bar & Full Sheet (mở/đóng trượt mượt)
-  const openSheet = () => { if (player.track) { sheetJustOpened = true; ui.playerOpen = true; render(); } };
-  const closeSheetSmooth = (fromDrag = false) => {
-    controlsHovered = false; clearTimeout(zenIdleTimer);
-    const el = document.getElementById('player-sheet');
-    if (el && !el.classList.contains('closing')) {
-      if (fromDrag === true) {
-        el.classList.add('closing');
-        el.style.transition = 'transform 0.22s ease, opacity 0.2s ease';
-        el.style.transform = 'translateY(100%)';
-        el.style.opacity = '0';
-        setTimeout(() => { ui.playerOpen = false; ui.zenHidden = false; render(); }, 220);
-      } else {
-        el.style.transition = '';
-        el.style.transform = '';
-        el.style.opacity = '';
-        el.classList.add('closing');
-        setTimeout(() => { ui.playerOpen = false; ui.zenHidden = false; render(); }, 250);
-      }
-    } else { ui.playerOpen = false; ui.zenHidden = false; render(); }
+  // Desktop Player Bar & Full Sheet (Container Transform morph 1:1 từ Mini-Player lên Full-Player)
+  const lowSpecMode = Boolean(library.profile?.lowSpecMode);
+  const mountSheetForMorph = () => {
+    if (!player.track || document.getElementById('player-sheet')) return;
+    const liked = new Set(library.liked.map((t) => t.id)).has(player.track.id);
+    sheetJustOpened = false;
+    document.getElementById('app')?.insertAdjacentHTML('beforeend', renderPlayerSheet(liked));
+  };
+  const onSheetSettledOpen = () => {
+    sheetJustOpened = false;
+    if (!ui.playerOpen) {
+      ui.playerOpen = true;
+      render();
+    }
+  };
+  const onSheetSettledClose = () => {
+    controlsHovered = false;
+    clearTimeout(zenIdleTimer);
+    ui.playerOpen = false;
+    ui.zenHidden = false;
+    render();
+  };
+  const openSheet = () => {
+    if (!player.track) return;
+    if (lowSpecMode) {
+      sheetJustOpened = true;
+      ui.playerOpen = true;
+      render();
+      return;
+    }
+    openPlayerSheetMorph({
+      mountSheet: mountSheetForMorph,
+      onSettledOpen: onSheetSettledOpen,
+      onSettledClose: onSheetSettledClose,
+      lowSpec: lowSpecMode,
+    });
+  };
+  const closeSheetSmooth = () => {
+    controlsHovered = false;
+    clearTimeout(zenIdleTimer);
+    closePlayerSheetMorph({
+      onSettledOpen: onSheetSettledOpen,
+      onSettledClose: onSheetSettledClose,
+      lowSpec: lowSpecMode,
+    });
   };
   const closeQueueSmooth = () => {
     const el = document.getElementById('q-backdrop');
@@ -4996,7 +5079,20 @@ function bindEvents(disSet) {
     library.profile.playbackSpeed = next; saveLibrary(true); showToast(`Tốc độ ${next}x`); render();
   });
 
-  document.getElementById('mini-open')?.addEventListener('click', (e) => { if (!e.target.closest('button')) openSheet(); });
+  const miniOpenEl = document.getElementById('mini-open');
+  if (miniOpenEl) {
+    bindMiniPlayerMorphGesture({
+      miniEl: miniOpenEl,
+      mountSheet: mountSheetForMorph,
+      onSettledOpen: onSheetSettledOpen,
+      onSettledClose: onSheetSettledClose,
+      lowSpec: lowSpecMode,
+    });
+    miniOpenEl.addEventListener('click', (e) => {
+      if (miniOpenEl.dataset.suppressClick === '1' || e.target.closest('button')) return;
+      openSheet();
+    });
+  }
   document.getElementById('mini-play')?.addEventListener('click', (e) => { e.stopPropagation(); togglePlay(); });
   document.getElementById('mini-next')?.addEventListener('click', (e) => { e.stopPropagation(); nextTrack(false); });
 
@@ -5008,40 +5104,14 @@ function bindEvents(disSet) {
       bar.addEventListener('mouseenter', () => { controlsHovered = true; clearTimeout(zenIdleTimer); });
       bar.addEventListener('mouseleave', () => { controlsHovered = false; resetZenTimer(); });
     });
-    // Cử chỉ vuốt bám tay cho Web/Desktop (kéo xuống trên header để đóng, vuốt ngang đĩa để chuyển bài)
-    if (!library.profile?.lowSpecMode) {
-      const topHandle = sheetEl.querySelector('.sheet-top');
-      if (topHandle) {
-        let startY = 0; let draggingY = false; let dy = 0; let pidY = null;
-        const finishDragY = (ev) => {
-          if (!draggingY) return;
-          draggingY = false;
-          if (pidY != null) { try { topHandle.releasePointerCapture(pidY); } catch {} pidY = null; }
-          const finalDy = dy; dy = 0;
-          if (ev?.type === 'pointerup' && finalDy > 110) {
-            closeSheetSmooth(true);
-          } else {
-            sheetEl.style.transition = 'transform 0.36s cubic-bezier(0.34,1.56,0.64,1), opacity 0.24s ease';
-            sheetEl.style.transform = '';
-            sheetEl.style.opacity = '';
-          }
-        };
-        topHandle.addEventListener('pointerdown', (ev) => {
-          if (ev.button !== 0 || ev.target.closest('button, input, a')) return;
-          startY = ev.clientY; draggingY = true; dy = 0; pidY = ev.pointerId;
-          try { topHandle.setPointerCapture(ev.pointerId); } catch {}
-        });
-        topHandle.addEventListener('pointermove', (ev) => {
-          if (!draggingY) return;
-          dy = Math.max(0, ev.clientY - startY);
-          if (dy < 4) return;
-          sheetEl.style.transition = 'none';
-          sheetEl.style.transform = `translateY(${dy}px) scale(${Math.max(0.93, 1 - dy / 2200)})`;
-          sheetEl.style.opacity = String(Math.max(0.55, 1 - dy / 760));
-        });
-        topHandle.addEventListener('pointerup', finishDragY);
-        topHandle.addEventListener('pointercancel', finishDragY);
-      }
+    // Cử chỉ vuốt bám tay 1:1 cho Web/Desktop (kéo xuống thu gọn morph mượt về Mini-Player, vuốt ngang đĩa chuyển bài)
+    if (!lowSpecMode) {
+      bindFullSheetMorphDismiss({
+        sheetEl,
+        onSettledOpen: onSheetSettledOpen,
+        onSettledClose: onSheetSettledClose,
+        lowSpec: lowSpecMode,
+      });
       const vinylPane = sheetEl.querySelector('.vinyl-pane');
       if (vinylPane) {
         let startX = 0; let swiping = false; let dx = 0; let pidX = null;
@@ -6120,7 +6190,7 @@ window.addEventListener('resize', () => {
     } else {
       syncLiquidNavDrops({
         lowSpec: Boolean(library.profile?.lowSpecMode),
-        glass: ['LIQUID_GLASS', 'LIQUID_GLASS_26', 'MOTION_PRO'].includes(library.profile?.uiStyle),
+        glass: ['LIQUID_GLASS', 'LIQUID_GLASS_26', 'MOTION_PRO', 'TRANSLUCENT_GLASS'].includes(library.profile?.uiStyle),
         liquid26: library.profile?.uiStyle === 'LIQUID_GLASS_26',
         onSelectTab: switchTab,
         onScrubProgress: scrubCorePager,

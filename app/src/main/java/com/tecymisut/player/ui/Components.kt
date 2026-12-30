@@ -128,6 +128,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -147,6 +148,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -497,6 +500,10 @@ fun MiniPlayerBar(
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
     modifier: Modifier = Modifier,
+    expandProgress: Float = 0f,
+    onDragExpandDelta: ((Float) -> Unit)? = null,
+    onDragExpandRelease: ((Float) -> Unit)? = null,
+    onMiniTopChanged: ((Float) -> Unit)? = null,
 ) {
     val track = playback.currentTrack ?: return
     val uiStyle = LocalUiStyle.current
@@ -515,46 +522,103 @@ fun MiniPlayerBar(
 
     var pullUpY by remember { mutableFloatStateOf(0f) }
     val smoothPullY by animateFloatAsState(
-        targetValue = if (lowSpec) 0f else pullUpY,
+        targetValue = if (lowSpec || onDragExpandDelta != null) 0f else pullUpY,
         animationSpec = LiquidMotionSpecs.pressSpring,
         label = "miniPullY",
     )
 
+    val dockRadius = LiquidGlassDockTokens.dockCornerRadius(
+        isLiquid26 = isLiquid26,
+        isGlass = isGlass,
+        isClassic = isClassic,
+    )
+    val clampedPullY = smoothPullY.coerceIn(-26f, 0f)
+    val latestDragDelta = rememberUpdatedState(onDragExpandDelta)
+    val latestDragRelease = rememberUpdatedState(onDragExpandRelease)
+
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .onGloballyPositioned { coords ->
+                onMiniTopChanged?.invoke(coords.positionInRoot().y)
+            }
+            .padding(
+                start = if (isGlass) LiquidGlassDockTokens.HorizontalPadding else 12.dp,
+                end = if (isGlass) LiquidGlassDockTokens.HorizontalPadding else 12.dp,
+                top = 4.dp,
+                bottom = if (isGlass) LiquidGlassDockTokens.VerticalGap else 6.dp,
+            )
             .graphicsLayer {
-                translationY = smoothPullY.coerceIn(-26f, 0f)
+                translationY = clampedPullY
+                if (!lowSpec && expandProgress > 0.002f) {
+                    alpha = (1f - expandProgress * 2.5f).coerceIn(0f, 1f)
+                }
             }
             .liquidPress(scaleDown = 0.97f, onClick = onOpenFull)
-            .glassSurface(
-                cornerRadius = if (isLiquid26) 999.dp else if (isGlass) 28.dp else if (isClassic) 18.dp else 14.dp,
-                elevated = true,
-                tint = if (isGlass) playback.accentTint else Color.Transparent,
-                showBorderInDefault = !isClassic,
-            )
+            .let { m ->
+                if (isGlass) {
+                    m.liquidGlassDockSurface(
+                        slotId = "mini_player",
+                        cornerRadius = dockRadius,
+                        tint = playback.accentTint,
+                        offsetY = clampedPullY,
+                    )
+                } else {
+                    m.glassSurface(
+                        cornerRadius = dockRadius,
+                        elevated = true,
+                        tint = Color.Transparent,
+                        showBorderInDefault = !isClassic,
+                    )
+                }
+            }
             .let { m -> if (isClassic) m.background(bgTint) else m }
             .let { m ->
                 if (lowSpec) m
                 else m.pointerInput(track.id) {
                     val thresholdPx = 28.dp.toPx()
                     var totalUp = 0f
+                    var lastMs = 0L
+                    var velYPxPerSec = 0f
                     try {
                         detectVerticalDragGestures(
+                            onDragStart = {
+                                totalUp = 0f
+                                velYPxPerSec = 0f
+                                lastMs = android.os.SystemClock.uptimeMillis()
+                            },
                             onDragEnd = {
-                                if (totalUp < -thresholdPx) onOpenFull()
+                                val rel = latestDragRelease.value
+                                if (rel != null) {
+                                    rel(velYPxPerSec)
+                                } else if (totalUp < -thresholdPx) {
+                                    onOpenFull()
+                                }
                                 totalUp = 0f
                                 pullUpY = 0f
                             },
                             onDragCancel = {
+                                latestDragRelease.value?.invoke(0f)
                                 totalUp = 0f
                                 pullUpY = 0f
                             },
                             onVerticalDrag = { change, dragAmount ->
-                                if (dragAmount < 0f || totalUp < 0f) change.consume()
-                                totalUp = (totalUp + dragAmount).coerceAtMost(0f)
-                                pullUpY = (totalUp * 0.28f).coerceIn(-26f, 0f)
+                                val now = android.os.SystemClock.uptimeMillis()
+                                val dt = ((now - lastMs).coerceAtLeast(8L)) / 1000f
+                                lastMs = now
+                                velYPxPerSec = velYPxPerSec * 0.45f + (dragAmount / dt) * 0.55f
+                                val deltaCb = latestDragDelta.value
+                                if (deltaCb != null) {
+                                    if (dragAmount < 0f || totalUp < 0f) {
+                                        change.consume()
+                                        totalUp += dragAmount
+                                        deltaCb(dragAmount)
+                                    }
+                                } else {
+                                    if (dragAmount < 0f || totalUp < 0f) change.consume()
+                                    totalUp = (totalUp + dragAmount).coerceAtMost(0f)
+                                    pullUpY = (totalUp * 0.28f).coerceIn(-26f, 0f)
+                                }
                             },
                         )
                     } finally {
@@ -566,15 +630,20 @@ fun MiniPlayerBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 7.dp),
+                .padding(
+                    start = if (isLiquid26) 11.dp else 10.dp,
+                    end = if (isLiquid26) 10.dp else 10.dp,
+                    top = 7.dp,
+                    bottom = if (isGlass) 5.dp else 7.dp,
+                ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CoverArt(url = track.highResThumb(160), size = 42.dp, cornerRadius = if (isLiquid26) 21.dp else 8.dp)
+            CoverArt(url = track.highResThumb(160), size = 42.dp, cornerRadius = if (isLiquid26) 21.dp else 10.dp)
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = track.title,
-                    color = OledColors.TextPrimary,
+                    color = if (isGlass) LiquidGlassDockTokens.MiniTitleColor else OledColors.TextPrimary,
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -582,7 +651,7 @@ fun MiniPlayerBar(
                 )
                 Text(
                     text = track.artist,
-                    color = OledColors.TextSecondary,
+                    color = if (isGlass) LiquidGlassDockTokens.MiniArtistColor else OledColors.TextSecondary,
                     fontSize = 11.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -590,7 +659,7 @@ fun MiniPlayerBar(
             }
             if (playback.isBuffering) {
                 CircularProgressIndicator(
-                    color = OledColors.TextPrimary,
+                    color = LiquidGlassDockTokens.MiniTitleColor,
                     strokeWidth = 2.dp,
                     modifier = Modifier
                         .padding(horizontal = 10.dp)
@@ -601,7 +670,7 @@ fun MiniPlayerBar(
                     Icon(
                         imageVector = if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         contentDescription = "Play/Pause",
-                        tint = OledColors.TextPrimary,
+                        tint = LiquidGlassDockTokens.MiniTitleColor,
                         modifier = Modifier.size(24.dp),
                     )
                 }
@@ -610,7 +679,7 @@ fun MiniPlayerBar(
                 Icon(
                     imageVector = Icons.Rounded.SkipNext,
                     contentDescription = "Next",
-                    tint = OledColors.TextPrimary,
+                    tint = LiquidGlassDockTokens.MiniTitleColor,
                     modifier = Modifier.size(22.dp),
                 )
             }
@@ -619,9 +688,14 @@ fun MiniPlayerBar(
             progress = { frac },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(2.dp),
-            color = OledColors.TextPrimary.copy(alpha = 0.9f),
-            trackColor = Color.White.copy(alpha = 0.08f),
+                .padding(
+                    horizontal = if (isLiquid26) 24.dp else if (isGlass) 16.dp else 0.dp,
+                    vertical = if (isGlass) 2.5.dp else 0.dp,
+                )
+                .height(2.5.dp)
+                .clip(RoundedCornerShape(99.dp)),
+            color = LiquidGlassDockTokens.MiniTitleColor.copy(alpha = 0.92f),
+            trackColor = Color.White.copy(alpha = 0.14f),
         )
     }
 }
@@ -668,11 +742,16 @@ fun FullPlayerSheet(
     onOpenStreamSelector: () -> Unit = {},
     onOpenJam: () -> Unit = {},
     jamActive: Boolean = false,
+    expandProgress: Float = 1f,
+    miniStartTopPx: Float = 0f,
+    onDragSheetDelta: ((Float) -> Unit)? = null,
+    onDragSheetRelease: ((Float) -> Unit)? = null,
 ) {
     val track = playback.currentTrack ?: return
     val uiStyle = LocalUiStyle.current
     val isGlass = uiStyle.isAnyGlass()
     val isMotionPro = uiStyle.isMotionPro()
+    val isTranslucentGlass = uiStyle.isTranslucentGlass()
     val lowSpec = LocalLowSpecMode.current
     val str = LocalStrings.current
     val isLiked = track.id in likedIds
@@ -1241,7 +1320,19 @@ fun FullPlayerSheet(
     val lyricsMidBg = remember(tint, isCodingLyrics) { if (isCodingLyrics) Color(0xFF090B10) else lerp(Color(0xFF091411), tint, 0.54f) }
     val lyricsBotBg = remember(tint, isCodingLyrics) { if (isCodingLyrics) Color(0xFF07090E) else lerp(Color(0xFF060E0C), tint, 0.34f) }
 
+    val translucentActive = isTranslucentGlass && !lowSpec
+    val translucentHasLiveBlur = translucentActive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val bgBrush = when {
+        translucentActive && mode == PlayerMode.LYRICS -> Brush.verticalGradient(
+            0f to Color(if (translucentHasLiveBlur) 0x8A0D1018 else 0xC60D1018),
+            0.55f to Color(if (translucentHasLiveBlur) 0x98090C12 else 0xD2090C12),
+            1f to Color(if (translucentHasLiveBlur) 0xA806080D else 0xDC06080D),
+        )
+        translucentActive -> Brush.verticalGradient(
+            0f to Color(if (translucentHasLiveBlur) 0x5C121620 else 0xA8121620),
+            0.48f to Color(if (translucentHasLiveBlur) 0x700A0D14 else 0xBC0A0D14),
+            1f to Color(if (translucentHasLiveBlur) 0x8606080D else 0xCC06080D),
+        )
         mode == PlayerMode.LYRICS -> Brush.verticalGradient(0f to lyricsTopBg, 0.52f to lyricsMidBg, 1f to lyricsBotBg)
         isGlass -> Brush.verticalGradient(0f to tint.copy(alpha = 0.82f), 0.55f to lerp(Color(0xFF0B1017), tint, 0.28f), 1f to Color(0xFF05080D))
         else -> Brush.verticalGradient(0f to tint.copy(alpha = 0.68f), 0.50f to Color(0xFF0A0A0D), 1f to OledColors.Bg)
@@ -1252,38 +1343,80 @@ fun FullPlayerSheet(
     val durationMs = progress.durationMs.coerceAtLeast(1L)
     val displayPosMs = if (scrubbing) scrubMs.toLong() else progress.positionMs
 
+    val pc = expandProgress.coerceIn(0f, 1f)
+    val latestSheetDragDelta = rememberUpdatedState(onDragSheetDelta)
+    val latestSheetDragRelease = rememberUpdatedState(onDragSheetRelease)
+    val morphCornerDp = if (lowSpec) 0.dp else ((1f - pc) * 26f).dp
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .graphicsLayer {
-                translationY = smoothDragY.coerceAtLeast(0f)
-                val dragProgress = (smoothDragY / 720f).coerceIn(0f, 0.35f)
-                alpha = 1f - dragProgress
-                if (!lowSpec && smoothDragY > 1f) {
-                    val s = (1f - dragProgress * 0.16f).coerceIn(0.92f, 1f)
-                    scaleX = s
-                    scaleY = s
+                if (onDragSheetDelta != null && !lowSpec) {
+                    val startY = if (miniStartTopPx > 0f) miniStartTopPx else size.height * 0.78f
+                    val baseTy = startY * (1f - pc)
+                    val rubberTy = when {
+                        expandProgress > 1f -> -(expandProgress - 1f) * 40.dp.toPx()
+                        expandProgress < 0f -> -expandProgress * 60.dp.toPx()
+                        else -> 0f
+                    }
+                    translationY = baseTy + rubberTy
+                    val sx = 1f - 0.06f * (1f - pc)
+                    scaleX = sx
+                    scaleY = 1f - 0.02f * (1f - pc)
+                    alpha = (pc * 4.5f + 0.14f).coerceIn(0f, 1f)
+                } else {
+                    translationY = smoothDragY.coerceAtLeast(0f)
+                    val dragProgress = (smoothDragY / 720f).coerceIn(0f, 0.35f)
+                    alpha = 1f - dragProgress
+                    if (!lowSpec && smoothDragY > 1f) {
+                        val s = (1f - dragProgress * 0.16f).coerceIn(0.92f, 1f)
+                        scaleX = s
+                        scaleY = s
+                    }
                 }
             }
-            .background(OledColors.Bg)
+            .let { m -> if (morphCornerDp > 0.5.dp) m.clip(RoundedCornerShape(morphCornerDp)) else m }
+            .let { m -> if (translucentActive) m else m.background(OledColors.Bg) }
             .background(bgBrush)
             .pointerInput(mode) {
                 if (mode != PlayerMode.COVER) return@pointerInput
                 val dismissThresholdPx = 72.dp.toPx()
+                var lastMs = 0L
+                var velYPxPerSec = 0f
                 try {
                     detectVerticalDragGestures(
-                        onDragStart = { isDragging = true },
+                        onDragStart = {
+                            isDragging = true
+                            velYPxPerSec = 0f
+                            lastMs = android.os.SystemClock.uptimeMillis()
+                        },
                         onDragEnd = {
                             isDragging = false
-                            if (rawDragY > dismissThresholdPx) onDismiss()
+                            val rel = latestSheetDragRelease.value
+                            if (rel != null) {
+                                rel(velYPxPerSec)
+                            } else if (rawDragY > dismissThresholdPx) {
+                                onDismiss()
+                            }
                             rawDragY = 0f
                         },
                         onDragCancel = {
                             isDragging = false
+                            latestSheetDragRelease.value?.invoke(0f)
                             rawDragY = 0f
                         },
                         onVerticalDrag = { _, dragAmount ->
-                            rawDragY = (rawDragY + dragAmount).coerceAtLeast(0f)
+                            val now = android.os.SystemClock.uptimeMillis()
+                            val dt = ((now - lastMs).coerceAtLeast(8L)) / 1000f
+                            lastMs = now
+                            velYPxPerSec = velYPxPerSec * 0.45f + (dragAmount / dt) * 0.55f
+                            val deltaCb = latestSheetDragDelta.value
+                            if (deltaCb != null) {
+                                deltaCb(dragAmount)
+                            } else {
+                                rawDragY = (rawDragY + dragAmount).coerceAtLeast(0f)
+                            }
                         },
                     )
                 } finally {
@@ -1459,28 +1592,50 @@ fun FullPlayerSheet(
                                 }
                             }
 
-                            Slider(
-                                value = displayPosMs.toFloat().coerceIn(0f, durationMs.toFloat()),
-                                onValueChange = {
-                                    bumpZen()
-                                    scrubbing = true
-                                    scrubMs = it
-                                },
-                                onValueChangeFinished = {
-                                    onSeek(scrubMs.toLong())
-                                    scrubbing = false
-                                    bumpZen()
-                                },
-                                valueRange = 0f..durationMs.toFloat(),
-                                colors = SliderDefaults.colors(
-                                    thumbColor = OledColors.TextPrimary,
-                                    activeTrackColor = OledColors.TextPrimary,
-                                    inactiveTrackColor = Color.White.copy(alpha = 0.22f),
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(28.dp),
-                            )
+                            if (!lowSpec) {
+                                MotionProWavySeekbar(
+                                    positionMs = displayPosMs,
+                                    durationMs = durationMs,
+                                    isPlaying = playback.isPlaying,
+                                    accentColor = Color.White,
+                                    onScrub = {
+                                        bumpZen()
+                                        scrubbing = true
+                                        scrubMs = it.toFloat()
+                                    },
+                                    onSeekFinished = {
+                                        onSeek(it)
+                                        scrubbing = false
+                                        bumpZen()
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(28.dp),
+                                )
+                            } else {
+                                Slider(
+                                    value = displayPosMs.toFloat().coerceIn(0f, durationMs.toFloat()),
+                                    onValueChange = {
+                                        bumpZen()
+                                        scrubbing = true
+                                        scrubMs = it
+                                    },
+                                    onValueChangeFinished = {
+                                        onSeek(scrubMs.toLong())
+                                        scrubbing = false
+                                        bumpZen()
+                                    },
+                                    valueRange = 0f..durationMs.toFloat(),
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = OledColors.TextPrimary,
+                                        activeTrackColor = OledColors.TextPrimary,
+                                        inactiveTrackColor = Color.White.copy(alpha = 0.22f),
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(28.dp),
+                                )
+                            }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -2138,7 +2293,7 @@ fun FullPlayerSheet(
 
                     Spacer(Modifier.height(4.dp))
 
-                    if (isMotionPro && !lowSpec) {
+                    if (!lowSpec) {
                         MotionProWavySeekbar(
                             positionMs = displayPosMs,
                             durationMs = durationMs,

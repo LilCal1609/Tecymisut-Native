@@ -1,6 +1,8 @@
 package com.tecymisut.player.ui
 
+import android.graphics.RenderEffect as AndroidRenderEffect
 import android.graphics.RuntimeShader
+import android.graphics.Shader as AndroidShader
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.core.FiniteAnimationSpec
@@ -16,35 +18,56 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.abs
@@ -439,12 +462,404 @@ internal object LiquidGlassShader {
         }
     """
 
+    internal const val AGSL_BACKDROP_REFRACTION_SOURCE = """
+        uniform shader composable;
+        uniform float2 iSize;
+        uniform float iRadius;
+        uniform float iPad;
+
+        half4 main(float2 fragCoord) {
+            float2 local = fragCoord - float2(iPad);
+            float2 halfSize = max(iSize * 0.5, float2(1.0));
+            float2 p = local - halfSize;
+            float rr = min(iRadius, min(halfSize.x, halfSize.y));
+            float2 q = abs(p) - (halfSize - float2(rr));
+            float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - rr;
+
+            // Subtle convex curved-edge light refraction along capsule rim (Liquid Glass depth)
+            float rim = clamp(1.0 - max(-d, 0.0) / 20.0, 0.0, 1.0);
+            float refractPx = rim * rim * 6.5;
+            float2 dir = normalize(p + float2(0.0001, 0.0));
+            half4 sampled = composable.eval(fragCoord - dir * refractPx);
+
+            // Gentle vibrancy boost so blurred cover art glows cleanly behind dark smoke tint
+            half luma = dot(sampled.rgb, half3(0.299, 0.587, 0.114));
+            half3 vibrant = mix(half3(luma), sampled.rgb, half(1.22));
+            return half4(clamp(vibrant, half3(0.0), half3(1.0)), sampled.a);
+        }
+    """
+
     fun newSurfaceShader(): RuntimeShader = RuntimeShader(AGSL_SURFACE_SOURCE)
     fun newWaterFieldShader(): RuntimeShader = RuntimeShader(AGSL_WATER_FIELD_SOURCE)
+    fun newBackdropRefractionShader(): RuntimeShader = RuntimeShader(AGSL_BACKDROP_REFRACTION_SOURCE)
 }
 
 /**
- * Bề mặt quang học Liquid Glass 26 ĐƠN SẮC.
+ * Hệ thông số đồng nhất cho Floating Mini-Player và Floating Bottom Navigation Bar
+ * nhằm đảm bảo cùng chất liệu kính mờ, cùng độ tương phản, cùng viền specular hướng chéo và cùng độ nổi.
+ */
+object LiquidGlassDockTokens {
+    val HorizontalPadding: Dp = 14.dp
+    val VerticalGap: Dp = 8.dp
+    val NavBottomPadding: Dp = 8.dp
+    val BlurRadius: Dp = 5.dp
+    val ScrimHeadroom: Dp = 46.dp
+    val ShadowElevationPx: Float = 24f
+
+    // Lớp phủ tối bán trong suốt 25% khi có GPU backdrop blur 5dp; dự phòng 55% ở API < 31 / máy yếu
+    val DarkSmokeTintBlurred: Color = Color(0x400A0C12)
+    val DarkSmokeTintFallback: Color = Color(0x8C0A0C12)
+    val MiniTitleColor: Color = Color(0xFFF7F7FA)
+    val MiniArtistColor: Color = Color(0xFFC2C6D2)
+    val InactiveNavTint: Color = Color(0xFFB3B8C6)
+
+    fun dockCornerRadius(isLiquid26: Boolean, isGlass: Boolean, isClassic: Boolean = false): Dp = when {
+        isLiquid26 -> 999.dp
+        isGlass -> 28.dp
+        isClassic -> 18.dp
+        else -> 14.dp
+    }
+
+    fun supportsLiveBackdropBlur(lowSpec: Boolean): Boolean =
+        !lowSpec && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+    fun directionalSpecularBorderBrush(size: Size, elevated: Boolean): Brush {
+        val w = size.width.coerceAtLeast(1f)
+        val h = size.height.coerceAtLeast(1f)
+        return Brush.linearGradient(
+            colorStops = arrayOf(
+                0.00f to Color.White.copy(alpha = if (elevated) 0.58f else 0.42f),
+                0.18f to Color.White.copy(alpha = if (elevated) 0.24f else 0.17f),
+                0.50f to Color.White.copy(alpha = 0.06f),
+                0.82f to Color.White.copy(alpha = if (elevated) 0.14f else 0.10f),
+                1.00f to Color.White.copy(alpha = if (elevated) 0.30f else 0.20f),
+            ),
+            start = Offset.Zero,
+            end = Offset(w, h),
+        )
+    }
+}
+
+internal class LiquidGlassBackdropSlot(
+    val id: String,
+    val blurLayer: GraphicsLayer,
+    var left: Float = 0f,
+    var top: Float = 0f,
+    var width: Float = 0f,
+    var height: Float = 0f,
+    var cornerRadiusPx: Float = 0f,
+    var cachedEffectW: Int = -1,
+    var cachedEffectH: Int = -1,
+    var cachedBlurPx: Float = -1f,
+)
+
+class LiquidGlassBackdropState internal constructor(
+    internal val contentLayer: GraphicsLayer,
+) {
+    internal var hostOriginInRoot: Offset = Offset.Zero
+    internal val slots = mutableStateMapOf<String, LiquidGlassBackdropSlot>()
+
+    internal fun updateSlot(
+        id: String,
+        blurLayer: GraphicsLayer,
+        posInRoot: Offset,
+        size: IntSize,
+        cornerRadiusPx: Float,
+    ) {
+        val existing = slots[id]
+        val left = posInRoot.x - hostOriginInRoot.x
+        val top = posInRoot.y - hostOriginInRoot.y
+        val w = size.width.toFloat()
+        val h = size.height.toFloat()
+        if (existing != null && existing.blurLayer === blurLayer) {
+            if (existing.left == left && existing.top == top && existing.width == w && existing.height == h && existing.cornerRadiusPx == cornerRadiusPx) {
+                return
+            }
+            existing.left = left
+            existing.top = top
+            existing.width = w
+            existing.height = h
+            existing.cornerRadiusPx = cornerRadiusPx
+            // Trigger lightweight draw-pass refresh by re-assigning map entry only when bounds actually change
+            slots[id] = existing
+        } else {
+            slots[id] = LiquidGlassBackdropSlot(
+                id = id,
+                blurLayer = blurLayer,
+                left = left,
+                top = top,
+                width = w,
+                height = h,
+                cornerRadiusPx = cornerRadiusPx,
+            )
+        }
+    }
+
+    internal fun unregister(id: String) {
+        slots.remove(id)
+    }
+}
+
+val LocalLiquidGlassBackdrop = staticCompositionLocalOf<LiquidGlassBackdropState?> { null }
+
+@Composable
+fun rememberLiquidGlassBackdropState(): LiquidGlassBackdropState {
+    val contentLayer = rememberGraphicsLayer()
+    return remember(contentLayer) { LiquidGlassBackdropState(contentLayer) }
+}
+
+/**
+ * Bao quanh nội dung cuộn phía sau thanh nổi (HorizontalPager) để:
+ * 1) Ghi 1 lần vào GPU GraphicsLayer (zero CPU copy)
+ * 2) Phủ lớp Bottom Gradient Scrim làm dịu nội dung trước khi trượt vào vùng thanh nổi
+ * 3) Vẽ phần nền mờ Gaussian 120fps (+ khúc xạ viền cong AGSL trên Android 13+) khớp từng pixel vào Mini-Player & Bottom Nav.
+ */
+@Composable
+fun Modifier.liquidGlassBackdropHost(
+    state: LiquidGlassBackdropState,
+    blurEnabled: Boolean,
+    scrimEnabled: Boolean,
+    scrimHeightDp: Dp = 176.dp,
+): Modifier {
+    val blurPx = with(LocalDensity.current) { LiquidGlassDockTokens.BlurRadius.toPx() }
+    val scrimHeightPx = with(LocalDensity.current) { scrimHeightDp.toPx() }
+    val clipPath = remember { Path() }
+    return this
+        .onGloballyPositioned { coords ->
+            state.hostOriginInRoot = coords.positionInRoot()
+        }
+        .drawWithContent {
+            val hardwareBlur = blurEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+            if (hardwareBlur) {
+                state.contentLayer.record {
+                    this@drawWithContent.drawContent()
+                }
+                drawLayer(state.contentLayer)
+            } else {
+                drawContent()
+            }
+
+            // Lớp Bottom Gradient Scrim giúp nội dung cuộn tối dịu dần trước khi trượt xuống dưới thanh kính
+            if (scrimEnabled && size.height > 1f) {
+                val topY = (size.height - scrimHeightPx).coerceAtLeast(0f)
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.00f to Color.Transparent,
+                            0.28f to Color(0x3D050609),
+                            0.62f to Color(0xA6050609),
+                            0.88f to Color(0xE0050609),
+                            1.00f to Color(0xF5050609),
+                        ),
+                        startY = topY,
+                        endY = size.height,
+                    ),
+                    topLeft = Offset(0f, topY),
+                    size = Size(size.width, size.height - topY),
+                )
+            }
+
+            // Vẽ vùng nền mờ GPU thật (API 31+) + khúc xạ cạnh cong AGSL (API 33+) cho từng thanh nổi đã đăng ký
+            if (hardwareBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val pad = blurPx.toInt().coerceIn(8, 64)
+                for (slot in state.slots.values) {
+                    val w = slot.width
+                    val h = slot.height
+                    if (w < 2f || h < 2f) continue
+                    val recW = (w.toInt() + pad * 2).coerceAtLeast(2)
+                    val recH = (h.toInt() + pad * 2).coerceAtLeast(2)
+                    val clampedR = slot.cornerRadiusPx.coerceAtMost(min(w, h) * 0.5f)
+                    if (slot.cachedEffectW != recW || slot.cachedEffectH != recH || slot.cachedBlurPx != blurPx) {
+                        slot.cachedEffectW = recW
+                        slot.cachedEffectH = recH
+                        slot.cachedBlurPx = blurPx
+                        slot.blurLayer.renderEffect = runCatching {
+                            val blur = AndroidRenderEffect.createBlurEffect(
+                                blurPx,
+                                blurPx,
+                                AndroidShader.TileMode.CLAMP,
+                            )
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                val refractShader = LiquidGlassShader.newBackdropRefractionShader()
+                                refractShader.setFloatUniform("iSize", w, h)
+                                refractShader.setFloatUniform("iRadius", clampedR)
+                                refractShader.setFloatUniform("iPad", pad.toFloat())
+                                val refract = AndroidRenderEffect.createRuntimeShaderEffect(refractShader, "composable")
+                                AndroidRenderEffect.createChainEffect(refract, blur).asComposeRenderEffect()
+                            } else {
+                                blur.asComposeRenderEffect()
+                            }
+                        }.getOrNull()
+                    }
+                    slot.blurLayer.record(size = IntSize(recW, recH)) {
+                        translate(left = -slot.left + pad, top = -slot.top + pad) {
+                            drawLayer(state.contentLayer)
+                        }
+                    }
+                    clipPath.reset()
+                    clipPath.addRoundRect(
+                        RoundRect(
+                            left = slot.left,
+                            top = slot.top,
+                            right = slot.left + w,
+                            bottom = slot.top + h,
+                            cornerRadius = CornerRadius(clampedR, clampedR),
+                        ),
+                    )
+                    clipPath(clipPath) {
+                        translate(left = slot.left - pad, top = slot.top - pad) {
+                            drawLayer(slot.blurLayer)
+                        }
+                    }
+                }
+            }
+        }
+}
+
+/**
+ * Bề mặt kính nổi đồng bộ cho Mini-Player & Bottom Navigation Bar:
+ * - Tự đăng ký toạ độ vào LiquidGlassBackdropState để nhận GPU backdrop blur 120fps phía dưới
+ * - Lớp phủ tối bán trong suốt (~54%) đảm bảo chữ & icon tương phản sắc nét trước mọi ảnh bìa rực rỡ
+ * - Viền specular gradient hướng chéo (sáng sắc góc trên-trái, êm ở giữa, phản chiếu mềm góc dưới-phải) + đổ bóng chiều sâu.
+ */
+@Composable
+fun Modifier.liquidGlassDockSurface(
+    slotId: String,
+    cornerRadius: Dp,
+    tint: Color = Color.Transparent,
+    offsetY: Float = 0f,
+): Modifier {
+    val uiStyle = LocalUiStyle.current
+    val lowSpec = LocalLowSpecMode.current
+    val isGlass = uiStyle.isAnyGlass()
+    val isLiquid26 = uiStyle.isLiquid26()
+    val isMotionPro = uiStyle.isMotionPro()
+    val backdrop = LocalLiquidGlassBackdrop.current
+    val liveBlur = isGlass && backdrop != null && LiquidGlassDockTokens.supportsLiveBackdropBlur(lowSpec)
+    val slotBlurLayer = rememberGraphicsLayer()
+    val cornerRadiusPx = with(LocalDensity.current) { cornerRadius.toPx() }
+
+    DisposableEffect(backdrop, slotId, liveBlur) {
+        if (!liveBlur) backdrop?.unregister(slotId)
+        onDispose { backdrop?.unregister(slotId) }
+    }
+
+    if (!isGlass) {
+        return this.glassSurface(cornerRadius = cornerRadius, elevated = true, tint = tint, showBorderInDefault = uiStyle != com.tecymisut.player.model.UiStyle.CLASSIC)
+    }
+
+    val shape = RoundedCornerShape(cornerRadius)
+    val smokeTint = if (liveBlur) {
+        if (isMotionPro) Color(0x400B101A) else LiquidGlassDockTokens.DarkSmokeTintBlurred
+    } else {
+        if (isMotionPro) Color(0x8C0B101A) else LiquidGlassDockTokens.DarkSmokeTintFallback
+    }
+    val topGloss = Brush.verticalGradient(
+        colorStops = arrayOf(
+            0.00f to Color.White.copy(alpha = if (isLiquid26) 0.14f else 0.11f),
+            0.36f to Color.White.copy(alpha = 0.03f),
+            1.00f to Color.Transparent,
+        ),
+    )
+    val motionTintWash = if (isMotionPro && tint != Color.Transparent) {
+        Brush.linearGradient(
+            colors = listOf(
+                tint.copy(alpha = 0.14f),
+                Color.Transparent,
+                OledColors.Accent.copy(alpha = 0.06f),
+            ),
+        )
+    } else null
+
+    val opticalOverlay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !lowSpec) {
+        val shader = remember { LiquidGlassShader.newSurfaceShader() }
+        val brush = remember(shader) { ShaderBrush(shader) }
+        Modifier.drawWithCache {
+            val rad = cornerRadius.toPx()
+            val w = size.width.coerceAtLeast(1f)
+            val h = size.height.coerceAtLeast(1f)
+            onDrawBehind {
+                shader.setFloatUniform("iResolution", w, h)
+                shader.setFloatUniform("iElevated", 1f)
+                drawRoundRect(
+                    brush = brush,
+                    cornerRadius = CornerRadius(rad, rad),
+                )
+            }
+        }
+    } else {
+        Modifier
+    }
+
+    val specularBorderMod = Modifier.drawWithCache {
+        val rad = cornerRadius.toPx().coerceAtMost(min(size.width, size.height) * 0.5f)
+        val outerBrush = LiquidGlassDockTokens.directionalSpecularBorderBrush(size, elevated = true)
+        val innerBrush = Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.00f to Color.White.copy(alpha = 0.24f),
+                0.35f to Color.Transparent,
+                1.00f to Color.White.copy(alpha = 0.08f),
+            ),
+        )
+        val outerStroke = Stroke(width = 1.15.dp.toPx())
+        val innerStroke = Stroke(width = 0.6.dp.toPx())
+        onDrawWithContent {
+            drawContent()
+            drawRoundRect(
+                brush = outerBrush,
+                topLeft = Offset(outerStroke.width * 0.5f, outerStroke.width * 0.5f),
+                size = Size(
+                    (size.width - outerStroke.width).coerceAtLeast(1f),
+                    (size.height - outerStroke.width).coerceAtLeast(1f),
+                ),
+                cornerRadius = CornerRadius(rad, rad),
+                style = outerStroke,
+            )
+            drawRoundRect(
+                brush = innerBrush,
+                topLeft = Offset(1.3.dp.toPx(), 1.3.dp.toPx()),
+                size = Size(
+                    (size.width - 2.6.dp.toPx()).coerceAtLeast(1f),
+                    (size.height - 2.6.dp.toPx()).coerceAtLeast(1f),
+                ),
+                cornerRadius = CornerRadius((rad - 1.dp.toPx()).coerceAtLeast(0f), (rad - 1.dp.toPx()).coerceAtLeast(0f)),
+                style = innerStroke,
+            )
+        }
+    }
+
+    val trackingMod = if (liveBlur && backdrop != null) {
+        Modifier.onGloballyPositioned { coords ->
+            val pos = coords.positionInRoot()
+            backdrop.updateSlot(
+                id = slotId,
+                blurLayer = slotBlurLayer,
+                posInRoot = Offset(pos.x, pos.y + offsetY),
+                size = coords.size,
+                cornerRadiusPx = cornerRadiusPx,
+            )
+        }
+    } else Modifier
+
+    return this
+        .then(trackingMod)
+        .graphicsLayer {
+            shadowElevation = if (lowSpec) 8f else LiquidGlassDockTokens.ShadowElevationPx
+            this.shape = shape
+            clip = true
+            ambientShadowColor = Color(0x7A000000)
+            spotShadowColor = Color(0xB8000000)
+        }
+        .clip(shape)
+        .background(smokeTint)
+        .background(topGloss)
+        .let { m -> if (motionTintWash != null) m.background(motionTintWash) else m }
+        .then(opticalOverlay)
+        .then(specularBorderMod)
+}
+
+/**
+ * Bề mặt quang học Liquid Glass 26 ĐƠN SẮC cho thẻ & hộp thoại (viền specular hướng chéo).
  */
 @Composable
 internal fun Modifier.liquidGlass26Surface(
@@ -453,21 +868,7 @@ internal fun Modifier.liquidGlass26Surface(
     @Suppress("UNUSED_PARAMETER") tint: Color,
 ): Modifier {
     val shape = RoundedCornerShape(cornerRadius)
-    val baseGlass = if (elevated) Color(0xA60B0B0E) else Color(0x8C0E0E11)
-    val outerRim = Brush.verticalGradient(
-        colors = listOf(
-            Color.White.copy(alpha = if (elevated) 0.46f else 0.34f),
-            Color.White.copy(alpha = 0.10f),
-            Color.White.copy(alpha = if (elevated) 0.24f else 0.16f),
-        ),
-    )
-    val innerRim = Brush.linearGradient(
-        colors = listOf(
-            Color.White.copy(alpha = if (elevated) 0.26f else 0.18f),
-            Color.Transparent,
-            Color.White.copy(alpha = if (elevated) 0.12f else 0.08f),
-        ),
-    )
+    val baseGlass = if (elevated) Color(0xC20A0C12) else Color(0xA80E1016)
     val opticalOverlay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         val shader = remember { LiquidGlassShader.newSurfaceShader() }
         val brush = remember(shader) { ShaderBrush(shader) }
@@ -490,11 +891,11 @@ internal fun Modifier.liquidGlass26Surface(
             val safeRadius = (maxOf(size.width, size.height) * 0.90f).coerceAtLeast(1f)
             val topSpecular = Brush.radialGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = if (elevated) 0.18f else 0.13f),
-                    Color.White.copy(alpha = 0.04f),
+                    Color.White.copy(alpha = if (elevated) 0.16f else 0.11f),
+                    Color.White.copy(alpha = 0.03f),
                     Color.Transparent,
                 ),
-                center = Offset(size.width * 0.22f, size.height * 0.06f),
+                center = Offset(size.width * 0.20f, size.height * 0.06f),
                 radius = safeRadius,
             )
             onDrawBehind {
@@ -505,20 +906,37 @@ internal fun Modifier.liquidGlass26Surface(
             }
         }
     }
+    val specularRimMod = Modifier.drawWithCache {
+        val rad = cornerRadius.toPx().coerceAtMost(min(size.width, size.height) * 0.5f)
+        val outerBrush = LiquidGlassDockTokens.directionalSpecularBorderBrush(size, elevated = elevated)
+        val stroke = Stroke(width = 1.dp.toPx())
+        onDrawWithContent {
+            drawContent()
+            drawRoundRect(
+                brush = outerBrush,
+                topLeft = Offset(stroke.width * 0.5f, stroke.width * 0.5f),
+                size = Size(
+                    (size.width - stroke.width).coerceAtLeast(1f),
+                    (size.height - stroke.width).coerceAtLeast(1f),
+                ),
+                cornerRadius = CornerRadius(rad, rad),
+                style = stroke,
+            )
+        }
+    }
 
     return this
         .graphicsLayer {
-            shadowElevation = if (elevated) 18f else 10f
+            shadowElevation = if (elevated) 20f else 10f
             this.shape = shape
             clip = true
             ambientShadowColor = Color(0x66000000)
-            spotShadowColor = Color(0x88000000)
+            spotShadowColor = Color(0x99000000)
         }
         .clip(shape)
         .background(baseGlass)
         .then(opticalOverlay)
-        .border(1.dp, outerRim, shape)
-        .border(0.5.dp, innerRim, shape)
+        .then(specularRimMod)
 }
 
 /**
@@ -700,8 +1118,10 @@ internal fun MotionProFluidMeshBackground(
 }
 
 /**
- * Thanh tua lượn sóng M3 Expressive (chỉ bật trong chủ đề Motion Pro):
- * lượn sóng sống động khi đang phát, tự duỗi phẳng khi tạm dừng, chạm/kéo tua 1:1.
+ * Thanh tua lượn sóng M3 Expressive / PixelPlayer (dùng chung mọi giao diện khi tắt lowSpec):
+ * - Đang phát: lượn sóng sine chảy mượt, dập êm hai đầu, khe hở sạch trước phần chưa phát.
+ * - Khi chạm / kéo tua: sóng duỗi phẳng tức thì để ngắm chuẩn, thanh đã phát nở đàn hồi (3.6dp → 6.5dp),
+ *   viên thuốc đứng giãn cao (4.5×15dp → 6×21dp) và nẩy nhẹ đàn hồi khi thả tay.
  */
 @Composable
 internal fun MotionProWavySeekbar(
@@ -716,10 +1136,27 @@ internal fun MotionProWavySeekbar(
     val lowSpec = LocalLowSpecMode.current
     val safeDur = durationMs.coerceAtLeast(1L)
     val frac = (positionMs.toFloat() / safeDur.toFloat()).coerceIn(0f, 1f)
+    var isScrubbing by remember { mutableStateOf(false) }
+
     val ampScale by animateFloatAsState(
-        targetValue = if (isPlaying && !lowSpec) 1f else 0f,
-        animationSpec = tween(durationMillis = 280),
+        targetValue = if (isPlaying && !isScrubbing && !lowSpec) 1f else 0f,
+        animationSpec = tween(durationMillis = if (isScrubbing) 160 else 280),
         label = "mpWaveAmp",
+    )
+    val activeStrokeDp by animateFloatAsState(
+        targetValue = if (isScrubbing) 6.5f else 3.6f,
+        animationSpec = spring(dampingRatio = 0.56f, stiffness = 560f),
+        label = "mpActiveStroke",
+    )
+    val thumbWidthDp by animateFloatAsState(
+        targetValue = if (isScrubbing) 6.0f else 4.5f,
+        animationSpec = spring(dampingRatio = 0.52f, stiffness = 540f),
+        label = "mpThumbW",
+    )
+    val thumbHeightDp by animateFloatAsState(
+        targetValue = if (isScrubbing) 21.0f else 15.0f,
+        animationSpec = spring(dampingRatio = 0.52f, stiffness = 540f),
+        label = "mpThumbH",
     )
     val wavePhase = if (isPlaying && !lowSpec) {
         val infinite = rememberInfiniteTransition(label = "mpWaveFlow")
@@ -727,7 +1164,7 @@ internal fun MotionProWavySeekbar(
             initialValue = 0f,
             targetValue = (PI * 2.0).toFloat(),
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1200, easing = LinearEasing),
+                animation = tween(durationMillis = 1150, easing = LinearEasing),
                 repeatMode = RepeatMode.Restart,
             ),
             label = "mpWavePhase",
@@ -735,83 +1172,126 @@ internal fun MotionProWavySeekbar(
         p
     } else 0f
 
-    val latestDur = androidx.compose.runtime.rememberUpdatedState(safeDur)
-    val latestOnScrub = androidx.compose.runtime.rememberUpdatedState(onScrub)
-    val latestOnFinish = androidx.compose.runtime.rememberUpdatedState(onSeekFinished)
+    val latestDur = rememberUpdatedState(safeDur)
+    val latestOnScrub = rememberUpdatedState(onScrub)
+    val latestOnFinish = rememberUpdatedState(onSeekFinished)
+    val padPx = with(LocalDensity.current) { 8.dp.toPx() }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(34.dp)
-            .pointerInput(Unit) {
-                detectTapGestures { offset ->
-                    val ratio = (offset.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
-                    val target = (ratio * latestDur.value).toLong()
-                    latestOnScrub.value(target)
-                    latestOnFinish.value(target)
+            .pointerInput(padPx) {
+                fun xToTargetMs(x: Float): Long {
+                    val usable = (size.width.toFloat() - padPx * 2f).coerceAtLeast(1f)
+                    val ratio = ((x - padPx) / usable).coerceIn(0f, 1f)
+                    return (ratio * latestDur.value).toLong()
                 }
-            }
-            .pointerInput(Unit) {
-                var lastTarget = 0L
-                detectHorizontalDragGestures(
-                    onDragStart = { offset ->
-                        val ratio = (offset.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
-                        lastTarget = (ratio * latestDur.value).toLong()
-                        latestOnScrub.value(lastTarget)
-                    },
-                    onHorizontalDrag = { change, _ ->
-                        change.consume()
-                        val ratio = (change.position.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
-                        lastTarget = (ratio * latestDur.value).toLong()
-                        latestOnScrub.value(lastTarget)
-                    },
-                    onDragEnd = { latestOnFinish.value(lastTarget) },
-                    onDragCancel = { latestOnFinish.value(lastTarget) },
-                )
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val downX = down.position.x
+                    val downY = down.position.y
+                    var lastTarget = xToTargetMs(downX)
+                    var didDrag = false
+                    var abortedVertical = false
+                    isScrubbing = true
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull() ?: break
+                            if (!change.pressed) {
+                                if (didDrag) {
+                                    change.consume()
+                                    latestOnFinish.value(lastTarget)
+                                } else if (!abortedVertical) {
+                                    latestOnScrub.value(lastTarget)
+                                    latestOnFinish.value(lastTarget)
+                                }
+                                break
+                            }
+                            val dx = change.position.x - downX
+                            val dy = change.position.y - downY
+                            if (!didDrag) {
+                                if (abs(dy) > viewConfiguration.touchSlop && abs(dy) > abs(dx) * 1.4f) {
+                                    abortedVertical = true
+                                    isScrubbing = false
+                                    break
+                                }
+                                if (abs(dx) > 4f) {
+                                    didDrag = true
+                                }
+                            }
+                            if (didDrag) {
+                                change.consume()
+                                lastTarget = xToTargetMs(change.position.x)
+                                latestOnScrub.value(lastTarget)
+                            }
+                        }
+                    } finally {
+                        isScrubbing = false
+                    }
+                }
             },
     ) {
-        Canvas(modifier = Modifier.fillMaxWidth().height(34.dp)) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width.coerceAtLeast(1f)
             val cy = size.height * 0.5f
-            val pad = 7.dp.toPx()
+            val pad = 8.dp.toPx()
             val usableW = (w - pad * 2f).coerceAtLeast(1f)
             val activeEndX = pad + usableW * frac
-            val trackStroke = 3.2.dp.toPx()
+            val inactiveStroke = 3.2.dp.toPx()
+            val activeStroke = activeStrokeDp.dp.toPx()
+            val thumbW = thumbWidthDp.dp.toPx()
+            val thumbH = thumbHeightDp.dp.toPx()
+            val gap = thumbW * 0.5f + 4.dp.toPx()
 
-            // Phần chưa phát (thẳng mượt)
-            drawLine(
-                color = Color.White.copy(alpha = 0.22f),
-                start = Offset(activeEndX, cy),
-                end = Offset(pad + usableW, cy),
-                strokeWidth = trackStroke,
-                cap = StrokeCap.Round,
-            )
-
-            // Phần đã phát (lượn sóng sine khi đang nghe, duỗi phẳng khi dừng)
-            val amp = 3.4.dp.toPx() * ampScale
-            val waveLen = 22.dp.toPx().coerceAtLeast(8f)
-            val path = Path()
-            val span = (activeEndX - pad).coerceAtLeast(0f)
-            if (span > 1f) {
-                val steps = (span / 3.dp.toPx()).toInt().coerceIn(8, 120)
-                for (i in 0..steps) {
-                    val t = i.toFloat() / steps.toFloat()
-                    val x = pad + span * t
-                    // Dập sóng êm dần sát đầu mút nút kéo
-                    val edgeFade = min(1f, (1f - t) * 8f)
-                    val y = cy + sin((x / waveLen) * (PI * 2.0).toFloat() - wavePhase) * amp * edgeFade
-                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                }
-                drawPath(
-                    path = path,
-                    color = accentColor,
-                    style = Stroke(width = trackStroke, cap = StrokeCap.Round),
+            // Phần chưa phát (thẳng mượt, chừa khe hở sạch sau viên thuốc kéo)
+            val inactiveStartX = activeEndX + gap
+            val rightEdge = pad + usableW
+            if (inactiveStartX < rightEdge) {
+                drawLine(
+                    color = Color.White.copy(alpha = 0.22f),
+                    start = Offset(inactiveStartX, cy),
+                    end = Offset(rightEdge, cy),
+                    strokeWidth = inactiveStroke,
+                    cap = StrokeCap.Round,
                 )
             }
 
-            // Nút kéo dạng viên thuốc đứng đặc trưng M3 Expressive
-            val thumbW = 4.dp.toPx()
-            val thumbH = 16.dp.toPx()
+            // Phần đã phát (lượn sóng sine khi đang nghe, duỗi phẳng + nở dày đàn hồi khi kéo tua)
+            val amp = 3.8.dp.toPx() * ampScale
+            val waveLen = 24.dp.toPx().coerceAtLeast(8f)
+            val leftFadePx = 14.dp.toPx()
+            val rightFadePx = 12.dp.toPx()
+            val span = (activeEndX - pad).coerceAtLeast(0f)
+            if (span > 0.5f) {
+                if (amp < 0.08f) {
+                    drawLine(
+                        color = accentColor,
+                        start = Offset(pad, cy),
+                        end = Offset(activeEndX, cy),
+                        strokeWidth = activeStroke,
+                        cap = StrokeCap.Round,
+                    )
+                } else {
+                    val path = Path()
+                    val steps = (span / 2.2.dp.toPx()).toInt().coerceIn(10, 160)
+                    for (i in 0..steps) {
+                        val t = i.toFloat() / steps.toFloat()
+                        val x = pad + span * t
+                        val edgeFade = min(1f, min((x - pad) / leftFadePx, (activeEndX - x) / rightFadePx)).coerceAtLeast(0f)
+                        val y = cy + sin((x / waveLen) * (PI * 2.0).toFloat() - wavePhase) * amp * edgeFade
+                        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                    }
+                    drawPath(
+                        path = path,
+                        color = accentColor,
+                        style = Stroke(width = activeStroke, cap = StrokeCap.Round),
+                    )
+                }
+            }
+
+            // Nút kéo dạng viên thuốc đứng M3 Expressive (giãn cao + đậm hơn mượt mà khi kéo)
             drawRoundRect(
                 color = Color.White,
                 topLeft = Offset(activeEndX - thumbW * 0.5f, cy - thumbH * 0.5f),

@@ -549,14 +549,17 @@ function bindBottomNavScrub(nav, handle, onSelectTab, onScrubProgress) {
   let trail2X = 0;
   let phase = 0;
   let activeKey = '';
+  let pullEdge = 0; // -1 left -> home orb, +1 right -> pop out profile orb
 
   nav.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
+    if (e.target.closest?.('#nav-pop-btn')) return;
     activePointerId = e.pointerId;
     startX = e.clientX;
     lastX = e.clientX;
     lastT = performance.now();
     dragging = false;
+    pullEdge = 0;
     const state = navDropHandles.get(nav);
     const t = state?.handle?.target;
     trailX = t ? t.x + t.w * 0.5 : 0;
@@ -582,7 +585,9 @@ function bindBottomNavScrub(nav, handle, onSelectTab, onScrubProgress) {
 
     const { canvas, cssW, cssH, target, opts } = state.handle;
     const navRect = nav.getBoundingClientRect();
-    const relX = Math.max(0, Math.min(navRect.width, e.clientX - navRect.left));
+    const rawRelX = e.clientX - navRect.left;
+    pullEdge = rawRelX < -14 ? -1 : (rawRelX > navRect.width - 10 || dx > navRect.width * 0.34 ? 1 : 0);
+    const relX = Math.max(0, Math.min(navRect.width, rawRelX));
     const hw = target.w * 0.5;
     const hh = target.h * 0.5;
     const cx = Math.max(hw + 4, Math.min(cssW - hw - 4, relX));
@@ -594,31 +599,33 @@ function bindBottomNavScrub(nav, handle, onSelectTab, onScrubProgress) {
     lastX = e.clientX;
     lastT = now;
 
-    trailX += (cx - trailX) * Math.min(1, dt * 11);
-    trail2X += (trailX - trail2X) * Math.min(1, dt * 7);
+    trailX += (cx - trailX) * Math.min(1, dt * 15);
+    const clampedTrailX = cx + Math.max(-hw * 0.9, Math.min(hw * 0.9, trailX - cx));
+    trail2X = clampedTrailX;
     phase += dt * 16;
 
     const deform = computeLiquidDropDeform(vel, 'x', false);
-    const sep1 = Math.abs(cx - trailX);
-    const sep2 = Math.abs(cx - trail2X);
+    const sep1 = Math.abs(cx - clampedTrailX);
     drawWaterFrame(canvas, cssW, cssH, {
       cx, cy,
       hw: hw * deform.scaleX,
       hh: hh * deform.scaleY,
-      d1x: trailX, d1y: cy, d1r: Math.min(16, sep1 * 0.35),
-      d2x: trail2X, d2y: cy, d2r: Math.min(10.5, Math.max(0, sep2 - 10) * 0.24),
-      wobble: Math.min(2.6, Math.abs(vel) * 0.0018),
+      d1x: clampedTrailX, d1y: cy, d1r: sep1 > 3 ? Math.min(hh * 0.72, sep1 * 0.36) : 0,
+      d2x: clampedTrailX, d2y: cy, d2r: 0,
+      wobble: Math.min(2.4, Math.abs(vel) * 0.0016),
       phase,
     }, opts);
     prevStates.set('bottom-nav', { cx, cy, hw, hh });
 
-    const continuousSlot = computeContinuousNavSlot(relX, navRect.width, items.length);
+    const localSlot = computeContinuousNavSlot(relX, navRect.width, items.length);
+    const isDetachedPill = items.length === 3 && items[0]?.dataset?.tab === 'search';
+    const pagerSlot = pullEdge === -1 ? 0 : (pullEdge === 1 ? 4 : (isDetachedPill ? localSlot + 1 : localSlot));
     if (typeof state.onScrubProgress === 'function') {
-      state.onScrubProgress(continuousSlot, true);
+      state.onScrubProgress(pagerSlot, true);
     }
 
-    const idx = Math.max(0, Math.min(items.length - 1, Math.round(continuousSlot)));
-    const hoveredTab = items[idx]?.dataset?.tab;
+    const idx = Math.max(0, Math.min(items.length - 1, Math.round(localSlot)));
+    const hoveredTab = pullEdge === -1 ? 'home' : (pullEdge === 1 ? 'profile' : items[idx]?.dataset?.tab);
     if (hoveredTab && hoveredTab !== activeKey) {
       activeKey = hoveredTab;
       items.forEach((b) => b.classList.toggle('active', b.dataset.tab === activeKey));
@@ -628,17 +635,19 @@ function bindBottomNavScrub(nav, handle, onSelectTab, onScrubProgress) {
   const finishDrag = (e) => {
     if (activePointerId === null || e.pointerId !== activePointerId) return;
     const wasDragging = dragging;
+    const edge = pullEdge;
     const pid = activePointerId;
     activePointerId = null;
     dragging = false;
+    pullEdge = 0;
     try { if (nav.hasPointerCapture?.(pid)) nav.releasePointerCapture(pid); } catch {}
     if (!wasDragging) return;
     const state = navDropHandles.get(nav);
     if (typeof state?.onScrubProgress === 'function') {
       state.onScrubProgress(null, false);
     }
-    const current = nav.querySelector('.nav-item.active')?.dataset?.tab;
-    if (current && state?.onSelectTab) state.onSelectTab(current);
+    const targetTab = edge === -1 ? 'home' : (edge === 1 ? 'profile' : nav.querySelector('.nav-item.active')?.dataset?.tab);
+    if (targetTab && state?.onSelectTab) state.onSelectTab(targetTab);
   };
   nav.addEventListener('pointerup', finishDrag, { passive: true });
   nav.addEventListener('pointercancel', finishDrag, { passive: true });
@@ -695,5 +704,690 @@ export function syncLiquidNavDrops({ lowSpec = false, glass = false, liquid26 = 
       { radius: 999, mergeK: 15, solid: true, strength: 1.0 },
       animate,
     );
+  });
+}
+
+// ---- M3 Expressive / PixelPlayer Wavy Seekbar Engine (Web & Windows Desktop) ----
+// Smooth sine wave while playing, instant flatten + elastic thickness & vertical pill thumb expansion while scrubbing.
+const wavySeekStates = new Map();
+const boundSeekWraps = new WeakSet();
+
+export function computeWavySeekTargets({ playing = false, scrubbing = false, lowSpec = false } = {}) {
+  if (lowSpec) return { amp: 0, thickness: 3.6, thumbW: 4.5, thumbH: 15 };
+  return {
+    amp: playing && !scrubbing ? 3.8 : 0,
+    thickness: scrubbing ? 6.5 : 3.6,
+    thumbW: scrubbing ? 6.0 : 4.5,
+    thumbH: scrubbing ? 20.5 : 15.0,
+  };
+}
+
+function getSeekState(id) {
+  let s = wavySeekStates.get(id);
+  if (!s) {
+    s = {
+      amp: 0,
+      thickness: 3.6,
+      thickVel: 0,
+      thumbW: 4.5,
+      thumbWVel: 0,
+      thumbH: 15.0,
+      thumbHVel: 0,
+      scrubbing: false,
+      scrubFrac: 0,
+      lastFrac: -1,
+      lastW: 0,
+      lastH: 0,
+      settled: false,
+      lastDrawMs: 0,
+      wrap: null,
+      input: null,
+      canvas: null,
+      onScrub: null,
+      onCommit: null,
+    };
+    wavySeekStates.set(id, s);
+  }
+  return s;
+}
+
+function renderWavySeekCanvas(s, nowMs, playing, externalFrac, durMs, lowSpec) {
+  const { canvas, wrap } = s;
+  if (!canvas || !wrap || !wrap.isConnected) return false;
+  const rect = wrap.getBoundingClientRect();
+  if (rect.width < 16 || rect.height < 8) return false;
+
+  const w = Math.max(1, Math.round(rect.width));
+  const h = Math.max(1, Math.round(rect.height));
+  const targetFrac = Math.max(0, Math.min(1, s.scrubbing ? s.scrubFrac : externalFrac));
+  if (s.settled && !playing && !s.scrubbing && Math.abs(targetFrac - s.lastFrac) < 0.0002 && w === s.lastW && h === s.lastH) {
+    return false;
+  }
+
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const cw = Math.round(w * dpr);
+  const ch = Math.round(h * dpr);
+  if (canvas.width !== cw || canvas.height !== ch) {
+    canvas.width = cw;
+    canvas.height = ch;
+  }
+  s.lastW = w;
+  s.lastH = h;
+
+  const dt = s.lastDrawMs > 0 ? Math.min(0.033, Math.max(0.004, (nowMs - s.lastDrawMs) / 1000)) : 0.016;
+  s.lastDrawMs = nowMs;
+
+  const targets = computeWavySeekTargets({ playing, scrubbing: s.scrubbing, lowSpec });
+  s.amp += (targets.amp - s.amp) * Math.min(1, dt * (s.scrubbing ? 18 : 10));
+
+  const thStep = computeSpringStep(s.thickness, s.thickVel, targets.thickness, dt, 520, 26);
+  s.thickness = Math.max(2.6, thStep.pos);
+  s.thickVel = thStep.vel;
+
+  const twStep = computeSpringStep(s.thumbW, s.thumbWVel, targets.thumbW, dt, 500, 24);
+  s.thumbW = Math.max(3.2, twStep.pos);
+  s.thumbWVel = twStep.vel;
+
+  const thhStep = computeSpringStep(s.thumbH, s.thumbHVel, targets.thumbH, dt, 500, 24);
+  s.thumbH = Math.max(11, thhStep.pos);
+  s.thumbHVel = thhStep.vel;
+
+  const frac = targetFrac;
+  s.lastFrac = frac;
+
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return false;
+  ctx.save();
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, w, h);
+
+  const cy = h * 0.5;
+  const pad = 8;
+  const usable = Math.max(1, w - pad * 2);
+  const xEnd = pad + usable * frac;
+  const gap = s.thumbW * 0.5 + 4.5;
+
+  // Inactive straight rail (breathing gap after vertical pill thumb)
+  if (xEnd + gap < w - pad) {
+    ctx.beginPath();
+    ctx.moveTo(xEnd + gap, cy);
+    ctx.lineTo(w - pad, cy);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.lineWidth = 3.2;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+  }
+
+  // Active track (smooth sine wave when playing, elastically thick & straight when scrubbing)
+  if (xEnd > pad + 0.5) {
+    ctx.beginPath();
+    if (s.amp < 0.08) {
+      ctx.moveTo(pad, cy);
+      ctx.lineTo(xEnd, cy);
+    } else {
+      const tSec = nowMs * 0.001;
+      for (let x = pad; x <= xEnd; x += 2) {
+        const edgeFade = Math.min(1, (x - pad) / 14, Math.max(0, (xEnd - x) / 12));
+        const y = cy + Math.sin(x * 0.24 - tSec * 6.2) * s.amp * edgeFade;
+        if (x === pad) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      if ((xEnd - pad) % 2 !== 0) {
+        ctx.lineTo(xEnd, cy);
+      }
+    }
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = s.thickness;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+  }
+
+  // Expressive vertical pill thumb
+  ctx.fillStyle = '#ffffff';
+  const tw = s.thumbW;
+  const th = s.thumbH;
+  const rx = tw * 0.5;
+  ctx.beginPath();
+  if (typeof ctx.roundRect === 'function') {
+    ctx.roundRect(xEnd - tw * 0.5, cy - th * 0.5, tw, th, rx);
+  } else {
+    ctx.rect(xEnd - tw * 0.5, cy - th * 0.5, tw, th);
+  }
+  ctx.fill();
+  ctx.restore();
+
+  const settled = !playing
+    && !s.scrubbing
+    && Math.abs(s.amp - targets.amp) < 0.04
+    && Math.abs(s.thickness - targets.thickness) < 0.04
+    && Math.abs(s.thickVel) < 0.05
+    && Math.abs(s.thumbW - targets.thumbW) < 0.04
+    && Math.abs(s.thumbH - targets.thumbH) < 0.05;
+  s.settled = settled;
+  return !settled;
+}
+
+export function isAnyWavySeekScrubbing() {
+  for (const s of wavySeekStates.values()) {
+    if (s.scrubbing) return true;
+  }
+  return false;
+}
+
+export function mountWavySeekbars({ lowSpec = false, onScrub = null, onCommit = null } = {}) {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return;
+  const reducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+  const enabled = shouldEnableLiquidMotion({ lowSpec, reducedMotion });
+
+  document.querySelectorAll('.wavy-seek-wrap').forEach((wrap) => {
+    const input = wrap.querySelector('input[type="range"].seek');
+    const canvas = wrap.querySelector('.wavy-seek-canvas');
+    if (!input || !canvas) return;
+    wrap.classList.toggle('is-wavy-active', enabled);
+    if (!enabled) return;
+
+    const id = input.id || wrap.dataset.seekFor || 'seek';
+    const state = getSeekState(id);
+    state.wrap = wrap;
+    state.input = input;
+    state.canvas = canvas;
+    state.onScrub = onScrub;
+    state.onCommit = onCommit;
+    state.settled = false;
+
+    if (!boundSeekWraps.has(wrap)) {
+      boundSeekWraps.add(wrap);
+      let activePid = null;
+
+      const fracFromClientX = (clientX) => {
+        const rect = wrap.getBoundingClientRect();
+        const pad = 8;
+        const usable = Math.max(1, rect.width - pad * 2);
+        return Math.max(0, Math.min(1, (clientX - rect.left - pad) / usable));
+      };
+
+      const applyScrub = (clientX) => {
+        const f = fracFromClientX(clientX);
+        state.scrubFrac = f;
+        const dur = Math.max(0, Number(input.max) || 0);
+        const targetMs = Math.round(f * dur);
+        input.value = String(targetMs);
+        input.style.setProperty('--pct', `${(f * 100).toFixed(2)}%`);
+        if (typeof state.onScrub === 'function') state.onScrub(id, targetMs, dur);
+        return targetMs;
+      };
+
+      wrap.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        activePid = e.pointerId;
+        state.scrubbing = true;
+        try { wrap.setPointerCapture(e.pointerId); } catch {}
+        applyScrub(e.clientX);
+      });
+
+      wrap.addEventListener('pointermove', (e) => {
+        if (!state.scrubbing || activePid !== e.pointerId) return;
+        applyScrub(e.clientX);
+      });
+
+      const finish = (e) => {
+        if (!state.scrubbing || activePid !== e.pointerId) return;
+        const targetMs = applyScrub(e.clientX);
+        state.scrubbing = false;
+        activePid = null;
+        try { if (wrap.hasPointerCapture?.(e.pointerId)) wrap.releasePointerCapture(e.pointerId); } catch {}
+        if (typeof state.onCommit === 'function') state.onCommit(targetMs);
+      };
+
+      wrap.addEventListener('pointerup', finish);
+      wrap.addEventListener('pointercancel', finish);
+    }
+
+    const maxV = Math.max(1, Number(input.max) || 1);
+    const curV = Number(input.value) || 0;
+    renderWavySeekCanvas(state, performance.now(), document.body.classList.contains('mp-playing'), curV / maxV, maxV, false);
+  });
+}
+
+export function tickWavySeekbars(nowMs, { playing = false, posMs = 0, durMs = 0, lowSpec = false } = {}) {
+  if (typeof document === 'undefined' || lowSpec) return;
+  const frac = durMs > 0 ? Math.max(0, Math.min(1, posMs / durMs)) : 0;
+  for (const state of wavySeekStates.values()) {
+    if (!state.wrap?.isConnected || !state.wrap.classList.contains('is-wavy-active')) continue;
+    renderWavySeekCanvas(state, nowMs, playing, frac, durMs, lowSpec);
+  }
+}
+
+// ---- 1:1 Mini-Player <-> Full-Player Container Transform Morph (Apple Music / PixelPlayer) ----
+// Drags directly up from #mini-open (or down from #player-sheet) with rubber-band resistance,
+// velocity-aware spring snap, flying shared cover art, background depth scale-back, and bottom-nav glide.
+export function computePlayerSheetMorphVisuals(rawP, lowSpec = false, translucent = false) {
+  const p = Number.isFinite(rawP) ? Math.max(-0.05, Math.min(1.05, rawP)) : 0;
+  const pc = Math.max(0, Math.min(1, p));
+  if (lowSpec) {
+    return { p: pc, pc, bgScale: 1, bgAlpha: 1, navOffsetY: 0, navAlpha: pc > 0.5 ? 0 : 1, miniAlpha: pc > 0.5 ? 0 : 1, fullChromeAlpha: pc };
+  }
+  return {
+    p,
+    pc,
+    bgScale: translucent ? (1 - 0.03 * pc) : (1 - 0.06 * pc),
+    bgAlpha: translucent ? (1 - 0.12 * pc) : (1 - 0.52 * pc),
+    navOffsetY: pc * 92,
+    navAlpha: Math.max(0, Math.min(1, 1 - pc * 1.85)),
+    miniAlpha: Math.max(0, Math.min(1, 1 - pc * 2.5)),
+    fullChromeAlpha: Math.max(0, Math.min(1, (pc - 0.14) / 0.54)),
+  };
+}
+
+const sheetMorph = {
+  p: 0,
+  vel: 0,
+  target: 0,
+  dragging: false,
+  animating: false,
+  raf: 0,
+  lastMs: 0,
+  miniRect: null,
+  miniArtRect: null,
+  targetArtRect: null,
+  targetArtIsVinyl: false,
+  ghostEl: null,
+  onSettledOpen: null,
+  onSettledClose: null,
+};
+
+function clearMorphInlineStyles() {
+  const appBody = document.querySelector('.app-body');
+  if (appBody) {
+    appBody.style.transform = '';
+    appBody.style.opacity = '';
+    appBody.style.borderRadius = '';
+    appBody.style.willChange = '';
+  }
+  const navRow = document.querySelector('.bottom-nav-row');
+  if (navRow) {
+    navRow.style.transform = '';
+    navRow.style.opacity = '';
+  }
+  const mini = document.getElementById('mini-open');
+  if (mini) {
+    mini.style.transform = '';
+    mini.style.opacity = '';
+    const mArt = mini.querySelector('.track-art');
+    if (mArt) mArt.style.visibility = '';
+  }
+  const sheet = document.getElementById('player-sheet');
+  if (sheet) {
+    sheet.classList.remove('sheet-morphing');
+    sheet.style.clipPath = '';
+    sheet.style.transform = '';
+    sheet.style.opacity = '';
+    sheet.querySelectorAll('.sheet-chrome, .lyrics-pane').forEach((el) => {
+      el.style.opacity = '';
+      el.style.transform = '';
+    });
+    const artEl = sheet.querySelector('.vinyl-wrap, .cover-big');
+    if (artEl) artEl.style.visibility = '';
+  }
+  if (sheetMorph.ghostEl) {
+    sheetMorph.ghostEl.remove();
+    sheetMorph.ghostEl = null;
+  }
+}
+
+function measureMiniAndTargetRects() {
+  const vw = window.innerWidth || 390;
+  const vh = window.innerHeight || 844;
+  const mini = document.getElementById('mini-open');
+  const mRect = mini?.getBoundingClientRect();
+  if (mRect && mRect.width > 40 && mRect.height > 20) {
+    sheetMorph.miniRect = {
+      top: mRect.top,
+      left: mRect.left,
+      right: mRect.right,
+      bottom: mRect.bottom,
+      width: mRect.width,
+      height: mRect.height,
+    };
+  } else {
+    sheetMorph.miniRect = {
+      top: vh - 134,
+      left: 14,
+      right: vw - 14,
+      bottom: vh - 72,
+      width: Math.max(200, vw - 28),
+      height: 62,
+    };
+  }
+  const mArt = mini?.querySelector('.track-art')?.getBoundingClientRect();
+  sheetMorph.miniArtRect = (mArt && mArt.width > 12)
+    ? { left: mArt.left, top: mArt.top, width: mArt.width, height: mArt.height }
+    : null;
+
+  const sheet = document.getElementById('player-sheet');
+  const artEl = sheet?.querySelector('.vinyl-wrap, .cover-big');
+  const tArt = artEl?.getBoundingClientRect();
+  if (tArt && tArt.width > 40) {
+    sheetMorph.targetArtRect = { left: tArt.left, top: tArt.top, width: tArt.width, height: tArt.height };
+    sheetMorph.targetArtIsVinyl = artEl.classList.contains('vinyl-wrap');
+  } else {
+    sheetMorph.targetArtRect = null;
+  }
+}
+
+function ensureSharedCoverGhost() {
+  if (!sheetMorph.miniArtRect || !sheetMorph.targetArtRect) return null;
+  const src = document.querySelector('#mini-open .track-art img')?.getAttribute('src')
+    || document.querySelector('#player-sheet .vinyl-art img, #player-sheet .cover-big img')?.getAttribute('src');
+  if (!src) return null;
+  if (!sheetMorph.ghostEl || !sheetMorph.ghostEl.isConnected) {
+    const img = document.createElement('img');
+    img.className = 'lg-shared-cover';
+    img.alt = '';
+    img.src = src;
+    document.body.appendChild(img);
+    sheetMorph.ghostEl = img;
+  }
+  return sheetMorph.ghostEl;
+}
+
+function applyPlayerSheetMorph(rawP) {
+  const translucent = typeof document !== 'undefined' && document.body.classList.contains('translucent-glass');
+  const vis = computePlayerSheetMorphVisuals(rawP, false, translucent);
+  const { p, pc } = vis;
+  const vw = window.innerWidth || 390;
+  const vh = window.innerHeight || 844;
+  const m = sheetMorph.miniRect || { top: vh - 134, left: 14, right: vw - 14, bottom: vh - 72 };
+
+  const appBody = document.querySelector('.app-body');
+  if (appBody) {
+    appBody.style.willChange = 'transform, opacity';
+    appBody.style.transform = `scale(${vis.bgScale.toFixed(4)})`;
+    appBody.style.opacity = vis.bgAlpha.toFixed(3);
+    appBody.style.borderRadius = `${(pc * 22).toFixed(1)}px`;
+  }
+
+  const navRow = document.querySelector('.bottom-nav-row');
+  if (navRow) {
+    navRow.style.transform = `translate3d(0, ${vis.navOffsetY.toFixed(1)}px, 0)`;
+    navRow.style.opacity = vis.navAlpha.toFixed(3);
+  }
+
+  const mini = document.getElementById('mini-open');
+  if (mini) {
+    mini.style.opacity = vis.miniAlpha.toFixed(3);
+    mini.style.transform = p < 0 ? `translate3d(0, ${(-p * 90).toFixed(1)}px, 0)` : '';
+  }
+
+  const sheet = document.getElementById('player-sheet');
+  if (sheet) {
+    sheet.classList.add('sheet-morphing');
+    const topInset = Math.max(0, m.top * (1 - pc));
+    const leftInset = Math.max(0, m.left * (1 - pc));
+    const rightInset = Math.max(0, (vw - m.right) * (1 - pc));
+    const bottomInset = Math.max(0, (vh - m.bottom) * (1 - pc));
+    const rad = Math.max(0, 22 * (1 - pc));
+    sheet.style.clipPath = `inset(${topInset.toFixed(1)}px ${rightInset.toFixed(1)}px ${bottomInset.toFixed(1)}px ${leftInset.toFixed(1)}px round ${rad.toFixed(1)}px)`;
+    const rubberY = p > 1 ? -(p - 1) * 42 : (p < 0 ? -p * 72 : 0);
+    sheet.style.transform = Math.abs(rubberY) > 0.1 ? `translate3d(0, ${rubberY.toFixed(1)}px, 0)` : '';
+    sheet.style.opacity = String(Math.max(0.01, Math.min(1, pc * 4.5 + 0.12)));
+
+    sheet.querySelectorAll('.sheet-chrome, .lyrics-pane').forEach((el) => {
+      el.style.opacity = vis.fullChromeAlpha.toFixed(3);
+    });
+  }
+
+  // Shared-element cover art flies smoothly between Mini thumbnail and Full cover/vinyl
+  const ghost = ensureSharedCoverGhost();
+  const realArt = sheet?.querySelector('.vinyl-wrap, .cover-big');
+  const miniArt = mini?.querySelector('.track-art');
+  if (ghost && sheetMorph.miniArtRect && sheetMorph.targetArtRect && pc > 0.008 && pc < 0.992) {
+    const a0 = sheetMorph.miniArtRect;
+    const a1 = sheetMorph.targetArtRect;
+    const x = a0.left + (a1.left - a0.left) * pc;
+    const y = a0.top + (a1.top - a0.top) * pc;
+    const w = a0.width + (a1.width - a0.width) * pc;
+    const h = a0.height + (a1.height - a0.height) * pc;
+    const endRad = sheetMorph.targetArtIsVinyl ? Math.min(w, h) * 0.5 : 22;
+    const r = 10 + (endRad - 10) * pc;
+    ghost.style.left = `${x.toFixed(1)}px`;
+    ghost.style.top = `${y.toFixed(1)}px`;
+    ghost.style.width = `${w.toFixed(1)}px`;
+    ghost.style.height = `${h.toFixed(1)}px`;
+    ghost.style.borderRadius = `${r.toFixed(1)}px`;
+    ghost.style.boxShadow = `0 ${(4 + 18 * pc).toFixed(1)}px ${(10 + 34 * pc).toFixed(1)}px rgba(0, 0, 0, ${(0.30 + 0.24 * pc).toFixed(2)})`;
+    ghost.style.display = 'block';
+    if (realArt) realArt.style.visibility = 'hidden';
+    if (miniArt) miniArt.style.visibility = 'hidden';
+  } else {
+    if (ghost) ghost.style.display = 'none';
+    if (realArt) realArt.style.visibility = '';
+    if (miniArt) miniArt.style.visibility = '';
+  }
+}
+
+function runSheetMorphSpring() {
+  if (sheetMorph.raf) cancelAnimationFrame(sheetMorph.raf);
+  sheetMorph.animating = true;
+  sheetMorph.lastMs = performance.now();
+
+  const step = (now) => {
+    if (sheetMorph.dragging) {
+      sheetMorph.animating = false;
+      sheetMorph.raf = 0;
+      return;
+    }
+    const dt = Math.min(0.033, Math.max(0.004, (now - sheetMorph.lastMs) / 1000));
+    sheetMorph.lastMs = now;
+    const res = computeSpringStep(sheetMorph.p, sheetMorph.vel, sheetMorph.target, dt, 260, 26);
+    sheetMorph.p = res.pos;
+    sheetMorph.vel = res.vel;
+    applyPlayerSheetMorph(sheetMorph.p);
+
+    if (Math.abs(sheetMorph.p - sheetMorph.target) < 0.003 && Math.abs(sheetMorph.vel) < 0.012) {
+      sheetMorph.p = sheetMorph.target;
+      sheetMorph.vel = 0;
+      sheetMorph.animating = false;
+      sheetMorph.raf = 0;
+      const landedOpen = sheetMorph.target >= 0.5;
+      clearMorphInlineStyles();
+      if (landedOpen && typeof sheetMorph.onSettledOpen === 'function') sheetMorph.onSettledOpen();
+      if (!landedOpen && typeof sheetMorph.onSettledClose === 'function') sheetMorph.onSettledClose();
+      return;
+    }
+    sheetMorph.raf = requestAnimationFrame(step);
+  };
+  sheetMorph.raf = requestAnimationFrame(step);
+}
+
+export function openPlayerSheetMorph({ mountSheet, onSettledOpen, onSettledClose, lowSpec = false } = {}) {
+  const reducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+  if (lowSpec || reducedMotion) {
+    onSettledOpen?.();
+    return;
+  }
+  sheetMorph.onSettledOpen = onSettledOpen;
+  sheetMorph.onSettledClose = onSettledClose;
+  if (!document.getElementById('player-sheet')) mountSheet?.();
+  measureMiniAndTargetRects();
+  sheetMorph.p = 0.01;
+  sheetMorph.vel = 0.4;
+  sheetMorph.target = 1;
+  sheetMorph.dragging = false;
+  applyPlayerSheetMorph(sheetMorph.p);
+  runSheetMorphSpring();
+}
+
+export function closePlayerSheetMorph({ onSettledOpen, onSettledClose, lowSpec = false, initialVel = 0 } = {}) {
+  const reducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+  if (lowSpec || reducedMotion || !document.getElementById('player-sheet')) {
+    clearMorphInlineStyles();
+    onSettledClose?.();
+    return;
+  }
+  sheetMorph.onSettledOpen = onSettledOpen;
+  sheetMorph.onSettledClose = onSettledClose;
+  measureMiniAndTargetRects();
+  if (!sheetMorph.dragging && !sheetMorph.animating) {
+    sheetMorph.p = 0.99;
+    sheetMorph.vel = initialVel;
+  }
+  sheetMorph.target = 0;
+  sheetMorph.dragging = false;
+  applyPlayerSheetMorph(sheetMorph.p);
+  runSheetMorphSpring();
+}
+
+export function bindMiniPlayerMorphGesture({ miniEl, mountSheet, onSettledOpen, onSettledClose, lowSpec = false } = {}) {
+  if (!miniEl || miniEl.dataset.morphBound === '1') return;
+  miniEl.dataset.morphBound = '1';
+  const reducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+
+  miniEl.addEventListener('pointerdown', (e) => {
+    if ((e.pointerType === 'mouse' && e.button !== 0) || e.target.closest('button')) return;
+    if (lowSpec || reducedMotion) return;
+
+    const pid = e.pointerId;
+    const startX = e.clientX;
+    const startY = e.clientY;
+    let lastY = startY;
+    let lastT = performance.now();
+    let velY = 0;
+    let startedDrag = false;
+
+    const onMove = (ev) => {
+      if (ev.pointerId !== pid) return;
+      const now = performance.now();
+      const dt = Math.max(8, now - lastT);
+      velY = (ev.clientY - lastY) / dt;
+      lastY = ev.clientY;
+      lastT = now;
+
+      const dx = ev.clientX - startX;
+      const dy = startY - ev.clientY; // positive when dragging UP
+      if (!startedDrag) {
+        if (Math.abs(dx) > 16 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+          cleanup();
+          return;
+        }
+        if (dy > 6) {
+          startedDrag = true;
+          sheetMorph.dragging = true;
+          sheetMorph.onSettledOpen = onSettledOpen;
+          sheetMorph.onSettledClose = onSettledClose;
+          if (sheetMorph.raf) { cancelAnimationFrame(sheetMorph.raf); sheetMorph.raf = 0; }
+          if (!document.getElementById('player-sheet')) mountSheet?.();
+          measureMiniAndTargetRects();
+        } else {
+          return;
+        }
+      }
+      const span = Math.max(280, (window.innerHeight || 720) * 0.66);
+      let raw = dy / span;
+      if (raw < 0) raw *= 0.22;
+      if (raw > 1) raw = 1 + (raw - 1) * 0.16;
+      sheetMorph.p = raw;
+      applyPlayerSheetMorph(raw);
+    };
+
+    const cleanup = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onEnd);
+      window.removeEventListener('pointercancel', onEnd);
+    };
+
+    const onEnd = (ev) => {
+      if (ev.pointerId !== pid) return;
+      cleanup();
+      if (!startedDrag) return;
+      sheetMorph.dragging = false;
+      miniEl.dataset.suppressClick = '1';
+      setTimeout(() => { delete miniEl.dataset.suppressClick; }, 60);
+      if (velY < -0.32) sheetMorph.target = 1;
+      else if (velY > 0.32) sheetMorph.target = 0;
+      else sheetMorph.target = sheetMorph.p > 0.30 ? 1 : 0;
+      sheetMorph.vel = Math.max(-5.5, Math.min(5.5, -velY * 1.8));
+      runSheetMorphSpring();
+    };
+
+    window.addEventListener('pointermove', onMove, { passive: true });
+    window.addEventListener('pointerup', onEnd, { passive: true });
+    window.addEventListener('pointercancel', onEnd, { passive: true });
+  });
+}
+
+export function bindFullSheetMorphDismiss({ sheetEl, onSettledOpen, onSettledClose, lowSpec = false } = {}) {
+  if (!sheetEl || sheetEl.dataset.morphDismissBound === '1') return;
+  sheetEl.dataset.morphDismissBound = '1';
+  const reducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+  if (lowSpec || reducedMotion) return;
+
+  sheetEl.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (e.target.closest('button, input, a, .wavy-seek-wrap, .lyrics-pane, .queue-list, .lyric-color-row')) return;
+
+    const pid = e.pointerId;
+    const startX = e.clientX;
+    const startY = e.clientY;
+    let lastY = startY;
+    let lastT = performance.now();
+    let velY = 0;
+    let startedDrag = false;
+
+    const onMove = (ev) => {
+      if (ev.pointerId !== pid) return;
+      const now = performance.now();
+      const dt = Math.max(8, now - lastT);
+      velY = (ev.clientY - lastY) / dt;
+      lastY = ev.clientY;
+      lastT = now;
+
+      const dx = ev.clientX - startX;
+      const dy = ev.clientY - startY; // positive when dragging DOWN
+      if (!startedDrag) {
+        if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+          cleanup();
+          return;
+        }
+        if (dy > 8) {
+          startedDrag = true;
+          sheetMorph.dragging = true;
+          sheetMorph.onSettledOpen = onSettledOpen;
+          sheetMorph.onSettledClose = onSettledClose;
+          if (sheetMorph.raf) { cancelAnimationFrame(sheetMorph.raf); sheetMorph.raf = 0; }
+          measureMiniAndTargetRects();
+        } else {
+          return;
+        }
+      }
+      const span = Math.max(280, (window.innerHeight || 720) * 0.64);
+      let raw = 1 - dy / span;
+      if (raw < 0) raw *= 0.22;
+      if (raw > 1) raw = 1 + (raw - 1) * 0.16;
+      sheetMorph.p = raw;
+      applyPlayerSheetMorph(raw);
+    };
+
+    const cleanup = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onEnd);
+      window.removeEventListener('pointercancel', onEnd);
+    };
+
+    const onEnd = (ev) => {
+      if (ev.pointerId !== pid) return;
+      cleanup();
+      if (!startedDrag) return;
+      sheetMorph.dragging = false;
+      if (velY > 0.32) sheetMorph.target = 0;
+      else if (velY < -0.32) sheetMorph.target = 1;
+      else sheetMorph.target = sheetMorph.p < 0.68 ? 0 : 1;
+      sheetMorph.vel = Math.max(-5.5, Math.min(5.5, -velY * 1.8));
+      runSheetMorphSpring();
+    };
+
+    window.addEventListener('pointermove', onMove, { passive: true });
+    window.addEventListener('pointerup', onEnd, { passive: true });
+    window.addEventListener('pointercancel', onEnd, { passive: true });
   });
 }

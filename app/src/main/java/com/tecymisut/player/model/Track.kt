@@ -51,12 +51,19 @@ enum class UiStyle(val label: String, val desc: String, val labelEn: String = la
         desc = "Nền Fluid Mesh chuyển động theo màu bài hát, kính mờ Haze & thanh tua lượn sóng",
         labelEn = "Motion Pro",
         descEn = "Animated Fluid Mesh aura, Haze frosted glass & expressive wavy seekbar",
+    ),
+    TRANSLUCENT_GLASS(
+        label = "Kính Xuyên Thấu",
+        desc = "Kéo trình phát lên nhìn xuyên ra màn hình ngoài làm mờ kính, thanh dock đơn sắc",
+        labelEn = "Translucent Glass",
+        descEn = "See-through frosted player sheet that live-blurs the screen behind it",
     );
     fun label(lang: AppLanguage): String = if (lang == AppLanguage.EN) labelEn else label
     fun desc(lang: AppLanguage): String = if (lang == AppLanguage.EN) descEn else desc
-    fun isAnyGlass(): Boolean = this == LIQUID_GLASS || this == LIQUID_GLASS_26 || this == MOTION_PRO
+    fun isAnyGlass(): Boolean = this == LIQUID_GLASS || this == LIQUID_GLASS_26 || this == MOTION_PRO || this == TRANSLUCENT_GLASS
     fun isLiquid26(): Boolean = this == LIQUID_GLASS_26
     fun isMotionPro(): Boolean = this == MOTION_PRO
+    fun isTranslucentGlass(): Boolean = this == TRANSLUCENT_GLASS
 }
 
 enum class AppLanguage(val label: String) {

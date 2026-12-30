@@ -134,14 +134,13 @@ export function renderFramedAvatar({ avatarUrl, name = 'T', frameId = 'NONE', si
     overlay = `<canvas class="af-art aaa-frame-canvas" data-aaa-frame="${f.id}" style="width:${artSz}px;height:${artSz}px" aria-label="${esc(f.label)}"></canvas>`;
   } else if (f.art) {
     const artSz = Math.round(size * 1.10);
-    overlay = `<img class="af-art ${f.animated ? 'af-art-glow' : ''}" style="width:${artSz}px;height:${artSz}px;--fc:${c0}" src="${f.art}" alt="${esc(f.label)}" />`;
+    overlay = `<img class="af-art" style="width:${artSz}px;height:${artSz}px;--fc:${c0}" src="${f.art}" alt="${esc(f.label)}" />`;
   } else if (hasFrame) {
     overlay = `<div class="af-ring ${f.animated ? 'af-ring-spin' : ''}" style="--c0:${c0};--c1:${c1};--c2:${f.colors?.[2] || c0}"></div>`;
   }
 
   return `
-    <div class="af-box ${clickId ? 'clickable' : ''}" ${idAttr} style="width:${size}px;height:${size}px;--fc:${c0}">
-      ${hasFrame ? `<div class="af-aura" style="background:radial-gradient(circle, ${c0}66 0%, ${c1}26 52%, transparent 74%)"></div>` : ''}
+    <div class="af-box ${hasFrame ? 'has-frame' : ''} ${clickId ? 'clickable' : ''}" ${idAttr} style="width:${size}px;height:${size}px;--fc:${c0}">
       ${backOverlay}
       <div class="af-inner" style="width:${innerSize}px;height:${innerSize}px;font-size:${Math.round(innerSize * 0.40)}px">
         ${f.id === 'ETERNAL_SOVEREIGN' && secretLocked
@@ -532,14 +531,15 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
             <div class="set-row">
               <div class="set-row-head">
                 <span class="set-row-title">${t('Chủ đề giao diện', 'UI Theme')}</span>
-                <span class="set-row-sub">${p.uiStyle === 'MOTION_PRO' ? 'Motion Pro' : p.uiStyle === 'LIQUID_GLASS_26' ? 'Liquid Glass 26' : p.uiStyle === 'CLASSIC' ? t('Giao diện cũ', 'Classic') : p.uiStyle === 'LIQUID_GLASS' ? 'Liquid Glass' : t('Tối giản', 'Minimal')}</span>
+                <span class="set-row-sub">${p.uiStyle === 'TRANSLUCENT_GLASS' ? t('Kính Xuyên Thấu', 'Translucent Glass') : p.uiStyle === 'MOTION_PRO' ? 'Motion Pro' : p.uiStyle === 'LIQUID_GLASS_26' ? 'Liquid Glass 26' : p.uiStyle === 'CLASSIC' ? t('Giao diện cũ', 'Classic') : p.uiStyle === 'LIQUID_GLASS' ? 'Liquid Glass' : t('Tối giản', 'Minimal')}</span>
               </div>
               <div class="seg-bar" style="flex-wrap:wrap">
-                <button class="seg-btn ${!['LIQUID_GLASS', 'LIQUID_GLASS_26', 'CLASSIC', 'MOTION_PRO'].includes(p.uiStyle) ? 'active' : ''}" id="ui-oled">${t('Tối giản', 'Minimal')}</button>
+                <button class="seg-btn ${!['LIQUID_GLASS', 'LIQUID_GLASS_26', 'CLASSIC', 'MOTION_PRO', 'TRANSLUCENT_GLASS'].includes(p.uiStyle) ? 'active' : ''}" id="ui-oled">${t('Tối giản', 'Minimal')}</button>
                 <button class="seg-btn ${p.uiStyle === 'CLASSIC' ? 'active' : ''}" id="ui-classic">${t('Giao diện cũ', 'Classic')}</button>
                 <button class="seg-btn ${p.uiStyle === 'LIQUID_GLASS' ? 'active' : ''}" id="ui-glass">Liquid Glass</button>
                 <button class="seg-btn ${p.uiStyle === 'LIQUID_GLASS_26' ? 'active' : ''}" id="ui-liquid26">Liquid 26</button>
                 <button class="seg-btn ${p.uiStyle === 'MOTION_PRO' ? 'active' : ''}" id="ui-motionpro">Motion Pro</button>
+                <button class="seg-btn ${p.uiStyle === 'TRANSLUCENT_GLASS' ? 'active' : ''}" id="ui-translucent">${t('Xuyên thấu', 'Translucent')}</button>
               </div>
             </div>
             <div class="set-row inline">

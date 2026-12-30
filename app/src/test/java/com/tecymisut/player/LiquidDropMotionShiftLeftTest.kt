@@ -77,6 +77,22 @@ class LiquidDropMotionShiftLeftTest {
     }
 
     @Test
+    fun `floating dock uses real GPU backdrop blur, bottom scrim, directional specular border and unified tokens`() {
+        val rootPrefix = if (File("src/main/java").exists()) "src/main/java" else "app/src/main/java"
+        val motionSrc = File("$rootPrefix/com/tecymisut/player/ui/LiquidGlassMotion.kt").readText()
+        val appRootSrc = File("$rootPrefix/com/tecymisut/player/ui/AppRoot.kt").readText()
+        val compSrc = File("$rootPrefix/com/tecymisut/player/ui/Components.kt").readText()
+
+        assertTrue("Must create hardware Gaussian blur RenderEffect on API 31+", motionSrc.contains("AndroidRenderEffect.createBlurEffect"))
+        assertTrue("Must chain AGSL curved-edge refraction RenderEffect on API 33+", motionSrc.contains("AndroidRenderEffect.createRuntimeShaderEffect") && motionSrc.contains("AndroidRenderEffect.createChainEffect"))
+        assertTrue("Must define directional specular border gradient", motionSrc.contains("fun directionalSpecularBorderBrush"))
+        assertTrue("AppRoot must host liquidGlassBackdropHost with bottom scrim", appRootSrc.contains("liquidGlassBackdropHost(") && appRootSrc.contains("scrimEnabled"))
+        assertTrue("MiniPlayerBar must use unified liquidGlassDockSurface", compSrc.contains("liquidGlassDockSurface(") && compSrc.contains("slotId = \"mini_player\""))
+        assertTrue("BottomNavBar must use unified liquidGlassDockSurface", appRootSrc.contains("liquidGlassDockSurface(") && appRootSrc.contains("slotId = \"bottom_nav\""))
+        assertTrue("BottomNavBar must detach Home orb and elastic pop-out Profile orb", appRootSrc.contains("orbSurfaceModifier(\"home_orb\")") && appRootSrc.contains("orbSurfaceModifier(\"profile_orb\")"))
+    }
+
+    @Test
     fun `AGSL shaders avoid undefined pow on zero or negative bases and cache RuntimeShader via remember`() {
         val motionFile = listOf(
             File("src/main/java/com/tecymisut/player/ui/LiquidGlassMotion.kt"),
@@ -351,5 +367,32 @@ class LiquidDropMotionShiftLeftTest {
         val htmlSample = """<html><script>var ytInitialData = {"contents":{"title":"hello}world"}};</script></html>"""
         val initJson = com.tecymisut.player.data.InnerTubeClient.extractYtInitialDataJson(htmlSample)
         assertEquals("hello}world", initJson?.optJSONObject("contents")?.optString("title"))
+    }
+
+    @Test
+    fun `expressive wavy seekbar runs on all themes in portrait and landscape with elastic scrub flatten`() {
+        val rootPrefix = if (File("src/main/java").exists()) "src/main/java" else "app/src/main/java"
+        val motionSrc = File("$rootPrefix/com/tecymisut/player/ui/LiquidGlassMotion.kt").readText()
+        val compSrc = File("$rootPrefix/com/tecymisut/player/ui/Components.kt").readText()
+
+        assertTrue("Seekbar must track scrubbing state to flatten wave and swell bar/thumb", motionSrc.contains("var isScrubbing by remember { mutableStateOf(false) }"))
+        assertTrue("Seekbar must flatten wave during scrubbing", motionSrc.contains("if (isPlaying && !isScrubbing && !lowSpec) 1f else 0f"))
+        assertTrue("Seekbar must expand active stroke elastically while scrubbing", motionSrc.contains("if (isScrubbing) 6.5f else 3.6f"))
+        assertTrue("Seekbar must expand vertical pill thumb while scrubbing", motionSrc.contains("if (isScrubbing) 21.0f else 15.0f"))
+        assertFalse("Portrait player must not gate wavy seekbar behind Motion Pro only", compSrc.contains("if (isMotionPro && !lowSpec) {\n                        MotionProWavySeekbar("))
+        val wavyCount = Regex("MotionProWavySeekbar\\(").findAll(compSrc).count()
+        assertTrue("Both Portrait and Landscape FullPlayerSheet must use MotionProWavySeekbar, found=$wavyCount", wavyCount >= 2)
+
+        val appRootSrc = File("$rootPrefix/com/tecymisut/player/ui/AppRoot.kt").readText()
+        assertTrue("AppRoot must drive continuous 1:1 MiniPlayer <-> FullPlayer morph progress", appRootSrc.contains("val playerSheetProgress = remember { Animatable(") && appRootSrc.contains("onDragExpandDelta = dragPlayerSheetDelta"))
+        assertTrue("FullPlayerSheet must receive continuous expandProgress and drag callbacks", compSrc.contains("expandProgress: Float = 1f") && compSrc.contains("onDragSheetDelta: ((Float) -> Unit)? = null"))
+
+        // Verify Translucent Glass is an isolated theme while 1:1 drag applies to all themes
+        assertTrue(com.tecymisut.player.model.UiStyle.TRANSLUCENT_GLASS.isTranslucentGlass())
+        assertTrue(com.tecymisut.player.model.UiStyle.TRANSLUCENT_GLASS.isAnyGlass())
+        assertFalse(com.tecymisut.player.model.UiStyle.LIQUID_GLASS_26.isTranslucentGlass())
+        assertFalse(com.tecymisut.player.model.UiStyle.DEFAULT.isTranslucentGlass())
+        assertTrue("AppRoot must live-blur outside content only for Translucent Glass", appRootSrc.contains("if (uiStyle.isTranslucentGlass())") && appRootSrc.contains("createBlurEffect"))
+        assertTrue("FullPlayerSheet must omit opaque background only when translucentActive", compSrc.contains("if (translucentActive) m else m.background(OledColors.Bg)"))
     }
 }

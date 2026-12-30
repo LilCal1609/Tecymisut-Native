@@ -369,38 +369,22 @@ fun AvatarCircle(
             .let { m -> if (onClick != null) m.clickable(onClick = onClick) else m },
         contentAlignment = Alignment.Center,
     ) {
-        // Lớp nền hào quang phía sau avatar
-        if (hasFrame) {
+        // Vòng gradient sắc nét chỉ dành cho khung cổ điển (không vẽ quầng mờ radial phía sau khung để khung luôn sắc nét)
+        if (hasFrame && artRes == null && frame.lottieAsset == null && !frame.isPeak) {
             val baseColors = remember(frame) { frame.colors.map { Color(it) } }
             val ringColors = remember(baseColors) { baseColors + baseColors.first() }
             ComposeCanvas(modifier = Modifier.fillMaxSize()) {
                 val dim = this.size.minDimension
                 val c = Offset(this.size.width / 2f, this.size.height / 2f)
-                val isAaaAura = frame.hasAaaBadge()
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            baseColors.first().copy(alpha = (if (isAaaAura) 0.44f else 0.30f) + (if (isAaaAura) 0.22f else 0.16f) * pulse),
-                            baseColors.getOrElse(1) { baseColors.first() }.copy(alpha = if (isAaaAura) 0.18f else 0.0f),
-                            Color.Transparent,
-                        ),
+                val sw = (dim * 0.068f).coerceIn(3.5f, 10f)
+                val r = (dim - sw * 1.4f) / 2f
+                drawRotate(degrees = angle) {
+                    drawCircle(
+                        brush = Brush.sweepGradient(ringColors),
+                        radius = r,
                         center = c,
-                        radius = dim * (if (isAaaAura) 0.66f else 0.56f),
-                    ),
-                    radius = dim * (if (isAaaAura) 0.66f else 0.56f),
-                    center = c,
-                )
-                if (artRes == null && frame.lottieAsset == null && !frame.isPeak) {
-                    val sw = (dim * 0.068f).coerceIn(3.5f, 10f)
-                    val r = (dim - sw * 1.4f) / 2f
-                    drawRotate(degrees = angle) {
-                        drawCircle(
-                            brush = Brush.sweepGradient(ringColors),
-                            radius = r,
-                            center = c,
-                            style = Stroke(width = sw),
-                        )
-                    }
+                        style = Stroke(width = sw),
+                    )
                 }
             }
         }
@@ -424,11 +408,10 @@ fun AvatarCircle(
                 .background(
                     Brush.linearGradient(listOf(Color(0xFF1B3A30), Color(0xFF141824)))
                 )
-                .border(
-                    width = if (hasFrame) 1.dp else 1.5.dp,
-                    color = if (hasFrame) Color.Black.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.16f),
-                    shape = CircleShape,
-                ),
+                .let { m ->
+                    // Chỉ vẽ viền mảnh khi chưa đeo khung AVT để không tạo viền thừa bên trong khung nghệ thuật
+                    if (!hasFrame) m.border(1.2.dp, Color.White.copy(alpha = 0.16f), CircleShape) else m
+                },
             contentAlignment = Alignment.Center,
         ) {
             if (frame == AvatarFrame.ETERNAL_SOVEREIGN && secretLocked) {
@@ -2588,12 +2571,7 @@ fun PublicProfileDialog(
                             verticalAlignment = Alignment.Bottom,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(pubCardSurface)
-                                    .padding(3.dp),
-                            ) {
+                            Box {
                                 AvatarCircle(
                                     avatarPath = showcase.avatarUrl,
                                     name = showcase.displayName,
@@ -2604,11 +2582,11 @@ fun PublicProfileDialog(
                                     Box(
                                         modifier = Modifier
                                             .align(Alignment.BottomEnd)
-                                            .padding(4.dp)
-                                            .size(13.dp)
+                                            .padding(6.dp)
+                                            .size(12.dp)
                                             .clip(CircleShape)
                                             .background(Color(0xFF23A55A))
-                                            .border(2.5.dp, pubCardSurface, CircleShape),
+                                            .border(1.5.dp, Color(0xCC111214), CircleShape),
                                     )
                                 }
                             }
@@ -2784,9 +2762,13 @@ fun PublicProfileDialog(
                                                     horizontalAlignment = Alignment.CenterHorizontally,
                                                     verticalArrangement = Arrangement.spacedBy(4.dp),
                                                 ) {
-                                                    Box(contentAlignment = Alignment.TopEnd) {
-                                                        AvatarCircle(showcase.avatarUrl, showcase.displayName, 50.dp, frame = f)
-                                                        if (f.isLimit) LimitPillBadge("LIMIT", compact = true)
+                                                    Box(modifier = Modifier.size(64.dp), contentAlignment = Alignment.Center) {
+                                                        AvatarCircle(showcase.avatarUrl, showcase.displayName, 48.dp, frame = f)
+                                                        if (f.isLimit) {
+                                                            Box(modifier = Modifier.align(Alignment.TopEnd)) {
+                                                                LimitPillBadge("LIMIT", compact = true)
+                                                            }
+                                                        }
                                                     }
                                                     Text(
                                                         text = (if (equipped) "● " else "") + f.label(lang),
@@ -3819,12 +3801,7 @@ fun ProfileScreen(
                             verticalAlignment = Alignment.Bottom,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(cardSurface)
-                                    .padding(3.dp),
-                            ) {
+                            Box {
                                 AvatarCircle(
                                     avatarPath = profile.avatarPath,
                                     name = profile.name,
@@ -3835,11 +3812,11 @@ fun ProfileScreen(
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.BottomEnd)
-                                        .padding(4.dp)
-                                        .size(14.dp)
+                                        .padding(6.dp)
+                                        .size(12.dp)
                                         .clip(CircleShape)
                                         .background(Color(0xFF23A55A))
-                                        .border(2.5.dp, cardSurface, CircleShape),
+                                        .border(1.5.dp, Color(0xCC111214), CircleShape),
                                 )
                             }
                             Row(
@@ -4045,9 +4022,13 @@ fun ProfileScreen(
                                                     horizontalAlignment = Alignment.CenterHorizontally,
                                                     verticalArrangement = Arrangement.spacedBy(5.dp),
                                                 ) {
-                                                    Box(contentAlignment = Alignment.TopEnd) {
-                                                        AvatarCircle(profile.avatarPath, profile.name, 54.dp, frame = f)
-                                                        if (f.isLimit) LimitPillBadge("LIMIT", compact = true)
+                                                    Box(modifier = Modifier.size(68.dp), contentAlignment = Alignment.Center) {
+                                                        AvatarCircle(profile.avatarPath, profile.name, 50.dp, frame = f)
+                                                        if (f.isLimit) {
+                                                            Box(modifier = Modifier.align(Alignment.TopEnd)) {
+                                                                LimitPillBadge("LIMIT", compact = true)
+                                                            }
+                                                        }
                                                     }
                                                     Text(
                                                         text = (if (equipped) "● " else "") + f.label(profLang),

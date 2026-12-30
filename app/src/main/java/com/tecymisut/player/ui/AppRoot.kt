@@ -4,7 +4,10 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.RenderEffect as AndroidRenderEffect
+import android.graphics.Shader as AndroidShader
 import android.net.Uri
+import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import android.webkit.CookieManager
@@ -77,8 +80,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Celebration
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.CloudUpload
@@ -136,6 +141,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
@@ -482,6 +489,11 @@ fun AppRoot(
     }
     var libraryFilter by rememberSaveable { mutableStateOf(LibraryFilter.LIKED) }
     var playerExpanded by rememberSaveable { mutableStateOf(false) }
+    val playerSheetProgress = remember { Animatable(if (playerExpanded) 1f else 0f) }
+    var playerSheetDragging by remember { mutableStateOf(false) }
+    var playerSheetJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var miniBarTopPx by remember { mutableFloatStateOf(0f) }
+    var rootHeightPx by remember { mutableFloatStateOf(0f) }
     var recapOpen by rememberSaveable { mutableStateOf(false) }
     var leaderboardOpen by rememberSaveable { mutableStateOf(false) }
     var editingGenres by rememberSaveable { mutableStateOf(false) }
@@ -813,6 +825,33 @@ fun AppRoot(
         )
     }
 
+    val uiStyle = library.profile.uiStyle
+    val lowSpec = library.profile.lowSpecMode
+    val isGlass = uiStyle.isAnyGlass()
+    val strings = remember(library.profile.language) { stringsFor(library.profile.language) }
+    val activeAccent = if (playback.currentTrack != null) playback.accentTint else Color(0xFF173D32)
+
+    // Đồng bộ 1:1 tiến độ morph Mini-Player ↔ Full-Player (tap hoặc Back chạy spring mượt, lowSpec snap tức thì)
+    val dragSpanPx = (rootHeightPx * 0.66f).coerceAtLeast(360f)
+    val openPlayerSmooth: () -> Unit = {
+        if (playback.currentTrack != null) {
+            playerExpanded = true
+            playerSheetJob?.cancel()
+            playerSheetJob = scope.launch {
+                if (lowSpec) playerSheetProgress.snapTo(1f)
+                else playerSheetProgress.animateTo(1f, spring(dampingRatio = 0.80f, stiffness = 310f))
+            }
+        }
+    }
+    val closePlayerSmooth: () -> Unit = {
+        playerExpanded = false
+        playerSheetJob?.cancel()
+        playerSheetJob = scope.launch {
+            if (lowSpec) playerSheetProgress.snapTo(0f)
+            else playerSheetProgress.animateTo(0f, spring(dampingRatio = 0.84f, stiffness = 340f))
+        }
+    }
+
     BackHandler(
         enabled = xmasEventOpen || nameGachaOpen || bannerPickerOpen || storeOpen || questsOpen || customizeOpen || artistPageName != null || audioLabOpen || editingGenres || recapOpen || leaderboardOpen || settingsOpen || communityOpen || friendsOpen || playerExpanded
     ) {
@@ -831,15 +870,52 @@ fun AppRoot(
             settingsOpen -> settingsOpen = false
             communityOpen -> communityOpen = false
             friendsOpen -> friendsOpen = false
-            playerExpanded -> playerExpanded = false
+            playerExpanded -> closePlayerSmooth()
         }
     }
-
-    val uiStyle = library.profile.uiStyle
-    val lowSpec = library.profile.lowSpecMode
-    val isGlass = uiStyle.isAnyGlass()
-    val strings = remember(library.profile.language) { stringsFor(library.profile.language) }
-    val activeAccent = if (playback.currentTrack != null) playback.accentTint else Color(0xFF173D32)
+    val dragPlayerSheetDelta: (Float) -> Unit = { deltaY ->
+        if (playback.currentTrack != null && !lowSpec) {
+            playerSheetDragging = true
+            playerSheetJob?.cancel()
+            val cur = playerSheetProgress.value
+            val step = -deltaY / dragSpanPx
+            val raw = cur + step
+            val rubber = when {
+                raw < 0f -> raw * 0.22f
+                raw > 1f -> 1f + (raw - 1f) * 0.16f
+                else -> raw
+            }.coerceIn(-0.04f, 1.04f)
+            scope.launch { playerSheetProgress.snapTo(rubber) }
+        }
+    }
+    val releasePlayerSheetDrag: (Float) -> Unit = { velYPxPerSec ->
+        playerSheetDragging = false
+        val p = playerSheetProgress.value
+        val expand = when {
+            velYPxPerSec < -420f -> true
+            velYPxPerSec > 420f -> false
+            else -> p > 0.34f
+        }
+        playerExpanded = expand
+        val target = if (expand) 1f else 0f
+        val initVel = (-velYPxPerSec / dragSpanPx).coerceIn(-5f, 5f)
+        playerSheetJob?.cancel()
+        playerSheetJob = scope.launch {
+            if (lowSpec) playerSheetProgress.snapTo(target)
+            else playerSheetProgress.animateTo(
+                targetValue = target,
+                animationSpec = spring(dampingRatio = if (expand) 0.80f else 0.84f, stiffness = 320f),
+                initialVelocity = initVel,
+            )
+        }
+    }
+    LaunchedEffect(playback.currentTrack == null) {
+        if (playback.currentTrack == null) {
+            playerExpanded = false
+            playerSheetProgress.snapTo(0f)
+        }
+    }
+    val sheetP = playerSheetProgress.value.coerceIn(0f, 1f)
 
     val topGlow by animateColorAsState(
         targetValue = when {
@@ -1190,7 +1266,59 @@ fun AppRoot(
                     )
                 }
 
-                Box(modifier = Modifier.weight(1f).fillMaxHeight().clipToBounds()) {
+                val dockBackdropState = rememberLiquidGlassBackdropState()
+                val dockHasMini = playback.currentTrack != null
+                val dockScrimHeight = when {
+                    isLandscape && dockHasMini -> 118.dp
+                    isLandscape -> 0.dp
+                    dockHasMini -> 196.dp
+                    else -> 124.dp
+                }
+                CompositionLocalProvider(LocalLiquidGlassBackdrop provides dockBackdropState) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clipToBounds()
+                        .onGloballyPositioned { coords ->
+                            rootHeightPx = coords.size.height.toFloat().coerceAtLeast(1f)
+                        },
+                ) {
+                    // Vùng nội dung cuộn được ghi vào GPU GraphicsLayer 1 lần để cung cấp backdrop blur 120fps + Bottom Scrim cho thanh nổi
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                if (!lowSpec && sheetP > 0.002f) {
+                                    if (uiStyle.isTranslucentGlass()) {
+                                        val bgScale = 1f - 0.03f * sheetP
+                                        scaleX = bgScale
+                                        scaleY = bgScale
+                                        alpha = 1f - 0.12f * sheetP
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                            val r = (sheetP * 20.dp.toPx()).coerceAtLeast(0.5f)
+                                            renderEffect = AndroidRenderEffect
+                                                .createBlurEffect(r, r, AndroidShader.TileMode.CLAMP)
+                                                .asComposeRenderEffect()
+                                        }
+                                    } else {
+                                        val bgScale = 1f - 0.06f * sheetP
+                                        scaleX = bgScale
+                                        scaleY = bgScale
+                                        alpha = 1f - 0.50f * sheetP
+                                        renderEffect = null
+                                    }
+                                } else {
+                                    renderEffect = null
+                                }
+                            }
+                            .liquidGlassBackdropHost(
+                                state = dockBackdropState,
+                                blurEnabled = uiStyle.isAnyGlass() && !lowSpec,
+                                scrimEnabled = dockScrimHeight > 0.dp,
+                                scrimHeightDp = dockScrimHeight,
+                            ),
+                    ) {
                     // Trượt liền kề mượt: khi bấm nhảy xa (>= 2 trang), ghép thẳng trang cũ (GPU layer) cạnh trang đích & bỏ qua trang giữa!
                     HorizontalPager(
                         state = tabPagerState,
@@ -1272,7 +1400,7 @@ fun AppRoot(
                                 selectTab(NavTab.LIBRARY)
                             },
                             onEditGenres = { editingGenres = true },
-                            onOpenPlayer = { if (playback.currentTrack != null) playerExpanded = true },
+                            onOpenPlayer = { openPlayerSmooth() },
                             onOpenCommunity = { communityOpen = true },
                             snowballs = library.profile.economy.snowballs,
                             onOpenXmasEvent = { xmasEventOpen = true },
@@ -1433,7 +1561,7 @@ fun AppRoot(
                         ytSyncState = ytSyncState,
                         currentTrack = playback.currentTrack,
                         isPlaying = playback.isPlaying,
-                        onOpenNowPlaying = { playerExpanded = true },
+                        onOpenNowPlaying = { openPlayerSmooth() },
                         onConnectYouTube = { showYouTubeLogin = true },
                         onOpenCustomize = { tabIdx ->
                             customizeInitialTab = tabIdx
@@ -1488,6 +1616,7 @@ fun AppRoot(
                                     drawLayer(pagerCaptureLayer)
                                 },
                         )
+                    }
                     }
 
             Column(
@@ -1563,25 +1692,43 @@ fun AppRoot(
                 MiniPlayerBar(
                     playback = playback,
                     progress = progress,
-                    onOpenFull = { playerExpanded = true },
+                    expandProgress = sheetP,
+                    onOpenFull = openPlayerSmooth,
+                    onDragExpandDelta = dragPlayerSheetDelta,
+                    onDragExpandRelease = releasePlayerSheetDrag,
+                    onMiniTopChanged = { topPx -> miniBarTopPx = topPx },
                     onTogglePlay = { playerController.togglePlayPause() },
                     onNext = { playerController.next() },
                 )
                 if (!isLandscape) {
                     val livePagerPos = (tabPagerState.currentPage + tabPagerState.currentPageOffsetFraction)
                         .coerceIn(0f, NavTab.entries.lastIndex.toFloat())
-                    BottomNavBar(
-                        current = currentTab,
-                        pagerPosition = livePagerPos,
-                        isPagerScrolling = tabPagerState.isScrollInProgress,
-                        accentTint = activeAccent,
-                        onScrubPage = { continuous -> navScrubSlot = continuous },
-                        onSelect = selectTab,
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer {
+                                if (!lowSpec && sheetP > 0.002f) {
+                                    translationY = sheetP * 92.dp.toPx()
+                                    alpha = (1f - sheetP * 1.85f).coerceIn(0f, 1f)
+                                }
+                            },
+                    ) {
+                        BottomNavBar(
+                            current = currentTab,
+                            pagerPosition = livePagerPos,
+                            isPagerScrolling = tabPagerState.isScrollInProgress,
+                            accentTint = activeAccent,
+                            profileAvatarPath = library.profile.avatarPath,
+                            profileName = library.profile.name,
+                            onScrubPage = { continuous -> navScrubSlot = continuous },
+                            onSelect = selectTab,
+                        )
+                    }
                 } else {
                     Spacer(Modifier.height(6.dp))
                 }
             }
+                }
                 }
             }
 
@@ -1894,24 +2041,8 @@ fun AppRoot(
                 )
             }
 
-            // Màn hình Player toàn màn (đĩa nhạc xoay + công cụ gom 1 nút Liquid + lyrics canh giữa quét sáng ngang + chỉnh ms)
-            AnimatedVisibility(
-                visible = playerExpanded && playback.currentTrack != null,
-                enter = if (lowSpec) {
-                    fadeIn(tween(120))
-                } else {
-                    slideInVertically(spring(dampingRatio = 0.84f, stiffness = 360f)) { it / 3 } +
-                        scaleIn(spring(dampingRatio = 0.84f, stiffness = 360f), initialScale = 0.96f) +
-                        fadeIn(tween(180))
-                },
-                exit = if (lowSpec) {
-                    fadeOut(tween(100))
-                } else {
-                    slideOutVertically(tween(210, easing = FastOutSlowInEasing)) { it / 3 } +
-                        scaleOut(tween(180), targetScale = 0.97f) +
-                        fadeOut(tween(150))
-                },
-            ) {
+            // Màn hình Player toàn màn morph liên mạch 1:1 từ Mini-Player (Container Transform + lò xo bám tay)
+            if ((playerSheetProgress.value > 0.002f || playerExpanded || playerSheetDragging) && playback.currentTrack != null) {
                 FullPlayerSheet(
                     playback = playback,
                     progress = progress,
@@ -1925,7 +2056,11 @@ fun AppRoot(
                     lyricsStyle = library.profile.lyricsStyle,
                     lyricsColorHex = library.profile.lyricsColorHex,
                     playCountOf = library::playCountOf,
-                    onDismiss = { playerExpanded = false },
+                    expandProgress = playerSheetProgress.value,
+                    miniStartTopPx = miniBarTopPx,
+                    onDragSheetDelta = dragPlayerSheetDelta,
+                    onDragSheetRelease = releasePlayerSheetDrag,
+                    onDismiss = closePlayerSmooth,
                     onTogglePlay = { playerController.togglePlayPause() },
                     onNext = { playerController.next() },
                     onPrev = { playerController.previous() },
@@ -1947,7 +2082,7 @@ fun AppRoot(
                     onOpenShare = { t -> shareTarget = SharePayload("bài hát", t.title, t.artist, listOf(t)) },
                     onAddToPlaylist = { addToPlaylistTrack = it },
                     onOpenArtist = { artist ->
-                        playerExpanded = false
+                        closePlayerSmooth()
                         artistPageName = artist
                     },
                     onOpenAudioLab = { audioLabOpen = true },
@@ -2029,8 +2164,11 @@ fun AppRoot(
 }
 
 /**
- * Thanh công cụ dưới cùng với trường giọt nước SDF metaball (1 pass GPU AGSL):
- * kéo cầu nước, tách 2 giọt con khi lướt nhanh, gợn sóng hữu cơ khi chạm đích, lõi trong suốt đơn sắc.
+ * Thanh công cụ Liquid Glass 3 + 1:
+ * - Trái: Ô tròn Trang chủ tách riêng trên cùng hàng (nẩy jelly khi chạm/đáp)
+ * - Giữa: Thanh 3 tab (Tìm kiếm · Rank · Thư viện) với giọt nước SDF trong suốt liền khối, chạm đâu nẩy đó,
+ *   đập biên nẩy đàn hồi & dấu mũi tên › không viền ở mép phải
+ * - Phải: Kéo quá mép phải hoặc chạm › sẽ búng ra ô tròn Hồ sơ tách riêng (kéo trái hoặc chạm Trang chủ sẽ hút gọn lại).
  */
 @Composable
 private fun BottomNavBar(
@@ -2038,6 +2176,8 @@ private fun BottomNavBar(
     pagerPosition: Float,
     isPagerScrolling: Boolean,
     accentTint: Color,
+    profileAvatarPath: String? = null,
+    profileName: String = "Bạn",
     onScrubPage: (Float) -> Unit,
     onSelect: (NavTab) -> Unit,
 ) {
@@ -2047,7 +2187,8 @@ private fun BottomNavBar(
     val isClassic = uiStyle == UiStyle.CLASSIC
     val lowSpec = LocalLowSpecMode.current
     val str = LocalStrings.current
-    val tabs = NavTab.entries
+    val scope = rememberCoroutineScope()
+    val pillTabs = remember { listOf(NavTab.SEARCH, NavTab.RANK, NavTab.LIBRARY) }
     fun tabLabel(tab: NavTab): String = when (tab) {
         NavTab.HOME -> str.tabHome
         NavTab.SEARCH -> str.tabSearch
@@ -2056,248 +2197,593 @@ private fun BottomNavBar(
         NavTab.PROFILE -> str.tabProfile
     }
 
-    val containerMod = if (isGlass) {
-        Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = if (isLiquid26) 14.dp else 12.dp, vertical = if (isLiquid26) 8.dp else 6.dp)
-            .glassSurface(cornerRadius = if (isLiquid26) 999.dp else 28.dp, elevated = true, tint = accentTint)
-    } else {
-        Modifier
-            .fillMaxWidth()
-            .background(if (isClassic) Color(0xF209090C) else Color(0xFA09090B))
-            .navigationBarsPadding()
+    val dockRadius = LiquidGlassDockTokens.dockCornerRadius(
+        isLiquid26 = isLiquid26,
+        isGlass = isGlass,
+        isClassic = isClassic,
+    )
+    val orbSize = 54.dp
+    val orbGap = 9.dp
+    val bouncySpring = remember { spring<Float>(dampingRatio = 0.46f, stiffness = 340f) }
+    val popSpring = remember { spring<Float>(dampingRatio = 0.56f, stiffness = 280f) }
+
+    var profilePopped by remember { mutableStateOf(current == NavTab.PROFILE) }
+    val popProgress = remember { Animatable(if (profilePopped) 1f else 0f) }
+    LaunchedEffect(current) {
+        if (current == NavTab.PROFILE) profilePopped = true
+        else if (current == NavTab.HOME) profilePopped = false
+    }
+    LaunchedEffect(profilePopped, lowSpec) {
+        val target = if (profilePopped) 1f else 0f
+        if (lowSpec) popProgress.snapTo(target)
+        else popProgress.animateTo(target, animationSpec = popSpring)
     }
 
-    val iconImpulse = remember { Animatable(0f) }
+    // Lò xo nẩy jelly riêng cho từng ô tròn (Trang chủ & Hồ sơ), từng tab và giọt nước đập biên
+    val homeScale = remember { Animatable(1f) }
+    val homeSquish = remember { Animatable(0f) }
+    val profileScale = remember { Animatable(1f) }
+    val profileSquish = remember { Animatable(0f) }
+    val tabScales = remember { List(3) { Animatable(1f) } }
+    val tabLiftY = remember { List(3) { Animatable(0f) } }
+    val dropSquish = remember { Animatable(0f) }
+    val pillBumpX = remember { Animatable(0f) }
+    val pillBumpY = remember { Animatable(0f) }
     val wobbleAnim = remember { Animatable(0f) }
+
+    fun triggerHomeBounce() {
+        if (lowSpec) return
+        scope.launch {
+            homeScale.snapTo(0.87f)
+            homeScale.animateTo(1f, animationSpec = bouncySpring)
+        }
+        scope.launch {
+            homeSquish.snapTo(-0.14f)
+            homeSquish.animateTo(0f, animationSpec = bouncySpring)
+        }
+    }
+
+    fun triggerProfileBounce() {
+        if (lowSpec) return
+        scope.launch {
+            profileScale.snapTo(0.86f)
+            profileScale.animateTo(1f, animationSpec = bouncySpring)
+        }
+        scope.launch {
+            profileSquish.snapTo(-0.15f)
+            profileSquish.animateTo(0f, animationSpec = bouncySpring)
+        }
+    }
+
+    fun triggerPillTabBounce(idx: Int) {
+        if (lowSpec || idx !in 0..2) return
+        scope.launch {
+            tabScales[idx].snapTo(0.86f)
+            tabScales[idx].animateTo(1f, animationSpec = bouncySpring)
+        }
+        scope.launch {
+            tabLiftY[idx].snapTo(-4.5f)
+            tabLiftY[idx].animateTo(0f, animationSpec = bouncySpring)
+        }
+        scope.launch {
+            dropSquish.snapTo(-0.14f)
+            dropSquish.animateTo(0f, animationSpec = bouncySpring)
+        }
+        scope.launch {
+            wobbleAnim.snapTo(1f)
+            wobbleAnim.animateTo(0f, animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing))
+        }
+        val normDir = when (idx) {
+            0 -> -1f
+            2 -> 1f
+            else -> 0f
+        }
+        if (normDir != 0f) {
+            scope.launch {
+                pillBumpX.snapTo(normDir * 5.5f)
+                pillBumpX.animateTo(0f, animationSpec = bouncySpring)
+            }
+        } else {
+            scope.launch {
+                pillBumpY.snapTo(3.2f)
+                pillBumpY.animateTo(0f, animationSpec = bouncySpring)
+            }
+        }
+    }
+
     var prevTab by remember { mutableStateOf(current) }
     LaunchedEffect(current, lowSpec) {
-        val jump = kotlin.math.abs(current.ordinal - prevTab.ordinal)
-        if (jump > 0 && !lowSpec) {
-            iconImpulse.snapTo(1f)
-            wobbleAnim.snapTo(1f)
-            launch { iconImpulse.animateTo(0f, animationSpec = LiquidMotionSpecs.navStretchSpring) }
-            launch { wobbleAnim.animateTo(0f, animationSpec = tween(durationMillis = 560, easing = FastOutSlowInEasing)) }
-        } else {
-            iconImpulse.snapTo(0f)
-            wobbleAnim.snapTo(0f)
+        if (current != prevTab && !lowSpec) {
+            when (current) {
+                NavTab.HOME -> triggerHomeBounce()
+                NavTab.PROFILE -> triggerProfileBounce()
+                else -> {
+                    val idx = pillTabs.indexOf(current)
+                    if (idx >= 0) triggerPillTabBounce(idx)
+                }
+            }
         }
         prevTab = current
     }
 
-    // Kéo ngang 1:1 liên tục: đẩy thẳng vị trí phân số sang HorizontalPager để cả 4 trang trượt liền mạch như 1 tấm duy nhất
-    var dragSlot by remember { mutableStateOf<Float?>(null) }
+    var dragPillSlot by remember { mutableStateOf<Float?>(null) }
     val currentOnSelect by androidx.compose.runtime.rememberUpdatedState(onSelect)
     val currentOnScrub by androidx.compose.runtime.rememberUpdatedState(onScrubPage)
     val currentTabState by androidx.compose.runtime.rememberUpdatedState(current)
+    val currentPoppedState by androidx.compose.runtime.rememberUpdatedState(profilePopped)
 
-    Column(modifier = containerMod) {
-        if (!isGlass && !isClassic) {
-            Box(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(OledColors.Divider))
+    @Composable
+    fun orbSurfaceModifier(slotId: String): Modifier = if (isGlass) {
+        Modifier.liquidGlassDockSurface(
+            slotId = slotId,
+            cornerRadius = 999.dp,
+            tint = accentTint,
+        )
+    } else {
+        Modifier
+            .clip(CircleShape)
+            .background(if (isClassic) Color(0xF2121318) else Color(0xFA141418))
+            .border(1.dp, OledColors.Divider, CircleShape)
+    }
+
+    @Composable
+    fun CrystalOrbActiveRing(active: Boolean) {
+        val ringAlpha by animateFloatAsState(
+            targetValue = if (active) 1f else 0f,
+            animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecFastTween else tween(180),
+            label = "orbRingAlpha",
+        )
+        val ringScale by animateFloatAsState(
+            targetValue = if (active) 1f else 0.78f,
+            animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecFastTween else bouncySpring,
+            label = "orbRingScale",
+        )
+        if (ringAlpha > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(3.5.dp)
+                    .graphicsLayer {
+                        alpha = ringAlpha
+                        scaleX = ringScale
+                        scaleY = ringScale
+                    }
+                    .clip(CircleShape)
+                    .border(
+                        width = 1.15.dp,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                if (isClassic) OledColors.Accent.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.78f),
+                                if (isClassic) OledColors.Accent.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.14f),
+                                if (isClassic) OledColors.Accent.copy(alpha = 0.52f) else Color.White.copy(alpha = 0.36f),
+                            ),
+                        ),
+                        shape = CircleShape,
+                    ),
+            )
         }
-        BoxWithConstraints(
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(
+                start = if (isGlass) LiquidGlassDockTokens.HorizontalPadding else 12.dp,
+                end = if (isGlass) LiquidGlassDockTokens.HorizontalPadding else 12.dp,
+                top = 0.dp,
+                bottom = LiquidGlassDockTokens.NavBottomPadding,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // 1. Ô tròn Trang chủ tách riêng bên trái (nẩy jelly khi chạm/đáp)
+        val homeSelected = current == NavTab.HOME
+        val homeSx = (homeScale.value * (1f + homeSquish.value)).coerceIn(0.78f, 1.24f)
+        val homeSy = (homeScale.value / kotlin.math.sqrt((1f + homeSquish.value).coerceAtLeast(0.7f).toDouble()).toFloat()).coerceIn(0.78f, 1.24f)
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 5.dp)
+                .size(orbSize)
+                .graphicsLayer {
+                    scaleX = homeSx
+                    scaleY = homeSy
+                }
+                .then(orbSurfaceModifier("home_orb"))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                ) {
+                    profilePopped = false
+                    triggerHomeBounce()
+                    currentOnSelect(NavTab.HOME)
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            CrystalOrbActiveRing(active = homeSelected)
+            Icon(
+                imageVector = NavTab.HOME.icon,
+                contentDescription = tabLabel(NavTab.HOME),
+                tint = when {
+                    homeSelected && isClassic -> OledColors.Accent
+                    homeSelected -> OledColors.TextPrimary
+                    else -> OledColors.TextSecondary
+                },
+                modifier = Modifier.size(22.dp),
+            )
+        }
+
+        Spacer(Modifier.width(orbGap))
+
+        // 2. Thanh viên thuốc chính chứa 3 tab (Tìm kiếm · Rank · Thư viện) + mũi tên › không viền
+        val pillContainerMod = if (isGlass) {
+            Modifier
+                .weight(1f)
+                .height(orbSize)
+                .graphicsLayer {
+                    translationX = pillBumpX.value
+                    translationY = pillBumpY.value
+                }
+                .liquidGlassDockSurface(
+                    slotId = "bottom_nav",
+                    cornerRadius = dockRadius,
+                    tint = accentTint,
+                )
+        } else {
+            Modifier
+                .weight(1f)
+                .height(orbSize)
+                .graphicsLayer {
+                    translationX = pillBumpX.value
+                    translationY = pillBumpY.value
+                }
+                .clip(RoundedCornerShape(dockRadius))
+                .background(if (isClassic) Color(0xF2121318) else Color(0xFA141418))
+                .border(1.dp, OledColors.Divider, RoundedCornerShape(dockRadius))
+        }
+
+        val popVal = popProgress.value.coerceIn(0f, 1.18f)
+        val nubFrac = (1f - popVal * 1.4f).coerceIn(0f, 1f)
+        val showPillLabels = popVal < 0.55f
+
+        Row(
+            modifier = pillContainerMod
+                .padding(start = 6.dp, end = if (nubFrac > 0.05f) 4.dp else 6.dp)
                 .let { m ->
                     if (lowSpec) m
-                    else m.pointerInput(tabs) {
-                        var lastContinuous = currentTabState.ordinal.toFloat()
+                    else m.pointerInput(pillTabs) {
+                        var lastRaw = (pillTabs.indexOf(currentTabState).takeIf { it >= 0 } ?: 0).toFloat()
+                        var totalDragX = 0f
+                        var startedPopped = false
+                        var pulledOverRight = false
+                        var pulledOverLeft = false
                         detectHorizontalDragGestures(
                             onDragStart = { offset ->
+                                totalDragX = 0f
+                                startedPopped = currentPoppedState
+                                pulledOverRight = false
+                                pulledOverLeft = false
                                 val w = size.width.toFloat().coerceAtLeast(1f)
-                                val continuous = ((offset.x / w) * tabs.size - 0.5f).coerceIn(0f, tabs.lastIndex.toFloat())
-                                lastContinuous = continuous
-                                dragSlot = continuous
-                                currentOnScrub(continuous)
+                                val raw = ((offset.x / w) * pillTabs.size - 0.5f)
+                                lastRaw = raw.coerceIn(0f, pillTabs.lastIndex.toFloat())
+                                dragPillSlot = lastRaw
+                                currentOnScrub(lastRaw + 1f)
+                            },
+                            onHorizontalDrag = { change, dragAmount ->
+                                change.consume()
+                                totalDragX += dragAmount
+                                val w = size.width.toFloat().coerceAtLeast(1f)
+                                val raw = (change.position.x / w) * pillTabs.size - 0.5f
+                                if (raw < -0.35f) {
+                                    pulledOverLeft = true
+                                    pulledOverRight = false
+                                    dragPillSlot = -0.10f
+                                    currentOnScrub(0f)
+                                } else if (!startedPopped && (raw > pillTabs.lastIndex + 0.25f || totalDragX > w * 0.28f)) {
+                                    pulledOverRight = true
+                                    pulledOverLeft = false
+                                    val overFrac = ((raw - pillTabs.lastIndex) * 0.9f).coerceIn(0f, 1.08f)
+                                    scope.launch { popProgress.snapTo(overFrac) }
+                                    dragPillSlot = pillTabs.lastIndex.toFloat()
+                                    currentOnScrub(if (overFrac > 0.45f) NavTab.PROFILE.ordinal.toFloat() else (pillTabs.lastIndex + 1f))
+                                } else if (startedPopped && totalDragX < -36f) {
+                                    pulledOverRight = false
+                                    val inFrac = (1f + totalDragX / 110f).coerceIn(0f, 1f)
+                                    scope.launch { popProgress.snapTo(inFrac) }
+                                    dragPillSlot = raw.coerceIn(0f, pillTabs.lastIndex.toFloat())
+                                    currentOnScrub((dragPillSlot ?: 2f) + 1f)
+                                } else {
+                                    pulledOverLeft = false
+                                    pulledOverRight = false
+                                    lastRaw = raw.coerceIn(-0.08f, pillTabs.lastIndex + 0.08f)
+                                    dragPillSlot = lastRaw
+                                    currentOnScrub(lastRaw.coerceIn(0f, pillTabs.lastIndex.toFloat()) + 1f)
+                                }
                             },
                             onDragEnd = {
-                                val targetIdx = lastContinuous.roundToInt().coerceIn(0, tabs.lastIndex)
-                                dragSlot = null
-                                currentOnSelect(tabs[targetIdx])
+                                val endRaw = dragPillSlot ?: lastRaw
+                                dragPillSlot = null
+                                when {
+                                    pulledOverLeft -> {
+                                        profilePopped = false
+                                        triggerHomeBounce()
+                                        currentOnSelect(NavTab.HOME)
+                                    }
+                                    pulledOverRight || (!startedPopped && popProgress.value > 0.38f) -> {
+                                        profilePopped = true
+                                        triggerProfileBounce()
+                                        currentOnSelect(NavTab.PROFILE)
+                                    }
+                                    startedPopped && popProgress.value < 0.55f -> {
+                                        profilePopped = false
+                                        val idx = endRaw.roundToInt().coerceIn(0, pillTabs.lastIndex)
+                                        triggerPillTabBounce(idx)
+                                        currentOnSelect(pillTabs[idx])
+                                    }
+                                    else -> {
+                                        val idx = endRaw.roundToInt().coerceIn(0, pillTabs.lastIndex)
+                                        triggerPillTabBounce(idx)
+                                        currentOnSelect(pillTabs[idx])
+                                    }
+                                }
                             },
                             onDragCancel = {
-                                val targetIdx = lastContinuous.roundToInt().coerceIn(0, tabs.lastIndex)
-                                dragSlot = null
-                                currentOnSelect(tabs[targetIdx])
-                            },
-                            onHorizontalDrag = { change, _ ->
-                                change.consume()
-                                val w = size.width.toFloat().coerceAtLeast(1f)
-                                val continuous = ((change.position.x / w) * tabs.size - 0.5f).coerceIn(0f, tabs.lastIndex.toFloat())
-                                lastContinuous = continuous
-                                dragSlot = continuous
-                                currentOnScrub(continuous)
+                                dragPillSlot = null
+                                scope.launch { popProgress.animateTo(if (profilePopped) 1f else 0f, animationSpec = popSpring) }
                             },
                         )
                     }
                 },
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            val density = LocalDensity.current
-            val slotWidth = maxWidth / tabs.size
-            val slotWidthPx = with(density) { slotWidth.toPx().coerceAtLeast(1f) }
-            val pillHeightPx = with(density) { 48.dp.toPx() }
-            val padPx = with(density) { 5.dp.toPx() }
-            val isDirectScrub = dragSlot != null || isPagerScrolling
-            val targetSlot = dragSlot ?: if (isPagerScrolling) pagerPosition else current.ordinal.toFloat()
+            BoxWithConstraints(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(46.dp),
+            ) {
+                val density = LocalDensity.current
+                val slotWidth = maxWidth / pillTabs.size
+                val slotWidthPx = with(density) { slotWidth.toPx().coerceAtLeast(1f) }
+                val pillHeightPx = with(density) { 46.dp.toPx() }
+                val padPx = with(density) { 4.dp.toPx() }
 
-            // Giọt chính bám 1:1 theo tay/pager khi đang kéo, hoặc lướt lò xo mượt khi bấm tab; 2 giọt đuôi luôn kéo cầu nước
-            val animatedMainSlot by animateFloatAsState(
-                targetValue = targetSlot,
-                animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecFastTween else LiquidMotionSpecs.waterDropSpring,
-                label = "navDropMain",
-            )
-            val mainSlot = if (!lowSpec && isDirectScrub) targetSlot else animatedMainSlot
-            val trail1Slot by animateFloatAsState(
-                targetValue = mainSlot,
-                animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecFastTween else LiquidMotionSpecs.waterDropTrailSpring,
-                label = "navDropTrail1",
-            )
-            val trail2Slot by animateFloatAsState(
-                targetValue = mainSlot,
-                animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecFastTween else LiquidMotionSpecs.waterDropMicroTrailSpring,
-                label = "navDropTrail2",
-            )
-            val visualActiveIdx = mainSlot.roundToInt().coerceIn(0, tabs.lastIndex)
-
-            val mainCx = (mainSlot + 0.5f) * slotWidthPx
-            val drop1Cx = (trail1Slot + 0.5f) * slotWidthPx
-            val drop2Cx = (trail2Slot + 0.5f) * slotWidthPx
-            val centerY = pillHeightPx * 0.5f
-
-            val velocityProxy = (mainSlot - trail1Slot) * slotWidthPx * 5.0f
-            val deform = LiquidDropPhysics.computeDeform(
-                velocityPxPerSec = velocityProxy,
-                maxVelocityRef = slotWidthPx * 3.4f,
-                horizontal = true,
-                lowSpec = lowSpec,
-            )
-            val baseHalfW = ((slotWidthPx - padPx * 2f) * 0.5f).coerceAtLeast(10f)
-            val baseHalfH = (pillHeightPx * 0.5f).coerceAtLeast(10f)
-            val radii = LiquidDropPhysics.computeMetaballRadii(
-                sep1Px = kotlin.math.abs(mainCx - drop1Cx),
-                sep2Px = kotlin.math.abs(mainCx - drop2Cx),
-                minHalfExtentPx = minOf(baseHalfW, baseHalfH),
-                lowSpec = lowSpec,
-            )
-
-            val pillRadius = if (isLiquid26 || isGlass) 999.dp else if (isClassic) 999.dp else 999.dp
-            val pillShape = RoundedCornerShape(pillRadius)
-            val wobblePx = if (lowSpec) 0f else wobbleAnim.value * with(density) { 2.8.dp.toPx() }
-            val phaseRad = (1f - wobbleAnim.value) * 14f
-
-            val fieldModifier = if (lowSpec) {
-                Modifier
-            } else if (isClassic) {
-                Modifier.liquidWaterMetaballField(
-                    mainCenterX = mainCx,
-                    mainCenterY = centerY,
-                    mainHalfW = baseHalfW * deform.scaleX,
-                    mainHalfH = baseHalfH * deform.scaleY,
-                    cornerRadiusDp = pillRadius,
-                    drop1X = drop1Cx,
-                    drop1Y = centerY,
-                    drop1RadiusPx = radii.drop1RadiusPx,
-                    drop2X = drop2Cx,
-                    drop2Y = centerY,
-                    drop2RadiusPx = radii.drop2RadiusPx,
-                    mergeKDp = 15.dp,
-                    wobblePx = wobblePx,
-                    phaseRad = phaseRad,
-                    solid = true,
-                    strength = 0.9f,
-                    solidTint = OledColors.Accent.copy(alpha = 0.18f),
+                val pillCurrentIdx = pillTabs.indexOf(current)
+                val pagerInPill = isPagerScrolling && pagerPosition in 0.5f..3.5f
+                val showDrop = dragPillSlot != null || pillCurrentIdx >= 0 || pagerInPill
+                val dropAlpha by animateFloatAsState(
+                    targetValue = if (showDrop) 1f else 0f,
+                    animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecFastTween else tween(160),
+                    label = "pillDropAlpha",
                 )
-            } else {
-                Modifier.liquidWaterMetaballField(
-                    mainCenterX = mainCx,
-                    mainCenterY = centerY,
-                    mainHalfW = baseHalfW * deform.scaleX,
-                    mainHalfH = baseHalfH * deform.scaleY,
-                    cornerRadiusDp = pillRadius,
-                    drop1X = drop1Cx,
-                    drop1Y = centerY,
-                    drop1RadiusPx = radii.drop1RadiusPx,
-                    drop2X = drop2Cx,
-                    drop2Y = centerY,
-                    drop2RadiusPx = radii.drop2RadiusPx,
-                    mergeKDp = 20.dp,
-                    wobblePx = wobblePx,
-                    phaseRad = phaseRad,
-                    solid = false,
-                    strength = if (isLiquid26) 1.0f else if (isGlass) 0.85f else 0.65f,
-                )
-            }
+                val targetPillSlot = when {
+                    dragPillSlot != null -> dragPillSlot!!
+                    isPagerScrolling -> (pagerPosition - 1f).coerceIn(0f, pillTabs.lastIndex.toFloat())
+                    pillCurrentIdx >= 0 -> pillCurrentIdx.toFloat()
+                    else -> if (current == NavTab.HOME) 0f else pillTabs.lastIndex.toFloat()
+                }
 
-            Box(modifier = Modifier.fillMaxWidth().height(48.dp).then(fieldModifier)) {
-                if (lowSpec) {
-                    Box(
-                        modifier = Modifier
-                            .offset { IntOffset((mainSlot * slotWidthPx).roundToInt(), 0) }
-                            .width(slotWidth)
-                            .height(48.dp)
-                            .padding(horizontal = 5.dp)
-                            .clip(pillShape)
-                            .background(if (isClassic) OledColors.Accent.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.10f)),
+                val animatedSlot by animateFloatAsState(
+                    targetValue = targetPillSlot,
+                    animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecFastTween else spring(dampingRatio = 0.54f, stiffness = 340f),
+                    label = "navDropMain",
+                )
+                val mainSlot = if (!lowSpec && (dragPillSlot != null || isPagerScrolling)) targetPillSlot else animatedSlot
+                val trail1Slot by animateFloatAsState(
+                    targetValue = mainSlot,
+                    animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecFastTween else spring(dampingRatio = 0.68f, stiffness = 220f),
+                    label = "navDropTrail1",
+                )
+                // Giữ đuôi hòa trộn sát vào giọt chính (không tách rời thành tàn ảnh riêng)
+                val clampedTrail = mainSlot + (trail1Slot - mainSlot).coerceIn(-0.46f, 0.46f) * 0.62f
+
+                val mainCx = (mainSlot.coerceIn(-0.10f, pillTabs.lastIndex + 0.10f) + 0.5f) * slotWidthPx
+                val drop1Cx = (clampedTrail + 0.5f) * slotWidthPx
+                val centerY = pillHeightPx * 0.5f
+
+                val velocityProxy = (mainSlot - trail1Slot) * slotWidthPx * 4.5f
+                val deform = LiquidDropPhysics.computeDeform(
+                    velocityPxPerSec = velocityProxy,
+                    maxVelocityRef = slotWidthPx * 3.4f,
+                    horizontal = true,
+                    lowSpec = lowSpec,
+                )
+                val sx = (deform.scaleX + dropSquish.value).coerceIn(0.78f, 1.24f)
+                val sy = (1f / kotlin.math.sqrt(sx.toDouble()).toFloat()).coerceIn(0.84f, 1.15f)
+                val baseHalfW = ((slotWidthPx - padPx * 2f) * 0.5f).coerceAtLeast(10f)
+                val baseHalfH = (pillHeightPx * 0.5f).coerceAtLeast(10f)
+                val sepPx = kotlin.math.abs(mainCx - drop1Cx)
+                val fusedTailR = if (lowSpec || sepPx < 3f) 0f else minOf(baseHalfH * 0.72f, sepPx * 0.36f)
+
+                val pillShape = RoundedCornerShape(999.dp)
+                val wobblePx = if (lowSpec) 0f else wobbleAnim.value * with(density) { 2.4.dp.toPx() }
+                val phaseRad = (1f - wobbleAnim.value) * 14f
+
+                val fieldModifier = if (lowSpec || dropAlpha <= 0.02f) {
+                    Modifier
+                } else if (isClassic) {
+                    Modifier.liquidWaterMetaballField(
+                        mainCenterX = mainCx,
+                        mainCenterY = centerY,
+                        mainHalfW = baseHalfW * sx,
+                        mainHalfH = baseHalfH * sy,
+                        cornerRadiusDp = 999.dp,
+                        drop1X = drop1Cx,
+                        drop1Y = centerY,
+                        drop1RadiusPx = fusedTailR,
+                        drop2X = drop1Cx,
+                        drop2Y = centerY,
+                        drop2RadiusPx = 0f,
+                        mergeKDp = 18.dp,
+                        wobblePx = wobblePx,
+                        phaseRad = phaseRad,
+                        solid = true,
+                        strength = 0.9f * dropAlpha,
+                        solidTint = OledColors.Accent.copy(alpha = 0.18f),
+                    )
+                } else {
+                    Modifier.liquidWaterMetaballField(
+                        mainCenterX = mainCx,
+                        mainCenterY = centerY,
+                        mainHalfW = baseHalfW * sx,
+                        mainHalfH = baseHalfH * sy,
+                        cornerRadiusDp = 999.dp,
+                        drop1X = drop1Cx,
+                        drop1Y = centerY,
+                        drop1RadiusPx = fusedTailR,
+                        drop2X = drop1Cx,
+                        drop2Y = centerY,
+                        drop2RadiusPx = 0f,
+                        mergeKDp = 20.dp,
+                        wobblePx = wobblePx,
+                        phaseRad = phaseRad,
+                        solid = false,
+                        strength = (if (isLiquid26) 1.0f else if (isGlass) 0.88f else 0.68f) * dropAlpha,
                     )
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    tabs.forEach { tab ->
-                        val selected = tab.ordinal == visualActiveIdx
-                        val label = tabLabel(tab)
-                        val tint = when {
-                            selected && isClassic -> OledColors.Accent
-                            selected -> OledColors.TextPrimary
-                            else -> OledColors.TextSecondary
-                        }
-                        val fx = LiquidDropPhysics.computeTabIconFx(
-                            tabOrdinal = tab.ordinal,
-                            selected = selected,
-                            impulse = if (selected) iconImpulse.value else 0f,
-                            lowSpec = lowSpec,
-                        )
-                        val iconScale by animateFloatAsState(
-                            targetValue = fx.scale,
-                            animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecFastTween else LiquidMotionSpecs.pressSpring,
-                            label = "navIconPop",
-                        )
-                        Column(
+
+                Box(modifier = Modifier.fillMaxSize().then(fieldModifier)) {
+                    if (lowSpec && pillCurrentIdx >= 0) {
+                        Box(
                             modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
+                                .offset { IntOffset((pillCurrentIdx * slotWidthPx).roundToInt(), 0) }
+                                .width(slotWidth)
+                                .height(46.dp)
+                                .padding(horizontal = 4.dp)
                                 .clip(pillShape)
-                                .liquidPress(scaleDown = 0.92f) { onSelect(tab) },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            Icon(
-                                tab.icon,
-                                contentDescription = label,
-                                tint = tint,
+                                .background(if (isClassic) OledColors.Accent.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.10f)),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val visualPillIdx = if (showDrop) mainSlot.roundToInt().coerceIn(0, pillTabs.lastIndex) else -1
+                        pillTabs.forEachIndexed { idx, tab ->
+                            val selected = idx == visualPillIdx
+                            val label = tabLabel(tab)
+                            val tint = when {
+                                selected && isClassic -> OledColors.Accent
+                                selected -> OledColors.TextPrimary
+                                else -> OledColors.TextSecondary
+                            }
+                            Column(
                                 modifier = Modifier
-                                    .size(21.dp)
+                                    .weight(1f)
+                                    .height(46.dp)
                                     .graphicsLayer {
-                                        scaleX = iconScale
-                                        scaleY = iconScale
-                                        translationY = fx.translationY
-                                        rotationZ = fx.rotationZ
+                                        val s = tabScales[idx].value.coerceIn(0.82f, 1.22f)
+                                        scaleX = s
+                                        scaleY = s
+                                        translationY = tabLiftY[idx].value
+                                    }
+                                    .clip(pillShape)
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                    ) {
+                                        if (profilePopped && idx == 0) profilePopped = false
+                                        triggerPillTabBounce(idx)
+                                        currentOnSelect(tab)
                                     },
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = label,
-                                color = tint,
-                                fontSize = 10.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                Icon(
+                                    tab.icon,
+                                    contentDescription = label,
+                                    tint = tint,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                if (showPillLabels) {
+                                    Spacer(Modifier.height(1.dp))
+                                    Text(
+                                        text = label,
+                                        color = tint,
+                                        fontSize = 10.sp,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
                         }
+                    }
+                }
+            }
+
+            // Mũi tên › không viền ở mép phải để chạm/kéo búng ô tròn Hồ sơ
+            if (nubFrac > 0.04f) {
+                Box(
+                    modifier = Modifier
+                        .width(22.dp * nubFrac)
+                        .height(36.dp)
+                        .graphicsLayer { alpha = nubFrac }
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) {
+                            profilePopped = true
+                            triggerProfileBounce()
+                            currentOnSelect(NavTab.PROFILE)
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = tabLabel(NavTab.PROFILE),
+                        tint = Color(0xC8F0F2F8),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+
+        // 3. Ô tròn Hồ sơ búng đàn hồi bên phải (chỉ chiếm chỗ khi kéo búng hoặc đang mở Hồ sơ)
+        if (popVal > 0.03f) {
+            val slotFrac = popVal.coerceIn(0f, 1.12f)
+            val profSelected = current == NavTab.PROFILE
+            val baseOrbScale = (0.28f + slotFrac * 0.72f).coerceIn(0.05f, 1.12f)
+            val pSx = (baseOrbScale * profileScale.value * (1f + profileSquish.value)).coerceIn(0.05f, 1.24f)
+            val pSy = (baseOrbScale * profileScale.value / kotlin.math.sqrt((1f + profileSquish.value).coerceAtLeast(0.7f).toDouble()).toFloat()).coerceIn(0.05f, 1.24f)
+            Spacer(Modifier.width((orbGap * slotFrac.coerceAtMost(1f)).coerceAtLeast(0.dp)))
+            Box(
+                modifier = Modifier
+                    .width((orbSize * slotFrac.coerceAtMost(1f)).coerceAtLeast(1.dp))
+                    .height(orbSize),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(orbSize)
+                        .graphicsLayer {
+                            scaleX = pSx
+                            scaleY = pSy
+                            alpha = ((popVal - 0.06f) * 1.5f).coerceIn(0f, 1f)
+                        }
+                        .then(orbSurfaceModifier("profile_orb"))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) {
+                            triggerProfileBounce()
+                            currentOnSelect(NavTab.PROFILE)
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CrystalOrbActiveRing(active = profSelected)
+                    if (!profileAvatarPath.isNullOrBlank()) {
+                        AvatarCircle(
+                            avatarPath = profileAvatarPath,
+                            name = profileName,
+                            size = 26.dp,
+                            frame = com.tecymisut.player.model.AvatarFrame.NONE,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = NavTab.PROFILE.icon,
+                            contentDescription = tabLabel(NavTab.PROFILE),
+                            tint = if (profSelected) OledColors.TextPrimary else OledColors.TextSecondary,
+                            modifier = Modifier.size(21.dp),
+                        )
                     }
                 }
             }
