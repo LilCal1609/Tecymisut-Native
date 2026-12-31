@@ -22,7 +22,7 @@ import {
 import {
   renderFramedAvatar, renderStyledName, renderProfileTab, renderShopTab,
   renderCustomizeTab, renderQuestsTab, renderFriendsTab, renderLeaderboardTab,
-  renderCommunityTab, renderPublicProfileModal, renderAdminModal, isAdminEmail, trOf,
+  renderCommunityTab, renderPublicProfileModal, renderAdminModal, renderEditorialRecapBookModal, isAdminEmail, trOf,
 } from './cosmetics_ui.js';
 import {
   BANNER_BY_ID, XMAS_2026_SHOP_ITEMS, isXmasShopItemOwned, isBannerUnlocked, runNameStyleGachaPull,
@@ -220,8 +220,13 @@ const ui = {
   showcaseTier: 'ALL',
   selectedArtist: null,
   selectedPlaylistId: null,
-  recapPeriod: 'month',
+  recapPeriod: 'year',
+  recapYear: null,
+  recapPeriodInit: false,
   recapOpen: false,
+  recapStoryOpen: false,
+  recapStoryPage: 0,
+  recapFlipDir: '',
   genrePickerOpen: false,
   dislikedOpen: false,
   playerOpen: false,
@@ -2475,25 +2480,325 @@ function buildAutoTopMix(lib = library, limit = AUTO_TOP_MIX_LIMIT, nowMs = Date
   return out;
 }
 
-function buildRecap(period) {
-  const now = new Date();
-  const events = (library.listenEvents || []).filter((e) => {
-    if (period === 'all') return true;
-    const d = new Date(e.timestampMs || 0);
-    if (period === 'year') return d.getFullYear() === now.getFullYear();
-    return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
-  });
-  const byTrack = new Map();
-  for (const e of events) {
-    const cur = byTrack.get(e.trackId) || { ...e, playCount: 0, totalSec: 0 };
-    if (e.completed) cur.playCount++;
-    cur.totalSec += e.listenedSec || 0;
-    byTrack.set(e.trackId, cur);
+function availableRecapYears(events, nowMs = Date.now()) {
+  const curYear = new Date(nowMs).getFullYear();
+  const years = new Set([curYear, 2026]);
+  for (const e of (events || [])) {
+    const ms = Number(e?.timestampMs || 0);
+    if (ms > 0) {
+      const y = new Date(ms).getFullYear();
+      if (y >= 2020 && y <= curYear + 1) years.add(y);
+    }
   }
+  return [...years].sort((a, b) => b - a);
+}
+
+function resolveDefaultRecapSelection(events, nowMs = Date.now()) {
+  const now = new Date(nowMs);
+  const curYear = now.getFullYear();
+  const curMonth = now.getMonth();
+  const prevYear = curYear - 1;
+  let curMonthSec = 0;
+  let prevYearSec = 0;
+  for (const e of (events || [])) {
+    const sec = Math.max(0, Number(e?.listenedSec || 0));
+    if (sec <= 0) continue;
+    const d = new Date(Number(e?.timestampMs || 0));
+    const y = d.getFullYear();
+    if (y === curYear && d.getMonth() === curMonth) curMonthSec += sec;
+    if (y === prevYear) prevYearSec += sec;
+  }
+  if ((curMonth === 0 || curMonthSec <= 0) && prevYearSec > 0) {
+    return { period: 'year', year: prevYear };
+  }
+  if (curMonthSec <= 0) {
+    return { period: 'year', year: curYear };
+  }
+  return { period: 'month', year: curYear };
+}
+
+function buildRecap(period, targetYear = null, nowMs = Date.now()) {
+  const now = new Date(nowMs);
+  const curYear = now.getFullYear();
+  const curMonth = now.getMonth();
+  const allEvents = library.listenEvents || [];
+  const years = availableRecapYears(allEvents, nowMs);
+  const resolvedYear = period === 'year'
+    ? (Number(targetYear) || (years.includes(2026) && curMonth === 0 ? 2026 : curYear))
+    : curYear;
+
+  const events = allEvents.filter((e) => {
+    if (period === 'all') return true;
+    const d = new Date(Number(e?.timestampMs || 0));
+    if (period === 'year') return d.getFullYear() === resolvedYear;
+    return d.getFullYear() === curYear && d.getMonth() === curMonth;
+  });
+
+  const byTrack = new Map();
+  const byArtist = new Map();
+  const daySet = new Set();
+  const hourSec = new Array(24).fill(0);
+  const timeOfDaySeconds = [0, 0, 0, 0]; // Sáng 5-11, Chiều 12-17, Tối 18-21, Đêm 22-4
+  const breakdownLabels = period === 'year'
+    ? ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'T10', 'T11', 'T12']
+    : period === 'month'
+      ? ['Tuần 1', 'Tuần 2', 'Tuần 3', 'Tuần 4', 'Tuần 5']
+      : ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'T10', 'T11', 'T12'];
+  const breakdownSeconds = new Array(breakdownLabels.length).fill(0);
+
+  let totalSec = 0;
+  let totalPlays = 0;
+  for (const e of events) {
+    const sec = Math.max(0, Number(e?.listenedSec || 0));
+    totalSec += sec;
+    if (e?.completed) totalPlays += 1;
+
+    const tid = e?.trackId;
+    if (tid) {
+      const cur = byTrack.get(tid) || {
+        trackId: tid,
+        title: e.title || 'Unknown',
+        artist: e.artist || '',
+        thumbUrl: e.thumbUrl || null,
+        playCount: 0,
+        totalSec: 0,
+      };
+      if (e.completed) cur.playCount += 1;
+      cur.totalSec += sec;
+      if (!cur.thumbUrl && e.thumbUrl) cur.thumbUrl = e.thumbUrl;
+      byTrack.set(tid, cur);
+    }
+
+    const artistName = primaryArtistOf(e?.artist);
+    if (artistName) {
+      const aCur = byArtist.get(artistName) || {
+        name: artistName,
+        totalSec: 0,
+        playCount: 0,
+        thumbUrl: e?.thumbUrl || null,
+      };
+      aCur.totalSec += sec;
+      if (e?.completed) aCur.playCount += 1;
+      if (!aCur.thumbUrl && e?.thumbUrl) aCur.thumbUrl = e.thumbUrl;
+      byArtist.set(artistName, aCur);
+    }
+
+    const ms = Number(e?.timestampMs || 0);
+    if (ms > 0) {
+      const d = new Date(ms);
+      const dayKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      if (sec > 0) daySet.add(dayKey);
+      const h = d.getHours();
+      hourSec[h] += sec;
+      if (h >= 5 && h <= 11) timeOfDaySeconds[0] += sec;
+      else if (h >= 12 && h <= 17) timeOfDaySeconds[1] += sec;
+      else if (h >= 18 && h <= 21) timeOfDaySeconds[2] += sec;
+      else timeOfDaySeconds[3] += sec;
+
+      if (period === 'month') {
+        const w = Math.min(4, Math.floor((d.getDate() - 1) / 7));
+        breakdownSeconds[w] += sec;
+      } else {
+        breakdownSeconds[d.getMonth()] += sec;
+      }
+    }
+  }
+
+  // Longest active streak in days
+  const sortedDays = [...daySet].sort();
+  let longestStreakDays = sortedDays.length ? 1 : 0;
+  let curStreak = sortedDays.length ? 1 : 0;
+  for (let i = 1; i < sortedDays.length; i++) {
+    const prev = Date.parse(`${sortedDays[i - 1]}T00:00:00Z`);
+    const cur = Date.parse(`${sortedDays[i]}T00:00:00Z`);
+    if (Math.round((cur - prev) / 86400000) === 1) {
+      curStreak += 1;
+      if (curStreak > longestStreakDays) longestStreakDays = curStreak;
+    } else {
+      curStreak = 1;
+    }
+  }
+
+  let peakHour = 21;
+  let peakHourMax = -1;
+  for (let h = 0; h < 24; h++) {
+    if (hourSec[h] > peakHourMax) { peakHourMax = hourSec[h]; peakHour = h; }
+  }
+
   const top = [...byTrack.values()]
-    .filter((x) => x.playCount > 0)
-    .sort((a, b) => (b.totalSec || 0) - (a.totalSec || 0) || b.playCount - a.playCount);
-  return { totalSec: events.reduce((a, b) => a + (b.listenedSec || 0), 0), totalPlays: events.filter((e) => e.completed).length, top: top.slice(0, 10) };
+    .filter((x) => x.totalSec > 0 || x.playCount > 0)
+    .sort((a, b) => (b.totalSec || 0) - (a.totalSec || 0) || b.playCount - a.playCount)
+    .slice(0, 10);
+
+  const topArtists = [...byArtist.values()]
+    .filter((x) => x.totalSec > 0 || x.playCount > 0)
+    .sort((a, b) => (b.totalSec || 0) - (a.totalSec || 0) || b.playCount - a.playCount)
+    .slice(0, 6)
+    .map((a) => ({
+      ...a,
+      sharePct: totalSec > 0 ? Math.max(1, Math.round((a.totalSec / totalSec) * 100)) : 0,
+    }));
+
+  // Editorial Listening Persona (Anti-AI grounded Vietnamese copy)
+  const topTrackShare = totalSec > 0 && top[0] ? top[0].totalSec / totalSec : 0;
+  const nightShare = totalSec > 0 ? timeOfDaySeconds[3] / totalSec : 0;
+  const morningShare = totalSec > 0 ? timeOfDaySeconds[0] / totalSec : 0;
+  let personaTitle = 'Kẻ Lang Thang Giai Điệu';
+  let personaDesc = 'Bạn nghe trải rộng qua nhiều nghệ sĩ, giữ nhịp thưởng thức cân bằng và tinh tế suốt năm.';
+  if (totalSec <= 0) {
+    personaTitle = 'Trang Giấy Trắng';
+    personaDesc = 'Mở vài bản nhạc yêu thích để cuốn tập san âm nhạc của bạn bắt đầu ghi dấu.';
+  } else if (nightShare >= 0.36) {
+    personaTitle = 'Người Gác Đêm';
+    personaDesc = 'Khi phố đã lặng sau 22:00 là lúc âm thanh lên tiếng rõ nhất — phần lớn thời lượng nghe của bạn thuộc về đêm muộn.';
+  } else if (topTrackShare >= 0.22) {
+    personaTitle = 'Tín Đồ Một Đĩa';
+    personaDesc = 'Khi đã tìm thấy đúng giai điệu chạm gu, bạn sẵn sàng xoay lại chiếc đĩa ấy hàng chục lần không chán.';
+  } else if (morningShare >= 0.34) {
+    personaTitle = 'Bình Minh Đầu Ngày';
+    personaDesc = 'Âm nhạc là tách cà phê đầu tiên của bạn — khởi động ngày mới với năng lượng sạch và tỉnh táo.';
+  } else if (byArtist.size >= 18) {
+    personaTitle = 'Nhà Sưu Tầm Đĩa Than';
+    personaDesc = `Bạn đã đi qua ${byArtist.size} nghệ sĩ khác nhau, luôn tìm kiếm những lớp âm thanh mới thay vì lặp lối mòn.`;
+  }
+
+  const periodLabel = period === 'year'
+    ? `Năm ${resolvedYear}`
+    : period === 'month'
+      ? `Tháng ${curMonth + 1} / ${curYear}`
+      : 'Tất cả thời gian';
+
+  return {
+    period,
+    targetYear: resolvedYear,
+    editionYear: period === 'year' ? resolvedYear : curYear,
+    periodLabel,
+    availableYears: years,
+    totalSec,
+    totalPlays,
+    activeDays: daySet.size,
+    longestStreakDays,
+    uniqueArtists: byArtist.size,
+    peakHour,
+    breakdownLabels,
+    breakdownSeconds,
+    timeOfDaySeconds,
+    personaTitle,
+    personaDesc,
+    top,
+    topArtists,
+  };
+}
+
+function exportEditorialRecapPosterWeb(userName, recap) {
+  const c = document.createElement('canvas');
+  c.width = 1080;
+  c.height = 1920;
+  const ctx = c.getContext('2d');
+  if (!ctx) return;
+
+  // Archival Cream Paper background + Carbon Ink editorial frame (Zero AI gradient)
+  ctx.fillStyle = '#F4EFE6';
+  ctx.fillRect(0, 0, 1080, 1920);
+  ctx.strokeStyle = '#111113';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(48, 48, 984, 1824);
+
+  const line = (y) => {
+    ctx.strokeStyle = 'rgba(17,17,19,0.22)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(96, y);
+    ctx.lineTo(984, y);
+    ctx.stroke();
+  };
+
+  ctx.fillStyle = '#111113';
+  ctx.font = '700 28px "Segoe UI", system-ui, sans-serif';
+  ctx.fillText(`TECYMISUT ARCHIVE · ${String(recap.periodLabel || 'NĂM 2026').toUpperCase()}`, 96, 132);
+
+  ctx.fillStyle = '#D9381E';
+  ctx.beginPath();
+  ctx.arc(964, 122, 14, 0, Math.PI * 2);
+  ctx.fill();
+
+  line(164);
+
+  // Oversized edition year
+  ctx.fillStyle = '#111113';
+  ctx.font = '900 240px "Segoe UI", system-ui, sans-serif';
+  ctx.fillText(String(recap.editionYear || 2026), 88, 412);
+
+  ctx.fillStyle = '#52525B';
+  ctx.font = '600 32px "Segoe UI", system-ui, sans-serif';
+  ctx.fillText(`Ấn bản nghe nhạc cá nhân — ${userName || 'Tecymisut Listener'}`, 96, 476);
+
+  line(520);
+
+  // 3 hairline metrics
+  const hrs = Math.floor((recap.totalSec || 0) / 3600);
+  const mins = Math.floor(((recap.totalSec || 0) % 3600) / 60);
+  const totalStr = hrs > 0 ? `${hrs}g ${mins}p` : `${mins} phút`;
+  const stats = [
+    ['THỜI LƯỢNG', totalStr],
+    ['NGÀY NGHE', `${recap.activeDays || 0} ngày`],
+    ['NGHỆ SĨ', `${recap.uniqueArtists || 0}`],
+  ];
+  stats.forEach(([lbl, val], i) => {
+    const x = 96 + i * 308;
+    ctx.fillStyle = '#71717A';
+    ctx.font = '700 22px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(lbl, x, 580);
+    ctx.fillStyle = '#111113';
+    ctx.font = '900 54px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(val, x, 646);
+  });
+
+  line(696);
+
+  // Top 5 Tracklist
+  ctx.fillStyle = '#D9381E';
+  ctx.font = '800 24px "Segoe UI", system-ui, sans-serif';
+  ctx.fillText('SIDE A · BÀI HÁT NGHE NHIỀU NHẤT', 96, 756);
+
+  const topTracks = (recap.top || []).slice(0, 5);
+  topTracks.forEach((tr, i) => {
+    const y = 838 + i * 118;
+    ctx.fillStyle = '#71717A';
+    ctx.font = '800 32px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(String(i + 1).padStart(2, '0'), 96, y);
+
+    ctx.fillStyle = '#111113';
+    ctx.font = '800 34px "Segoe UI", system-ui, sans-serif';
+    const title = String(tr.title || '').slice(0, 32);
+    ctx.fillText(title, 166, y);
+
+    ctx.fillStyle = '#52525B';
+    ctx.font = '500 26px "Segoe UI", system-ui, sans-serif';
+    const sub = `${String(tr.artist || '').slice(0, 30)} · ${Math.max(1, Math.round((tr.totalSec || 0) / 60))}p`;
+    ctx.fillText(sub, 166, y + 38);
+    line(y + 66);
+  });
+
+  // Persona & Top Artist footer
+  const topArtist = recap.topArtists?.[0]?.name || '—';
+  ctx.fillStyle = '#111113';
+  ctx.font = '800 42px "Segoe UI", system-ui, sans-serif';
+  ctx.fillText(recap.personaTitle || 'Kẻ Lang Thang Giai Điệu', 96, 1540);
+  ctx.fillStyle = '#52525B';
+  ctx.font = '500 28px "Segoe UI", system-ui, sans-serif';
+  ctx.fillText(`Nghệ sĩ #1: ${topArtist} · Khung giờ vàng: ${String(recap.peakHour || 0).padStart(2, '0')}:00`, 96, 1594);
+
+  line(1660);
+  ctx.fillStyle = '#111113';
+  ctx.font = '700 24px monospace';
+  ctx.fillText(`NO. ${String(recap.editionYear || 2026)}-TM · PRINTED BY TECYMISUT`, 96, 1740);
+
+  const a = document.createElement('a');
+  a.href = c.toDataURL('image/png');
+  a.download = `tecymisut-recap-${recap.editionYear || 2026}.png`;
+  a.click();
+  showToast(`Đã lưu Poster Recap ${recap.editionYear || 2026} (PNG)`);
 }
 
 function collectArtists() {
@@ -3196,12 +3501,12 @@ function extractLatestNotesText(raw) {
 
 // ---- Cập nhật Windows 1 chạm (Kiểm tra + Dự phòng Atom không giới hạn API + Tải trực tiếp) ----
 const WEB_WHATS_NEW = {
-  sig: 'v2026_restore_original_5tab_nav_v16',
-  title: 'Có gì mới — Khôi phục đúng Thanh công cụ cũ 5 mục nguyên bản (đổi qua lại với Liquid 3+1)',
+  sig: 'v2026_editorial_recap_3d_flip_v17',
+  title: 'Có gì mới — Recap 2026 Ấn Bản Tạp Chí (Anti-AI) + Lật Trang 3D như Sách',
   bullets: [
-    'Khôi phục nguyên bản Thanh công cụ cũ 5 mục (Trang chủ · Tìm kiếm · Rank · Thư viện · Hồ sơ — kéo 1:1 qua cả 5 trang, không blur nền GPU nặng) trong mục Cài đặt → Thanh công cụ đáy.',
-    'Cho phép đổi 1 chạm qua lại giữa Liquid 3+1 mới và Thanh cũ (5 mục) để người dùng cũ hoặc máy yếu thoải mái lựa chọn.',
-    'Bật thêm Chế độ máy yếu nếu muốn tắt luôn cả hiệu ứng giọt nước trên thanh cũ.',
+    'Tự động mở thẳng Recap Năm 2026 ngay khi sang đầu năm 2027 (không còn bị rỗng 0s ở Tháng 1/2027) và hỗ trợ đổi năm linh hoạt trên cả Android lẫn Windows/Web.',
+    'Thiết kế lại hoàn toàn Recap theo phong cách Tạp chí in & Bìa đĩa than (Obsidian Ink · Giấy kem Archival · Đỏ Son · Đường kẻ mảnh, 0% gradient tím hồng kiểu AI).',
+    'Hiệu ứng Lật Trang 3D thật theo gáy sách (rotationY + bóng gập nếp giấy) qua đủ 6 chương: Bìa 2026, Nhịp điệu 12 tháng, Bài hát #1 kèm đĩa than, Nghệ sĩ #1, Chân dung gu nhạc và Phiếu lưu niệm tải Poster PNG.',
   ],
 };
 
@@ -3856,7 +4161,13 @@ function render() {
   const totalSec = (library.listenEvents || []).reduce((a, b) => a + (b.listenedSec || 0), 0);
   const totalDone = (library.listenEvents || []).filter((e) => e.completed).length;
   ui.pinOn = hasPin(accountKey);
-  ui.recapData = ui.recapOpen ? buildRecap(ui.recapPeriod) : null;
+  if (ui.recapOpen && !ui.recapPeriodInit) {
+    const def = resolveDefaultRecapSelection(library.listenEvents || []);
+    ui.recapPeriod = def.period;
+    ui.recapYear = def.year;
+    ui.recapPeriodInit = true;
+  }
+  ui.recapData = (ui.recapOpen || ui.recapStoryOpen) ? buildRecap(ui.recapPeriod, ui.recapYear) : null;
   ui.genreKeys = Object.keys(GENRE_QUERIES);
 
   const isCorePager = CORE_PAGER_TABS.includes(ui.tab);
@@ -4081,6 +4392,7 @@ function render() {
     ${renderJamModalHtml(jam.state, esc)}
     ${ui.exportModalOpen && player.track ? renderExportStudioModal() : ''}
     ${ui.viewingProfile ? renderPublicProfileModal({ ui, authState, lang }) : ''}
+    ${ui.recapStoryOpen && ui.recapData ? renderEditorialRecapBookModal({ ui, library, recap: ui.recapData, lang }) : ''}
     ${ui.adminModalOpen && isAdminEmail(authState.session?.email) ? renderAdminModal({ library, authState }) : ''}
     ${ui.exportRecording ? `
       <button class="rec-pill" id="rec-stop-btn" title="Bấm để dừng sớm và lưu ngay">
@@ -4961,8 +5273,86 @@ function bindEvents(disSet) {
     };
   });
   document.getElementById('btn-clear-genres')?.addEventListener('click', () => { library.profile.selectedGenres = []; saveLibrary(true); render(); loadHomeFeed(); });
-  document.getElementById('btn-recap')?.addEventListener('click', () => { ui.recapOpen = !ui.recapOpen; render(); });
-  document.querySelectorAll('[data-rp]').forEach((b) => { b.onclick = () => { ui.recapPeriod = b.dataset.rp; render(); }; });
+  document.getElementById('btn-recap')?.addEventListener('click', () => {
+    ui.recapOpen = !ui.recapOpen;
+    if (ui.recapOpen && !ui.recapPeriodInit) {
+      const def = resolveDefaultRecapSelection(library.listenEvents || []);
+      ui.recapPeriod = def.period;
+      ui.recapYear = def.year;
+      ui.recapPeriodInit = true;
+    }
+    render();
+  });
+  document.querySelectorAll('[data-rp]').forEach((b) => {
+    b.onclick = () => {
+      ui.recapPeriod = b.dataset.rp;
+      ui.recapPeriodInit = true;
+      render();
+    };
+  });
+  document.querySelectorAll('[data-ry]').forEach((b) => {
+    b.onclick = () => {
+      ui.recapPeriod = 'year';
+      ui.recapYear = Number(b.dataset.ry) || 2026;
+      ui.recapPeriodInit = true;
+      render();
+    };
+  });
+  document.querySelectorAll('[data-recap-play-idx]').forEach((el) => {
+    el.onclick = () => {
+      const idx = Number(el.dataset.recapPlayIdx);
+      const item = ui.recapData?.top?.[idx];
+      if (!item) return;
+      playTrack({ id: item.trackId, title: item.title, artist: item.artist, thumbUrl: item.thumbUrl, source: 'YOUTUBE' },
+        (ui.recapData.top || []).map((s) => ({ id: s.trackId, title: s.title, artist: s.artist, thumbUrl: s.thumbUrl, source: 'YOUTUBE' })));
+    };
+  });
+  document.getElementById('btn-open-recap-book')?.addEventListener('click', () => {
+    ui.recapStoryOpen = true;
+    ui.recapStoryPage = 0;
+    ui.recapFlipDir = '';
+    render();
+  });
+  const flipRecapBook = (nextPage) => {
+    const clamped = Math.max(0, Math.min(5, nextPage));
+    if (clamped === ui.recapStoryPage) return;
+    ui.recapFlipDir = clamped > ui.recapStoryPage ? 'next' : 'prev';
+    ui.recapStoryPage = clamped;
+    render();
+  };
+  document.getElementById('recap-book-close')?.addEventListener('click', () => { ui.recapStoryOpen = false; ui.recapFlipDir = ''; render(); });
+  document.getElementById('recap-book-backdrop')?.addEventListener('click', (e) => {
+    if (e.target.id === 'recap-book-backdrop') { ui.recapStoryOpen = false; ui.recapFlipDir = ''; render(); }
+  });
+  document.getElementById('recap-flip-prev')?.addEventListener('click', () => flipRecapBook((ui.recapStoryPage || 0) - 1));
+  document.getElementById('recap-flip-next')?.addEventListener('click', () => flipRecapBook((ui.recapStoryPage || 0) + 1));
+  document.querySelectorAll('[data-recap-dot]').forEach((btn) => {
+    btn.onclick = () => flipRecapBook(Number(btn.dataset.recapDot));
+  });
+  document.getElementById('recap-book-play-top')?.addEventListener('click', () => {
+    const top = ui.recapData?.top?.[0];
+    if (!top) return;
+    playTrack({ id: top.trackId, title: top.title, artist: top.artist, thumbUrl: top.thumbUrl, source: 'YOUTUBE' });
+  });
+  document.getElementById('recap-book-share-png')?.addEventListener('click', () => {
+    if (ui.recapData) exportEditorialRecapPosterWeb(library.profile?.name, ui.recapData);
+  });
+  const bookStage = document.getElementById('recap-book-stage');
+  if (bookStage) {
+    let startX = null;
+    bookStage.onpointerdown = (e) => {
+      if (e.target.closest('button')) return;
+      startX = e.clientX;
+    };
+    bookStage.onpointerup = (e) => {
+      if (startX == null) return;
+      const dx = e.clientX - startX;
+      startX = null;
+      if (Math.abs(dx) >= 42) {
+        flipRecapBook((ui.recapStoryPage || 0) + (dx < 0 ? 1 : -1));
+      }
+    };
+  }
   document.getElementById('btn-sync')?.addEventListener('click', () => pullAndSyncCloud());
   document.getElementById('btn-out')?.addEventListener('click', () => { if (confirm('Đăng xuất khỏi tài khoản Google? Bạn có thể đăng nhập lại bất cứ lúc nào.')) signOut(false); });
   document.getElementById('btn-out-all')?.addEventListener('click', () => { if (confirm('Đăng xuất tất cả thiết bị?')) signOut(true); });
@@ -6164,6 +6554,25 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
+  if (ui.recapStoryOpen) {
+    if (e.code === 'ArrowRight') {
+      e.preventDefault();
+      if ((ui.recapStoryPage || 0) < 5) { ui.recapFlipDir = 'next'; ui.recapStoryPage = (ui.recapStoryPage || 0) + 1; render(); }
+      return;
+    }
+    if (e.code === 'ArrowLeft') {
+      e.preventDefault();
+      if ((ui.recapStoryPage || 0) > 0) { ui.recapFlipDir = 'prev'; ui.recapStoryPage = (ui.recapStoryPage || 0) - 1; render(); }
+      return;
+    }
+    if (e.code === 'Escape') {
+      e.preventDefault();
+      ui.recapStoryOpen = false;
+      ui.recapFlipDir = '';
+      render();
+      return;
+    }
+  }
   if (e.code === 'Space' && player.track) { e.preventDefault(); togglePlay(); }
   else if (e.code === 'ArrowRight' && player.track) { e.preventDefault(); seekToMs(player.posMs + 5000); }
   else if (e.code === 'ArrowLeft' && player.track) { e.preventDefault(); seekToMs(player.posMs - 5000); }

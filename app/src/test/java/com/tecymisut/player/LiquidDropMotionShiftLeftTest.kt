@@ -401,4 +401,54 @@ class LiquidDropMotionShiftLeftTest {
         val settingsSrc = File("$rootPrefix/com/tecymisut/player/ui/SettingsAndSocial.kt").readText()
         assertTrue("SettingsScreen must expose Bottom Navigation Bar style switcher", settingsSrc.contains("onChangeNavBarStyle: (NavBarStyle) -> Unit"))
     }
+
+    @Test
+    fun `editorial 2026 recap defaults to 2026 on Jan 1 2027, flips cleanly in 3D, and stays strictly Anti-AI`() {
+        // 1. Smart 2026 default: on Jan 1, 2027 with 2026 listening history, must auto-open Year 2026 instead of empty 0s Jan 2027
+        val jan1_2027 = java.util.Calendar.getInstance().apply { set(2027, java.util.Calendar.JANUARY, 1, 9, 0, 0) }.timeInMillis
+        val dec15_2026 = java.util.Calendar.getInstance().apply { set(2026, java.util.Calendar.DECEMBER, 15, 22, 30, 0) }.timeInMillis
+        val sample2026 = listOf(
+            com.tecymisut.player.model.ListenEvent(
+                trackId = "t2026",
+                title = "Chạy Ngay Đi",
+                artist = "Sơn Tùng M-TP",
+                thumbUrl = null,
+                listenedSec = 240,
+                completed = true,
+                timestampMs = dec15_2026,
+            ),
+        )
+        val (period, year) = com.tecymisut.player.data.LibraryStore.resolveDefaultRecapSelection(sample2026, jan1_2027)
+        assertEquals(com.tecymisut.player.model.RecapPeriod.YEAR, period)
+        assertEquals(2026, year)
+
+        // 2. 3D Book-Flip physics: bounded spine rotation, fold shadow, scale, NaN safety & lowSpec flat fallback
+        val flat = com.tecymisut.player.ui.RecapPageFlipPhysics.computeBookFlip(0f, lowSpec = false)
+        assertEquals(0f, flat.rotationYDeg, 0.001f)
+        assertEquals(1f, flat.scale, 0.001f)
+        assertEquals(0f, flat.foldShadowAlpha, 0.001f)
+
+        val turning = com.tecymisut.player.ui.RecapPageFlipPhysics.computeBookFlip(0.5f, lowSpec = false)
+        assertTrue("Turning page rotates around left spine in -68..0 deg", turning.rotationYDeg in -68f..-20f)
+        assertEquals(0f, turning.pivotX, 0.001f)
+        assertTrue("Fold crease shadow bounded 0..0.5", turning.foldShadowAlpha in 0.1f..0.5f)
+        assertTrue("Turning page sits above underneath page", turning.zIndex > 1f)
+
+        val beneath = com.tecymisut.player.ui.RecapPageFlipPhysics.computeBookFlip(-0.5f, lowSpec = false)
+        assertEquals(0f, beneath.rotationYDeg, 0.001f)
+        assertTrue("Incoming page underneath scales smoothly 0.94..1.0", beneath.scale in 0.94f..1.0f)
+
+        val lowSpecTurn = com.tecymisut.player.ui.RecapPageFlipPhysics.computeBookFlip(0.5f, lowSpec = true)
+        assertEquals(0f, lowSpecTurn.rotationYDeg, 0.001f)
+        assertEquals(0f, lowSpecTurn.foldShadowAlpha, 0.001f)
+        assertEquals(com.tecymisut.player.ui.RecapPageFlipPhysics.Identity, com.tecymisut.player.ui.RecapPageFlipPhysics.computeBookFlip(Float.NaN))
+
+        // 3. Anti-AI guardrail: zero purple-pink AI gradients and zero sparkle AutoAwesome icons in Editorial Recap
+        val rootPrefix = if (File("src/main/java").exists()) "src/main/java" else "app/src/main/java"
+        val editorialSrc = File("$rootPrefix/com/tecymisut/player/ui/Recap2026Editorial.kt").readText()
+        assertFalse("Editorial Recap must not use AI purple gradient 0xFF7B2FF7", editorialSrc.contains("0xFF7B2FF7"))
+        assertFalse("Editorial Recap must not use AI pink gradient 0xFFF107A3", editorialSrc.contains("0xFFF107A3"))
+        assertFalse("Editorial Recap must not use AI AutoAwesome sparkle icon", editorialSrc.contains("Icons.Rounded.AutoAwesome"))
+        assertTrue("Editorial Recap must use 3D rotationY book flip", editorialSrc.contains("rotationY = vis.rotationYDeg"))
+    }
 }

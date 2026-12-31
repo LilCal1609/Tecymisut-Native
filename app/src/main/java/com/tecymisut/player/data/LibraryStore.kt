@@ -1903,6 +1903,48 @@ class LibraryStore(private val context: Context) {
             return set.sortedWith(compareByDescending<RecapMonthKey> { it.year }.thenByDescending { it.month })
         }
 
+        /**
+         * Chọn mốc mặc định thông minh khi mở Recap:
+         * - Nếu tháng hiện tại chưa có dữ liệu (ví dụ vừa sang 01/01/2027) mà năm trước (2026) có lịch sử nghe,
+         *   tự mở thẳng Recap Năm 2026 thay vì màn trống 0s.
+         * - Nếu tháng hiện tại có dữ liệu, vẫn ưu tiên năm có dữ liệu gần nhất nếu đang ở đầu tháng 1 (< 3 bài) hoặc mở tháng hiện tại.
+         */
+        fun resolveDefaultRecapSelection(
+            events: List<ListenEvent>,
+            nowMs: Long = System.currentTimeMillis(),
+        ): Pair<RecapPeriod, Int> {
+            val nowCal = Calendar.getInstance().apply { timeInMillis = nowMs }
+            val curYear = nowCal.get(Calendar.YEAR)
+            val curMonth = nowCal.get(Calendar.MONTH)
+            val hasCurMonth = events.any { e ->
+                if (e.timestampMs <= 0L) return@any false
+                val c = Calendar.getInstance().apply { timeInMillis = e.timestampMs }
+                c.get(Calendar.YEAR) == curYear && c.get(Calendar.MONTH) == curMonth && (e.listenedSec > 0 || e.completed)
+            }
+            val prevYear = curYear - 1
+            val hasPrevYear = events.any { e ->
+                if (e.timestampMs <= 0L) return@any false
+                val c = Calendar.getInstance().apply { timeInMillis = e.timestampMs }
+                c.get(Calendar.YEAR) == prevYear && (e.listenedSec > 0 || e.completed)
+            }
+            // Đầu năm mới (Tháng 1) ưu tiên mở thẳng Tập San Năm trước (2026) nếu có dữ liệu
+            if (curMonth == Calendar.JANUARY && hasPrevYear) {
+                return RecapPeriod.YEAR to prevYear
+            }
+            if (!hasCurMonth && hasPrevYear) {
+                return RecapPeriod.YEAR to prevYear
+            }
+            val years = availableRecapYears(events, nowMs)
+            val bestYear = years.firstOrNull { yr ->
+                events.any { e ->
+                    if (e.timestampMs <= 0L) return@any false
+                    val c = Calendar.getInstance().apply { timeInMillis = e.timestampMs }
+                    c.get(Calendar.YEAR) == yr && (e.listenedSec > 0 || e.completed)
+                }
+            } ?: curYear
+            return if (!hasCurMonth && events.isNotEmpty()) RecapPeriod.YEAR to bestYear else RecapPeriod.MONTH to curYear
+        }
+
         /** Danh sách các năm có lịch sử nghe (luôn gồm năm hiện tại), sắp xếp mới nhất trước. */
         fun availableRecapYears(events: List<ListenEvent>, nowMs: Long = System.currentTimeMillis()): List<Int> {
             val nowCal = Calendar.getInstance().apply { timeInMillis = nowMs }

@@ -1,3 +1,8 @@
+### Có gì mới — Recap 2026 Ấn Bản Tạp Chí (Anti-AI) + Hiệu Ứng Lật Trang 3D như Sách
+- **Tự động mở thẳng Recap Năm 2026 khi sang đầu năm 2027**: Khắc phục hoàn toàn tình trạng mặc định vào Tháng 1/2027 rỗng `0s` trên cả Android và Windows/Web; tự nhận diện dữ liệu năm 2026 và cho chuyển đổi linh hoạt theo từng năm, tháng hoặc toàn bộ lịch sử.
+- **Thiết kế lại toàn bộ Recap theo phong cách Tạp chí in & Bìa đĩa than (Anti-AI)**: Tạm biệt nền gradient tím-hồng chói mắt và hộp chồng hộp kiểu AI — thay bằng bảng màu **Obsidian Ink · Giấy kem Archival (`#F4EFE6`) · Mực Carbon · Đỏ Son (`#D9381E`) · Đường kẻ mảnh `0.75dp`**, kiểu chữ số lớn sắc nét và danh sách bài hát đánh số bìa đĩa `01 · 02 · 03`.
+- **Trải nghiệm Lật Trang 3D theo gáy sách (`rotationY` + bóng gập nếp giấy) qua đủ 6 chương**: Bìa đĩa 2026, Nhịp điệu 12 tháng (biểu đồ Thụy Sĩ + Giờ vàng), Bài hát #1 kèm đĩa than ló mép bìa, Nghệ sĩ #1 (nền Thông lì), Chân dung gu nhạc (nền Espresso + thanh khung giờ) và Phiếu lưu niệm xuất Poster PNG `1080×1920` phong cách giấy in.
+
 ### Có gì mới — Khôi phục đúng Thanh công cụ cũ 5 mục nguyên bản (đổi qua lại với Liquid 3+1)
 - **Đưa lại nguyên bản Thanh công cụ cũ 5 mục (`Trang chủ · Tìm kiếm · Rank · Thư viện · Hồ sơ`)**: Đổi 1 chạm trong **Cài đặt → Thanh công cụ đáy** (`Liquid 3+1` ↔ `Thanh cũ (5 mục)`) — giữ trọn trải nghiệm kéo 1:1 qua cả 5 trang quen thuộc của bản cũ, không dùng GPU backdrop blur nền nặng (nhẹ cho máy yếu, bật thêm Chế độ máy yếu sẽ tắt luôn shader giọt nước).
 
