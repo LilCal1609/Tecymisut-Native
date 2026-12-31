@@ -822,3 +822,54 @@ export function incrementCommunityPlay(communityTrackId) {
     body: JSON.stringify({ p_id: rawUuid }),
   }).catch(() => {});
 }
+
+export function formatArtistStandingBadge(st) {
+  if (!st) return '';
+  if ((st.totalListeners || 1) <= 1) return 'NGƯỜI NGHE #1 TIÊN PHONG · TOP 1%';
+  if (st.rank === 1) return `NGƯỜI NGHE NHIỀU NHẤT #1 / ${st.totalListeners} · TOP 1%`;
+  return `NGƯỜI NGHE NHIỀU THỨ #${st.rank} / ${st.totalListeners} · TOP ${Math.max(1, Math.min(99, st.topPercent || 1))}%`;
+}
+
+export function computeArtistListenerStanding(artistName, mySeconds, myUserId, showcasesMap = {}, leaderboard = []) {
+  const normTarget = String(artistName || '').trim().toLowerCase();
+  const mySec = Math.max(0, Math.floor(Number(mySeconds || 0)));
+  const selfKey = myUserId ? String(myUserId) : '__self__';
+  if (!normTarget) {
+    return { artistName: '', rank: 1, totalListeners: 1, topPercent: 1, mySeconds: mySec, isCommunityVerified: false, badge: 'NGƯỜI NGHE #1 TIÊN PHONG · TOP 1%' };
+  }
+  const matches = (raw) => {
+    const s = String(raw || '').trim().toLowerCase();
+    return Boolean(s && (s === normTarget || s.includes(normTarget) || normTarget.includes(s)));
+  };
+  const byUser = new Map();
+  const entries = showcasesMap instanceof Map ? showcasesMap.entries() : Object.entries(showcasesMap || {});
+  for (const [uid, sc] of entries) {
+    if (!uid || !sc) continue;
+    const fromTop = (sc.topArtists || []).filter((a) => matches(a?.artist)).reduce((acc, a) => acc + Math.max(0, Number(a?.totalSec || 0)), 0);
+    const fromRanked = (sc.rankedTracks || []).filter((t) => matches(t?.artist)).reduce((acc, t) => acc + Math.max(0, Number(t?.totalSec || 0)), 0);
+    const sec = Math.max(fromTop, fromRanked);
+    if (sec > 0) byUser.set(uid, Math.max(byUser.get(uid) || 0, sec));
+  }
+  for (const lb of (leaderboard || [])) {
+    if (lb?.userId && matches(lb.topArtist) && !byUser.has(lb.userId)) {
+      byUser.set(lb.userId, Math.max(60, Math.floor(Number(lb.totalSeconds || 0) / 4)));
+    }
+  }
+  byUser.set(selfKey, Math.max(mySec, byUser.get(selfKey) || 0));
+  const sorted = [...byUser.entries()].sort((a, b) => b[1] - a[1]);
+  const rank = Math.max(1, sorted.findIndex(([k]) => k === selfKey) + 1);
+  const totalListeners = Math.max(1, sorted.length);
+  const topPercent = rank === 1 ? 1 : Math.max(1, Math.min(99, Math.ceil((rank * 100) / totalListeners)));
+  const out = { artistName, rank, totalListeners, topPercent, mySeconds: mySec, isCommunityVerified: totalListeners > 1 };
+  out.badge = formatArtistStandingBadge(out);
+  return out;
+}
+
+export async function fetchArtistListenerStanding(artistName, mySeconds, myUserId) {
+  if (!artistName) return computeArtistListenerStanding('', mySeconds, myUserId, {}, []);
+  const [showcases, lb] = await Promise.all([
+    fetchPublicProfileMap(200).catch(() => ({})),
+    fetchListeningLeaderboard('ALL', 100).catch(() => []),
+  ]);
+  return computeArtistListenerStanding(artistName, mySeconds, myUserId, showcases, lb);
+}

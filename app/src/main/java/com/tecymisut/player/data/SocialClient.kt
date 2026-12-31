@@ -1261,6 +1261,82 @@ object SocialClient {
         }
     }
 
+    /**
+     * Tính thứ hạng người nghe thực tế của người dùng đối với một nghệ sĩ trong cộng đồng Tecymisut
+     * (thuần hàm để unit-test Shift-Left).
+     */
+    fun computeArtistListenerStanding(
+        artistName: String,
+        mySeconds: Int,
+        myUserId: String?,
+        showcases: Map<String, PublicProfileShowcase>,
+        leaderboard: List<LeaderboardEntry> = emptyList(),
+    ): com.tecymisut.player.model.ArtistListenerStanding {
+        val normTarget = artistName.trim().lowercase()
+        val mySec = mySeconds.coerceAtLeast(0)
+        val selfKey = myUserId?.takeIf { it.isNotBlank() } ?: "__self__"
+        if (normTarget.isBlank()) {
+            return com.tecymisut.player.model.ArtistListenerStanding(
+                artistName = artistName,
+                rank = 1,
+                totalListeners = 1,
+                topPercent = 1,
+                mySeconds = mySec,
+                isCommunityVerified = false,
+            )
+        }
+        fun matchesArtist(raw: String?): Boolean {
+            val s = raw?.trim()?.lowercase().orEmpty()
+            if (s.isBlank()) return false
+            return s == normTarget || s.contains(normTarget) || normTarget.contains(s)
+        }
+
+        val totalsByUser = LinkedHashMap<String, Int>()
+        showcases.forEach { (uid, sc) ->
+            val fromTopArtists = sc.topArtists
+                .filter { matchesArtist(it.artist) }
+                .sumOf { it.totalSec.coerceAtLeast(0) }
+            val fromRanked = sc.rankedTracks
+                .filter { matchesArtist(it.artist) }
+                .sumOf { it.totalSec.coerceAtLeast(0) }
+            val sec = maxOf(fromTopArtists, fromRanked)
+            if (sec > 0) totalsByUser[uid] = maxOf(totalsByUser[uid] ?: 0, sec)
+        }
+        leaderboard.forEach { lb ->
+            if (matchesArtist(lb.topArtist) && lb.userId !in totalsByUser) {
+                val est = (lb.totalSeconds / 4L).coerceAtLeast(60L).toInt()
+                totalsByUser[lb.userId] = est
+            }
+        }
+        totalsByUser[selfKey] = maxOf(mySec, totalsByUser[selfKey] ?: 0)
+
+        val sorted = totalsByUser.entries.sortedByDescending { it.value }
+        val rank = (sorted.indexOfFirst { it.key == selfKey }.takeIf { it >= 0 } ?: 0) + 1
+        val total = sorted.size.coerceAtLeast(1)
+        val pct = kotlin.math.ceil((rank * 100.0) / total.toDouble()).toInt().coerceIn(1, 99)
+        return com.tecymisut.player.model.ArtistListenerStanding(
+            artistName = artistName,
+            rank = rank,
+            totalListeners = total,
+            topPercent = if (rank == 1) 1 else pct,
+            mySeconds = mySec,
+            isCommunityVerified = total > 1,
+        )
+    }
+
+    suspend fun fetchArtistListenerStanding(
+        artistName: String,
+        mySeconds: Int,
+        myUserId: String?,
+    ): com.tecymisut.player.model.ArtistListenerStanding = withContext(Dispatchers.IO) {
+        if (artistName.isBlank()) {
+            return@withContext computeArtistListenerStanding(artistName, mySeconds, myUserId, emptyMap(), emptyList())
+        }
+        val showcases = runCatching { fetchPublicProfileMap(limit = 200) }.getOrDefault(emptyMap())
+        val lb = runCatching { fetchListeningLeaderboard(LeaderboardTab.ALL, limit = 100) }.getOrDefault(emptyList())
+        computeArtistListenerStanding(artistName, mySeconds, myUserId, showcases, lb)
+    }
+
     suspend fun fetchPublicProfile(
         userId: String,
         fallback: LeaderboardEntry? = null,

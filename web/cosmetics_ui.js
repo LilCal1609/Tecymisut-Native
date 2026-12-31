@@ -481,6 +481,24 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
             </div>
           </div>
 
+          <div class="recap-vault-bar">
+            <div class="row between" style="margin-bottom:8px">
+              <span class="recap-ed-sec-lbl" style="margin:0">${t('HỘP VÉ LƯU NIỆM', 'SAVED TICKET VAULT')} (${(library.savedRecapTickets || []).length})</span>
+              <button class="recap-vault-save-link" id="btn-save-recap-ticket">+ ${t(`Lưu vé ${recap.editionYear || 2026}`, `Save ${recap.editionYear || 2026} stub`)}</button>
+            </div>
+            ${(library.savedRecapTickets || []).length ? `
+              <div class="recap-vault-row">
+                ${(library.savedRecapTickets || []).map((tk) => `
+                  <button class="recap-mini-stub" data-open-saved-ticket="${esc(tk.id)}">
+                    <div class="ms-top"><span>ADMIT ONE</span><span class="ms-red">VERIFIED</span></div>
+                    <div class="ms-yr">${esc(tk.editionYear || '2026')}</div>
+                    <div class="ms-sub trunc">${esc(tk.periodLabel || '')}</div>
+                    <div class="ms-dur">${fmtTotalLang(tk.totalSeconds || 0, lang)}</div>
+                    ${tk.artistRankLabel ? `<div class="ms-rank trunc">${esc(tk.artistRankLabel)}</div>` : ''}
+                  </button>`).join('')}
+              </div>` : `<div class="track-sub" style="font-size:11.5px">${t('Lưu cuống vé ở trang cuối Tập San (hoặc bấm + Lưu vé) để mở xem lại bất cứ lúc nào.', 'Save the concert stub on Page 6 to view it again anytime.')}</div>`}
+          </div>
+
           <div class="recap-ed-controls">
             <div class="row wrap" style="gap:6px">
               ${yrs.map((y) => `<button class="recap-ed-chip ${ui.recapPeriod === 'year' && Number(recap.targetYear) === Number(y) ? 'active' : ''}" data-ry="${y}">${t('Năm', 'Year')} ${y}</button>`).join('')}
@@ -1896,8 +1914,44 @@ export function renderEditorialRecapBookModal({ ui, library, recap, lang = 'VI' 
       </div>
     `;
   } else if (page === 2) {
-    bodyHtml = `
-      <div class="recap-pg-kicker"><span style="color:#D9381E">CHAPTER 03 · SIDE A #01</span><span style="color:${spinning ? '#D9381E' : '#8E8E93'}">${spinning ? '33⅓ RPM ●' : 'PAUSED'}</span></div>
+    const pool = (recap.top || []).slice(0, 5);
+    let quizOpts = [];
+    if (pool.length >= 2) {
+      const picked = [pool[0], ...pool.slice(1, 3)];
+      const seedStr = `${yr}-${recap.totalSec || 0}`;
+      let h = 2166136261 >>> 0;
+      for (let i = 0; i < seedStr.length; i++) h = Math.imul((h ^ seedStr.charCodeAt(i)) >>> 0, 16777619) >>> 0;
+      const shift = h % picked.length;
+      quizOpts = picked.map((_, i) => picked[(i + shift) % picked.length]);
+    }
+    const quizRevealed = quizOpts.length < 2 || ui.recapQuizTrackPick != null;
+    const quizCorrect = Boolean(top1 && ui.recapQuizTrackPick === top1.trackId);
+    if (!quizRevealed) {
+      const letters = ['A', 'B', 'C'];
+      bodyHtml = `
+        <div class="recap-pg-kicker"><span style="color:#D9381E">${t('CÂU HỎI #01 · TRƯỚC KHI LẬT ĐĨA', 'QUIZ #01 · GUESS YOUR #1')}</span><span>${esc(yr)}</span></div>
+        <h3 class="recap-pg-title" style="margin-top:12px">${t(`Trong ${yr}, bài hát nào bạn nghe lâu nhất?`, `In ${yr}, which track did you listen to most?`)}</h3>
+        <div class="recap-pg-sub">${t('Chọn 1 đáp án để kéo đĩa than #01 ra khỏi bìa.', 'Pick one answer to slide out vinyl #01.')}</div>
+        <div class="recap-quiz-list">
+          ${quizOpts.map((opt, idx) => `
+            <button class="recap-quiz-opt" data-recap-quiz-track="${esc(opt.trackId)}">
+              <span class="q-ltr">${letters[idx] || 'A'}</span>
+              <span class="grow" style="min-width:0;text-align:left">
+                <strong class="trunc" style="display:block">${esc(opt.title)}</strong>
+                <span class="trunc" style="display:block;font-size:11px;color:#8E8E93">${esc(opt.artist)}</span>
+              </span>
+            </button>`).join('')}
+        </div>
+        <button class="recap-quiz-skip" id="recap-quiz-track-skip">${t('Bỏ qua câu hỏi · Mở đáp án ngay →', 'Skip quiz · Reveal now →')}</button>
+      `;
+    } else {
+      const headerTxt = ui.recapQuizTrackPick == null || ui.recapQuizTrackPick === '__skip__'
+        ? 'CHAPTER 03 · SIDE A #01'
+        : quizCorrect
+          ? t('CHÍNH XÁC · CHUẨN GU 100%', 'EXACTLY RIGHT · 100% YOUR VIBE')
+          : t('SUÝT TRÚNG · ĐÁP ÁN LÀ #01', 'SO CLOSE · THE #01 TRACK IS');
+      bodyHtml = `
+      <div class="recap-pg-kicker"><span style="color:#D9381E">${esc(headerTxt)}</span><span style="color:${spinning ? '#D9381E' : '#8E8E93'}">${spinning ? '33⅓ RPM ●' : 'PAUSED'}</span></div>
       <div class="recap-pg-sub" style="margin-top:4px">${t('Bấm vào mâm đĩa để hạ / nhấc kim phát', 'Click turntable to drop / lift tonearm')}</div>
       ${top1 ? `
         <div class="recap-turntable-stage ${spinning ? 'spinning' : 'paused'}" id="recap-turntable-stage" title="${t('Bấm để quay / dừng đĩa', 'Toggle vinyl spin')}">
@@ -1921,11 +1975,13 @@ export function renderEditorialRecapBookModal({ ui, library, recap, lang = 'VI' 
           <span><strong>${fmtTotalLang(top1.totalSec || 0, lang)}</strong> · ${top1.playCount || 0} ${t('lượt', 'plays')}</span>
           <button class="recap-pg-action-btn" id="recap-book-play-top">▶ ${t('Phát bài #1', 'Play #1')}</button>
         </div>` : `<div class="recap-pg-sub">${t('Chưa có bài hát #1 trong giai đoạn này.', 'No #1 track yet in this period.')}</div>`}
-    `;
+      `;
+    }
   } else if (page === 3) {
     const ghost = (topArtist?.name || 'TECYMISUT').toUpperCase();
     decoHtml = `<div class="recap-fest-ghost" aria-hidden="true"><div>${esc(ghost)}</div><div>${esc(ghost)}</div></div>`;
     const tiers = ['HEADLINER', 'CO-HEADLINER', 'SPECIAL GUEST', 'SUPPORT', 'OPENER'];
+    const st = ui.recapArtistStanding;
     bodyHtml = `
       <div class="recap-pg-kicker"><span style="color:#E0734A">CHAPTER 04 · FESTIVAL BILLING</span>${topArtist ? `<span class="recap-share-badge">${topArtist.sharePct || 0}% SHARE</span>` : ''}</div>
       ${topArtist ? `
@@ -1937,9 +1993,16 @@ export function renderEditorialRecapBookModal({ ui, library, recap, lang = 'VI' 
             <div class="recap-pg-sub">${fmtTotalLang(topArtist.totalSec || 0, lang)} · ${topArtist.playCount || 0} ${t('lượt', 'plays')}</div>
           </div>
         </div>
-        <div class="recap-pg-hairline"></div>
+        <div class="recap-standing-box">
+          <span class="st-rank">${st ? `#${st.rank}` : '...'}</span>
+          <div class="grow" style="min-width:0">
+            <div class="st-badge">${esc(st ? st.badge : t('ĐANG TRA CỨU THỨ HẠNG CỘNG ĐỒNG...', 'CHECKING COMMUNITY RANK...'))}</div>
+            <div class="st-sub">${st && st.totalListeners > 1 ? t(`Trong số ${st.totalListeners} thành viên Tecymisut nghe ${topArtist.name}`, `Among ${st.totalListeners} Tecymisut listeners of ${topArtist.name}`) : t(`Thứ hạng người nghe ${topArtist.name} trên hệ thống Tecymisut`, `Your listener rank for ${topArtist.name} on Tecymisut`)}</div>
+          </div>
+        </div>
+        <div class="recap-pg-hairline" style="margin:12px 0"></div>
         <div class="recap-pg-roster">
-          ${(recap.topArtists || []).slice(0, 5).map((a, i) => `
+          ${(recap.topArtists || []).slice(0, 4).map((a, i) => `
             <div class="recap-pg-roster-row">
               <div class="grow" style="min-width:0">
                 <div class="fest-tier ${i === 0 ? 'top' : ''}">${tiers[i] || 'GUEST'}</div>
@@ -1950,9 +2013,37 @@ export function renderEditorialRecapBookModal({ ui, library, recap, lang = 'VI' 
         </div>` : `<div class="recap-pg-sub">${t('Chưa có nghệ sĩ #1', 'No Top Artist yet')}</div>`}
     `;
   } else if (page === 4) {
-    bodyHtml = `
+    const pkH = Number(recap.peakHour ?? 22);
+    const trueBucket = pkH >= 5 && pkH <= 11 ? 0 : pkH >= 12 && pkH <= 17 ? 1 : pkH >= 18 && pkH <= 21 ? 2 : 3;
+    if (ui.recapQuizHourPick == null) {
+      const hourOpts = [
+        t('Sáng sớm (05h–11h)', 'Morning (05h–11h)'),
+        t('Buổi chiều (12h–17h)', 'Afternoon (12h–17h)'),
+        t('Chập tối (18h–21h)', 'Evening (18h–21h)'),
+        t('Đêm khuya (22h–04h)', 'Late Night (22h–04h)'),
+      ];
+      bodyHtml = `
+        <div class="recap-pg-kicker"><span style="color:#E0734A">${t('CÂU HỎI #02 · NHỊP SINH HỌC', 'QUIZ #02 · GOLDEN HOUR')}</span><span>${esc(yr)}</span></div>
+        <h3 class="recap-pg-title" style="margin-top:12px">${t('Khung giờ nào bạn bật nhạc nhiều nhất?', 'When did you listen most?')}</h3>
+        <div class="recap-pg-sub">${t('Chọn 1 khung giờ để xoay kim Đỏ Son tới Giờ Vàng thật của bạn.', 'Pick a slot to spin the Vermilion needle to your true golden hour.')}</div>
+        <div class="recap-quiz-list">
+          ${hourOpts.map((lbl, idx) => `
+            <button class="recap-quiz-opt dark-esp" data-recap-quiz-hour="${idx}">
+              <span class="grow" style="text-align:left;font-weight:700">${esc(lbl)}</span>
+              <span class="q-ltr" style="border-color:#E0734A;color:#E0734A">0${idx + 1}</span>
+            </button>`).join('')}
+        </div>
+        <button class="recap-quiz-skip" id="recap-quiz-hour-skip">${t('Mở thẳng Đồng Hồ 24H →', 'Skip to 24H Dial →')}</button>
+      `;
+    } else {
+      const tag = ui.recapQuizHourPick === trueBucket
+        ? `${t('CHÍNH XÁC · GIỜ VÀNG', 'SPOT ON · GOLDEN HOUR')} ${String(pkH).padStart(2, '0')}:00`
+        : ui.recapQuizHourPick === -1
+          ? `SIDE B · CASSETTE C-90 · ${String(pkH).padStart(2, '0')}:00`
+          : `${t('THỰC TẾ LÀ', 'ACTUALLY')} ${String(pkH).padStart(2, '0')}:00 · C-90`;
+      bodyHtml = `
       <div class="recap-cassette-box">
-        <div class="recap-pg-kicker"><span style="color:#E0734A">SIDE B · CASSETTE C-90</span><span class="recap-reels"><i></i><i></i></span></div>
+        <div class="recap-pg-kicker"><span style="color:#E0734A">${esc(tag)}</span><span class="recap-reels"><i></i><i></i></span></div>
         <h3 class="recap-pg-persona-title" style="font-size:28px;margin:6px 0">${esc(recap.personaTitle || 'Kẻ Lang Thang Giai Điệu')}</h3>
         <p class="recap-pg-persona-desc" style="font-size:12.5px">${esc(recap.personaDesc || '')}</p>
       </div>
@@ -1966,16 +2057,21 @@ export function renderEditorialRecapBookModal({ ui, library, recap, lang = 'VI' 
       <div class="recap-tod-grid4">
         ${todMeta.map((seg) => `<div><strong>${seg.pct}%</strong><span>${esc(seg.lbl)}</span></div>`).join('')}
       </div>
-    `;
+      `;
+    }
   } else {
     const seed = `${yr}-${recap.totalSec || 0}-${recap.totalPlays || 0}-${userName}`;
+    const st = ui.recapArtistStanding;
+    const rankLine = st?.badge ? `${st.badge} · ${st.artistName}` : '';
+    const tid = recap.period === 'year' ? `YEAR_${recap.targetYear || yr}` : recap.period === 'all' ? 'ALL' : `MONTH_${new Date().getFullYear()}_${new Date().getMonth() + 1}`;
+    const isSaved = (library?.savedRecapTickets || []).some((x) => x.id === tid);
     bodyHtml = `
       <div class="recap-ticket-frame">
         <span class="recap-rubber-stamp">VERIFIED · ${esc(yr)}</span>
         <div class="recap-pg-kicker paper"><span>ADMIT ONE · ARCHIVE STUB</span><span>NO. ${esc(yr)}-TM</span></div>
         <div class="recap-ticket-name">${esc(userName)}</div>
         <div class="recap-pg-sub paper">${esc(recap.periodLabel || `Năm ${yr}`)} · ${fmtTotalLang(recap.totalSec || 0, lang)}</div>
-        <div class="recap-pg-hairline paper" style="margin:10px 0"></div>
+        <div class="recap-pg-hairline paper" style="margin:9px 0"></div>
         <div class="recap-ticket-list">
           ${(recap.top || []).slice(0, 3).map((tr, i) => `
             <div class="recap-ticket-row">
@@ -1988,10 +2084,14 @@ export function renderEditorialRecapBookModal({ ui, library, recap, lang = 'VI' 
         <div class="recap-ticket-meta">
           <span>${t('Nghệ sĩ #1', 'Top Artist')}: <strong>${esc(topArtist?.name || '—')}</strong></span>
           <span>${t('Gu nhạc', 'Persona')}: <strong style="color:#D9381E">${esc(recap.personaTitle || '—')}</strong></span>
+          ${rankLine ? `<span class="trunc" style="font-family:monospace;font-size:10px;font-weight:900;color:#111113">${esc(rankLine)}</span>` : ''}
         </div>
         ${buildDeterministicBarcodeSvg(seed)}
         <div class="recap-stub-code">TM-${esc(yr)}-${String(recap.totalPlays || 0).padStart(4, '0')}-${String(recap.activeDays || 0).padStart(3, '0')}</div>
-        <button class="recap-ticket-download" id="recap-book-share-png">↓ ${t(`Tải Cuống Vé ${yr} (1080×1920 PNG)`, `Download ${yr} Stub (PNG)`)}</button>
+        <div class="recap-book-actions2">
+          <button class="recap-ticket-save ${isSaved ? 'saved' : ''}" id="recap-book-save-ticket">${isSaved ? t('✓ Đã lưu Hộp Vé', '✓ Saved in Vault') : t('★ Lưu vào Hộp Vé', '★ Save to Vault')}</button>
+          <button class="recap-ticket-download" id="recap-book-share-png">↓ ${t('Xuất PNG', 'PNG')}</button>
+        </div>
       </div>
     `;
   }
@@ -2022,6 +2122,43 @@ export function renderEditorialRecapBookModal({ ui, library, recap, lang = 'VI' 
           <button class="recap-book-nav-btn" id="recap-flip-prev" ${page <= 0 ? 'disabled' : ''}>‹ ${t('Trang trước', 'Prev')}</button>
           <span class="recap-book-counter">${page + 1} / 6</span>
           <button class="recap-book-nav-btn primary" id="recap-flip-next" ${page >= 5 ? 'disabled' : ''}>${t('Lật trang', 'Flip')} ›</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+// ---- 16. Saved Recap Ticket Full-Screen Viewer Modal ----
+export function renderSavedRecapTicketModal({ ticket, lang = 'VI' }) {
+  if (!ticket) return '';
+  const t = (vi, en) => trOf(lang, vi, en);
+  const yr = String(ticket.editionYear || '2026');
+  const seed = `${yr}-${ticket.totalSeconds || 0}-${ticket.totalPlays || 0}-${ticket.userName || ''}`;
+  return `
+    <div class="recap-book-backdrop" id="saved-ticket-backdrop">
+      <div class="recap-saved-modal">
+        <div class="recap-ticket-frame" style="height:auto">
+          <span class="recap-rubber-stamp">VERIFIED · ${esc(yr)}</span>
+          <div class="recap-pg-kicker paper"><span>SAVED TICKET · ARCHIVE STUB</span><span>NO. ${esc(yr)}-TM</span></div>
+          <div class="recap-ticket-name">${esc(ticket.userName || 'Tecymisut')}</div>
+          <div class="recap-pg-sub paper">${esc(ticket.periodLabel || `Năm ${yr}`)} · ${fmtTotalLang(ticket.totalSeconds || 0, lang)}</div>
+          <div class="recap-pg-hairline paper" style="margin:10px 0"></div>
+          <div class="recap-ticket-list">
+            ${(ticket.topTracks || []).slice(0, 4).map((title, i) => `
+              <div class="recap-ticket-row"><span>0${i + 1}</span><strong class="grow trunc">${esc(title)}</strong></div>`).join('')}
+          </div>
+          <div class="recap-stub-perf" aria-hidden="true"></div>
+          <div class="recap-ticket-meta">
+            <span>${t('Nghệ sĩ #1', 'Top Artist')}: <strong>${esc(ticket.topArtists?.[0] || '—')}</strong></span>
+            <span>${t('Gu nhạc', 'Persona')}: <strong style="color:#D9381E">${esc(ticket.personaTitle || '—')}</strong></span>
+            ${ticket.artistRankLabel ? `<span style="font-family:monospace;font-size:10.5px;font-weight:900;color:#111113">${esc(ticket.artistRankLabel)}</span>` : ''}
+          </div>
+          ${buildDeterministicBarcodeSvg(seed)}
+          <div class="recap-stub-code">TM-${esc(yr)}-${String(ticket.totalPlays || 0).padStart(4, '0')}-${String(ticket.activeDays || 0).padStart(3, '0')}</div>
+        </div>
+        <div class="recap-book-actions2" style="margin-top:12px">
+          <button class="recap-ticket-save saved" id="saved-ticket-close">${t('Đóng', 'Close')}</button>
+          <button class="recap-ticket-download" id="saved-ticket-export-png">↓ ${t('Xuất PNG', 'Export PNG')}</button>
         </div>
       </div>
     </div>

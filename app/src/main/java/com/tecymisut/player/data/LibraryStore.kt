@@ -27,6 +27,7 @@ import com.tecymisut.player.model.QuestEngine
 import com.tecymisut.player.model.RecapMonthKey
 import com.tecymisut.player.model.RecapPeriod
 import com.tecymisut.player.model.RecapSummary
+import com.tecymisut.player.model.SavedRecapTicket
 import com.tecymisut.player.model.SearchScope
 import com.tecymisut.player.model.StreamSourceMode
 import com.tecymisut.player.model.Track
@@ -61,6 +62,7 @@ data class LibrarySnapshot(
     val profile: UserProfile = UserProfile(),
     val listenEvents: List<ListenEvent> = emptyList(),
     val lyricsOffsets: Map<String, Long> = emptyMap(),
+    val savedRecapTickets: List<SavedRecapTicket> = emptyList(),
 ) {
     val likedIds: Set<String> = liked.mapTo(HashSet()) { it.id }
     val dislikedIds: Set<String> = disliked.mapTo(HashSet()) { it.id }
@@ -230,6 +232,24 @@ class LibraryStore(private val context: Context) {
             }
         }
         commit(cur.copy(lyricsOffsets = next))
+    }
+
+    fun saveRecapTicket(ticket: SavedRecapTicket) {
+        if (ticket.id.isBlank()) return
+        val cur = _state.value
+        val next = (listOf(ticket) + cur.savedRecapTickets.filterNot { it.id == ticket.id })
+            .sortedByDescending { it.savedAtMs }
+            .take(24)
+        commit(cur.copy(savedRecapTickets = next))
+    }
+
+    fun removeRecapTicket(ticketId: String) {
+        if (ticketId.isBlank()) return
+        val cur = _state.value
+        val next = cur.savedRecapTickets.filterNot { it.id == ticketId }
+        if (next.size != cur.savedRecapTickets.size) {
+            commit(cur.copy(savedRecapTickets = next))
+        }
     }
 
     fun updateNormalizeVolume(enabled: Boolean) {
@@ -1321,6 +1341,16 @@ class LibraryStore(private val context: Context) {
                     remove(first)
                 }
             }
+            val mergedTickets = LinkedHashMap<String, SavedRecapTicket>().apply {
+                (cloud.savedRecapTickets + local.savedRecapTickets)
+                    .sortedByDescending { it.savedAtMs }
+                    .forEach { t ->
+                        if (t.id.isNotBlank()) {
+                            val prev = this[t.id]
+                            if (prev == null || t.savedAtMs >= prev.savedAtMs) put(t.id, t)
+                        }
+                    }
+            }.values.sortedByDescending { it.savedAtMs }.take(24)
             return LibrarySnapshot(
                 liked = mergedLiked.filterNot { it.id in dislikedSet },
                 disliked = mergedDisliked,
@@ -1397,6 +1427,7 @@ class LibraryStore(private val context: Context) {
                 ),
                 listenEvents = mergedEvents,
                 lyricsOffsets = mergedOffsets,
+                savedRecapTickets = mergedTickets,
             )
         }
 
@@ -1605,6 +1636,28 @@ class LibraryStore(private val context: Context) {
                 snapshot.lyricsOffsets.forEach { (k, v) -> if (k.isNotBlank() && v != 0L) put(k, v) }
             }
 
+            val ticketsArr = JSONArray().apply {
+                snapshot.savedRecapTickets.take(24).forEach { tk ->
+                    put(
+                        JSONObject()
+                            .put("id", tk.id)
+                            .put("editionYear", tk.editionYear)
+                            .put("periodLabel", tk.periodLabel)
+                            .put("userName", tk.userName)
+                            .put("totalSeconds", tk.totalSeconds)
+                            .put("totalPlays", tk.totalPlays)
+                            .put("activeDays", tk.activeDays)
+                            .put("longestStreakDays", tk.longestStreakDays)
+                            .put("peakHour", tk.peakHour)
+                            .put("personaTitle", tk.personaTitle)
+                            .put("topTracks", JSONArray(tk.topTracks))
+                            .put("topArtists", JSONArray(tk.topArtists))
+                            .put("artistRankLabel", tk.artistRankLabel)
+                            .put("savedAtMs", tk.savedAtMs),
+                    )
+                }
+            }
+
             return JSONObject()
                 .put("liked", encodeTracksStatic(snapshot.liked))
                 .put("disliked", encodeTracksStatic(snapshot.disliked))
@@ -1615,6 +1668,7 @@ class LibraryStore(private val context: Context) {
                 .put("profile", profJson)
                 .put("listenEvents", encodeEventsStatic(snapshot.listenEvents))
                 .put("lyricsOffsets", offsetsObj)
+                .put("savedRecapTickets", ticketsArr)
         }
 
         fun decodeSnapshot(root: JSONObject): LibrarySnapshot {
@@ -1728,6 +1782,33 @@ class LibraryStore(private val context: Context) {
                     if (k.isNotBlank() && v != 0L) decodedOffsets[k] = v
                 }
             }
+            val decodedTickets = mutableListOf<SavedRecapTicket>()
+            val tkArr = root.optJSONArray("savedRecapTickets")
+            if (tkArr != null) {
+                for (i in 0 until tkArr.length()) {
+                    val o = tkArr.optJSONObject(i) ?: continue
+                    val id = o.optString("id")
+                    if (id.isBlank()) continue
+                    decodedTickets.add(
+                        SavedRecapTicket(
+                            id = id,
+                            editionYear = o.optString("editionYear").ifBlank { "2026" },
+                            periodLabel = o.optString("periodLabel").ifBlank { "Năm 2026" },
+                            userName = o.optString("userName").ifBlank { "Tecymisut" },
+                            totalSeconds = o.optInt("totalSeconds", 0).coerceAtLeast(0),
+                            totalPlays = o.optInt("totalPlays", 0).coerceAtLeast(0),
+                            activeDays = o.optInt("activeDays", 0).coerceAtLeast(0),
+                            longestStreakDays = o.optInt("longestStreakDays", 0).coerceAtLeast(0),
+                            peakHour = o.optInt("peakHour", -1),
+                            personaTitle = o.optString("personaTitle"),
+                            topTracks = decodeStringsStatic(o.optJSONArray("topTracks")),
+                            topArtists = decodeStringsStatic(o.optJSONArray("topArtists")),
+                            artistRankLabel = o.optString("artistRankLabel"),
+                            savedAtMs = o.optLong("savedAtMs", 0L).coerceAtLeast(0L),
+                        ),
+                    )
+                }
+            }
             return LibrarySnapshot(
                 liked = decodeTracksStatic(root.optJSONArray("liked")),
                 disliked = decodeTracksStatic(root.optJSONArray("disliked")),
@@ -1738,6 +1819,7 @@ class LibraryStore(private val context: Context) {
                 profile = profile,
                 listenEvents = decodeEventsStatic(root.optJSONArray("listenEvents")),
                 lyricsOffsets = decodedOffsets,
+                savedRecapTickets = decodedTickets.sortedByDescending { it.savedAtMs }.take(24),
             )
         }
 

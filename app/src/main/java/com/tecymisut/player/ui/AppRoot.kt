@@ -2017,6 +2017,7 @@ fun AppRoot(
             ) {
                 RecapScreen(
                     library = library,
+                    currentUserId = cloud.session?.userId,
                     onBack = { recapOpen = false },
                     onPlayTrack = { t, list ->
                         val resolvedList = list.map { item -> localTracks.firstOrNull { it.id == item.id } ?: item }
@@ -2024,6 +2025,8 @@ fun AppRoot(
                         playerController.playTrack(resolved, resolvedList, QueueOrigin.PLAYLIST, "Recap Top")
                         recapOpen = false
                     },
+                    onSaveRecapTicket = { ticket -> libraryStore.saveRecapTicket(ticket) },
+                    onRemoveRecapTicket = { id -> libraryStore.removeRecapTicket(id) },
                 )
             }
 

@@ -1,3 +1,10 @@
+### Có gì mới — Hộp Lưu Vé Recap, Câu Hỏi Tương Tác & Thứ Hạng Người Nghe Của Nghệ Sĩ
+- **Hộp Vé Lưu Niệm (Saved Ticket Vault — đồng bộ Cloud Android & Windows/Web)**: Bấm **★ Lưu vào Hộp Vé** ngay trên Cuống Vé trang cuối để cất giữ từng kỳ Recap (`2026`, từng tháng...) và mở lại xem nguyên vẹn cuống vé đục lỗ + mã vạch + xuất PNG bất cứ lúc nào.
+- **2 màn Câu hỏi tương tác (Mini-Quiz) trong Tập San 2026**:
+  - **Câu hỏi #01 (Đoán Bài Hát #1)**: Chọn A/B/C trước khi đĩa than 12" trượt ra khỏi bìa và cần kim hạ xuống quay `33⅓ RPM`.
+  - **Câu hỏi #02 (Đoán Khung Giờ Vàng)**: Chọn khung giờ để kim Đỏ Son trên Đồng Hồ 24 Giờ quay tới đúng giờ vàng thực tế của bạn.
+- **Xếp hạng người nghe thực tế của Nghệ sĩ #1 trên cộng đồng Tecymisut**: Hiển thị trực tiếp bạn là **Người nghe nhiều thứ `#X / Y` (`TOP Z%`)** của nghệ sĩ đó ngay trong chương Festival và in thẳng lên Cuống Vé lưu niệm + Poster PNG.
+
 ### Có gì mới — Recap 2026 Bản Đặc Sắc (Đĩa Than 12" Quay + Cần Kim, Obi Nhật, Đồng Hồ 24h & Cuống Vé Đục Lỗ)
 - **6 chương Recap 2026 đậm chất vật lý thủ công (Anti-AI, không đụng hàng)**:
   - **01 · Bìa Đĩa Obi Nhật**: Dải Obi Đỏ Son chạy dọc mép phải (`STEREO · 33⅓ RPM · LP-2026`), số năm in tràn nền và dải sóng âm 12 tháng thật.

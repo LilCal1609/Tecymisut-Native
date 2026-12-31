@@ -2090,6 +2090,40 @@ enum class RecapPeriod(val label: String, val labelEn: String = label) {
     fun label(lang: AppLanguage): String = if (lang == AppLanguage.EN) labelEn else label
 }
 
+@Immutable
+data class SavedRecapTicket(
+    val id: String,
+    val editionYear: String,
+    val periodLabel: String,
+    val userName: String,
+    val totalSeconds: Int,
+    val totalPlays: Int,
+    val activeDays: Int,
+    val longestStreakDays: Int,
+    val peakHour: Int,
+    val personaTitle: String,
+    val topTracks: List<String> = emptyList(),
+    val topArtists: List<String> = emptyList(),
+    val artistRankLabel: String = "",
+    val savedAtMs: Long = System.currentTimeMillis(),
+)
+
+@Immutable
+data class ArtistListenerStanding(
+    val artistName: String,
+    val rank: Int,
+    val totalListeners: Int,
+    val topPercent: Int,
+    val mySeconds: Int,
+    val isCommunityVerified: Boolean,
+) {
+    fun shortBadge(): String = when {
+        totalListeners <= 1 -> "NGƯỜI NGHE #1 TIÊN PHONG · TOP 1%"
+        rank == 1 -> "NGƯỜI NGHE NHIỀU NHẤT #1 / $totalListeners · TOP 1%"
+        else -> "NGƯỜI NGHE NHIỀU THỨ #$rank / $totalListeners · TOP ${topPercent.coerceIn(1, 99)}%"
+    }
+}
+
 // Danh sách thể loại hiện đại cho người nghe trẻ Việt Nam (ưu tiên nghệ sĩ 2023-2026, tránh truy vấn chung dễ ra nhạc xưa/liên khúc)
 val GENRE_QUERIES: Map<String, List<String>> = mapOf(
     "V-Pop" to listOf(

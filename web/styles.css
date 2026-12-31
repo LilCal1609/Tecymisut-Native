@@ -3687,3 +3687,79 @@ body.low-spec .recap-vinyl-label-33 { animation-play-state: paused; }
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 9.5px; font-weight: 700;
   letter-spacing: 2px; color: #52525B; text-align: center; margin: 4px 0 10px;
 }
+
+/* Ticket Vault, Interactive Quizzes & Real Community Artist Rank */
+.recap-vault-bar {
+  padding: 12px 18px;
+  border-bottom: 1px solid rgba(244, 239, 230, 0.09);
+  background: #0F0F12;
+}
+.recap-vault-save-link {
+  border: none; background: transparent; color: #D9381E; cursor: pointer;
+  font-size: 11.5px; font-weight: 800; padding: 0;
+}
+.recap-vault-row {
+  display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px;
+}
+.recap-mini-stub {
+  flex: 0 0 164px; text-align: left; cursor: pointer;
+  background: #F4EFE6; color: #111113;
+  border: 1.3px solid #111113; border-radius: 7px; padding: 9px 10px;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.recap-mini-stub .ms-top {
+  display: flex; justify-content: space-between; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 8.5px; font-weight: 800; color: #52525B;
+}
+.recap-mini-stub .ms-red { color: #D9381E; font-weight: 900; }
+.recap-mini-stub .ms-yr { font-size: 22px; font-weight: 900; line-height: 1.05; letter-spacing: -1px; }
+.recap-mini-stub .ms-sub { font-size: 10.5px; color: #52525B; }
+.recap-mini-stub .ms-dur { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; font-weight: 900; margin-top: 3px; }
+.recap-mini-stub .ms-rank { font-size: 9.5px; font-weight: 800; color: #D9381E; }
+
+.recap-quiz-list { display: flex; flex-direction: column; gap: 9px; margin-top: 18px; }
+.recap-quiz-opt {
+  display: flex; align-items: center; gap: 12px; width: 100%; cursor: pointer;
+  background: #17181D; color: #F4EFE6;
+  border: 1px solid rgba(244, 239, 230, 0.22); border-radius: 8px; padding: 12px 13px;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.recap-quiz-opt:hover { border-color: #D9381E; background: #1D1E24; }
+.recap-quiz-opt.dark-esp { background: #211A17; }
+.recap-quiz-opt .q-ltr {
+  width: 26px; height: 26px; flex-shrink: 0; border-radius: 4px;
+  border: 1px solid #D9381E; color: #D9381E;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; font-weight: 900;
+  display: flex; align-items: center; justify-content: center;
+}
+.recap-quiz-skip {
+  margin-top: auto; align-self: flex-start; border: none; background: transparent; cursor: pointer;
+  color: #8E8E93; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; padding: 4px 0;
+}
+.recap-standing-box {
+  margin-top: 12px; display: flex; align-items: center; gap: 12px;
+  border: 1px solid rgba(244, 239, 230, 0.28); border-radius: 6px;
+  background: #13221D; padding: 9px 11px; position: relative; z-index: 2;
+}
+.recap-standing-box .st-rank {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 24px; font-weight: 900; color: #D9381E; line-height: 1;
+}
+.recap-standing-box .st-badge {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px; font-weight: 900; color: #F4EFE6; letter-spacing: 0.4px;
+}
+.recap-standing-box .st-sub { font-size: 10.5px; color: #A1A1AA; margin-top: 2px; }
+.recap-book-actions2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: auto; }
+.recap-ticket-save {
+  width: 100%; padding: 11px 10px; border-radius: 8px; cursor: pointer;
+  background: #D9381E; color: #F4EFE6; border: 1.2px solid #D9381E;
+  font-size: 12px; font-weight: 800;
+}
+.recap-ticket-save.saved {
+  background: #E8E0D2; color: #111113; border-color: #111113;
+}
+.recap-saved-modal {
+  width: min(410px, 100%); background: #F4EFE6; color: #111113;
+  border-radius: 14px; padding: 16px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+}

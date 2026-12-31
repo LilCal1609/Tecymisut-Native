@@ -467,5 +467,69 @@ class LiquidDropMotionShiftLeftTest {
         assertTrue("Chapter 04 must include Swiss Festival Billing", editorialSrc.contains("FESTIVAL BILLING"))
         assertTrue("Chapter 05 must include Cassette C-90 & 24H dial", editorialSrc.contains("CASSETTE C-90"))
         assertTrue("Chapter 06 must include perforated stub & barcode", editorialSrc.contains("ADMIT ONE · ARCHIVE STUB"))
+
+        // 4. Interactive quiz builder always includes real #1 track deterministically
+        val qTracks = listOf(
+            com.tecymisut.player.model.TrackStat("t1", "Song One", "Artist A", null, 40, 9000),
+            com.tecymisut.player.model.TrackStat("t2", "Song Two", "Artist B", null, 20, 4200),
+            com.tecymisut.player.model.TrackStat("t3", "Song Three", "Artist C", null, 12, 2100),
+        )
+        val qOpts = com.tecymisut.player.ui.RecapPageFlipPhysics.buildTrackQuizOptions(qTracks, "2026-9000")
+        assertEquals(3, qOpts.size)
+        assertTrue("Quiz options must contain real #1 track", qOpts.any { it.trackId == "t1" })
+
+        // 5. Real community artist listener standing math (rank + topPercent)
+        val mkSc = { uid: String, sec: Int ->
+            com.tecymisut.player.model.PublicProfileShowcase(
+                userId = uid,
+                friendCode = uid,
+                displayName = uid,
+                avatarUrl = null,
+                cardColorHex = 0xFF142E27L,
+                avatarFrame = com.tecymisut.player.model.AvatarFrame.NONE,
+                nameEffect = com.tecymisut.player.model.NameEffect.DEFAULT,
+                profileCardEffect = com.tecymisut.player.model.ProfileCardEffect.NONE,
+                titleId = null,
+                totalSeconds = sec.toLong(),
+                monthSeconds = sec.toLong(),
+                totalPlays = 10,
+                topArtists = listOf(com.tecymisut.player.model.ArtistStat(artist = "Sơn Tùng M-TP", playCount = 10, totalSec = sec, thumbUrl = null)),
+            )
+        }
+        val standing = com.tecymisut.player.data.SocialClient.computeArtistListenerStanding(
+            artistName = "Sơn Tùng M-TP",
+            mySeconds = 7200,
+            myUserId = "me",
+            showcases = mapOf("u1" to mkSc("u1", 12000), "u2" to mkSc("u2", 3600), "u3" to mkSc("u3", 1800)),
+        )
+        assertEquals(2, standing.rank)
+        assertEquals(4, standing.totalListeners)
+        assertEquals(50, standing.topPercent)
+        assertTrue(standing.shortBadge().contains("#2 / 4"))
+
+        // 6. SavedRecapTicket JSON round-trip in LibraryStore
+        val savedTk = com.tecymisut.player.model.SavedRecapTicket(
+            id = "YEAR_2026",
+            editionYear = "2026",
+            periodLabel = "Năm 2026",
+            userName = "Cal",
+            totalSeconds = 53400,
+            totalPlays = 194,
+            activeDays = 88,
+            longestStreakDays = 14,
+            peakHour = 23,
+            personaTitle = "Người Gác Đêm",
+            topTracks = listOf("Song One", "Song Two"),
+            topArtists = listOf("Sơn Tùng M-TP"),
+            artistRankLabel = standing.shortBadge(),
+            savedAtMs = 1767225600000L,
+        )
+        val encoded = com.tecymisut.player.data.LibraryStore.encodeSnapshot(
+            com.tecymisut.player.data.LibrarySnapshot(savedRecapTickets = listOf(savedTk)),
+        )
+        val decoded = com.tecymisut.player.data.LibraryStore.decodeSnapshot(encoded)
+        assertEquals(1, decoded.savedRecapTickets.size)
+        assertEquals("YEAR_2026", decoded.savedRecapTickets[0].id)
+        assertEquals(standing.shortBadge(), decoded.savedRecapTickets[0].artistRankLabel)
     }
 }

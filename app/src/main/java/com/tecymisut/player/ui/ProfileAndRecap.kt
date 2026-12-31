@@ -4319,13 +4319,19 @@ private fun ProfileCompactRow(
 @Composable
 fun RecapScreen(
     library: LibrarySnapshot,
+    currentUserId: String? = null,
     onBack: () -> Unit,
     onPlayTrack: (Track, List<Track>) -> Unit,
+    onSaveRecapTicket: (com.tecymisut.player.model.SavedRecapTicket) -> Unit = {},
+    onRemoveRecapTicket: (String) -> Unit = {},
 ) {
     EditorialRecapScreen(
         library = library,
+        currentUserId = currentUserId,
         onBack = onBack,
         onPlayTrack = onPlayTrack,
+        onSaveRecapTicket = onSaveRecapTicket,
+        onRemoveRecapTicket = onRemoveRecapTicket,
     )
 }
 

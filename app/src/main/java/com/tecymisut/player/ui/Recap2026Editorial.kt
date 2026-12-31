@@ -60,6 +60,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -97,10 +98,14 @@ import androidx.compose.ui.zIndex
 import androidx.core.content.FileProvider
 import com.tecymisut.player.data.LibrarySnapshot
 import com.tecymisut.player.data.LibraryStore
+import com.tecymisut.player.data.SocialClient
+import com.tecymisut.player.model.ArtistListenerStanding
 import com.tecymisut.player.model.RecapPeriod
 import com.tecymisut.player.model.RecapSummary
+import com.tecymisut.player.model.SavedRecapTicket
 import com.tecymisut.player.model.Track
 import com.tecymisut.player.model.TrackSource
+import com.tecymisut.player.model.TrackStat
 import com.tecymisut.player.model.formatListenTotal
 import java.io.File
 import java.io.FileOutputStream
@@ -221,13 +226,28 @@ object RecapPageFlipPhysics {
             }
         }
     }
+
+    /** Tạo 3 phương án trắc nghiệm (1 đáp án đúng #1 + 2 mồi từ Top 2..5) xáo trộn tất định. */
+    fun buildTrackQuizOptions(tracks: List<TrackStat>, seed: String): List<TrackStat> {
+        val pool = tracks.distinctBy { it.trackId }.take(5)
+        if (pool.size < 2) return pool
+        val picked = mutableListOf(pool[0])
+        picked.addAll(pool.drop(1).take(2))
+        var h = 2166136261u
+        for (ch in seed) h = (h xor ch.code.toUInt()) * 16777619u
+        val shift = (h % picked.size.toUInt()).toInt()
+        return List(picked.size) { idx -> picked[(idx + shift) % picked.size] }
+    }
 }
 
 @Composable
 fun EditorialRecapScreen(
     library: LibrarySnapshot,
+    currentUserId: String? = null,
     onBack: () -> Unit,
     onPlayTrack: (Track, List<Track>) -> Unit,
+    onSaveRecapTicket: (SavedRecapTicket) -> Unit = {},
+    onRemoveRecapTicket: (String) -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val availableMonths = remember(library.listenEvents) { LibraryStore.availableRecapMonths(library.listenEvents) }
@@ -241,6 +261,7 @@ fun EditorialRecapScreen(
         mutableIntStateOf(idx)
     }
     var storyOpen by rememberSaveable { mutableStateOf(false) }
+    var viewingSavedTicket by remember { mutableStateOf<SavedRecapTicket?>(null) }
 
     val activeMonth = availableMonths.getOrNull(selectedMonthIndex.coerceIn(0, availableMonths.lastIndex.coerceAtLeast(0)))
     val activeYear = availableYears.getOrNull(selectedYearIndex.coerceIn(0, availableYears.lastIndex.coerceAtLeast(0)))
@@ -270,6 +291,51 @@ fun EditorialRecapScreen(
         RecapPeriod.MONTH -> (activeMonth?.year ?: 2026).toString()
         RecapPeriod.ALL -> "ALL"
     }
+    val currentTicketId = when (period) {
+        RecapPeriod.YEAR -> "YEAR_${activeYear ?: 2026}"
+        RecapPeriod.MONTH -> "MONTH_${activeMonth?.year ?: 2026}_${activeMonth?.month ?: 1}"
+        RecapPeriod.ALL -> "ALL"
+    }
+    val isCurrentTicketSaved = library.savedRecapTickets.any { it.id == currentTicketId }
+
+    val topArtistEntry = summary.topArtists.firstOrNull()
+    var artistStanding by remember(topArtistEntry?.artist, topArtistEntry?.totalSec) {
+        mutableStateOf<ArtistListenerStanding?>(null)
+    }
+    LaunchedEffect(topArtistEntry?.artist, topArtistEntry?.totalSec, currentUserId) {
+        if (topArtistEntry != null) {
+            artistStanding = SocialClient.fetchArtistListenerStanding(
+                artistName = topArtistEntry.artist,
+                mySeconds = topArtistEntry.totalSec,
+                myUserId = currentUserId,
+            )
+        } else {
+            artistStanding = null
+        }
+    }
+
+    val saveCurrentTicket: () -> Unit = {
+        val rankLine = artistStanding?.let { "${it.shortBadge()} · ${it.artistName}" }.orEmpty()
+        onSaveRecapTicket(
+            SavedRecapTicket(
+                id = currentTicketId,
+                editionYear = editionYear,
+                periodLabel = subtitle,
+                userName = library.profile.name,
+                totalSeconds = summary.totalSeconds,
+                totalPlays = summary.totalPlays,
+                activeDays = summary.activeDays,
+                longestStreakDays = summary.longestStreakDays,
+                peakHour = summary.peakHour,
+                personaTitle = summary.personaTitle.ifBlank { "Người Yêu Nhạc" },
+                topTracks = summary.topTracks.take(5).map { it.title },
+                topArtists = summary.topArtists.take(5).map { it.artist },
+                artistRankLabel = rankLine,
+                savedAtMs = System.currentTimeMillis(),
+            ),
+        )
+        Toast.makeText(ctx, "Đã lưu Cuống Vé $subtitle vào Hộp Vé!", Toast.LENGTH_SHORT).show()
+    }
 
     val topPlaylistTracks = remember(summary.topTracks) {
         summary.topTracks.map { stat ->
@@ -287,19 +353,30 @@ fun EditorialRecapScreen(
         }
     }
 
+    viewingSavedTicket?.let { savedTk ->
+        SavedRecapTicketViewerDialog(
+            ticket = savedTk,
+            onSharePoster = { shareSavedRecapTicketPoster(ctx, savedTk) },
+            onDismiss = { viewingSavedTicket = null },
+        )
+    }
+
     if (storyOpen && (summary.totalPlays > 0 || summary.totalSeconds > 0)) {
         EditorialRecapBookDialog(
             userName = library.profile.name,
             editionYear = editionYear,
             summary = summary,
             period = period,
+            artistStanding = artistStanding,
+            isTicketSaved = isCurrentTicketSaved,
+            onSaveTicket = saveCurrentTicket,
             onPlayTopTrack = {
                 topPlaylistTracks.firstOrNull()?.let { first ->
                     storyOpen = false
                     onPlayTrack(first, topPlaylistTracks)
                 }
             },
-            onSharePoster = { shareEditorialRecapPoster(ctx, library.profile.name, editionYear, summary) },
+            onSharePoster = { shareEditorialRecapPoster(ctx, library.profile.name, editionYear, summary, artistStanding) },
             onDismiss = { storyOpen = false },
         )
     }
@@ -568,6 +645,76 @@ fun EditorialRecapScreen(
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Icon(Icons.Rounded.ArrowForward, contentDescription = null, tint = EditorialRecapTokens.CreamPaper, modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                            }
+                        }
+
+                        // 1b. Hộp Vé Lưu Niệm Đã Lưu (Mở xem lại bất cứ lúc nào)
+                        item(key = "saved_ticket_vault") {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(EditorialRecapTokens.InkSurface)
+                                    .border(0.75.dp, EditorialRecapTokens.InkHairline, RoundedCornerShape(16.dp))
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "HỘP VÉ LƯU NIỆM (${library.savedRecapTickets.size})",
+                                        color = EditorialRecapTokens.CreamPaper,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Black,
+                                        fontFamily = FontFamily.Monospace,
+                                        letterSpacing = 1.4.sp,
+                                    )
+                                    Text(
+                                        text = if (isCurrentTicketSaved) "✓ Đã lưu $subtitle" else "+ Lưu vé $editionYear",
+                                        color = if (isCurrentTicketSaved) EditorialRecapTokens.SlateMuted else EditorialRecapTokens.Vermilion,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier.clickable(onClick = saveCurrentTicket),
+                                    )
+                                }
+                                if (library.savedRecapTickets.isEmpty()) {
+                                    Text(
+                                        text = "Lưu cuống vé ở trang cuối Tập San (hoặc bấm + Lưu vé ở trên) để sưu tầm & mở lại bất cứ lúc nào.",
+                                        color = EditorialRecapTokens.SlateMuted,
+                                        fontSize = 12.sp,
+                                        lineHeight = 17.sp,
+                                    )
+                                } else {
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        itemsIndexed(library.savedRecapTickets, key = { _, tk -> tk.id }) { _, tk ->
+                                            Column(
+                                                modifier = Modifier
+                                                    .width(172.dp)
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(EditorialRecapTokens.CreamPaper)
+                                                    .border(1.2.dp, EditorialRecapTokens.PaperInk, RoundedCornerShape(8.dp))
+                                                    .clickable { viewingSavedTicket = tk }
+                                                    .padding(10.dp),
+                                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                            ) {
+                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                    Text("ADMIT ONE", color = EditorialRecapTokens.PaperMuted, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                                                    Text("VERIFIED", color = EditorialRecapTokens.Vermilion, fontSize = 8.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+                                                }
+                                                Text(tk.editionYear, color = EditorialRecapTokens.PaperInk, fontSize = 24.sp, lineHeight = 24.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
+                                                Text(tk.periodLabel, color = EditorialRecapTokens.PaperMuted, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                Box(Modifier.fillMaxWidth().height(0.8.dp).background(EditorialRecapTokens.PaperHairline))
+                                                Text(formatListenTotal(tk.totalSeconds), color = EditorialRecapTokens.PaperInk, fontSize = 12.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+                                                if (tk.artistRankLabel.isNotBlank()) {
+                                                    Text(tk.artistRankLabel, color = EditorialRecapTokens.Vermilion, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -880,6 +1027,9 @@ private fun EditorialRecapBookDialog(
     editionYear: String,
     summary: RecapSummary,
     period: RecapPeriod,
+    artistStanding: ArtistListenerStanding?,
+    isTicketSaved: Boolean,
+    onSaveTicket: () -> Unit,
     onPlayTopTrack: () -> Unit,
     onSharePoster: () -> Unit,
     onDismiss: () -> Unit,
@@ -947,6 +1097,9 @@ private fun EditorialRecapBookDialog(
                         editionYear = editionYear,
                         summary = summary,
                         period = period,
+                        artistStanding = artistStanding,
+                        isTicketSaved = isTicketSaved,
+                        onSaveTicket = onSaveTicket,
                         onPlayTopTrack = onPlayTopTrack,
                         onSharePoster = onSharePoster,
                         onDismiss = onDismiss,
@@ -1024,6 +1177,9 @@ private fun EditorialRecapPageContent(
     editionYear: String,
     summary: RecapSummary,
     period: RecapPeriod,
+    artistStanding: ArtistListenerStanding?,
+    isTicketSaved: Boolean,
+    onSaveTicket: () -> Unit,
     onPlayTopTrack: () -> Unit,
     onSharePoster: () -> Unit,
     onDismiss: () -> Unit,
@@ -1397,16 +1553,22 @@ private fun EditorialRecapPageContent(
                     }
 
                     2 -> {
-                        // CHƯƠNG 03: BÀI HÁT #1 — ĐĨA THAN 12" TRƯỢT RA KHỎI BÌA + QUAY 33⅓ RPM + CẦN KIM HẠ XUỐNG
+                        // CHƯƠNG 03: CÂU HỎI ĐOÁN BÀI HÁT #1 -> LẬT MỞ MÂM ĐĨA THAN 12" QUAY 33⅓ RPM + CẦN KIM
                         val topSong = summary.topTracks.firstOrNull()
+                        val quizOptions = remember(summary.topTracks, editionYear) {
+                            RecapPageFlipPhysics.buildTrackQuizOptions(summary.topTracks, "$editionYear-${summary.totalSeconds}")
+                        }
+                        var pickedTrackId by remember(summary.periodLabel) { mutableStateOf<String?>(null) }
+                        val quizRevealed = quizOptions.size < 2 || pickedTrackId != null
+                        val quizCorrect = pickedTrackId != null && pickedTrackId == topSong?.trackId
                         var turntableSpinning by remember { mutableStateOf(true) }
                         val slideOut by animateFloatAsState(
-                            targetValue = if (isCurrentPage) 1f else 0f,
+                            targetValue = if (isCurrentPage && quizRevealed) 1f else 0f,
                             animationSpec = spring(dampingRatio = 0.78f, stiffness = 170f),
                             label = "vinylSlideOut",
                         )
                         val tonearmDeg by animateFloatAsState(
-                            targetValue = if (isCurrentPage && turntableSpinning) 22f else 0f,
+                            targetValue = if (isCurrentPage && quizRevealed && turntableSpinning) 22f else 0f,
                             animationSpec = spring(dampingRatio = 0.82f, stiffness = 190f),
                             label = "tonearmDrop",
                         )
@@ -1420,9 +1582,65 @@ private fun EditorialRecapPageContent(
                             ),
                             label = "vinylAngle",
                         )
-                        val effectiveSpin = if (!lowSpec && isCurrentPage && turntableSpinning) spinDeg else 0f
+                        val effectiveSpin = if (!lowSpec && isCurrentPage && quizRevealed && turntableSpinning) spinDeg else 0f
 
-                        Column(
+                        if (!quizRevealed) {
+                            val letters = listOf("A", "B", "C")
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(modifier = Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("CÂU HỎI #01 · TRƯỚC KHI LẬT ĐĨA", color = EditorialRecapTokens.Vermilion, fontSize = 10.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, letterSpacing = 1.6.sp)
+                                    Text(
+                                        text = "Trong $editionYear, bản nhạc nào khiến bạn bật lại lâu nhất?",
+                                        color = fg,
+                                        fontSize = 27.sp,
+                                        lineHeight = 31.sp,
+                                        fontWeight = FontWeight.Black,
+                                        letterSpacing = (-0.8).sp,
+                                    )
+                                    Text("Chọn 1 đáp án để kéo đĩa than #01 ra khỏi bìa.", color = muted, fontSize = 12.5.sp)
+                                }
+
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    quizOptions.forEachIndexed { idx, opt ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(Color(0xFF17181D))
+                                                .border(0.9.dp, EditorialRecapTokens.CreamPaper.copy(alpha = 0.22f), RoundedCornerShape(8.dp))
+                                                .clickable { pickedTrackId = opt.trackId }
+                                                .padding(horizontal = 14.dp, vertical = 14.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(28.dp)
+                                                    .border(1.dp, EditorialRecapTokens.Vermilion, RoundedCornerShape(4.dp)),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Text(letters.getOrElse(idx) { "A" }, color = EditorialRecapTokens.Vermilion, fontSize = 12.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+                                            }
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(opt.title, color = fg, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                Text(opt.artist, color = muted, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Text(
+                                    text = "Bỏ qua câu hỏi · Mở đáp án ngay →",
+                                    color = muted,
+                                    fontSize = 11.5.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    modifier = Modifier.clickable { pickedTrackId = "__skip__" },
+                                )
+                            }
+                        } else Column(
                             modifier = Modifier.fillMaxSize(),
                             verticalArrangement = Arrangement.SpaceBetween,
                         ) {
@@ -1432,7 +1650,18 @@ private fun EditorialRecapPageContent(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Column {
-                                    Text("CHƯƠNG 03 · SIDE A #01", color = EditorialRecapTokens.Vermilion, fontSize = 10.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, letterSpacing = 1.6.sp)
+                                    Text(
+                                        text = when {
+                                            pickedTrackId == null || pickedTrackId == "__skip__" -> "CHƯƠNG 03 · SIDE A #01"
+                                            quizCorrect -> "CHÍNH XÁC · CHUẨN GU 100%"
+                                            else -> "SUÝT TRÚNG · ĐÁP ÁN LÀ #01"
+                                        },
+                                        color = EditorialRecapTokens.Vermilion,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Black,
+                                        fontFamily = FontFamily.Monospace,
+                                        letterSpacing = 1.6.sp,
+                                    )
                                     Text("Chạm vào đĩa để hạ / nhấc kim", color = muted, fontSize = 12.sp)
                                 }
                                 Text(
@@ -1633,6 +1862,47 @@ private fun EditorialRecapPageContent(
                                         }
                                     }
                                 }
+                                // Tem Thứ Hạng Người Nghe Cộng Đồng Thực Tế (Bạn nghe nhiều thứ mấy của nghệ sĩ này?)
+                                if (topArt != null) {
+                                    Spacer(Modifier.height(12.dp))
+                                    val st = artistStanding
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .border(1.dp, EditorialRecapTokens.CreamPaper.copy(alpha = 0.28f), RoundedCornerShape(6.dp))
+                                            .background(Color(0xFF13221D), RoundedCornerShape(6.dp))
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        Text(
+                                            text = if (st != null) "#${st.rank}" else "...",
+                                            color = EditorialRecapTokens.Vermilion,
+                                            fontSize = 26.sp,
+                                            fontWeight = FontWeight.Black,
+                                            fontFamily = FontFamily.Monospace,
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = st?.shortBadge() ?: "ĐANG TRA CỨU THỨ HẠNG CỘNG ĐỒNG...",
+                                                color = EditorialRecapTokens.CreamPaper,
+                                                fontSize = 10.5.sp,
+                                                fontWeight = FontWeight.Black,
+                                                fontFamily = FontFamily.Monospace,
+                                                letterSpacing = 0.6.sp,
+                                            )
+                                            Text(
+                                                text = if (st != null && st.totalListeners > 1) {
+                                                    "Trong số ${st.totalListeners} thành viên Tecymisut nghe ${topArt.artist}"
+                                                } else {
+                                                    "Thứ hạng người nghe ${topArt.artist} trên hệ thống Tecymisut"
+                                                },
+                                                color = muted,
+                                                fontSize = 11.sp,
+                                            )
+                                        }
+                                    }
+                                }
                             }
 
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1676,13 +1946,69 @@ private fun EditorialRecapPageContent(
                     }
 
                     4 -> {
-                        // CHƯƠNG 05: ĐỒNG HỒ MÂM ĐĨA 24 GIỜ (POLAR TURNTABLE DIAL) + NHÃN BĂNG CASSETTE C-90
+                        // CHƯƠNG 05: CÂU HỎI ĐOÁN KHUNG GIỜ VÀNG -> ĐỒNG HỒ MÂM ĐĨA 24 GIỜ + CASSETTE C-90
                         val todSum = summary.timeOfDaySeconds.sum().coerceAtLeast(1)
                         val todFracs = List(4) { i -> (summary.timeOfDaySeconds.getOrElse(i) { 0 }.toFloat() / todSum.toFloat()).coerceIn(0.08f, 1f) }
                         val peakH = if (summary.peakHour in 0..23) summary.peakHour else 22
-                        val peakAngleRad = ((peakH / 24.0) * 2.0 * PI - PI / 2.0)
+                        val trueBucket = when (peakH) {
+                            in 5..11 -> 0
+                            in 12..17 -> 1
+                            in 18..21 -> 2
+                            else -> 3
+                        }
+                        var pickedBucket by remember(summary.periodLabel) { mutableStateOf<Int?>(null) }
+                        val needleSweep by animateFloatAsState(
+                            targetValue = if (pickedBucket != null) peakH.toFloat() else 0f,
+                            animationSpec = spring(dampingRatio = 0.76f, stiffness = 140f),
+                            label = "clockNeedleSweep",
+                        )
+                        val peakAngleRad = ((needleSweep / 24.0) * 2.0 * PI - PI / 2.0)
 
-                        Column(
+                        if (pickedBucket == null) {
+                            val opts = listOf("Sáng sớm (05h–11h)", "Buổi chiều (12h–17h)", "Chập tối (18h–21h)", "Đêm khuya (22h–04h)")
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(modifier = Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("CÂU HỎI #02 · NHỊP SINH HỌC ÂM NHẠC", color = EditorialRecapTokens.Terracotta, fontSize = 10.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, letterSpacing = 1.6.sp)
+                                    Text(
+                                        text = "Bạn nghĩ khung giờ nào mình nghe nhạc nhiều nhất?",
+                                        color = fg,
+                                        fontSize = 27.sp,
+                                        lineHeight = 31.sp,
+                                        fontWeight = FontWeight.Black,
+                                        letterSpacing = (-0.8).sp,
+                                    )
+                                    Text("Chạm 1 khung giờ để kim Đỏ Son quay tới Giờ Vàng thật của bạn.", color = muted, fontSize = 12.5.sp)
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                                    opts.forEachIndexed { idx, label ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(Color(0xFF211A17))
+                                                .border(0.9.dp, EditorialRecapTokens.CreamPaper.copy(alpha = 0.22f), RoundedCornerShape(8.dp))
+                                                .clickable { pickedBucket = idx }
+                                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(label, color = fg, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                            Text("0${idx + 1}", color = EditorialRecapTokens.Terracotta, fontSize = 11.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+                                        }
+                                    }
+                                }
+                                Text(
+                                    text = "Mở thẳng Đồng Hồ 24H →",
+                                    color = muted,
+                                    fontSize = 11.5.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    modifier = Modifier.clickable { pickedBucket = -1 },
+                                )
+                            }
+                        } else Column(
                             modifier = Modifier.fillMaxSize(),
                             verticalArrangement = Arrangement.SpaceBetween,
                         ) {
@@ -1697,7 +2023,18 @@ private fun EditorialRecapPageContent(
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Text("SIDE B · CASSETTE C-90", color = EditorialRecapTokens.Terracotta, fontSize = 9.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, letterSpacing = 1.4.sp)
+                                    Text(
+                                        text = when {
+                                            pickedBucket == trueBucket -> "CHÍNH XÁC · GIỜ VÀNG ${peakH}:00"
+                                            pickedBucket == -1 -> "SIDE B · CASSETTE C-90 · ${peakH}:00"
+                                            else -> "THỰC TẾ LÀ ${peakH}:00 · CASSETTE C-90"
+                                        },
+                                        color = EditorialRecapTokens.Terracotta,
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Black,
+                                        fontFamily = FontFamily.Monospace,
+                                        letterSpacing = 1.2.sp,
+                                    )
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         repeat(2) {
                                             Box(Modifier.size(12.dp).clip(CircleShape).border(1.2.dp, EditorialRecapTokens.CreamPaper.copy(alpha = 0.5f), CircleShape))
@@ -1859,6 +2196,17 @@ private fun EditorialRecapPageContent(
                                             Text(summary.personaTitle, color = EditorialRecapTokens.Vermilion, fontSize = 12.5.sp, fontWeight = FontWeight.Black)
                                         }
                                     }
+                                    if (artistStanding != null) {
+                                        Text(
+                                            text = "${artistStanding.shortBadge()} (${artistStanding.artistName})",
+                                            color = EditorialRecapTokens.PaperInk,
+                                            fontSize = 9.5.sp,
+                                            fontWeight = FontWeight.Black,
+                                            fontFamily = FontFamily.Monospace,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
 
                                     // Mã vạch tất định in sắc nét
                                     ComposeCanvas(modifier = Modifier.fillMaxWidth().height(34.dp)) {
@@ -1903,18 +2251,41 @@ private fun EditorialRecapPageContent(
                             }
 
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(99.dp))
-                                    .background(EditorialRecapTokens.PaperInk)
-                                    .clickable(onClick = onSharePoster)
-                                    .padding(vertical = 14.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                Icon(Icons.Rounded.Share, contentDescription = null, tint = EditorialRecapTokens.CreamPaper, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text("Chia sẻ Cuống Vé $editionYear (PNG)", color = EditorialRecapTokens.CreamPaper, fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold)
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(99.dp))
+                                        .background(if (isTicketSaved) EditorialRecapTokens.CreamSoft else EditorialRecapTokens.Vermilion)
+                                        .border(1.2.dp, if (isTicketSaved) EditorialRecapTokens.PaperInk else EditorialRecapTokens.Vermilion, RoundedCornerShape(99.dp))
+                                        .clickable(onClick = onSaveTicket)
+                                        .padding(vertical = 13.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = if (isTicketSaved) "✓ Đã lưu Hộp Vé" else "★ Lưu vào Hộp Vé",
+                                        color = if (isTicketSaved) EditorialRecapTokens.PaperInk else EditorialRecapTokens.CreamPaper,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(99.dp))
+                                        .background(EditorialRecapTokens.PaperInk)
+                                        .clickable(onClick = onSharePoster)
+                                        .padding(vertical = 13.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(Icons.Rounded.Share, contentDescription = null, tint = EditorialRecapTokens.CreamPaper, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Xuất PNG", color = EditorialRecapTokens.CreamPaper, fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold)
+                                }
                             }
                         }
                     }
@@ -1947,8 +2318,201 @@ private fun EditorialRecapPageContent(
     }
 }
 
+/** Hộp xem lại Cuống Vé Lưu Niệm đã lưu bất cứ lúc nào (đục lỗ + mã vạch + dấu mộc đỏ + xuất PNG). */
+@Composable
+private fun SavedRecapTicketViewerDialog(
+    ticket: SavedRecapTicket,
+    onSharePoster: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val barcode = remember(ticket.id, ticket.totalSeconds, ticket.totalPlays) {
+        RecapPageFlipPhysics.buildDeterministicBarcode("${ticket.editionYear}-${ticket.totalSeconds}-${ticket.totalPlays}-${ticket.userName}")
+    }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xE8060608))
+                .clickable(onClick = onDismiss)
+                .padding(20.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(EditorialRecapTokens.CreamPaper)
+                    .clickable(enabled = false) {}
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.4.dp, EditorialRecapTokens.PaperInk, RoundedCornerShape(6.dp))
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+                            Column {
+                                Text("SAVED TICKET · ARCHIVE STUB", color = EditorialRecapTokens.PaperMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, letterSpacing = 1.4.sp)
+                                Text(ticket.editionYear, color = EditorialRecapTokens.PaperInk, fontSize = 36.sp, lineHeight = 36.sp, fontWeight = FontWeight.Black, letterSpacing = (-1.5).sp)
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(ticket.userName.uppercase(), color = EditorialRecapTokens.PaperInk, fontSize = 12.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+                                Text(ticket.periodLabel, color = EditorialRecapTokens.Vermilion, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(EditorialRecapTokens.PaperInk))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text("TOP NGHỆ SĨ", color = EditorialRecapTokens.PaperMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                                ticket.topArtists.take(4).forEachIndexed { idx, a ->
+                                    Text("${idx + 1}. $a", color = EditorialRecapTokens.PaperInk, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text("TOP BÀI HÁT", color = EditorialRecapTokens.PaperMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                                ticket.topTracks.take(4).forEachIndexed { idx, t ->
+                                    Text("${idx + 1}. $t", color = EditorialRecapTokens.PaperInk, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                        ComposeCanvas(modifier = Modifier.fillMaxWidth().height(18.dp)) {
+                            val midY = size.height * 0.5f
+                            drawLine(
+                                color = EditorialRecapTokens.PaperInk.copy(alpha = 0.45f),
+                                start = Offset(0f, midY),
+                                end = Offset(size.width, midY),
+                                strokeWidth = 2f,
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f),
+                            )
+                            drawCircle(EditorialRecapTokens.CreamPaper, 18f, Offset(-18f, midY))
+                            drawCircle(EditorialRecapTokens.PaperInk, 18f, Offset(-18f, midY), style = Stroke(2.2f))
+                            drawCircle(EditorialRecapTokens.CreamPaper, 18f, Offset(size.width + 18f, midY))
+                            drawCircle(EditorialRecapTokens.PaperInk, 18f, Offset(size.width + 18f, midY), style = Stroke(2.2f))
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column {
+                                Text("TỔNG THỜI LƯỢNG", color = EditorialRecapTokens.PaperMuted, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
+                                Text(formatListenTotal(ticket.totalSeconds), color = EditorialRecapTokens.PaperInk, fontSize = 20.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text("GU ÂM NHẠC", color = EditorialRecapTokens.PaperMuted, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
+                                Text(ticket.personaTitle, color = EditorialRecapTokens.Vermilion, fontSize = 12.5.sp, fontWeight = FontWeight.Black)
+                            }
+                        }
+                        if (ticket.artistRankLabel.isNotBlank()) {
+                            Text(
+                                text = ticket.artistRankLabel,
+                                color = EditorialRecapTokens.PaperInk,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Black,
+                                fontFamily = FontFamily.Monospace,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        ComposeCanvas(modifier = Modifier.fillMaxWidth().height(32.dp)) {
+                            val totalUnits = barcode.sum() + barcode.size
+                            val unitW = size.width / totalUnits.toFloat()
+                            var x = 0f
+                            barcode.forEach { wUnits ->
+                                val bw = wUnits * unitW
+                                drawRect(EditorialRecapTokens.PaperInk, topLeft = Offset(x, 0f), size = Size(bw, size.height))
+                                x += bw + unitW
+                            }
+                        }
+                        Text(
+                            text = "TM-${ticket.editionYear}-${ticket.totalPlays.toString().padStart(4, '0')}-${ticket.activeDays.toString().padStart(3, '0')}",
+                            color = EditorialRecapTokens.PaperMuted,
+                            fontSize = 9.5.sp,
+                            fontFamily = FontFamily.Monospace,
+                            letterSpacing = 2.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 58.dp, end = 12.dp)
+                            .rotate(-11f)
+                            .border(1.8.dp, EditorialRecapTokens.Vermilion.copy(alpha = 0.85f), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    ) {
+                        Text("VERIFIED · ${ticket.editionYear}", color = EditorialRecapTokens.Vermilion, fontSize = 9.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+                    }
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(99.dp))
+                            .border(1.2.dp, EditorialRecapTokens.PaperInk, RoundedCornerShape(99.dp))
+                            .clickable(onClick = onDismiss)
+                            .padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("Đóng", color = EditorialRecapTokens.PaperInk, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(99.dp))
+                            .background(EditorialRecapTokens.PaperInk)
+                            .clickable(onClick = onSharePoster)
+                            .padding(vertical = 12.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.Share, contentDescription = null, tint = EditorialRecapTokens.CreamPaper, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Xuất PNG", color = EditorialRecapTokens.CreamPaper, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun shareSavedRecapTicketPoster(context: Context, ticket: SavedRecapTicket) {
+    val synthetic = RecapSummary(
+        totalSeconds = ticket.totalSeconds,
+        totalPlays = ticket.totalPlays,
+        uniqueTracks = ticket.topTracks.size,
+        uniqueArtists = ticket.topArtists.size,
+        topTracks = ticket.topTracks.mapIndexed { i, title ->
+            TrackStat(trackId = "tk_$i", title = title, artist = "", thumbUrl = null, playCount = 0, totalSec = 0)
+        },
+        topArtists = ticket.topArtists.map { name ->
+            com.tecymisut.player.model.ArtistStat(artist = name, thumbUrl = null, playCount = 0, totalSec = 0)
+        },
+        periodLabel = ticket.periodLabel,
+        activeDays = ticket.activeDays,
+        longestStreakDays = ticket.longestStreakDays,
+        peakHour = ticket.peakHour,
+        personaTitle = ticket.personaTitle,
+    )
+    val standing = if (ticket.artistRankLabel.isNotBlank()) {
+        ArtistListenerStanding(artistName = ticket.topArtists.firstOrNull().orEmpty(), rank = 1, totalListeners = 1, topPercent = 1, mySeconds = ticket.totalSeconds, isCommunityVerified = false)
+    } else null
+    shareEditorialRecapPoster(context, ticket.userName, ticket.editionYear, synthetic, standing, overrideRankText = ticket.artistRankLabel)
+}
+
 /** Kết xuất Poster Recap Editorial 1080×1920 (giấy kem Archival + mực đen + điểm đỏ Vermilion, 0% AI). */
-private fun shareEditorialRecapPoster(context: Context, userName: String, editionYear: String, summary: RecapSummary) {
+private fun shareEditorialRecapPoster(
+    context: Context,
+    userName: String,
+    editionYear: String,
+    summary: RecapSummary,
+    artistStanding: ArtistListenerStanding? = null,
+    overrideRankText: String = "",
+) {
     runCatching {
         val w = 1080
         val h = 1920
@@ -2012,7 +2576,13 @@ private fun shareEditorialRecapPoster(context: Context, userName: String, editio
             "${summary.totalPlays} LƯỢT TRỌN BÀI  ·  ${summary.activeDays} NGÀY  ·  CHUỖI ${summary.longestStreakDays} NGÀY",
             96f, 624f, inkLabel,
         )
-        canvas.drawLine(96f, 668f, w - 96f, 668f, faintLine)
+        val rankPrint = overrideRankText.ifBlank {
+            artistStanding?.let { "${it.shortBadge()} (${it.artistName})" }.orEmpty()
+        }
+        if (rankPrint.isNotBlank()) {
+            canvas.drawText(rankPrint.take(44), 96f, 660f, vermilionPaint)
+        }
+        canvas.drawLine(96f, 682f, w - 96f, 682f, faintLine)
 
         canvas.drawText("TOP 5 BÀI HÁT", 96f, 730f, vermilionPaint)
         summary.topTracks.take(5).forEachIndexed { idx, t ->

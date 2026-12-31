@@ -17,12 +17,12 @@ import {
   likeUserProfile, syncListeningStats, fetchListeningLeaderboard, fetchFriends,
   searchDirectory, fetchSuggestedUsers, sendFriendRequest, acceptFriend,
   fetchMusicChat, shareMusicToFriend, fetchCommunityTracks, uploadCommunityAudio,
-  incrementCommunityPlay, mergeRankedTracks,
+  incrementCommunityPlay, mergeRankedTracks, fetchArtistListenerStanding,
 } from './social.js';
 import {
   renderFramedAvatar, renderStyledName, renderProfileTab, renderShopTab,
   renderCustomizeTab, renderQuestsTab, renderFriendsTab, renderLeaderboardTab,
-  renderCommunityTab, renderPublicProfileModal, renderAdminModal, renderEditorialRecapBookModal, isAdminEmail, trOf,
+  renderCommunityTab, renderPublicProfileModal, renderAdminModal, renderEditorialRecapBookModal, renderSavedRecapTicketModal, isAdminEmail, trOf,
 } from './cosmetics_ui.js';
 import {
   BANNER_BY_ID, XMAS_2026_SHOP_ITEMS, isXmasShopItemOwned, isBannerUnlocked, runNameStyleGachaPull,
@@ -229,6 +229,11 @@ const ui = {
   recapFlipDir: '',
   recapVuIdx: null,
   recapVinylSpin: true,
+  recapQuizTrackPick: null,
+  recapQuizHourPick: null,
+  recapArtistStanding: null,
+  recapArtistStandingKey: '',
+  viewingSavedTicket: null,
   genrePickerOpen: false,
   dislikedOpen: false,
   playerOpen: false,
@@ -502,7 +507,7 @@ function defaultProfile() {
   };
 }
 function defaultLibrary() {
-  return { liked: [], disliked: [], recent: [], playlists: [], linkedCollections: [], searchHistory: [], listenEvents: [], lyricsOffsets: {}, profile: defaultProfile() };
+  return { liked: [], disliked: [], recent: [], playlists: [], linkedCollections: [], searchHistory: [], listenEvents: [], lyricsOffsets: {}, savedRecapTickets: [], profile: defaultProfile() };
 }
 function loadLibrary(key) {
   try {
@@ -515,6 +520,7 @@ function loadLibrary(key) {
       playlists: Array.isArray(parsed.playlists) ? parsed.playlists : [],
       linkedCollections: Array.isArray(parsed.linkedCollections) ? parsed.linkedCollections : [],
       lyricsOffsets: parsed.lyricsOffsets && typeof parsed.lyricsOffsets === 'object' ? parsed.lyricsOffsets : {},
+      savedRecapTickets: Array.isArray(parsed.savedRecapTickets) ? parsed.savedRecapTickets.slice(0, 24) : [],
       profile: {
         ...defaultProfile(),
         ...(parsed.profile || {}),
@@ -772,6 +778,15 @@ function mergeCloudBackup(root) {
     for (const oldKey of offKeys.slice(0, offKeys.length - 300)) delete mergedOffsets[oldKey];
   }
   library.lyricsOffsets = mergedOffsets;
+  const ticketMap = new Map();
+  for (const tk of [...(nat.savedRecapTickets || []), ...(library.savedRecapTickets || [])]) {
+    if (!tk?.id) continue;
+    const prev = ticketMap.get(tk.id);
+    if (!prev || Number(tk.savedAtMs || 0) >= Number(prev.savedAtMs || 0)) ticketMap.set(tk.id, tk);
+  }
+  library.savedRecapTickets = [...ticketMap.values()]
+    .sort((a, b) => Number(b.savedAtMs || 0) - Number(a.savedAtMs || 0))
+    .slice(0, 24);
   if (nat.profile) {
     const lp = library.profile;
     const cp = nat.profile;
@@ -2789,7 +2804,13 @@ function exportEditorialRecapPosterWeb(userName, recap) {
   ctx.fillText(recap.personaTitle || 'Kẻ Lang Thang Giai Điệu', 96, 1540);
   ctx.fillStyle = '#52525B';
   ctx.font = '500 28px "Segoe UI", system-ui, sans-serif';
-  ctx.fillText(`Nghệ sĩ #1: ${topArtist} · Khung giờ vàng: ${String(recap.peakHour || 0).padStart(2, '0')}:00`, 96, 1594);
+  ctx.fillText(`Nghệ sĩ #1: ${topArtist} · Khung giờ vàng: ${String(recap.peakHour || 0).padStart(2, '0')}:00`, 96, 1560);
+  const rankLine = recap.artistRankLabel || (ui.recapArtistStanding?.badge ? `${ui.recapArtistStanding.badge} (${ui.recapArtistStanding.artistName})` : '');
+  if (rankLine) {
+    ctx.fillStyle = '#D9381E';
+    ctx.font = '800 24px monospace';
+    ctx.fillText(String(rankLine).slice(0, 44), 96, 1598);
+  }
 
   line(1610);
   // Deterministic barcode + tilted red rubber stamp on Web Poster PNG
@@ -2829,6 +2850,63 @@ function exportEditorialRecapPosterWeb(userName, recap) {
   a.download = `tecymisut-recap-${recap.editionYear || 2026}.png`;
   a.click();
   showToast(`Đã lưu Poster Recap ${recap.editionYear || 2026} (PNG)`);
+}
+
+function recapTicketIdOf(recap) {
+  if (!recap) return 'YEAR_2026';
+  if (recap.period === 'year') return `YEAR_${recap.targetYear || recap.editionYear || 2026}`;
+  if (recap.period === 'all') return 'ALL';
+  const now = new Date();
+  return `MONTH_${now.getFullYear()}_${now.getMonth() + 1}`;
+}
+
+function saveCurrentRecapTicketWeb() {
+  const recap = ui.recapData || buildRecap(ui.recapPeriod, ui.recapYear);
+  if (!recap) return;
+  const id = recapTicketIdOf(recap);
+  const st = ui.recapArtistStanding;
+  const rankLine = st?.badge ? `${st.badge} · ${st.artistName}` : '';
+  const ticket = {
+    id,
+    editionYear: String(recap.editionYear || 2026),
+    periodLabel: recap.periodLabel || `Năm ${recap.editionYear || 2026}`,
+    userName: library.profile?.name || 'Tecymisut Listener',
+    totalSeconds: Math.max(0, Math.floor(recap.totalSec || 0)),
+    totalPlays: Math.max(0, Math.floor(recap.totalPlays || 0)),
+    activeDays: Math.max(0, Math.floor(recap.activeDays || 0)),
+    longestStreakDays: Math.max(0, Math.floor(recap.longestStreakDays || 0)),
+    peakHour: Number(recap.peakHour ?? 21),
+    personaTitle: recap.personaTitle || 'Kẻ Lang Thang Giai Điệu',
+    topTracks: (recap.top || []).slice(0, 5).map((t) => t.title || ''),
+    topArtists: (recap.topArtists || []).slice(0, 5).map((a) => a.name || ''),
+    artistRankLabel: rankLine,
+    savedAtMs: Date.now(),
+  };
+  const prev = Array.isArray(library.savedRecapTickets) ? library.savedRecapTickets : [];
+  library.savedRecapTickets = [ticket, ...prev.filter((x) => x.id !== id)].slice(0, 24);
+  saveLibrary(true);
+  showToast(`Đã lưu Cuống Vé ${ticket.periodLabel} vào Hộp Vé!`);
+  render();
+}
+
+function ensureRecapArtistStanding(recap) {
+  const topA = recap?.topArtists?.[0];
+  if (!topA?.name) {
+    ui.recapArtistStanding = null;
+    ui.recapArtistStandingKey = '';
+    return;
+  }
+  const key = `${topA.name}:${topA.totalSec}:${authState.session?.userId || 'guest'}`;
+  if (ui.recapArtistStandingKey === key) return;
+  ui.recapArtistStandingKey = key;
+  ui.recapArtistStanding = null;
+  fetchArtistListenerStanding(topA.name, topA.totalSec, authState.session?.userId)
+    .then((st) => {
+      if (ui.recapArtistStandingKey !== key) return;
+      ui.recapArtistStanding = st;
+      if (ui.recapOpen || ui.recapStoryOpen) render();
+    })
+    .catch(() => {});
 }
 
 function collectArtists() {
@@ -3531,12 +3609,12 @@ function extractLatestNotesText(raw) {
 
 // ---- Cập nhật Windows 1 chạm (Kiểm tra + Dự phòng Atom không giới hạn API + Tải trực tiếp) ----
 const WEB_WHATS_NEW = {
-  sig: 'v2026_editorial_recap_signature_v18',
-  title: 'Có gì mới — Recap 2026 Bản Đặc Sắc (Đĩa Than 12" Quay + Cần Kim, Obi Nhật, Đồng Hồ 24h & Cuống Vé Đục Lỗ)',
+  sig: 'v2026_editorial_recap_vault_quiz_rank_v19',
+  title: 'Có gì mới — Hộp Lưu Vé Recap, Câu Hỏi Tương Tác & Xếp Hạng Người Nghe Của Nghệ Sĩ',
   bullets: [
-    'Nâng cấp toàn diện 6 chương Recap 2026 theo chất vật lý thủ công (Anti-AI): Bìa đĩa than có Dải Obi Đỏ Son Nhật Bản, Máy đo VU Analog chạm di chuyển kim đọc từng tháng, Đĩa than 12" trượt ra khỏi bìa quay 33⅓ RPM kèm cần kim hạ xuống.',
-    'Chương Nghệ sĩ #1 thiết kế kiểu Áp-phích Lễ Hội Thụy Sĩ (HEADLINER · CO-HEADLINER · SPECIAL GUEST), chương Gu nhạc dùng Băng Cassette C-90 + Đồng hồ mâm đĩa 24 giờ chỉ chính xác Giờ Vàng.',
-    'Trang cuối nâng cấp thành Cuống Vé Concert đục lỗ răng cưa + Mã vạch tất định từ dữ liệu nghe thật + Dấu mộc mực Đỏ Son nghiêng -11° (xuất nguyên vẹn sang Poster PNG 1080×1920) kèm vệt sáng giấy láng khi lật trang 3D.',
+    'Thêm Hộp Vé Lưu Niệm (đồng bộ Cloud giữa Android & Windows/Web): Bấm "Lưu vào Hộp Vé" ngay ở Cuống Vé trang cuối để cất giữ và mở lên xem lại / xuất PNG bất cứ lúc nào.',
+    'Thêm 2 màn Câu hỏi tương tác (Mini-Quiz) trong Tập San 2026: Đoán Bài Hát #1 trước khi kéo đĩa than 12" ra quay và Đoán Khung Giờ Vàng để xoay kim Đỏ Son trên Đồng Hồ 24 Giờ.',
+    'Hiển thị Thứ Hạng Người Nghe Thực Tế của Nghệ sĩ #1 trong cộng đồng Tecymisut (VD: "NGƯỜI NGHE NHIỀU THỨ #1 / 14 · TOP 1%") ngay trên chương Festival và in thẳng lên Cuống Vé lưu niệm.',
   ],
 };
 
@@ -4198,6 +4276,7 @@ function render() {
     ui.recapPeriodInit = true;
   }
   ui.recapData = (ui.recapOpen || ui.recapStoryOpen) ? buildRecap(ui.recapPeriod, ui.recapYear) : null;
+  if (ui.recapData) ensureRecapArtistStanding(ui.recapData);
   ui.genreKeys = Object.keys(GENRE_QUERIES);
 
   const isCorePager = CORE_PAGER_TABS.includes(ui.tab);
@@ -4423,6 +4502,7 @@ function render() {
     ${ui.exportModalOpen && player.track ? renderExportStudioModal() : ''}
     ${ui.viewingProfile ? renderPublicProfileModal({ ui, authState, lang }) : ''}
     ${ui.recapStoryOpen && ui.recapData ? renderEditorialRecapBookModal({ ui, library, recap: ui.recapData, lang }) : ''}
+    ${ui.viewingSavedTicket ? renderSavedRecapTicketModal({ ticket: ui.viewingSavedTicket, lang }) : ''}
     ${ui.adminModalOpen && isAdminEmail(authState.session?.email) ? renderAdminModal({ library, authState }) : ''}
     ${ui.exportRecording ? `
       <button class="rec-pill" id="rec-stop-btn" title="Bấm để dừng sớm và lưu ngay">
@@ -5343,6 +5423,65 @@ function bindEvents(disSet) {
     ui.recapFlipDir = '';
     ui.recapVuIdx = null;
     ui.recapVinylSpin = true;
+    ui.recapQuizTrackPick = null;
+    ui.recapQuizHourPick = null;
+    render();
+  });
+  document.getElementById('btn-save-recap-ticket')?.addEventListener('click', saveCurrentRecapTicketWeb);
+  document.getElementById('recap-book-save-ticket')?.addEventListener('click', saveCurrentRecapTicketWeb);
+  document.querySelectorAll('[data-open-saved-ticket]').forEach((el) => {
+    el.onclick = () => {
+      const tk = (library.savedRecapTickets || []).find((x) => x.id === el.dataset.openSavedTicket);
+      if (tk) { ui.viewingSavedTicket = tk; render(); }
+    };
+  });
+  document.getElementById('saved-ticket-close')?.addEventListener('click', () => { ui.viewingSavedTicket = null; render(); });
+  document.getElementById('saved-ticket-backdrop')?.addEventListener('click', (e) => {
+    if (e.target.id === 'saved-ticket-backdrop') { ui.viewingSavedTicket = null; render(); }
+  });
+  document.getElementById('saved-ticket-export-png')?.addEventListener('click', () => {
+    const tk = ui.viewingSavedTicket;
+    if (!tk) return;
+    exportEditorialRecapPosterWeb(tk.userName, {
+      editionYear: tk.editionYear,
+      periodLabel: tk.periodLabel,
+      totalSec: tk.totalSeconds,
+      totalPlays: tk.totalPlays,
+      activeDays: tk.activeDays,
+      uniqueArtists: (tk.topArtists || []).length,
+      peakHour: tk.peakHour,
+      personaTitle: tk.personaTitle,
+      artistRankLabel: tk.artistRankLabel,
+      top: (tk.topTracks || []).map((title) => ({ title, artist: '', totalSec: 0 })),
+      topArtists: (tk.topArtists || []).map((name) => ({ name })),
+    });
+  });
+  document.querySelectorAll('[data-recap-quiz-track]').forEach((btn) => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      ui.recapQuizTrackPick = btn.dataset.recapQuizTrack;
+      ui.recapFlipDir = '';
+      render();
+    };
+  });
+  document.getElementById('recap-quiz-track-skip')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    ui.recapQuizTrackPick = '__skip__';
+    ui.recapFlipDir = '';
+    render();
+  });
+  document.querySelectorAll('[data-recap-quiz-hour]').forEach((btn) => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      ui.recapQuizHourPick = Number(btn.dataset.recapQuizHour);
+      ui.recapFlipDir = '';
+      render();
+    };
+  });
+  document.getElementById('recap-quiz-hour-skip')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    ui.recapQuizHourPick = -1;
+    ui.recapFlipDir = '';
     render();
   });
   const flipRecapBook = (nextPage) => {
