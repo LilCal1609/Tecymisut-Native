@@ -3504,3 +3504,186 @@ body.low-spec .recap-book-page::after { animation: none !important; }
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12px; font-weight: 800; color: #A1A1AA;
 }
+
+/* Signature Physical Artifacts for 6 Editorial Chapters (Anti-AI) */
+.recap-page-edges {
+  position: absolute; right: 0; top: 0; bottom: 0; width: 6px; z-index: 4; pointer-events: none;
+  background: repeating-linear-gradient(90deg, rgba(0,0,0,0.32) 0 1px, rgba(244,239,230,0.45) 1px 2.5px);
+}
+.recap-book-page.has-obi .recap-book-content { padding-right: 60px; }
+.recap-obi-strip {
+  position: absolute; right: 6px; top: 0; bottom: 0; width: 42px; z-index: 3;
+  background: #D9381E; color: #F4EFE6;
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+  padding: 18px 0; pointer-events: none;
+}
+.recap-obi-seal {
+  width: 26px; height: 26px; border-radius: 50%; background: #F4EFE6; color: #111113;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; font-weight: 900;
+  display: flex; align-items: center; justify-content: center;
+}
+.recap-obi-vert {
+  writing-mode: vertical-rl; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 9px; font-weight: 900; letter-spacing: 1.8px; white-space: nowrap;
+}
+.recap-obi-foot { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 9px; font-weight: 900; }
+.recap-bleed-num {
+  position: absolute; left: 8px; top: 14px; font-size: 170px; font-weight: 900; line-height: 0.85;
+  letter-spacing: -10px; color: rgba(244,239,230,0.05); pointer-events: none; z-index: 1;
+}
+.recap-wave-ribbon {
+  display: flex; align-items: flex-end; gap: 3px; height: 28px; margin-top: auto; padding-top: 12px;
+}
+.recap-wave-ribbon span { flex: 1; background: rgba(244,239,230,0.38); border-radius: 1px 1px 0 0; }
+.recap-wave-ribbon span.pk { background: #D9381E; }
+
+/* Chapter 2: Studio VU Meter */
+.recap-vu-readout {
+  display: flex; justify-content: space-between; align-items: center;
+  border: 1.2px solid #111113; border-radius: 4px; padding: 10px 12px; margin-top: 12px;
+}
+.vu-lbl { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 9.5px; font-weight: 800; color: #52525B; letter-spacing: 0.8px; }
+.vu-val { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 22px; font-weight: 900; color: #111113; }
+.vu-peak { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; font-weight: 900; color: #D9381E; }
+.recap-vu-hint { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 9.5px; font-weight: 700; color: #71717A; margin-top: auto; padding-top: 14px; }
+.recap-vu-stage { position: relative; height: 196px; margin-top: 8px; }
+.recap-vu-grid {
+  position: absolute; inset: 0 0 22px 0; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none;
+}
+.recap-vu-grid span { height: 1px; background: rgba(17,17,19,0.12); }
+.recap-pg-bars-stage.vu { height: 100%; margin-top: 0; position: relative; z-index: 2; }
+.recap-pg-bar-col[data-recap-vu] { cursor: pointer; }
+.recap-pg-bar-col.selected span { color: #D9381E; font-weight: 900; }
+.recap-pg-bar-track { position: relative; }
+.recap-vu-needle {
+  position: absolute; top: 0; bottom: 0; left: 50%; width: 1.5px; transform: translateX(-50%);
+  background: rgba(217,56,30,0.4); pointer-events: none;
+}
+.recap-pg-bar-fill.ink { background: #111113; opacity: 0.78; }
+
+/* Chapter 3: Sliding Spinning 12" Vinyl + Pivoting Analog Tonearm */
+@keyframes vinylSlideOut33 {
+  from { transform: translateX(0); }
+  to { transform: translateX(74px); }
+}
+@keyframes vinylSpin33 {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+.recap-turntable-stage {
+  position: relative; width: 278px; height: 198px; margin: 18px auto 14px; cursor: pointer;
+}
+.recap-vinyl-disc-33 {
+  position: absolute; left: 10px; top: 10px; width: 178px; height: 178px; border-radius: 50%;
+  background: repeating-radial-gradient(circle at center, #18181c 0 3px, #0b0b0d 3px 6px);
+  border: 1px solid rgba(255,255,255,0.16);
+  display: flex; align-items: center; justify-content: center;
+  transform: translateX(74px);
+  animation: vinylSlideOut33 0.56s cubic-bezier(0.22,1,0.36,1) both;
+}
+.recap-vinyl-sheen {
+  position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+  background: conic-gradient(from -45deg, transparent 0 32deg, rgba(255,255,255,0.16) 44deg, transparent 58deg 212deg, rgba(255,255,255,0.12) 224deg, transparent 238deg 360deg);
+}
+.recap-vinyl-label-33 {
+  width: 56px; height: 56px; border-radius: 50%; background: #D9381E; border: 7px solid #111113;
+  display: flex; align-items: center; justify-content: center; position: relative;
+  animation: vinylSpin33 4.8s linear infinite;
+}
+.recap-vinyl-label-33::before {
+  content: ''; width: 22px; height: 2.5px; border-radius: 2px; background: rgba(244,239,230,0.85);
+}
+.recap-vinyl-label-33 span {
+  position: absolute; width: 10px; height: 10px; border-radius: 50%; background: #0A0A0C;
+}
+.recap-turntable-stage.paused .recap-vinyl-label-33,
+body.low-spec .recap-vinyl-label-33 { animation-play-state: paused; }
+.recap-tonearm {
+  position: absolute; right: 2px; top: 4px; width: 32px; height: 112px; z-index: 4; pointer-events: none;
+}
+.arm-pivot {
+  position: absolute; right: 6px; top: 4px; width: 20px; height: 20px; border-radius: 50%;
+  background: #2b2c32; border: 2px solid rgba(244,239,230,0.45);
+}
+.arm-rod {
+  position: absolute; right: 14px; top: 14px; width: 3.5px; height: 84px; border-radius: 3px;
+  background: #D4D4D8; transform-origin: top center;
+  transform: rotate(24deg); transition: transform 0.35s cubic-bezier(0.22,1,0.36,1);
+}
+.recap-turntable-stage.paused .arm-rod { transform: rotate(2deg); }
+.arm-head {
+  position: absolute; left: -4px; bottom: -4px; width: 11px; height: 11px; border-radius: 50%; background: #D9381E;
+}
+.sleeve-stamp {
+  position: absolute; left: 8px; top: 8px; padding: 2px 6px; border-radius: 3px;
+  background: rgba(17,17,19,0.86); color: #F4EFE6;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 9px; font-weight: 900;
+}
+
+/* Chapter 4: Swiss Festival Poster */
+.recap-fest-ghost {
+  position: absolute; left: -8px; right: -8px; top: 56px; z-index: 1; pointer-events: none; overflow: hidden;
+  font-size: 74px; line-height: 0.88; font-weight: 900; letter-spacing: -4px;
+  color: rgba(244,239,230,0.055); white-space: nowrap;
+}
+.recap-share-badge {
+  background: #D9381E; color: #F4EFE6; padding: 2px 7px; border-radius: 3px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 9.5px; font-weight: 900;
+}
+.recap-fest-frame {
+  width: 80px; height: 80px; flex-shrink: 0; border-radius: 4px; padding: 3px;
+  border: 1.5px solid rgba(244,239,230,0.4); background: #14241F;
+  display: flex; align-items: center; justify-content: center; font-size: 26px; font-weight: 900;
+}
+.recap-fest-frame img { width: 100%; height: 100%; object-fit: cover; border-radius: 2px; }
+.recap-fest-stage { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 9.5px; font-weight: 800; color: #E0734A; }
+.fest-tier { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 8.5px; font-weight: 900; letter-spacing: 1px; color: #8E8E93; }
+.fest-tier.top { color: #E0734A; }
+
+/* Chapter 5: Cassette C-90 + 24H Polar Turntable Dial */
+.recap-cassette-box {
+  border: 1px solid rgba(244,239,230,0.22); border-radius: 6px; padding: 12px 14px; background: #1F1916;
+}
+.recap-reels { display: inline-flex; gap: 6px; }
+.recap-reels i { width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid rgba(244,239,230,0.5); display: inline-block; }
+.recap-polar-wrap {
+  position: relative; width: 204px; height: 204px; margin: 12px auto; display: flex; align-items: center; justify-content: center;
+}
+.recap-polar-svg { width: 174px; height: 174px; }
+.p-lbl {
+  position: absolute; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 9px; font-weight: 800; color: #A1A1AA;
+}
+.p-top { top: 0; left: 50%; transform: translateX(-50%); }
+.p-bot { bottom: 0; left: 50%; transform: translateX(-50%); }
+.p-left { left: 0; top: 50%; transform: translateY(-50%); }
+.p-right { right: 0; top: 50%; transform: translateY(-50%); }
+.recap-tod-grid4 {
+  display: grid; grid-template-columns: repeat(4, 1fr); text-align: center; gap: 6px; margin-top: auto;
+}
+.recap-tod-grid4 strong { display: block; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; color: #F4EFE6; }
+.recap-tod-grid4 span { font-size: 10.5px; color: #A1A1AA; }
+
+/* Chapter 6: Perforated Concert Stub + Barcode + Rubber Stamp */
+.recap-ticket-frame { position: relative; }
+.recap-rubber-stamp {
+  position: absolute; right: 12px; top: 52px; transform: rotate(-11deg);
+  border: 1.8px solid rgba(217,56,30,0.88); color: rgba(217,56,30,0.92);
+  border-radius: 4px; padding: 2px 7px; pointer-events: none;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 9.5px; font-weight: 900; letter-spacing: 1px;
+}
+.recap-stub-perf {
+  position: relative; height: 16px; margin: 10px -16px;
+  background-image: linear-gradient(90deg, rgba(17,17,19,0.45) 55%, transparent 55%);
+  background-size: 12px 1.5px; background-repeat: repeat-x; background-position: center;
+}
+.recap-stub-perf::before, .recap-stub-perf::after {
+  content: ''; position: absolute; top: 50%; width: 16px; height: 16px; border-radius: 50%;
+  background: #F4EFE6; border: 1.5px solid #111113; transform: translateY(-50%);
+}
+.recap-stub-perf::before { left: -9px; }
+.recap-stub-perf::after { right: -9px; }
+.recap-stub-barcode { width: 100%; height: 32px; margin-top: 10px; display: block; }
+.recap-stub-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 9.5px; font-weight: 700;
+  letter-spacing: 2px; color: #52525B; text-align: center; margin: 4px 0 10px;
+}

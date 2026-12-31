@@ -1,3 +1,12 @@
+### Có gì mới — Recap 2026 Bản Đặc Sắc (Đĩa Than 12" Quay + Cần Kim, Obi Nhật, Đồng Hồ 24h & Cuống Vé Đục Lỗ)
+- **6 chương Recap 2026 đậm chất vật lý thủ công (Anti-AI, không đụng hàng)**:
+  - **01 · Bìa Đĩa Obi Nhật**: Dải Obi Đỏ Son chạy dọc mép phải (`STEREO · 33⅓ RPM · LP-2026`), số năm in tràn nền và dải sóng âm 12 tháng thật.
+  - **02 · Studio VU Meter tương tác**: Chạm từng cột tháng `T1–T12` để di chuyển kim Đỏ Son đọc trực tiếp thời lượng & tỉ lệ so với tháng đỉnh.
+  - **03 · Mâm Đĩa Than 12" trượt ra khỏi bìa + quay 33⅓ RPM + Cần kim hạ xuống**: Chạm thẳng vào mâm đĩa để hạ/nhấc cần kim và quay/dừng đĩa với vệt phản chiếu rãnh đĩa thực tế.
+  - **04 · Áp-phích Lễ Hội Thụy Sĩ**: Chữ tên nghệ sĩ #1 in tràn nền poster kèm phân cấp `HEADLINER · CO-HEADLINER · SPECIAL GUEST · SUPPORT`.
+  - **05 · Nhãn Băng Cassette C-90 + Đồng Hồ Mâm Đĩa 24 Giờ**: Mặt đồng hồ 24 vạch hiển thị cường độ nghe theo 4 khung giờ và kim Đỏ Son chỉ chính xác Giờ Vàng.
+  - **06 · Cuống Vé Concert Đục Lỗ + Mã Vạch Tất Định + Dấu Mộc Đỏ Nghiêng `-11°`**: Xuất nguyên bản sang Poster PNG `1080×1920`, kèm vệt sáng giấy láng & mép trang xếp chồng khi lật sách 3D.
+
 ### Có gì mới — Recap 2026 Ấn Bản Tạp Chí (Anti-AI) + Hiệu Ứng Lật Trang 3D như Sách
 - **Tự động mở thẳng Recap Năm 2026 khi sang đầu năm 2027**: Khắc phục hoàn toàn tình trạng mặc định vào Tháng 1/2027 rỗng `0s` trên cả Android và Windows/Web; tự nhận diện dữ liệu năm 2026 và cho chuyển đổi linh hoạt theo từng năm, tháng hoặc toàn bộ lịch sử.
 - **Thiết kế lại toàn bộ Recap theo phong cách Tạp chí in & Bìa đĩa than (Anti-AI)**: Tạm biệt nền gradient tím-hồng chói mắt và hộp chồng hộp kiểu AI — thay bằng bảng màu **Obsidian Ink · Giấy kem Archival (`#F4EFE6`) · Mực Carbon · Đỏ Son (`#D9381E`) · Đường kẻ mảnh `0.75dp`**, kiểu chữ số lớn sắc nét và danh sách bài hát đánh số bìa đĩa `01 · 02 · 03`.

@@ -432,6 +432,7 @@ class LiquidDropMotionShiftLeftTest {
         assertTrue("Turning page rotates around left spine in -68..0 deg", turning.rotationYDeg in -68f..-20f)
         assertEquals(0f, turning.pivotX, 0.001f)
         assertTrue("Fold crease shadow bounded 0..0.5", turning.foldShadowAlpha in 0.1f..0.5f)
+        assertTrue("Coated paper sheen peaks mid-turn", turning.paperSheenAlpha in 0.15f..0.24f)
         assertTrue("Turning page sits above underneath page", turning.zIndex > 1f)
 
         val beneath = com.tecymisut.player.ui.RecapPageFlipPhysics.computeBookFlip(-0.5f, lowSpec = false)
@@ -441,14 +442,30 @@ class LiquidDropMotionShiftLeftTest {
         val lowSpecTurn = com.tecymisut.player.ui.RecapPageFlipPhysics.computeBookFlip(0.5f, lowSpec = true)
         assertEquals(0f, lowSpecTurn.rotationYDeg, 0.001f)
         assertEquals(0f, lowSpecTurn.foldShadowAlpha, 0.001f)
+        assertEquals(0f, lowSpecTurn.paperSheenAlpha, 0.001f)
         assertEquals(com.tecymisut.player.ui.RecapPageFlipPhysics.Identity, com.tecymisut.player.ui.RecapPageFlipPhysics.computeBookFlip(Float.NaN))
 
-        // 3. Anti-AI guardrail: zero purple-pink AI gradients and zero sparkle AutoAwesome icons in Editorial Recap
+        // 2b. Deterministic concert stub barcode generator
+        val bcA1 = com.tecymisut.player.ui.RecapPageFlipPhysics.buildDeterministicBarcode("2026-14800-1942-User", 34)
+        val bcA2 = com.tecymisut.player.ui.RecapPageFlipPhysics.buildDeterministicBarcode("2026-14800-1942-User", 34)
+        val bcB = com.tecymisut.player.ui.RecapPageFlipPhysics.buildDeterministicBarcode("2026-99999-500-Other", 34)
+        assertEquals(34, bcA1.size)
+        assertEquals(bcA1, bcA2)
+        assertFalse("Different listening stats must yield distinct barcodes", bcA1 == bcB)
+        assertTrue("All barcode bar widths bounded 1..3", bcA1.all { it in 1..3 })
+
+        // 3. Anti-AI guardrail + signature physical editorial chapters present
         val rootPrefix = if (File("src/main/java").exists()) "src/main/java" else "app/src/main/java"
         val editorialSrc = File("$rootPrefix/com/tecymisut/player/ui/Recap2026Editorial.kt").readText()
         assertFalse("Editorial Recap must not use AI purple gradient 0xFF7B2FF7", editorialSrc.contains("0xFF7B2FF7"))
         assertFalse("Editorial Recap must not use AI pink gradient 0xFFF107A3", editorialSrc.contains("0xFFF107A3"))
         assertFalse("Editorial Recap must not use AI AutoAwesome sparkle icon", editorialSrc.contains("Icons.Rounded.AutoAwesome"))
         assertTrue("Editorial Recap must use 3D rotationY book flip", editorialSrc.contains("rotationY = vis.rotationYDeg"))
+        assertTrue("Chapter 01 must include Japanese LP Obi-Strip", editorialSrc.contains("STEREO · 33⅓ RPM"))
+        assertTrue("Chapter 02 must include interactive Studio VU Meter", editorialSrc.contains("STUDIO VU METER"))
+        assertTrue("Chapter 03 must include spinning 12-inch vinyl & tonearm", editorialSrc.contains("tonearmDrop"))
+        assertTrue("Chapter 04 must include Swiss Festival Billing", editorialSrc.contains("FESTIVAL BILLING"))
+        assertTrue("Chapter 05 must include Cassette C-90 & 24H dial", editorialSrc.contains("CASSETTE C-90"))
+        assertTrue("Chapter 06 must include perforated stub & barcode", editorialSrc.contains("ADMIT ONE · ARCHIVE STUB"))
     }
 }

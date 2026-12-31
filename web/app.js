@@ -227,6 +227,8 @@ const ui = {
   recapStoryOpen: false,
   recapStoryPage: 0,
   recapFlipDir: '',
+  recapVuIdx: null,
+  recapVinylSpin: true,
   genrePickerOpen: false,
   dislikedOpen: false,
   playerOpen: false,
@@ -2789,10 +2791,38 @@ function exportEditorialRecapPosterWeb(userName, recap) {
   ctx.font = '500 28px "Segoe UI", system-ui, sans-serif';
   ctx.fillText(`Nghệ sĩ #1: ${topArtist} · Khung giờ vàng: ${String(recap.peakHour || 0).padStart(2, '0')}:00`, 96, 1594);
 
-  line(1660);
+  line(1610);
+  // Deterministic barcode + tilted red rubber stamp on Web Poster PNG
+  const seed = `${recap.editionYear || 2026}-${recap.totalSec || 0}-${recap.totalPlays || 0}-${userName || ''}`;
+  let bh = 2166136261 >>> 0;
+  for (let i = 0; i < seed.length; i++) bh = Math.imul((bh ^ seed.charCodeAt(i)) >>> 0, 16777619) >>> 0;
+  const barWidths = Array.from({ length: 36 }, (_, idx) => {
+    const v = (((bh >>> (idx % 24)) ^ ((idx * 31) >>> 0)) & 3);
+    return v === 0 ? 1 : v === 1 ? 2 : v === 2 ? 3 : 1;
+  });
+  const totalU = barWidths.reduce((a, b) => a + b, 0) + barWidths.length;
+  const uW = 888 / totalU;
+  let bx = 96;
   ctx.fillStyle = '#111113';
+  for (const wU of barWidths) {
+    ctx.fillRect(bx, 1644, wU * uW, 86);
+    bx += (wU + 1) * uW;
+  }
+  ctx.fillStyle = '#52525B';
   ctx.font = '700 24px monospace';
-  ctx.fillText(`NO. ${String(recap.editionYear || 2026)}-TM · PRINTED BY TECYMISUT`, 96, 1740);
+  ctx.fillText(`ADMIT ONE · TM-${String(recap.editionYear || 2026)}-${String(recap.totalPlays || 0).padStart(4, '0')}`, 96, 1784);
+
+  // Tilted Vermilion rubber stamp (-11 deg)
+  ctx.save();
+  ctx.translate(820, 240);
+  ctx.rotate((-11 * Math.PI) / 180);
+  ctx.strokeStyle = '#D9381E';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(-165, -42, 330, 84);
+  ctx.fillStyle = '#D9381E';
+  ctx.font = '900 32px monospace';
+  ctx.fillText(`VERIFIED · ${recap.editionYear || 2026}`, -144, 11);
+  ctx.restore();
 
   const a = document.createElement('a');
   a.href = c.toDataURL('image/png');
@@ -3501,12 +3531,12 @@ function extractLatestNotesText(raw) {
 
 // ---- Cập nhật Windows 1 chạm (Kiểm tra + Dự phòng Atom không giới hạn API + Tải trực tiếp) ----
 const WEB_WHATS_NEW = {
-  sig: 'v2026_editorial_recap_3d_flip_v17',
-  title: 'Có gì mới — Recap 2026 Ấn Bản Tạp Chí (Anti-AI) + Lật Trang 3D như Sách',
+  sig: 'v2026_editorial_recap_signature_v18',
+  title: 'Có gì mới — Recap 2026 Bản Đặc Sắc (Đĩa Than 12" Quay + Cần Kim, Obi Nhật, Đồng Hồ 24h & Cuống Vé Đục Lỗ)',
   bullets: [
-    'Tự động mở thẳng Recap Năm 2026 ngay khi sang đầu năm 2027 (không còn bị rỗng 0s ở Tháng 1/2027) và hỗ trợ đổi năm linh hoạt trên cả Android lẫn Windows/Web.',
-    'Thiết kế lại hoàn toàn Recap theo phong cách Tạp chí in & Bìa đĩa than (Obsidian Ink · Giấy kem Archival · Đỏ Son · Đường kẻ mảnh, 0% gradient tím hồng kiểu AI).',
-    'Hiệu ứng Lật Trang 3D thật theo gáy sách (rotationY + bóng gập nếp giấy) qua đủ 6 chương: Bìa 2026, Nhịp điệu 12 tháng, Bài hát #1 kèm đĩa than, Nghệ sĩ #1, Chân dung gu nhạc và Phiếu lưu niệm tải Poster PNG.',
+    'Nâng cấp toàn diện 6 chương Recap 2026 theo chất vật lý thủ công (Anti-AI): Bìa đĩa than có Dải Obi Đỏ Son Nhật Bản, Máy đo VU Analog chạm di chuyển kim đọc từng tháng, Đĩa than 12" trượt ra khỏi bìa quay 33⅓ RPM kèm cần kim hạ xuống.',
+    'Chương Nghệ sĩ #1 thiết kế kiểu Áp-phích Lễ Hội Thụy Sĩ (HEADLINER · CO-HEADLINER · SPECIAL GUEST), chương Gu nhạc dùng Băng Cassette C-90 + Đồng hồ mâm đĩa 24 giờ chỉ chính xác Giờ Vàng.',
+    'Trang cuối nâng cấp thành Cuống Vé Concert đục lỗ răng cưa + Mã vạch tất định từ dữ liệu nghe thật + Dấu mộc mực Đỏ Son nghiêng -11° (xuất nguyên vẹn sang Poster PNG 1080×1920) kèm vệt sáng giấy láng khi lật trang 3D.',
   ],
 };
 
@@ -5311,6 +5341,8 @@ function bindEvents(disSet) {
     ui.recapStoryOpen = true;
     ui.recapStoryPage = 0;
     ui.recapFlipDir = '';
+    ui.recapVuIdx = null;
+    ui.recapVinylSpin = true;
     render();
   });
   const flipRecapBook = (nextPage) => {
@@ -5328,6 +5360,20 @@ function bindEvents(disSet) {
   document.getElementById('recap-flip-next')?.addEventListener('click', () => flipRecapBook((ui.recapStoryPage || 0) + 1));
   document.querySelectorAll('[data-recap-dot]').forEach((btn) => {
     btn.onclick = () => flipRecapBook(Number(btn.dataset.recapDot));
+  });
+  document.querySelectorAll('[data-recap-vu]').forEach((col) => {
+    col.onclick = (e) => {
+      e.stopPropagation();
+      ui.recapVuIdx = Number(col.dataset.recapVu);
+      ui.recapFlipDir = '';
+      render();
+    };
+  });
+  document.getElementById('recap-turntable-stage')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    ui.recapVinylSpin = !ui.recapVinylSpin;
+    ui.recapFlipDir = '';
+    render();
   });
   document.getElementById('recap-book-play-top')?.addEventListener('click', () => {
     const top = ui.recapData?.top?.[0];

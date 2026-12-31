@@ -10,7 +10,12 @@ import android.graphics.Typeface
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -66,10 +71,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate as drawRotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -93,8 +104,11 @@ import com.tecymisut.player.model.TrackSource
 import com.tecymisut.player.model.formatListenTotal
 import java.io.File
 import java.io.FileOutputStream
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.sin
 import kotlinx.coroutines.launch
 
 /**
@@ -124,6 +138,7 @@ data class RecapBookFlipVisuals(
     val scale: Float,
     val alpha: Float,
     val foldShadowAlpha: Float,
+    val paperSheenAlpha: Float = 0f,
     val zIndex: Float,
 )
 
@@ -131,7 +146,7 @@ data class RecapBookFlipVisuals(
  * Toán học lật trang 3D kiểu sách/tập san (Book-Turn / Vinyl Gatefold) — thuần hàm để test Shift-Left.
  * - `pageOffset = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction`
  *   - `0f`: trang đang mở phẳng chính diện
- *   - `0f -> +1f`: trang hiện tại đang lật sang trái quanh gáy sách (`pivotX = 0f`, `rotationY -> -68°`)
+ *   - `0f -> +1f`: trang hiện tại đang lật sang trái quanh gáy sách (`pivotX = 0f`, `rotationY -> -68°`) + vệt sáng giấy láng
  *   - `-1f -> 0f`: trang kế tiếp nằm ngay bên dưới đang được vén mở (`scale 0.94 -> 1.0`, bóng tối dần tan)
  */
 object RecapPageFlipPhysics {
@@ -141,6 +156,7 @@ object RecapPageFlipPhysics {
         scale = 1f,
         alpha = 1f,
         foldShadowAlpha = 0f,
+        paperSheenAlpha = 0f,
         zIndex = 0f,
     )
 
@@ -154,6 +170,7 @@ object RecapPageFlipPhysics {
                 scale = 1f,
                 alpha = (1f - abs(clamped) * 0.25f).coerceIn(0f, 1f),
                 foldShadowAlpha = 0f,
+                paperSheenAlpha = 0f,
                 zIndex = if (clamped >= 0f) 1f else 0f,
             )
         }
@@ -161,12 +178,14 @@ object RecapPageFlipPhysics {
             clamped >= 0f -> {
                 // Trang đang lật qua trái quanh gáy trái
                 val t = clamped.coerceIn(0f, 1f)
+                val sheen = (sin(t * PI).toFloat() * 0.22f).coerceIn(0f, 0.24f)
                 RecapBookFlipVisuals(
                     rotationYDeg = -t * 68f,
                     pivotX = 0f,
                     scale = 1f - t * 0.03f,
                     alpha = (1f - max(0f, (t - 0.72f) / 0.28f)).coerceIn(0f, 1f),
                     foldShadowAlpha = (t * 0.46f).coerceIn(0f, 0.5f),
+                    paperSheenAlpha = sheen,
                     zIndex = 2f - t,
                 )
             }
@@ -179,8 +198,26 @@ object RecapPageFlipPhysics {
                     scale = 0.94f + (1f - t) * 0.06f,
                     alpha = (1f - t * 0.12f).coerceIn(0.6f, 1f),
                     foldShadowAlpha = (t * 0.36f).coerceIn(0f, 0.45f),
+                    paperSheenAlpha = 0f,
                     zIndex = 0f,
                 )
+            }
+        }
+    }
+
+    /** Tạo chuỗi mã vạch tất định (deterministic) từ dữ liệu nghe thật cho Phiếu Lưu Niệm & Poster PNG. */
+    fun buildDeterministicBarcode(seed: String, bars: Int = 34): List<Int> {
+        var h = 2166136261u
+        for (ch in seed) {
+            h = (h xor ch.code.toUInt()) * 16777619u
+        }
+        return List(bars.coerceIn(12, 64)) { idx ->
+            val v = ((h shr (idx % 24)) xor (idx.toUInt() * 31u)) and 3u
+            when (v.toInt()) {
+                0 -> 1
+                1 -> 2
+                2 -> 3
+                else -> 1
             }
         }
     }
@@ -905,6 +942,7 @@ private fun EditorialRecapBookDialog(
                     EditorialRecapPageContent(
                         page = page,
                         totalPages = totalPages,
+                        isCurrentPage = pagerState.currentPage == page,
                         userName = userName,
                         editionYear = editionYear,
                         summary = summary,
@@ -925,6 +963,37 @@ private fun EditorialRecapBookDialog(
                             }
                         },
                     )
+
+                    // Mép giấy xếp chồng ở cạnh phải — cảm giác cầm cuốn ấn bản dày có các trang nằm dưới
+                    if (page < totalPages - 1) {
+                        Row(
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .fillMaxHeight()
+                                .width(6.dp),
+                        ) {
+                            Box(Modifier.width(1.dp).fillMaxHeight().background(Color.Black.copy(alpha = 0.25f)))
+                            Box(Modifier.width(1.5.dp).fillMaxHeight().background(EditorialRecapTokens.CreamSoft.copy(alpha = 0.45f)))
+                            Box(Modifier.width(1.dp).fillMaxHeight().background(Color.Black.copy(alpha = 0.28f)))
+                            Box(Modifier.width(1.5.dp).fillMaxHeight().background(EditorialRecapTokens.CreamSoft.copy(alpha = 0.32f)))
+                            Box(Modifier.width(1.dp).fillMaxHeight().background(Color.Black.copy(alpha = 0.35f)))
+                        }
+                    }
+
+                    // Vệt sáng giấy láng quét ngang mặt trang khi đang lật 3D
+                    if (vis.paperSheenAlpha > 0.01f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.horizontalGradient(
+                                        0f to Color.Transparent,
+                                        0.42f to Color(0xFFFFFAF0).copy(alpha = vis.paperSheenAlpha),
+                                        0.68f to Color.Transparent,
+                                    ),
+                                ),
+                        )
+                    }
 
                     // Bóng nếp gấp gáy sách thực tế khi trang đang xoay 3D
                     if (vis.foldShadowAlpha > 0.01f) {
@@ -950,6 +1019,7 @@ private fun EditorialRecapBookDialog(
 private fun EditorialRecapPageContent(
     page: Int,
     totalPages: Int,
+    isCurrentPage: Boolean,
     userName: String,
     editionYear: String,
     summary: RecapSummary,
@@ -960,6 +1030,7 @@ private fun EditorialRecapPageContent(
     onFlipNext: () -> Unit,
     onFlipPrev: () -> Unit,
 ) {
+    val lowSpec = LocalLowSpecMode.current
     val isLightPage = page == 1 || page == 5
     val pageBg = when (page) {
         0 -> EditorialRecapTokens.InkBg
@@ -973,458 +1044,905 @@ private fun EditorialRecapPageContent(
     val muted = if (isLightPage) EditorialRecapTokens.PaperMuted else EditorialRecapTokens.SlateMuted
     val line = if (isLightPage) EditorialRecapTokens.PaperHairline else EditorialRecapTokens.InkHairline
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(pageBg)
-            .padding(horizontal = 24.dp, vertical = 16.dp),
-    ) {
-        // Thanh chỉ mục trang mỏng kiểu tạp chí
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            repeat(totalPages) { idx ->
-                val fill by animateFloatAsState(
-                    targetValue = if (idx <= page) 1f else 0f,
-                    animationSpec = tween(220, easing = FastOutSlowInEasing),
-                    label = "pageBar$idx",
-                )
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(2.dp)
-                        .background(line),
+    Box(modifier = Modifier.fillMaxSize().background(pageBg)) {
+        // Trang 01 có Dải Obi-Strip Đỏ Son kiểu bìa đĩa than Nhật Bản chạy dọc toàn chiều cao cạnh phải
+        if (page == 0) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .fillMaxHeight()
+                    .width(44.dp)
+                    .background(EditorialRecapTokens.Vermilion)
+                    .padding(vertical = 22.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxHeight(),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth(fill)
-                            .fillMaxHeight()
-                            .background(if (idx == page) EditorialRecapTokens.Vermilion else fg),
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(EditorialRecapTokens.CreamPaper),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = editionYear.takeLast(2),
+                            color = EditorialRecapTokens.PaperInk,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Black,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                    }
+                    Text(
+                        text = "STEREO · 33⅓ RPM · LP-$editionYear",
+                        color = EditorialRecapTokens.CreamPaper,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Black,
+                        fontFamily = FontFamily.Monospace,
+                        letterSpacing = 1.6.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.rotate(90f),
+                    )
+                    Text(
+                        text = "HI-FI",
+                        color = EditorialRecapTokens.CreamPaper,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Black,
+                        fontFamily = FontFamily.Monospace,
                     )
                 }
             }
         }
-        Spacer(Modifier.height(12.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "NO. 0${page + 1} / 0$totalPages  ·  ${summary.periodLabel.uppercase()}",
-                color = muted,
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
-                letterSpacing = 1.4.sp,
-            )
-            IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Rounded.Close, contentDescription = "Đóng", tint = fg, modifier = Modifier.size(20.dp))
+
+        // Trang 04 có chữ poster Nghệ sĩ #1 cực đại tràn mép kiểu áp-phích lễ hội âm nhạc Thụy Sĩ
+        if (page == 3) {
+            val ghostName = (summary.topArtists.firstOrNull()?.artist ?: "TECYMISUT").uppercase()
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 64.dp),
+                verticalArrangement = Arrangement.spacedBy((-14).dp),
+            ) {
+                repeat(2) {
+                    Text(
+                        text = ghostName,
+                        color = EditorialRecapTokens.CreamPaper.copy(alpha = 0.055f),
+                        fontSize = 86.sp,
+                        lineHeight = 82.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = (-4).sp,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Clip,
+                    )
+                }
             }
         }
 
-        // Nội dung trang
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            when (page) {
-                0 -> {
-                    // TRANG 01: BÌA ĐĨA 2026
-                    val totalMin = (summary.totalSeconds / 60).coerceAtLeast(1)
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.SpaceBetween,
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(
+                    start = 24.dp,
+                    end = if (page == 0) 58.dp else 24.dp,
+                    top = 16.dp,
+                    bottom = 16.dp,
+                ),
+        ) {
+            // Thanh chỉ mục trang mỏng kiểu tạp chí
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                repeat(totalPages) { idx ->
+                    val fill by animateFloatAsState(
+                        targetValue = if (idx <= page) 1f else 0f,
+                        animationSpec = tween(220, easing = FastOutSlowInEasing),
+                        label = "pageBar$idx",
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(2.dp)
+                            .background(line),
                     ) {
-                        Column(modifier = Modifier.padding(top = 18.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Box(Modifier.size(8.dp).clip(CircleShape).background(EditorialRecapTokens.Vermilion))
-                                Text("TECYMISUT ANNUAL EDITION", color = muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, letterSpacing = 1.8.sp)
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = editionYear,
-                                color = fg,
-                                fontSize = 86.sp,
-                                lineHeight = 82.sp,
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = (-4).sp,
-                            )
-                            Text(
-                                text = "Ấn bản âm nhạc của $userName",
-                                color = muted,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                            )
-                        }
-
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Box(Modifier.fillMaxWidth().height(0.8.dp).background(line))
-                            Text("TỔNG THỜI GIAN ĐẮM CHÌM", color = muted, fontSize = 10.5.sp, fontFamily = FontFamily.Monospace, letterSpacing = 1.5.sp)
-                            Text(
-                                text = formatListenTotal(summary.totalSeconds),
-                                color = fg,
-                                fontSize = 44.sp,
-                                lineHeight = 46.sp,
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = (-1.5).sp,
-                            )
-                            Text("$totalMin phút âm thanh liền mạch trong ${summary.periodLabel}", color = muted, fontSize = 13.sp)
-                            Box(Modifier.fillMaxWidth().height(0.8.dp).background(line))
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                EditorialStatCell("Lượt trọn bài", "${summary.totalPlays}")
-                                EditorialStatCell("Ngày nghe", "${summary.activeDays}")
-                                EditorialStatCell("Chuỗi dài nhất", "${summary.longestStreakDays} ngày")
-                            }
-                        }
-                    }
-                }
-
-                1 -> {
-                    // TRANG 02: NHỊP ĐIỆU 12 THÁNG (GIẤY KEM + MỰC ĐEN + ĐỎ VERMILION)
-                    val peakIdx = summary.breakdownSeconds.indices.maxByOrNull { summary.breakdownSeconds[it] } ?: 0
-                    val peakLabel = summary.breakdownLabels.getOrElse(peakIdx) { "—" }
-                    val peakSec = summary.breakdownSeconds.getOrElse(peakIdx) { 0 }
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(modifier = Modifier.padding(top = 12.dp)) {
-                            Text("CHƯƠNG 02 · NHỊP ĐIỆU", color = EditorialRecapTokens.Vermilion, fontSize = 11.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, letterSpacing = 1.6.sp)
-                            Spacer(Modifier.height(10.dp))
-                            Text(
-                                text = if (period == RecapPeriod.MONTH) "Đỉnh cao rơi vào $peakLabel." else "$peakLabel là tháng bạn nghe nhiều nhất.",
-                                color = fg,
-                                fontSize = 32.sp,
-                                lineHeight = 36.sp,
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = (-1).sp,
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = "${formatListenTotal(peakSec)} chỉ riêng trong $peakLabel · Khung giờ quen thuộc ${if (summary.peakHour >= 0) "${summary.peakHour}:00" else "—"}.",
-                                color = muted,
-                                fontSize = 13.5.sp,
-                                lineHeight = 19.sp,
-                            )
-                        }
-                        EditorialRhythmChart(
-                            title = if (period == RecapPeriod.MONTH) "THỨ 2 → CHỦ NHẬT" else "THÁNG 1 → THÁNG 12 · $editionYear",
-                            labels = summary.breakdownLabels,
-                            seconds = summary.breakdownSeconds,
-                            peakHour = summary.peakHour,
-                            todSeconds = summary.timeOfDaySeconds,
-                            onLightPaper = true,
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(fill)
+                                .fillMaxHeight()
+                                .background(if (idx == page) EditorialRecapTokens.Vermilion else fg),
                         )
                     }
                 }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "NO. 0${page + 1} / 0$totalPages  ·  ${summary.periodLabel.uppercase()}",
+                    color = muted,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    letterSpacing = 1.4.sp,
+                )
+                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Đóng", tint = fg, modifier = Modifier.size(20.dp))
+                }
+            }
 
-                2 -> {
-                    // TRANG 03: BÀI HÁT #1 (PHONG CÁCH BÌA ĐĨA THAN 12" CÓ ĐĨA LÓ RA BÊN PHẢI)
-                    val topSong = summary.topTracks.firstOrNull()
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(modifier = Modifier.padding(top = 8.dp)) {
-                            Text("CHƯƠNG 03 · ANTHEM NO. 01", color = EditorialRecapTokens.Vermilion, fontSize = 11.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, letterSpacing = 1.6.sp)
-                            Spacer(Modifier.height(4.dp))
-                            Text("Bài hát gắn liền với $editionYear", color = muted, fontSize = 13.sp)
-                        }
-
-                        // Bìa đĩa vuông sắc nét + đĩa than đen ló nhẹ mép phải
-                        Box(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                            contentAlignment = Alignment.Center,
+            // Nội dung 6 chương đặc sắc
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                when (page) {
+                    0 -> {
+                        // CHƯƠNG 01: BÌA ĐĨA THAN NHẬT + DẢI OBI ĐỎ SON + SÓNG ÂM 12 THÁNG
+                        val totalMin = (summary.totalSeconds / 60).coerceAtLeast(1)
+                        val waveMax = summary.breakdownSeconds.maxOrNull()?.coerceAtLeast(1) ?: 1
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Box(modifier = Modifier.width(248.dp).height(198.dp), contentAlignment = Alignment.CenterStart) {
-                                ComposeCanvas(
-                                    modifier = Modifier
-                                        .size(176.dp)
-                                        .align(Alignment.CenterEnd),
-                                ) {
-                                    val c = Offset(size.width * 0.5f, size.height * 0.5f)
-                                    val r = size.minDimension * 0.5f
-                                    drawCircle(Color(0xFF1A1B1F), r, c)
-                                    drawCircle(Color.White.copy(alpha = 0.08f), r * 0.84f, c, style = androidx.compose.ui.graphics.drawscope.Stroke(1.2f))
-                                    drawCircle(Color.White.copy(alpha = 0.06f), r * 0.68f, c, style = androidx.compose.ui.graphics.drawscope.Stroke(1.2f))
-                                    drawCircle(EditorialRecapTokens.Vermilion, r * 0.28f, c)
-                                    drawCircle(Color(0xFF0A0A0C), r * 0.07f, c)
+                            Box(modifier = Modifier.padding(top = 10.dp)) {
+                                Text(
+                                    text = editionYear.takeLast(2),
+                                    color = EditorialRecapTokens.CreamPaper.copy(alpha = 0.055f),
+                                    fontSize = 160.sp,
+                                    lineHeight = 148.sp,
+                                    fontWeight = FontWeight.Black,
+                                    letterSpacing = (-10).sp,
+                                    modifier = Modifier.offset(x = (-8).dp, y = (-12).dp),
+                                )
+                                Column {
+                                    Text(
+                                        text = "PRESSING NO. 001 / $editionYear",
+                                        color = EditorialRecapTokens.Vermilion,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Black,
+                                        fontFamily = FontFamily.Monospace,
+                                        letterSpacing = 1.8.sp,
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        text = editionYear,
+                                        color = fg,
+                                        fontSize = 84.sp,
+                                        lineHeight = 80.sp,
+                                        fontWeight = FontWeight.Black,
+                                        letterSpacing = (-4).sp,
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = "Bản ép đĩa riêng của ${userName.uppercase()}",
+                                        color = muted,
+                                        fontSize = 12.5.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                    )
                                 }
-                                Box(
-                                    modifier = Modifier
-                                        .size(192.dp)
-                                        .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(8.dp)),
+                            }
+
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                // Dải sóng âm analog thật từ dữ liệu 12 tháng
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().height(28.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                    verticalAlignment = Alignment.Bottom,
                                 ) {
-                                    CoverArt(url = topSong?.thumbUrl, size = 192.dp, cornerRadius = 8.dp)
+                                    val bars = if (summary.breakdownSeconds.isNotEmpty()) summary.breakdownSeconds else List(12) { 1 }
+                                    val pk = bars.indices.maxByOrNull { bars[it] } ?: 0
+                                    bars.forEachIndexed { idx, sec ->
+                                        val h = (sec.toFloat() / waveMax.toFloat()).coerceIn(0.14f, 1f)
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight(h)
+                                                .background(if (idx == pk && sec > 0) EditorialRecapTokens.Vermilion else EditorialRecapTokens.CreamPaper.copy(alpha = 0.42f)),
+                                        )
+                                    }
+                                }
+                                Box(Modifier.fillMaxWidth().height(0.8.dp).background(line))
+                                Text("TỔNG THỜI LƯỢNG ÉP ĐĨA", color = muted, fontSize = 10.sp, fontFamily = FontFamily.Monospace, letterSpacing = 1.5.sp)
+                                Text(
+                                    text = formatListenTotal(summary.totalSeconds),
+                                    color = fg,
+                                    fontSize = 42.sp,
+                                    lineHeight = 44.sp,
+                                    fontWeight = FontWeight.Black,
+                                    letterSpacing = (-1.5).sp,
+                                )
+                                Text("$totalMin phút âm thanh · ${summary.periodLabel}", color = muted, fontSize = 12.5.sp)
+                                Box(Modifier.fillMaxWidth().height(0.8.dp).background(line))
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    EditorialStatCell("Lượt phát", "${summary.totalPlays}")
+                                    EditorialStatCell("Ngày nghe", "${summary.activeDays}")
+                                    EditorialStatCell("Chuỗi dài", "${summary.longestStreakDays}d")
                                 }
                             }
                         }
+                    }
 
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                text = topSong?.title ?: "Chưa có dữ liệu",
-                                color = fg,
-                                fontSize = 26.sp,
-                                lineHeight = 30.sp,
-                                fontWeight = FontWeight.Black,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (topSong != null) {
-                                Text(topSong.artist, color = muted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                                Box(Modifier.fillMaxWidth().height(0.75.dp).background(line))
+                    1 -> {
+                        // CHƯƠNG 02: MÁY ĐO TẦN SỐ ANALOG / VU SCRUBBER CHẠM ĐỌC TỪNG THÁNG (GIẤY KEM)
+                        val peakIdx = summary.breakdownSeconds.indices.maxByOrNull { summary.breakdownSeconds[it] } ?: 0
+                        var activeIdx by remember(summary.periodLabel) { mutableIntStateOf(peakIdx) }
+                        val selLabel = summary.breakdownLabels.getOrElse(activeIdx) { "—" }
+                        val selSec = summary.breakdownSeconds.getOrElse(activeIdx) { 0 }
+                        val maxSec = summary.breakdownSeconds.maxOrNull()?.coerceAtLeast(1) ?: 1
+                        val selPct = ((selSec * 100) / maxSec).coerceIn(0, 100)
+
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.padding(top = 8.dp)) {
+                                Text("CHƯƠNG 02 · STUDIO VU METER", color = EditorialRecapTokens.Vermilion, fontSize = 10.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, letterSpacing = 1.6.sp)
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    text = if (activeIdx == peakIdx) "$selLabel là đỉnh cao âm nhạc của bạn." else "Nhịp nghe tại $selLabel.",
+                                    color = fg,
+                                    fontSize = 30.sp,
+                                    lineHeight = 34.sp,
+                                    fontWeight = FontWeight.Black,
+                                    letterSpacing = (-1).sp,
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                // Khung đồng hồ đo Analog đọc trực tiếp tháng đang chọn
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .border(1.dp, EditorialRecapTokens.PaperInk, RoundedCornerShape(4.dp))
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column {
+                                        Text("CON TRỎ ĐANG ĐỌC · $selLabel", color = muted, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                                        Text(formatListenTotal(selSec), color = fg, fontSize = 24.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+                                    }
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Text(
+                                            text = if (activeIdx == peakIdx) "PEAK 100%" else "$selPct% SO ĐỈNH",
+                                            color = EditorialRecapTokens.Vermilion,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Black,
+                                            fontFamily = FontFamily.Monospace,
+                                        )
+                                        Text("GIỜ VÀNG ${if (summary.peakHour >= 0) "${summary.peakHour}:00" else "—"}", color = muted, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                                    }
+                                }
+                            }
+
+                            // Biểu đồ tần số kim mảnh có vạch chia dB + chạm từng cột để di chuyển kim Đỏ Son
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("CHẠM VÀO TỪNG CỘT ĐỂ DI CHUYỂN KIM ĐO", color = muted, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, letterSpacing = 1.2.sp)
+                                Box(modifier = Modifier.fillMaxWidth().height(176.dp)) {
+                                    // Lưới vạch chia ngang tinh tế
+                                    Column(modifier = Modifier.fillMaxSize().padding(bottom = 24.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                                        repeat(4) {
+                                            Box(Modifier.fillMaxWidth().height(0.75.dp).background(EditorialRecapTokens.PaperHairline))
+                                        }
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxSize(),
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                        verticalAlignment = Alignment.Bottom,
+                                    ) {
+                                        summary.breakdownLabels.forEachIndexed { idx, lbl ->
+                                            val sec = summary.breakdownSeconds.getOrElse(idx) { 0 }
+                                            val frac = (sec.toFloat() / maxSec.toFloat()).coerceIn(0.06f, 1f)
+                                            val isSelected = idx == activeIdx
+                                            val isPeak = idx == peakIdx && sec > 0
+                                            Column(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .fillMaxHeight()
+                                                    .clickable { activeIdx = idx },
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.Bottom,
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                                                    contentAlignment = Alignment.BottomCenter,
+                                                ) {
+                                                    // Kim dọc con trỏ đỏ chạy suốt chiều cao cột đang chọn
+                                                    if (isSelected) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .width(1.5.dp)
+                                                                .fillMaxHeight()
+                                                                .background(EditorialRecapTokens.Vermilion.copy(alpha = 0.35f)),
+                                                        )
+                                                    }
+                                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                                        if (isSelected) {
+                                                            Box(Modifier.size(7.dp).clip(CircleShape).background(EditorialRecapTokens.Vermilion))
+                                                            Spacer(Modifier.height(2.dp))
+                                                        }
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .fillMaxWidth(if (isSelected) 0.72f else 0.56f)
+                                                                .fillMaxHeight(frac)
+                                                                .clip(RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp))
+                                                                .background(
+                                                                    when {
+                                                                        isSelected -> EditorialRecapTokens.Vermilion
+                                                                        isPeak -> EditorialRecapTokens.PaperInk
+                                                                        else -> EditorialRecapTokens.PaperInk.copy(alpha = 0.28f)
+                                                                    },
+                                                                ),
+                                                        )
+                                                    }
+                                                }
+                                                Spacer(Modifier.height(6.dp))
+                                                Text(
+                                                    text = lbl,
+                                                    color = if (isSelected) EditorialRecapTokens.Vermilion else muted,
+                                                    fontSize = 9.sp,
+                                                    fontWeight = if (isSelected) FontWeight.Black else FontWeight.SemiBold,
+                                                    fontFamily = FontFamily.Monospace,
+                                                    maxLines = 1,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    2 -> {
+                        // CHƯƠNG 03: BÀI HÁT #1 — ĐĨA THAN 12" TRƯỢT RA KHỎI BÌA + QUAY 33⅓ RPM + CẦN KIM HẠ XUỐNG
+                        val topSong = summary.topTracks.firstOrNull()
+                        var turntableSpinning by remember { mutableStateOf(true) }
+                        val slideOut by animateFloatAsState(
+                            targetValue = if (isCurrentPage) 1f else 0f,
+                            animationSpec = spring(dampingRatio = 0.78f, stiffness = 170f),
+                            label = "vinylSlideOut",
+                        )
+                        val tonearmDeg by animateFloatAsState(
+                            targetValue = if (isCurrentPage && turntableSpinning) 22f else 0f,
+                            animationSpec = spring(dampingRatio = 0.82f, stiffness = 190f),
+                            label = "tonearmDrop",
+                        )
+                        val spinTransition = rememberInfiniteTransition(label = "vinylSpin")
+                        val spinDeg by spinTransition.animateFloat(
+                            initialValue = 0f,
+                            targetValue = 360f,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(durationMillis = 4800, easing = LinearEasing),
+                                repeatMode = RepeatMode.Restart,
+                            ),
+                            label = "vinylAngle",
+                        )
+                        val effectiveSpin = if (!lowSpec && isCurrentPage && turntableSpinning) spinDeg else 0f
+
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column {
+                                    Text("CHƯƠNG 03 · SIDE A #01", color = EditorialRecapTokens.Vermilion, fontSize = 10.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, letterSpacing = 1.6.sp)
+                                    Text("Chạm vào đĩa để hạ / nhấc kim", color = muted, fontSize = 12.sp)
+                                }
+                                Text(
+                                    text = if (turntableSpinning) "33⅓ RPM ●" else "PAUSED",
+                                    color = if (turntableSpinning) EditorialRecapTokens.Vermilion else muted,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Black,
+                                    fontFamily = FontFamily.Monospace,
+                                )
+                            }
+
+                            // Cụm Mâm Đĩa Than Vật Lý: Đĩa trượt ra khỏi bìa + vệt sáng rãnh đĩa + Cần kim kim loại
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(232.dp)
+                                    .clickable { turntableSpinning = !turntableSpinning },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(modifier = Modifier.width(292.dp).height(216.dp)) {
+                                    // Đĩa than 12" trượt ra về bên phải và xoay tròn thực tế
+                                    ComposeCanvas(
+                                        modifier = Modifier
+                                            .size(188.dp)
+                                            .align(Alignment.CenterStart)
+                                            .offset(x = (16f + slideOut * 84f).dp),
+                                    ) {
+                                        val c = Offset(size.width * 0.5f, size.height * 0.5f)
+                                        val r = size.minDimension * 0.5f
+                                        drawCircle(Color(0xFF141518), r, c)
+                                        // Rãnh đĩa than xoay theo góc đĩa
+                                        drawRotate(effectiveSpin, pivot = c) {
+                                            for (step in listOf(0.92f, 0.84f, 0.76f, 0.68f, 0.58f, 0.48f)) {
+                                                drawCircle(Color.White.copy(alpha = 0.065f), r * step, c, style = Stroke(1.1f))
+                                            }
+                                            // Nhãn đĩa Đỏ Son xoay thấy rõ tốc độ quay
+                                            drawCircle(EditorialRecapTokens.Vermilion, r * 0.30f, c)
+                                            drawLine(
+                                                color = EditorialRecapTokens.CreamPaper.copy(alpha = 0.85f),
+                                                start = Offset(c.x - r * 0.16f, c.y),
+                                                end = Offset(c.x + r * 0.16f, c.y),
+                                                strokeWidth = 3f,
+                                                cap = StrokeCap.Round,
+                                            )
+                                            drawCircle(Color(0xFF0A0A0C), r * 0.075f, c)
+                                        }
+                                        // Vệt phản chiếu ánh sáng chéo cố định (anisotropic vinyl sheen)
+                                        drawArc(
+                                            color = Color.White.copy(alpha = 0.14f),
+                                            startAngle = -52f,
+                                            sweepAngle = 28f,
+                                            useCenter = true,
+                                            topLeft = Offset(c.x - r * 0.96f, c.y - r * 0.96f),
+                                            size = Size(r * 1.92f, r * 1.92f),
+                                        )
+                                        drawArc(
+                                            color = Color.White.copy(alpha = 0.10f),
+                                            startAngle = 128f,
+                                            sweepAngle = 28f,
+                                            useCenter = true,
+                                            topLeft = Offset(c.x - r * 0.96f, c.y - r * 0.96f),
+                                            size = Size(r * 1.92f, r * 1.92f),
+                                        )
+                                        drawCircle(Color.White.copy(alpha = 0.16f), r, c, style = Stroke(1.2f))
+                                    }
+
+                                    // Cần kim Analog (Tonearm) xoay từ góc trên-phải hạ lên rãnh đĩa
+                                    ComposeCanvas(
+                                        modifier = Modifier
+                                            .size(110.dp)
+                                            .align(Alignment.TopEnd)
+                                            .offset(x = 6.dp, y = (-4).dp),
+                                    ) {
+                                        val pivot = Offset(size.width * 0.82f, size.height * 0.18f)
+                                        drawCircle(Color(0xFF2B2C32), 14f, pivot)
+                                        drawCircle(EditorialRecapTokens.CreamPaper.copy(alpha = 0.65f), 5f, pivot)
+                                        drawRotate(tonearmDeg, pivot = pivot) {
+                                            val elbow = Offset(pivot.x - 10f, pivot.y + size.height * 0.56f)
+                                            val head = Offset(elbow.x - 22f, elbow.y + 18f)
+                                            drawLine(Color(0xFFD4D4D8), pivot, elbow, strokeWidth = 4.2f, cap = StrokeCap.Round)
+                                            drawLine(Color(0xFFD4D4D8), elbow, head, strokeWidth = 4.2f, cap = StrokeCap.Round)
+                                            drawCircle(EditorialRecapTokens.Vermilion, 5.5f, head)
+                                        }
+                                    }
+
+                                    // Bìa đĩa vuông 12" nằm phía trước bên trái
+                                    Box(
+                                        modifier = Modifier
+                                            .size(188.dp)
+                                            .align(Alignment.CenterStart)
+                                            .border(1.dp, EditorialRecapTokens.CreamPaper.copy(alpha = 0.22f), RoundedCornerShape(6.dp)),
+                                    ) {
+                                        CoverArt(url = topSong?.thumbUrl, size = 188.dp, cornerRadius = 6.dp)
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopStart)
+                                                .padding(8.dp)
+                                                .background(EditorialRecapTokens.PaperInk.copy(alpha = 0.86f), RoundedCornerShape(3.dp))
+                                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                                        ) {
+                                            Text("NO. 01", color = EditorialRecapTokens.CreamPaper, fontSize = 9.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+                                        }
+                                    }
+                                }
+                            }
+
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = topSong?.title ?: "Chưa có dữ liệu",
+                                    color = fg,
+                                    fontSize = 25.sp,
+                                    lineHeight = 29.sp,
+                                    fontWeight = FontWeight.Black,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (topSong != null) {
+                                    Text(topSong.artist, color = muted, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+                                    Box(Modifier.fillMaxWidth().height(0.75.dp).background(line))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = "${formatListenTotal(topSong.totalSec)} · ${topSong.playCount} lượt",
+                                            color = fg,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            fontFamily = FontFamily.Monospace,
+                                        )
+                                        Row(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(99.dp))
+                                                .background(EditorialRecapTokens.CreamPaper)
+                                                .clickable(onClick = onPlayTopTrack)
+                                                .padding(horizontal = 16.dp, vertical = 9.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = EditorialRecapTokens.PaperInk, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Phát ngay", color = EditorialRecapTokens.PaperInk, fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    3 -> {
+                        // CHƯƠNG 04: ÁP-PHÍCH LỄ HỘI ÂM NHẠC THỤY SĨ (HEADLINER BILLING)
+                        val topArt = summary.topArtists.firstOrNull()
+                        val tiers = listOf("HEADLINER", "CO-HEADLINER", "SPECIAL GUEST", "SUPPORT", "OPENER")
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.padding(top = 8.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Text(
-                                        text = "${formatListenTotal(topSong.totalSec)} · ${topSong.playCount} lượt",
-                                        color = fg,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        fontFamily = FontFamily.Monospace,
-                                    )
-                                    Row(
+                                    Text("CHƯƠNG 04 · FESTIVAL BILLING", color = EditorialRecapTokens.Terracotta, fontSize = 10.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, letterSpacing = 1.6.sp)
+                                    Box(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(99.dp))
-                                            .background(EditorialRecapTokens.CreamPaper)
-                                            .clickable(onClick = onPlayTopTrack)
-                                            .padding(horizontal = 16.dp, vertical = 9.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
+                                            .background(EditorialRecapTokens.Vermilion, RoundedCornerShape(3.dp))
+                                            .padding(horizontal = 7.dp, vertical = 2.dp),
                                     ) {
-                                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = EditorialRecapTokens.PaperInk, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text("Phát ngay", color = EditorialRecapTokens.PaperInk, fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold)
+                                        Text("${summary.topArtistSharePct}% SHARE", color = EditorialRecapTokens.CreamPaper, fontSize = 9.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+                                    }
+                                }
+                                Spacer(Modifier.height(14.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(96.dp)
+                                            .border(1.5.dp, EditorialRecapTokens.CreamPaper.copy(alpha = 0.4f), RoundedCornerShape(4.dp))
+                                            .padding(4.dp),
+                                    ) {
+                                        CoverArt(url = topArt?.thumbUrl, size = 88.dp, cornerRadius = 2.dp)
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("MAIN STAGE · $editionYear", color = EditorialRecapTokens.Terracotta, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                                        Text(
+                                            text = (topArt?.artist ?: "CHƯA CÓ DỮ LIỆU").uppercase(),
+                                            color = fg,
+                                            fontSize = 25.sp,
+                                            lineHeight = 28.sp,
+                                            fontWeight = FontWeight.Black,
+                                            letterSpacing = (-0.8).sp,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        if (topArt != null) {
+                                            Spacer(Modifier.height(4.dp))
+                                            Text("${formatListenTotal(topArt.totalSec)} · ${topArt.playCount} lượt", color = muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                                        }
                                     }
                                 }
                             }
-                        }
-                    }
-                }
 
-                3 -> {
-                    // TRANG 04: NGHỆ SĨ #1 (PINE MATTE + WARM SAND ROSTER)
-                    val topArt = summary.topArtists.firstOrNull()
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(modifier = Modifier.padding(top = 8.dp)) {
-                            Text("CHƯƠNG 04 · NGHỆ SĨ SỐ 1", color = EditorialRecapTokens.Terracotta, fontSize = 11.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, letterSpacing = 1.6.sp)
-                            Spacer(Modifier.height(14.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                CoverArt(url = topArt?.thumbUrl, size = 92.dp, cornerRadius = 46.dp)
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = topArt?.artist ?: "Chưa có dữ liệu",
-                                        color = fg,
-                                        fontSize = 26.sp,
-                                        lineHeight = 30.sp,
-                                        fontWeight = FontWeight.Black,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    if (topArt != null) {
-                                        Spacer(Modifier.height(4.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("LINEUP ĐÊM DIỄN $editionYear", color = muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, letterSpacing = 1.5.sp)
+                                Spacer(Modifier.height(6.dp))
+                                summary.topArtists.take(5).forEachIndexed { idx, a ->
+                                    Box(Modifier.fillMaxWidth().height(0.75.dp).background(line))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = tiers.getOrElse(idx) { "GUEST" },
+                                                color = if (idx == 0) EditorialRecapTokens.Terracotta else muted,
+                                                fontSize = 8.5.sp,
+                                                fontWeight = FontWeight.Black,
+                                                fontFamily = FontFamily.Monospace,
+                                                letterSpacing = 1.1.sp,
+                                            )
+                                            Text(
+                                                text = a.artist,
+                                                color = fg,
+                                                fontSize = if (idx == 0) 16.sp else 14.sp,
+                                                fontWeight = if (idx == 0) FontWeight.Black else FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
                                         Text(
-                                            text = "${formatListenTotal(topArt.totalSec)} · chiếm ${summary.topArtistSharePct}% tổng thời lượng",
-                                            color = muted,
-                                            fontSize = 12.5.sp,
+                                            text = formatListenTotal(a.totalSec),
+                                            color = if (idx == 0) EditorialRecapTokens.CreamPaper else muted,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            fontFamily = FontFamily.Monospace,
                                         )
                                     }
                                 }
                             }
                         }
+                    }
 
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("BẢNG XẾP HẠNG TOP 5", color = muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, letterSpacing = 1.5.sp)
-                            Spacer(Modifier.height(6.dp))
-                            summary.topArtists.take(5).forEachIndexed { idx, a ->
-                                Box(Modifier.fillMaxWidth().height(0.75.dp).background(line))
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = "0${idx + 1}",
-                                        color = if (idx == 0) EditorialRecapTokens.Terracotta else muted,
-                                        fontSize = 12.5.sp,
-                                        fontWeight = FontWeight.Black,
-                                        fontFamily = FontFamily.Monospace,
-                                        modifier = Modifier.width(28.dp),
+                    4 -> {
+                        // CHƯƠNG 05: ĐỒNG HỒ MÂM ĐĨA 24 GIỜ (POLAR TURNTABLE DIAL) + NHÃN BĂNG CASSETTE C-90
+                        val todSum = summary.timeOfDaySeconds.sum().coerceAtLeast(1)
+                        val todFracs = List(4) { i -> (summary.timeOfDaySeconds.getOrElse(i) { 0 }.toFloat() / todSum.toFloat()).coerceIn(0.08f, 1f) }
+                        val peakH = if (summary.peakHour in 0..23) summary.peakHour else 22
+                        val peakAngleRad = ((peakH / 24.0) * 2.0 * PI - PI / 2.0)
+
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            // Nhãn băng Cassette vật lý C-90 ở phần trên
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 6.dp)
+                                    .border(1.dp, EditorialRecapTokens.CreamPaper.copy(alpha = 0.24f), RoundedCornerShape(6.dp))
+                                    .background(Color(0xFF1F1916), RoundedCornerShape(6.dp))
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text("SIDE B · CASSETTE C-90", color = EditorialRecapTokens.Terracotta, fontSize = 9.5.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, letterSpacing = 1.4.sp)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        repeat(2) {
+                                            Box(Modifier.size(12.dp).clip(CircleShape).border(1.2.dp, EditorialRecapTokens.CreamPaper.copy(alpha = 0.5f), CircleShape))
+                                        }
+                                    }
+                                }
+                                Text(
+                                    text = summary.personaTitle.ifBlank { "Người Yêu Nhạc" },
+                                    color = fg,
+                                    fontSize = 30.sp,
+                                    lineHeight = 33.sp,
+                                    fontWeight = FontWeight.Black,
+                                    letterSpacing = (-0.8).sp,
+                                )
+                                Text(
+                                    text = summary.personaDesc,
+                                    color = fg.copy(alpha = 0.78f),
+                                    fontSize = 13.sp,
+                                    lineHeight = 19.sp,
+                                )
+                            }
+
+                            // Đồng hồ tròn 24 giờ kiểu đồng hồ Thụy Sĩ hiển thị 4 khung giờ + kim Đỏ Son chỉ đúng giờ vàng
+                            Box(
+                                modifier = Modifier.fillMaxWidth().height(198.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                ComposeCanvas(modifier = Modifier.size(188.dp)) {
+                                    val c = Offset(size.width * 0.5f, size.height * 0.5f)
+                                    val outerR = size.minDimension * 0.46f
+                                    // Vòng tròn chia 24 vạch giờ
+                                    drawCircle(EditorialRecapTokens.CreamPaper.copy(alpha = 0.16f), outerR, c, style = Stroke(1.2f))
+                                    drawCircle(EditorialRecapTokens.CreamPaper.copy(alpha = 0.10f), outerR * 0.62f, c, style = Stroke(1f))
+                                    for (h in 0 until 24) {
+                                        val ang = (h / 24.0) * 2.0 * PI - PI / 2.0
+                                        val major = h % 6 == 0
+                                        val r0 = outerR * (if (major) 0.84f else 0.91f)
+                                        drawLine(
+                                            color = EditorialRecapTokens.CreamPaper.copy(alpha = if (major) 0.7f else 0.25f),
+                                            start = Offset(c.x + (cos(ang) * r0).toFloat(), c.y + (sin(ang) * r0).toFloat()),
+                                            end = Offset(c.x + (cos(ang) * outerR).toFloat(), c.y + (sin(ang) * outerR).toFloat()),
+                                            strokeWidth = if (major) 2.2f else 1.1f,
+                                        )
+                                    }
+                                    // 4 cung cường độ nghe: Sáng (5-11), Chiều (12-17), Tối (18-21), Đêm (22-4)
+                                    val arcs = listOf(
+                                        Triple(-15f, 90f, Color(0xFFE8DFD1)),
+                                        Triple(90f, 80f, Color(0xFFC9A67D)),
+                                        Triple(180f, 62f, EditorialRecapTokens.Terracotta),
+                                        Triple(248f, 92f, Color(0xFF8B847E)),
                                     )
-                                    Text(
-                                        text = a.artist,
-                                        color = fg,
-                                        fontSize = 14.5.sp,
-                                        fontWeight = if (idx == 0) FontWeight.Black else FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f),
+                                    arcs.forEachIndexed { idx, (startDeg, sweepDeg, col) ->
+                                        val bandR = outerR * (0.36f + todFracs[idx] * 0.44f)
+                                        drawArc(
+                                            color = col.copy(alpha = 0.88f),
+                                            startAngle = startDeg,
+                                            sweepAngle = sweepDeg,
+                                            useCenter = false,
+                                            topLeft = Offset(c.x - bandR, c.y - bandR),
+                                            size = Size(bandR * 2f, bandR * 2f),
+                                            style = Stroke(width = 10f, cap = StrokeCap.Butt),
+                                        )
+                                    }
+                                    // Kim Đỏ Son chỉ chính xác Giờ Vàng
+                                    val needleEnd = Offset(
+                                        c.x + (cos(peakAngleRad) * outerR * 0.94f).toFloat(),
+                                        c.y + (sin(peakAngleRad) * outerR * 0.94f).toFloat(),
                                     )
-                                    Text(
-                                        text = formatListenTotal(a.totalSec),
-                                        color = muted,
-                                        fontSize = 12.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                    )
+                                    drawLine(EditorialRecapTokens.Vermilion, c, needleEnd, strokeWidth = 3.2f, cap = StrokeCap.Round)
+                                    drawCircle(EditorialRecapTokens.Vermilion, 6f, c)
+                                    drawCircle(EditorialRecapTokens.EspressoMatte, 2.5f, c)
+                                }
+                                Text("00H", color = muted, fontSize = 9.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.align(Alignment.TopCenter))
+                                Text("12H", color = muted, fontSize = 9.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.align(Alignment.BottomCenter))
+                                Text("18H", color = muted, fontSize = 9.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.align(Alignment.CenterStart).padding(start = 12.dp))
+                                Text("06H", color = muted, fontSize = 9.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 12.dp))
+                            }
+
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                val todNames = listOf("Sáng", "Chiều", "Tối", "Đêm")
+                                todNames.forEachIndexed { i, n ->
+                                    val pct = (summary.timeOfDaySeconds.getOrElse(i) { 0 } * 100) / todSum
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text("$pct%", color = fg, fontSize = 14.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+                                        Text(n, color = muted, fontSize = 10.5.sp)
+                                    }
                                 }
                             }
                         }
                     }
-                }
 
-                4 -> {
-                    // TRANG 05: CHÂN DUNG GU ÂM NHẠC (ESPRESSO MATTE + TERRACOTTA STACKED BAR)
-                    val todNames = listOf("Sáng", "Chiều", "Tối", "Đêm")
-                    val todColors = listOf(Color(0xFFE8DFD1), Color(0xFFC9A67D), EditorialRecapTokens.Terracotta, Color(0xFF5A5652))
-                    val todSum = summary.timeOfDaySeconds.sum().coerceAtLeast(1)
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(modifier = Modifier.padding(top = 18.dp)) {
-                            Text("CHƯƠNG 05 · CHÂN DUNG GU NHẠC", color = EditorialRecapTokens.Terracotta, fontSize = 11.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, letterSpacing = 1.6.sp)
-                            Spacer(Modifier.height(14.dp))
-                            Text(
-                                text = summary.personaTitle.ifBlank { "Người Yêu Nhạc" },
-                                color = fg,
-                                fontSize = 38.sp,
-                                lineHeight = 42.sp,
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = (-1.2).sp,
-                            )
-                            Spacer(Modifier.height(12.dp))
-                            Text(
-                                text = summary.personaDesc,
-                                color = fg.copy(alpha = 0.82f),
-                                fontSize = 15.sp,
-                                lineHeight = 23.sp,
-                            )
+                    else -> {
+                        // CHƯƠNG 06: CUỐNG VÉ CONCERT ĐỤC LỖ + MÃ VẠCH TẤT ĐỊNH + DẤU MỘC MỰC ĐỎ NGHIÊNG -11°
+                        val barcode = remember(summary.totalSeconds, summary.totalPlays, editionYear) {
+                            RecapPageFlipPhysics.buildDeterministicBarcode("$editionYear-${summary.totalSeconds}-${summary.totalPlays}-$userName")
                         }
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Box(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .border(1.4.dp, EditorialRecapTokens.PaperInk, RoundedCornerShape(6.dp))
+                                        .padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+                                        Column {
+                                            Text("ADMIT ONE · ARCHIVE STUB", color = EditorialRecapTokens.PaperMuted, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, letterSpacing = 1.5.sp)
+                                            Text(editionYear, color = EditorialRecapTokens.PaperInk, fontSize = 36.sp, lineHeight = 36.sp, fontWeight = FontWeight.Black, letterSpacing = (-1.5).sp)
+                                        }
+                                        Column(horizontalAlignment = Alignment.End) {
+                                            Text(userName.uppercase(), color = EditorialRecapTokens.PaperInk, fontSize = 12.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+                                            Text(summary.periodLabel, color = EditorialRecapTokens.Vermilion, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                    Box(Modifier.fillMaxWidth().height(1.dp).background(EditorialRecapTokens.PaperInk))
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Text("TOP NGHỆ SĨ", color = EditorialRecapTokens.PaperMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                                            summary.topArtists.take(4).forEachIndexed { idx, a ->
+                                                Text("${idx + 1}. ${a.artist}", color = EditorialRecapTokens.PaperInk, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
+                                        }
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Text("TOP BÀI HÁT", color = EditorialRecapTokens.PaperMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                                            summary.topTracks.take(4).forEachIndexed { idx, t ->
+                                                Text("${idx + 1}. ${t.title}", color = EditorialRecapTokens.PaperInk, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
+                                        }
+                                    }
 
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("PHÂN BỔ KHUNG GIỜ NGHE", color = muted, fontSize = 10.sp, fontFamily = FontFamily.Monospace, letterSpacing = 1.4.sp)
+                                    // Đường răng cưa xé vé + 2 vết đục nửa vòng tròn hai bên mép
+                                    ComposeCanvas(modifier = Modifier.fillMaxWidth().height(18.dp)) {
+                                        val midY = size.height * 0.5f
+                                        drawLine(
+                                            color = EditorialRecapTokens.PaperInk.copy(alpha = 0.45f),
+                                            start = Offset(0f, midY),
+                                            end = Offset(size.width, midY),
+                                            strokeWidth = 2f,
+                                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f),
+                                        )
+                                        // Rãnh đục vé trùng màu giấy nền ngoài
+                                        drawCircle(EditorialRecapTokens.CreamPaper, 18f, Offset(-18f, midY))
+                                        drawCircle(EditorialRecapTokens.PaperInk, 18f, Offset(-18f, midY), style = Stroke(2.2f))
+                                        drawCircle(EditorialRecapTokens.CreamPaper, 18f, Offset(size.width + 18f, midY))
+                                        drawCircle(EditorialRecapTokens.PaperInk, 18f, Offset(size.width + 18f, midY), style = Stroke(2.2f))
+                                    }
+
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Column {
+                                            Text("TỔNG THỜI LƯỢNG", color = EditorialRecapTokens.PaperMuted, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
+                                            Text(formatListenTotal(summary.totalSeconds), color = EditorialRecapTokens.PaperInk, fontSize = 20.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+                                        }
+                                        Column(horizontalAlignment = Alignment.End) {
+                                            Text("GU ÂM NHẠC", color = EditorialRecapTokens.PaperMuted, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
+                                            Text(summary.personaTitle, color = EditorialRecapTokens.Vermilion, fontSize = 12.5.sp, fontWeight = FontWeight.Black)
+                                        }
+                                    }
+
+                                    // Mã vạch tất định in sắc nét
+                                    ComposeCanvas(modifier = Modifier.fillMaxWidth().height(34.dp)) {
+                                        val totalUnits = barcode.sum() + barcode.size
+                                        val unitW = size.width / totalUnits.toFloat()
+                                        var x = 0f
+                                        barcode.forEach { wUnits ->
+                                            val bw = wUnits * unitW
+                                            drawRect(EditorialRecapTokens.PaperInk, topLeft = Offset(x, 0f), size = Size(bw, size.height))
+                                            x += bw + unitW
+                                        }
+                                    }
+                                    Text(
+                                        text = "TM-$editionYear-${summary.totalPlays.toString().padStart(4, '0')}-${summary.activeDays.toString().padStart(3, '0')}",
+                                        color = EditorialRecapTokens.PaperMuted,
+                                        fontSize = 9.5.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        letterSpacing = 2.sp,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+
+                                // Dấu mộc mực Đỏ Son đóng nghiêng -11° kiểu vé phát hành thật
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(top = 64.dp, end = 12.dp)
+                                        .rotate(-11f)
+                                        .border(1.8.dp, EditorialRecapTokens.Vermilion.copy(alpha = 0.85f), RoundedCornerShape(4.dp))
+                                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                                ) {
+                                    Text(
+                                        text = "VERIFIED · $editionYear",
+                                        color = EditorialRecapTokens.Vermilion.copy(alpha = 0.88f),
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Black,
+                                        fontFamily = FontFamily.Monospace,
+                                        letterSpacing = 1.2.sp,
+                                    )
+                                }
+                            }
+
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(12.dp)
-                                    .clip(RoundedCornerShape(3.dp)),
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                    .clip(RoundedCornerShape(99.dp))
+                                    .background(EditorialRecapTokens.PaperInk)
+                                    .clickable(onClick = onSharePoster)
+                                    .padding(vertical = 14.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                todNames.indices.forEach { i ->
-                                    val w = (summary.timeOfDaySeconds.getOrElse(i) { 0 }.toFloat() / todSum.toFloat()).coerceAtLeast(0.04f)
-                                    Box(Modifier.weight(w).fillMaxHeight().background(todColors[i]))
-                                }
+                                Icon(Icons.Rounded.Share, contentDescription = null, tint = EditorialRecapTokens.CreamPaper, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Chia sẻ Cuống Vé $editionYear (PNG)", color = EditorialRecapTokens.CreamPaper, fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold)
                             }
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                todNames.forEachIndexed { i, name ->
-                                    val pct = (summary.timeOfDaySeconds.getOrElse(i) { 0 } * 100) / todSum
-                                    Column {
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                            Box(Modifier.size(7.dp).clip(CircleShape).background(todColors[i]))
-                                            Text("$pct%", color = fg, fontSize = 14.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
-                                        }
-                                        Text(name, color = muted, fontSize = 11.sp)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                else -> {
-                    // TRANG 06: PHIẾU LƯU NIỆM / LINER NOTE 2026 (GIẤY KEM ARCHIVAL + CHIA SẺ PNG)
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 6.dp)
-                                .border(1.2.dp, EditorialRecapTokens.PaperInk, RoundedCornerShape(6.dp))
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
-                                Column {
-                                    Text("TECYMISUT ARCHIVE", color = EditorialRecapTokens.PaperMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, letterSpacing = 1.6.sp)
-                                    Text(editionYear, color = EditorialRecapTokens.PaperInk, fontSize = 36.sp, lineHeight = 36.sp, fontWeight = FontWeight.Black, letterSpacing = (-1.5).sp)
-                                }
-                                Column(horizontalAlignment = Alignment.End) {
-                                    Text(userName.uppercase(), color = EditorialRecapTokens.PaperInk, fontSize = 12.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
-                                    Text(summary.periodLabel, color = EditorialRecapTokens.Vermilion, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                            Box(Modifier.fillMaxWidth().height(1.dp).background(EditorialRecapTokens.PaperInk))
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text("TOP NGHỆ SĨ", color = EditorialRecapTokens.PaperMuted, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                                    summary.topArtists.take(5).forEachIndexed { idx, a ->
-                                        Text("${idx + 1}. ${a.artist}", color = EditorialRecapTokens.PaperInk, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                }
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text("TOP BÀI HÁT", color = EditorialRecapTokens.PaperMuted, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                                    summary.topTracks.take(5).forEachIndexed { idx, t ->
-                                        Text("${idx + 1}. ${t.title}", color = EditorialRecapTokens.PaperInk, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                }
-                            }
-                            Box(Modifier.fillMaxWidth().height(0.8.dp).background(EditorialRecapTokens.PaperHairline))
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Column {
-                                    Text("THỜI LƯỢNG", color = EditorialRecapTokens.PaperMuted, fontSize = 9.5.sp, fontFamily = FontFamily.Monospace)
-                                    Text(formatListenTotal(summary.totalSeconds), color = EditorialRecapTokens.PaperInk, fontSize = 20.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
-                                }
-                                Column(horizontalAlignment = Alignment.End) {
-                                    Text("GU ÂM NHẠC", color = EditorialRecapTokens.PaperMuted, fontSize = 9.5.sp, fontFamily = FontFamily.Monospace)
-                                    Text(summary.personaTitle, color = EditorialRecapTokens.Vermilion, fontSize = 13.sp, fontWeight = FontWeight.Black)
-                                }
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(99.dp))
-                                .background(EditorialRecapTokens.PaperInk)
-                                .clickable(onClick = onSharePoster)
-                                .padding(vertical = 14.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.Rounded.Share, contentDescription = null, tint = EditorialRecapTokens.CreamPaper, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("Chia sẻ Poster $editionYear (PNG)", color = EditorialRecapTokens.CreamPaper, fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold)
                         }
                     }
                 }
             }
-        }
 
-        // Chân trang điều hướng lật sách
-        Spacer(Modifier.height(10.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = if (page > 0) "← Lật lại" else "Vuốt để lật trang",
-                color = muted,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clickable(enabled = page > 0, onClick = onFlipPrev),
-            )
-            Text(
-                text = if (page < totalPages - 1) "Lật tiếp →" else "Đóng tập san",
-                color = fg,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.ExtraBold,
-                modifier = Modifier.clickable(onClick = onFlipNext),
-            )
+            // Chân trang điều hướng lật sách
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = if (page > 0) "← Lật lại" else "Vuốt để lật trang",
+                    color = muted,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clickable(enabled = page > 0, onClick = onFlipPrev),
+                )
+                Text(
+                    text = if (page < totalPages - 1) "Lật tiếp →" else "Đóng tập san",
+                    color = fg,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.clickable(onClick = onFlipNext),
+                )
+            }
         }
     }
 }
@@ -1508,8 +2026,32 @@ private fun shareEditorialRecapPoster(context: Context, userName: String, editio
             val y = 1318f + idx * 78f
             canvas.drawText("0${idx + 1}  ${a.artist.take(32)}", 96f, y, inkItem)
         }
-        canvas.drawLine(96f, 1710f, w - 96f, 1710f, linePaint)
-        canvas.drawText("TECYMISUT · LINER NOTES $editionYear", 96f, 1800f, inkLabel)
+        canvas.drawLine(96f, 1650f, w - 96f, 1650f, linePaint)
+        // Mã vạch tất định & dấu mộc đỏ nghiêng trên Poster PNG
+        val barcode = RecapPageFlipPhysics.buildDeterministicBarcode("$editionYear-${summary.totalSeconds}-${summary.totalPlays}-$userName", 36)
+        val totalU = barcode.sum() + barcode.size
+        val barAreaW = w - 192f
+        val uW = barAreaW / totalU.toFloat()
+        var bx = 96f
+        val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF111113.toInt() }
+        barcode.forEach { units ->
+            val bw = units * uW
+            canvas.drawRect(bx, 1682f, bx + bw, 1776f, barPaint)
+            bx += bw + uW
+        }
+        canvas.drawText("ADMIT ONE · TM-$editionYear-${summary.totalPlays.toString().padStart(4, '0')}", 96f, 1832f, inkLabel)
+
+        // Dấu mộc mực Đỏ Son nghiêng -11° góc trên phải
+        canvas.save()
+        canvas.rotate(-11f, w - 240f, 240f)
+        val stampStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFD9381E.toInt()
+            style = Paint.Style.STROKE
+            strokeWidth = 6f
+        }
+        canvas.drawRoundRect(RectF(w - 415f, 195f, w - 75f, 285f), 12f, 12f, stampStroke)
+        canvas.drawText("VERIFIED · $editionYear", w - 392f, 252f, vermilionPaint)
+        canvas.restore()
 
         val dir = File(context.cacheDir, "recap").apply { mkdirs() }
         val outFile = File(dir, "tecymisut_recap_${editionYear}_${System.currentTimeMillis()}.png")
