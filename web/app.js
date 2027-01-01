@@ -3611,11 +3611,11 @@ function extractLatestNotesText(raw) {
 
 // ---- Cập nhật Windows 1 chạm (Kiểm tra + Dự phòng Atom không giới hạn API + Tải trực tiếp) ----
 const WEB_WHATS_NEW = {
-  sig: 'v2027_fix_search_home_library_profile_jank_v23',
-  title: 'Có gì mới — Sửa dứt điểm lỗi khựng khi chuyển Tìm kiếm → Trang chủ & Thư viện → Hồ sơ',
+  sig: 'v2027_100_truly_unique_ttf_and_zero_subcompose_dock_v24',
+  title: 'Có gì mới — 100 Bộ Chữ .TTF Khác Nhau 100% & Hết Khựng Tìm Kiếm → Trang Chủ / Thư Viện → Hồ Sơ',
   bullets: [
-    'Loại bỏ 100% tình trạng recompose toàn màn hình AppRoot ở 120Hz khi lướt Tìm kiếm → Trang chủ và Thư viện → Hồ sơ bằng cách truyền pagerPositionProvider dạng lambda xuống thanh công cụ.',
-    'Ngừng ghi đúp texture toàn màn hình pagerCaptureLayer ở mọi khung hình thường (chỉ chụp 1 khung duy nhất khi nhảy xa >= 2 trang) và giữ cố định shader giọt nước + ô tròn Hồ sơ (cache singleton RuntimeShader, 0 biên dịch lại AGSL giữa animation).',
+    'Thay toàn bộ 100 Font Tên mới bằng 100 tệp font .ttf tiếng Việt hoàn toàn khác nhau (không lặp 1 nét nào: Bungee 3D, Monoton Neon, Rubik Glitch, Nosifer, Cinzel Decorative, Grenze Gothic, Jacquard Pixel, Tilt Prism 3D, Sedgwick Graffiti...), tải lười theo nhu cầu.',
+    'Sửa tận gốc lỗi khựng thanh công cụ Android từ Tìm kiếm → Trang chủ & Thư viện → Hồ sơ: bỏ BoxWithConstraints (SubcomposeLayout), đọc toàn bộ animation giọt nước trong drawBehind (0 recompose), bỏ chuỗi FBO kép AGSL+Blur và sửa kéo mép trái/phải trượt mượt liên tục thay vì nhảy cóc.',
   ],
 };
 

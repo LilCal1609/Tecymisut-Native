@@ -1,3 +1,10 @@
+### Có gì mới — Thay Toàn Bộ 100 Font Tên Thành 100 Bộ Chữ .TTF Khác Nhau 100% & Xử Lý Triệt Để Khựng Thanh Công Cụ
+- **100 Font Tên mới = 100 tệp font `.ttf` tiếng Việt riêng biệt (không lặp bất kỳ bộ chữ nào)**: Thay thế hoàn toàn 100 font dùng chung nét cũ bằng **100 bộ chữ TrueType khác nhau hoàn toàn** (đã kiểm tra mã chữ tiếng Việt `đ / ệ / ơ` và mã băm SHA-256 từng tệp, tải lười theo nhu cầu không làm chậm lúc mở app — từ *Bungee 3D Shade, Monoton Neon, Rubik Glitch, Nosifer Drip, Cinzel Decorative, Grenze Gothic, Jacquard Pixel, Tilt Prism 3D, Sixyfour CRT, Sedgwick Graffiti, Prata Couture...*).
+- **Xử lý tận gốc lỗi khựng thanh công cụ khi chuyển Tìm kiếm → Trang chủ & Thư viện → Hồ sơ**:
+  - Bỏ hoàn toàn `BoxWithConstraints` (`SubcomposeLayout` gây subcompose 72 lần/giây mỗi khi ô tròn Hồ sơ co giãn) sang `Box` thường + `liquidWaterMetaballFieldDeferred` (đọc toàn bộ vị trí giọt nước & pager ở giai đoạn `drawBehind`, **0 recompose** thanh công cụ).
+  - Bỏ chuỗi FBO kép `createChainEffect(refract, blur)` trong `sharedDockBlurLayer` để chạy 1 pass `BlurEffect` phần cứng thuần (hết nghẽn FBO trên Mali/Immortalis 120Hz).
+  - Sửa thao tác kéo thanh công cụ qua mép trái (**Tìm kiếm → Trang chủ**) và mép phải (**Thư viện → Hồ sơ**) trượt liên tục `1.0 → 0.0` và `3.0 → 4.0` thay vì nhảy cóc cứng 1 khung hình.
+
 ### Có gì mới — Sửa Dứt Điểm Lỗi Khựng Khi Chuyển Tìm Kiếm → Trang Chủ & Thư Viện → Hồ Sơ
 - **Chặn triệt để cơn bão recompose 120Hz của toàn màn hình `AppRoot`**: Trước đây `tabPagerState.currentPageOffsetFraction` bị đọc trực tiếp ở tầng gốc `AppRoot`, khiến mỗi khung hình lướt **Tìm kiếm → Trang chủ** hay **Thư viện → Hồ sơ** đều vẽ lại toàn bộ cây giao diện. Nay truyền lambda `pagerPositionProvider` xuống riêng thanh đáy để 0 recompose toàn màn hình.
 - **Bỏ ghi đúp texture toàn màn hình (`pagerCaptureLayer.record`) ở mọi khung hình thường**: Chỉ chụp đúng 1 khung hình duy nhất khi nhảy xa (`>= 2` trang), cắt giảm 50% tải GPU offscreen trong mọi thao tác chuyển tab kề nhau.

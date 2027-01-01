@@ -2747,18 +2747,21 @@ private fun BottomNavBar(
                                 totalDragX += dragAmount
                                 val w = size.width.toFloat().coerceAtLeast(1f)
                                 val raw = (change.position.x / w) * pillTabs.size - 0.5f
-                                if (raw < -0.35f) {
-                                    pulledOverLeft = true
+                                if (raw < 0f) {
+                                    // Kéo mượt liên tục từ Tìm kiếm (1.0) sang Trang chủ (0.0) thay vì giật nhảy cóc 1 khung hình!
+                                    pulledOverLeft = raw < -0.32f
                                     pulledOverRight = false
-                                    dragPillSlot = -0.10f
-                                    currentOnScrub(0f)
-                                } else if (!startedPopped && (raw > pillTabs.lastIndex + 0.25f || totalDragX > w * 0.28f)) {
-                                    pulledOverRight = true
+                                    dragPillSlot = raw.coerceIn(-0.12f, 0f)
+                                    val homeBlend = (1f + raw / 0.72f).coerceIn(0f, 1f)
+                                    currentOnScrub(homeBlend)
+                                } else if (!startedPopped && (raw > pillTabs.lastIndex + 0.15f || totalDragX > w * 0.28f)) {
+                                    // Kéo mượt liên tục từ Thư viện (3.0) sang Hồ sơ (4.0) cùng lò xo bung ô tròn
+                                    pulledOverRight = raw > pillTabs.lastIndex + 0.32f || totalDragX > w * 0.34f
                                     pulledOverLeft = false
-                                    val overFrac = ((raw - pillTabs.lastIndex) * 0.9f).coerceIn(0f, 1.08f)
+                                    val overFrac = ((raw - pillTabs.lastIndex) * 0.95f).coerceIn(0f, 1.08f)
                                     scope.launch { popProgress.snapTo(overFrac) }
                                     dragPillSlot = pillTabs.lastIndex.toFloat()
-                                    currentOnScrub(if (overFrac > 0.45f) NavTab.PROFILE.ordinal.toFloat() else (pillTabs.lastIndex + 1f))
+                                    currentOnScrub((pillTabs.lastIndex + 1f + overFrac.coerceIn(0f, 1f)).coerceIn(3f, 4f))
                                 } else if (startedPopped && totalDragX < -36f) {
                                     pulledOverRight = false
                                     val inFrac = (1f + totalDragX / 110f).coerceIn(0f, 1f)
@@ -2809,179 +2812,144 @@ private fun BottomNavBar(
                 },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            BoxWithConstraints(
+            // Dùng Box thường + draw-phase deferred shader (TUYỆT ĐỐI KHÔNG dùng BoxWithConstraints/SubcomposeLayout để tránh subcompose 72 lần/giây khi bung Hồ sơ hoặc chuyển Tìm kiếm → Trang chủ!)
+            val pillCurrentIdx = pillTabs.indexOf(current)
+            val dropTargetAlpha = if (dragPillSlot != null || pillCurrentIdx >= 0) 1f else 0f
+            val dropAlphaAnim = remember { Animatable(dropTargetAlpha) }
+            val mainSlotAnim = remember { Animatable(pillCurrentIdx.coerceAtLeast(0).toFloat()) }
+            val trailSlotAnim = remember { Animatable(pillCurrentIdx.coerceAtLeast(0).toFloat()) }
+            LaunchedEffect(dropTargetAlpha, lowSpec) {
+                if (lowSpec) dropAlphaAnim.snapTo(dropTargetAlpha)
+                else dropAlphaAnim.animateTo(dropTargetAlpha, animationSpec = tween(150))
+            }
+            val discretePillTarget = dragPillSlot ?: if (pillCurrentIdx >= 0) pillCurrentIdx.toFloat() else if (current == NavTab.HOME) 0f else pillTabs.lastIndex.toFloat()
+            LaunchedEffect(discretePillTarget, dragPillSlot != null, lowSpec) {
+                if (lowSpec || dragPillSlot != null) {
+                    mainSlotAnim.snapTo(discretePillTarget)
+                    trailSlotAnim.snapTo(discretePillTarget)
+                } else {
+                    launch { mainSlotAnim.animateTo(discretePillTarget, animationSpec = spring(dampingRatio = 0.54f, stiffness = 340f)) }
+                    launch { trailSlotAnim.animateTo(discretePillTarget, animationSpec = spring(dampingRatio = 0.68f, stiffness = 220f)) }
+                }
+            }
+            val pillShape = RoundedCornerShape(999.dp)
+            val baseStrength = if (isClassic) 0.9f else if (isLiquid26) 1.0f else if (isGlass) 0.88f else 0.68f
+            val latestDragSlot = androidx.compose.runtime.rememberUpdatedState(dragPillSlot)
+            val latestPagerPos = androidx.compose.runtime.rememberUpdatedState(pagerPositionProvider)
+            val latestPagerScrolling = androidx.compose.runtime.rememberUpdatedState(isPagerScrollingProvider)
+            val latestPillIdx = androidx.compose.runtime.rememberUpdatedState(pillCurrentIdx)
+
+            val fieldModifier = if (lowSpec) {
+                Modifier
+            } else {
+                Modifier.liquidWaterMetaballFieldDeferred(
+                    cornerRadiusDp = 999.dp,
+                    mergeKDp = if (isClassic) 18.dp else 20.dp,
+                    solid = isClassic,
+                    solidTint = OledColors.Accent.copy(alpha = 0.18f),
+                ) { out ->
+                    val slotW = (size.width / pillTabs.size.toFloat()).coerceAtLeast(1f)
+                    val pillH = size.height.coerceAtLeast(1f)
+                    val padPx = 4.dp.toPx()
+                    val dragS = latestDragSlot.value
+                    val scrolling = latestPagerScrolling.value()
+                    val pPos = if (scrolling) latestPagerPos.value() else -1f
+                    val liveSlot = when {
+                        dragS != null -> dragS
+                        scrolling && latestPillIdx.value >= 0 && pPos in 0.5f..3.5f -> (pPos - 1f).coerceIn(0f, pillTabs.lastIndex.toFloat())
+                        else -> mainSlotAnim.value
+                    }
+                    val trailS = if (dragS != null || scrolling) liveSlot else trailSlotAnim.value
+                    val clampedTrail = liveSlot + (trailS - liveSlot).coerceIn(-0.46f, 0.46f) * 0.62f
+                    val mainCx = (liveSlot.coerceIn(-0.10f, pillTabs.lastIndex + 0.10f) + 0.5f) * slotW
+                    val drop1Cx = (clampedTrail + 0.5f) * slotW
+                    val velProxy = (liveSlot - trailS) * slotW * 4.5f
+                    val deform = LiquidDropPhysics.computeDeform(
+                        velocityPxPerSec = velProxy,
+                        maxVelocityRef = slotW * 3.4f,
+                        horizontal = true,
+                        lowSpec = false,
+                    )
+                    val sx = (deform.scaleX + dropSquish.value).coerceIn(0.78f, 1.24f)
+                    val sy = (1f / kotlin.math.sqrt(sx.toDouble()).toFloat()).coerceIn(0.84f, 1.15f)
+                    val baseHalfW = ((slotW - padPx * 2f) * 0.5f).coerceAtLeast(10f)
+                    val baseHalfH = (pillH * 0.5f).coerceAtLeast(10f)
+                    val sepPx = kotlin.math.abs(mainCx - drop1Cx)
+                    out.mainCenterX = mainCx
+                    out.mainCenterY = pillH * 0.5f
+                    out.mainHalfW = baseHalfW * sx
+                    out.mainHalfH = baseHalfH * sy
+                    out.drop1X = drop1Cx
+                    out.drop1Y = pillH * 0.5f
+                    out.drop1RadiusPx = if (sepPx < 3f) 0f else minOf(baseHalfH * 0.72f, sepPx * 0.36f)
+                    out.wobblePx = wobbleAnim.value * 2.4.dp.toPx()
+                    out.phaseRad = (1f - wobbleAnim.value) * 14f
+                    out.strength = baseStrength * dropAlphaAnim.value
+                }
+            }
+
+            Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(46.dp),
+                    .height(46.dp)
+                    .then(fieldModifier),
             ) {
-                val density = LocalDensity.current
-                val slotWidth = maxWidth / pillTabs.size
-                val slotWidthPx = with(density) { slotWidth.toPx().coerceAtLeast(1f) }
-                val pillHeightPx = with(density) { 46.dp.toPx() }
-                val padPx = with(density) { 4.dp.toPx() }
-
-                val pillCurrentIdx = pillTabs.indexOf(current)
-                val isPagerScrolling = isPagerScrollingProvider()
-                val pagerPosition = if (isPagerScrolling) pagerPositionProvider() else current.ordinal.toFloat()
-                val pagerInPill = isPagerScrolling && pagerPosition in 0.5f..3.5f
-                val showDrop = dragPillSlot != null || pillCurrentIdx >= 0 || pagerInPill
-                val dropAlpha by animateFloatAsState(
-                    targetValue = if (showDrop) 1f else 0f,
-                    animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecFastTween else tween(160),
-                    label = "pillDropAlpha",
-                )
-                val targetPillSlot = when {
-                    dragPillSlot != null -> dragPillSlot!!
-                    isPagerScrolling -> (pagerPosition - 1f).coerceIn(0f, pillTabs.lastIndex.toFloat())
-                    pillCurrentIdx >= 0 -> pillCurrentIdx.toFloat()
-                    else -> if (current == NavTab.HOME) 0f else pillTabs.lastIndex.toFloat()
-                }
-
-                val animatedSlot by animateFloatAsState(
-                    targetValue = targetPillSlot,
-                    animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecFastTween else spring(dampingRatio = 0.54f, stiffness = 340f),
-                    label = "navDropMain",
-                )
-                val mainSlot = if (!lowSpec && (dragPillSlot != null || isPagerScrolling)) targetPillSlot else animatedSlot
-                val trail1Slot by animateFloatAsState(
-                    targetValue = mainSlot,
-                    animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecFastTween else spring(dampingRatio = 0.68f, stiffness = 220f),
-                    label = "navDropTrail1",
-                )
-                // Giữ đuôi hòa trộn sát vào giọt chính (không tách rời thành tàn ảnh riêng)
-                val clampedTrail = mainSlot + (trail1Slot - mainSlot).coerceIn(-0.46f, 0.46f) * 0.62f
-
-                val mainCx = (mainSlot.coerceIn(-0.10f, pillTabs.lastIndex + 0.10f) + 0.5f) * slotWidthPx
-                val drop1Cx = (clampedTrail + 0.5f) * slotWidthPx
-                val centerY = pillHeightPx * 0.5f
-
-                val velocityProxy = (mainSlot - trail1Slot) * slotWidthPx * 4.5f
-                val deform = LiquidDropPhysics.computeDeform(
-                    velocityPxPerSec = velocityProxy,
-                    maxVelocityRef = slotWidthPx * 3.4f,
-                    horizontal = true,
-                    lowSpec = lowSpec,
-                )
-                val sx = (deform.scaleX + dropSquish.value).coerceIn(0.78f, 1.24f)
-                val sy = (1f / kotlin.math.sqrt(sx.toDouble()).toFloat()).coerceIn(0.84f, 1.15f)
-                val baseHalfW = ((slotWidthPx - padPx * 2f) * 0.5f).coerceAtLeast(10f)
-                val baseHalfH = (pillHeightPx * 0.5f).coerceAtLeast(10f)
-                val sepPx = kotlin.math.abs(mainCx - drop1Cx)
-                val fusedTailR = if (lowSpec || sepPx < 3f) 0f else minOf(baseHalfH * 0.72f, sepPx * 0.36f)
-
-                val pillShape = RoundedCornerShape(999.dp)
-                val wobblePx = if (lowSpec) 0f else wobbleAnim.value * with(density) { 2.4.dp.toPx() }
-                val phaseRad = (1f - wobbleAnim.value) * 14f
-
-                // Giữ Modifier.liquidWaterMetaballField luôn gắn cố định (không tháo/lắp lại shader khi rời/vào Search ↔ Home hay Library ↔ Profile)
-                val fieldModifier = if (lowSpec) {
-                    Modifier
-                } else if (isClassic) {
-                    Modifier.liquidWaterMetaballField(
-                        mainCenterX = mainCx,
-                        mainCenterY = centerY,
-                        mainHalfW = baseHalfW * sx,
-                        mainHalfH = baseHalfH * sy,
-                        cornerRadiusDp = 999.dp,
-                        drop1X = drop1Cx,
-                        drop1Y = centerY,
-                        drop1RadiusPx = fusedTailR,
-                        drop2X = drop1Cx,
-                        drop2Y = centerY,
-                        drop2RadiusPx = 0f,
-                        mergeKDp = 18.dp,
-                        wobblePx = wobblePx,
-                        phaseRad = phaseRad,
-                        solid = true,
-                        strength = 0.9f * dropAlpha,
-                        solidTint = OledColors.Accent.copy(alpha = 0.18f),
-                    )
-                } else {
-                    Modifier.liquidWaterMetaballField(
-                        mainCenterX = mainCx,
-                        mainCenterY = centerY,
-                        mainHalfW = baseHalfW * sx,
-                        mainHalfH = baseHalfH * sy,
-                        cornerRadiusDp = 999.dp,
-                        drop1X = drop1Cx,
-                        drop1Y = centerY,
-                        drop1RadiusPx = fusedTailR,
-                        drop2X = drop1Cx,
-                        drop2Y = centerY,
-                        drop2RadiusPx = 0f,
-                        mergeKDp = 20.dp,
-                        wobblePx = wobblePx,
-                        phaseRad = phaseRad,
-                        solid = false,
-                        strength = (if (isLiquid26) 1.0f else if (isGlass) 0.88f else 0.68f) * dropAlpha,
-                    )
-                }
-
-                Box(modifier = Modifier.fillMaxSize().then(fieldModifier)) {
-                    if (lowSpec && pillCurrentIdx >= 0) {
-                        Box(
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val visualPillIdx = dragPillSlot?.roundToInt()?.coerceIn(0, pillTabs.lastIndex) ?: pillCurrentIdx
+                    pillTabs.forEachIndexed { idx, tab ->
+                        val selected = idx == visualPillIdx
+                        val label = tabLabel(tab)
+                        val tint = when {
+                            selected && isClassic -> OledColors.Accent
+                            selected -> OledColors.TextPrimary
+                            else -> OledColors.TextSecondary
+                        }
+                        Column(
                             modifier = Modifier
-                                .offset { IntOffset((pillCurrentIdx * slotWidthPx).roundToInt(), 0) }
-                                .width(slotWidth)
+                                .weight(1f)
                                 .height(46.dp)
-                                .padding(horizontal = 4.dp)
-                                .clip(pillShape)
-                                .background(if (isClassic) OledColors.Accent.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.10f)),
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val visualPillIdx = if (showDrop) mainSlot.roundToInt().coerceIn(0, pillTabs.lastIndex) else -1
-                        pillTabs.forEachIndexed { idx, tab ->
-                            val selected = idx == visualPillIdx
-                            val label = tabLabel(tab)
-                            val tint = when {
-                                selected && isClassic -> OledColors.Accent
-                                selected -> OledColors.TextPrimary
-                                else -> OledColors.TextSecondary
-                            }
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(46.dp)
-                                    .graphicsLayer {
-                                        val s = tabScales[idx].value.coerceIn(0.82f, 1.22f)
-                                        scaleX = s
-                                        scaleY = s
-                                        translationY = tabLiftY[idx].value
-                                    }
-                                    .clip(pillShape)
-                                    .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null,
-                                    ) {
-                                        if (profilePopped && idx == 0) profilePopped = false
-                                        triggerPillTabBounce(idx)
-                                        currentOnSelect(tab)
-                                    },
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
-                            ) {
-                                Icon(
-                                    tab.icon,
-                                    contentDescription = label,
-                                    tint = tint,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                                if (showPillLabels) {
-                                    Spacer(Modifier.height(1.dp))
-                                    Text(
-                                        text = label,
-                                        color = tint,
-                                        fontSize = 10.sp,
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                                .graphicsLayer {
+                                    val s = tabScales[idx].value.coerceIn(0.82f, 1.22f)
+                                    scaleX = s
+                                    scaleY = s
+                                    translationY = tabLiftY[idx].value
                                 }
+                                .clip(pillShape)
+                                .then(
+                                    if (lowSpec && selected) Modifier.padding(horizontal = 4.dp).background(if (isClassic) OledColors.Accent.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.10f), pillShape)
+                                    else Modifier
+                                )
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                ) {
+                                    if (profilePopped && idx == 0) profilePopped = false
+                                    triggerPillTabBounce(idx)
+                                    currentOnSelect(tab)
+                                },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(
+                                tab.icon,
+                                contentDescription = label,
+                                tint = tint,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            if (showPillLabels) {
+                                Spacer(Modifier.height(1.dp))
+                                Text(
+                                    text = label,
+                                    color = tint,
+                                    fontSize = 10.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
                     }

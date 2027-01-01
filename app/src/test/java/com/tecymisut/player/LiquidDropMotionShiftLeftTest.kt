@@ -84,7 +84,7 @@ class LiquidDropMotionShiftLeftTest {
         val compSrc = File("$rootPrefix/com/tecymisut/player/ui/Components.kt").readText()
 
         assertTrue("Must create hardware Gaussian blur RenderEffect on API 31+", motionSrc.contains("AndroidRenderEffect.createBlurEffect"))
-        assertTrue("Must chain AGSL curved-edge refraction RenderEffect on API 33+", motionSrc.contains("AndroidRenderEffect.createRuntimeShaderEffect") && motionSrc.contains("AndroidRenderEffect.createChainEffect"))
+        assertFalse("Host must avoid 2-FBO createChainEffect GPU stall on Mali/Immortalis 120Hz", motionSrc.contains("AndroidRenderEffect.createChainEffect"))
         assertTrue("Must define directional specular border gradient", motionSrc.contains("fun directionalSpecularBorderBrush"))
         assertTrue("AppRoot must host liquidGlassBackdropHost with bottom scrim", appRootSrc.contains("liquidGlassBackdropHost(") && appRootSrc.contains("scrimEnabled"))
         assertTrue("MiniPlayerBar must use unified liquidGlassDockSurface", compSrc.contains("liquidGlassDockSurface(") && compSrc.contains("slotId = \"mini_player\""))
@@ -541,13 +541,16 @@ class LiquidDropMotionShiftLeftTest {
         val motionSrc = File("$rootPrefix/com/tecymisut/player/ui/LiquidGlassMotion.kt").readText()
         val appRootSrc = File("$rootPrefix/com/tecymisut/player/ui/AppRoot.kt").readText()
 
-        assertTrue("Host must cache AGSL backdrop refraction shader once via remember", motionSrc.contains("val cachedRefractShader = remember"))
         assertTrue("Host must use 1-pass sharedDockBlurLayer for all dock slots", motionSrc.contains("state.sharedDockBlurLayer.record("))
         assertFalse("Host must not recompile newBackdropRefractionShader inside draw loop", motionSrc.contains("val refractShader = LiquidGlassShader.newBackdropRefractionShader()"))
         assertTrue("HorizontalPager must draw cached pagerCaptureLayer instead of double drawContent()", Regex("pagerCaptureLayer\\.record\\s*\\{\\s*this@drawWithContent\\.drawContent\\(\\)\\s*\\}\\s*drawLayer\\(pagerCaptureLayer\\)").containsMatchIn(appRootSrc))
         assertTrue("BottomNavBar must receive deferred pagerPositionProvider so AppRoot does not recompose 120Hz on Search->Home or Library->Profile", appRootSrc.contains("pagerPositionProvider = {"))
         assertTrue("HorizontalPager must only record pagerCaptureLayer on jump snapshots, not every frame", appRootSrc.contains("if (captureJumpSnapshot)"))
         assertTrue("LiquidGlassShader must pool RuntimeShader instances so profile_orb & water drop never recompile mid-animation", motionSrc.contains("cachedSurfaceShader(") && motionSrc.contains("cachedWaterFieldShader("))
+        assertTrue("Liquid 3+1 pill must use draw-phase liquidWaterMetaballFieldDeferred instead of BoxWithConstraints subcomposition", appRootSrc.contains("liquidWaterMetaballFieldDeferred("))
+        val unique100 = com.tecymisut.player.model.NameFont.entries.filter { Regex("^SHOP_FONT_U\\d{3}$").matches(it.name) }
+        assertEquals(100, unique100.size)
+        assertEquals("All 100 new fonts must map to 100 distinct TTF baseFamilyKeys", 100, unique100.map { it.baseFamilyKey }.toSet().size)
         assertTrue("AppRoot must hoist Home heavy list computations outside HorizontalPager", appRootSrc.contains("val homeAutoTopMix = remember("))
         assertTrue("selectTab skip-jump must yield 1 frame before starting spring", appRootSrc.contains("androidx.compose.runtime.withFrameNanos { }"))
     }

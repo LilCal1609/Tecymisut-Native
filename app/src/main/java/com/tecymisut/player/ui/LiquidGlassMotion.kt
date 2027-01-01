@@ -638,12 +638,6 @@ fun Modifier.liquidGlassBackdropHost(
     val blurPx = with(LocalDensity.current) { LiquidGlassDockTokens.BlurRadius.toPx() }
     val scrimHeightPx = with(LocalDensity.current) { scrimHeightDp.toPx() }
     val clipPath = remember { Path() }
-    // Cache duy nhất 1 RuntimeShader AGSL trọn vòng đời host (tuyệt đối không compile lại trong lúc animation!)
-    val cachedRefractShader = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            runCatching { LiquidGlassShader.newBackdropRefractionShader() }.getOrNull()
-        } else null
-    }
     val effectCache = remember { IntArray(3) { -1 } } // [0]=stripW, [1]=stripH, [2]=blurPxInt
 
     return this
@@ -687,14 +681,11 @@ fun Modifier.liquidGlassBackdropHost(
                 val pad = blurPx.toInt().coerceIn(8, 32)
                 var minTop = Float.MAX_VALUE
                 var maxBottom = 0f
-                var maxRadius = 24f
                 for (slot in state.slots.values) {
                     if (slot.width < 2f || slot.height < 2f) continue
                     if (slot.top < minTop) minTop = slot.top
                     val b = slot.top + slot.height
                     if (b > maxBottom) maxBottom = b
-                    val r = slot.cornerRadiusPx.coerceAtMost(min(slot.width, slot.height) * 0.5f)
-                    if (r > maxRadius) maxRadius = r
                 }
                 if (maxBottom > minTop && size.width >= 2f && size.height >= 2f) {
                     val stripTop = (minTop - pad).coerceAtLeast(0f)
@@ -707,20 +698,12 @@ fun Modifier.liquidGlassBackdropHost(
                         effectCache[1] = stripH
                         effectCache[2] = blurInt
                         state.sharedDockBlurLayer.renderEffect = runCatching {
-                            val blur = AndroidRenderEffect.createBlurEffect(
+                            // 1 pass hardware BlurEffect duy nhất (bỏ chain AGSL refraction FBO kép gây stall Mali/Immortalis khi lướt trang 120Hz)
+                            AndroidRenderEffect.createBlurEffect(
                                 blurPx,
                                 blurPx,
                                 AndroidShader.TileMode.CLAMP,
-                            )
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && cachedRefractShader != null) {
-                                cachedRefractShader.setFloatUniform("iSize", stripW.toFloat(), stripH.toFloat())
-                                cachedRefractShader.setFloatUniform("iRadius", maxRadius)
-                                cachedRefractShader.setFloatUniform("iPad", pad.toFloat())
-                                val refract = AndroidRenderEffect.createRuntimeShaderEffect(cachedRefractShader, "composable")
-                                AndroidRenderEffect.createChainEffect(refract, blur).asComposeRenderEffect()
-                            } else {
-                                blur.asComposeRenderEffect()
-                            }
+                            ).asComposeRenderEffect()
                         }.getOrNull()
                     }
                     state.sharedDockBlurLayer.record(size = IntSize(stripW, stripH)) {
@@ -974,6 +957,86 @@ internal fun Modifier.liquidGlass26Surface(
         .background(baseGlass)
         .then(opticalOverlay)
         .then(specularRimMod)
+}
+
+internal class WaterFieldDrawParams(
+    var mainCenterX: Float = 0f,
+    var mainCenterY: Float = 0f,
+    var mainHalfW: Float = 10f,
+    var mainHalfH: Float = 10f,
+    var drop1X: Float = 0f,
+    var drop1Y: Float = 0f,
+    var drop1RadiusPx: Float = 0f,
+    var wobblePx: Float = 0f,
+    var phaseRad: Float = 0f,
+    var strength: Float = 0f,
+)
+
+/**
+ * Phiên bản draw-phase 0-recompose cho trường giọt nước SDF metaball:
+ * đọc toàn bộ Animatable / pagerOffset / size trực tiếp bên trong drawBehind → 0 recompose khi lướt hoặc chuyển tab!
+ */
+@Composable
+internal fun Modifier.liquidWaterMetaballFieldDeferred(
+    cornerRadiusDp: Dp,
+    mergeKDp: Dp = 20.dp,
+    solid: Boolean = false,
+    solidTint: Color = Color(0xFFF5F5F7),
+    updateParams: androidx.compose.ui.graphics.drawscope.DrawScope.(WaterFieldDrawParams) -> Unit,
+): Modifier {
+    val params = remember { WaterFieldDrawParams() }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && (!solid || solidTint == Color(0xFFF5F5F7) || solidTint == OledColors.TextPrimary)) {
+        val shader = remember { LiquidGlassShader.cachedWaterFieldShader("nav_pill") }
+        val brush = remember(shader) { ShaderBrush(shader) }
+        return this.drawBehind {
+            updateParams(params)
+            if (params.strength <= 0.01f) return@drawBehind
+            val dpr = density.coerceAtLeast(1f)
+            shader.setFloatUniform("iMain", params.mainCenterX, params.mainCenterY, params.mainHalfW.coerceAtLeast(2f), params.mainHalfH.coerceAtLeast(2f))
+            shader.setFloatUniform("iRadius", cornerRadiusDp.toPx())
+            shader.setFloatUniform("iDrop1", params.drop1X, params.drop1Y, params.drop1RadiusPx.coerceAtLeast(0f))
+            shader.setFloatUniform("iDrop2", params.drop1X, params.drop1Y, 0f)
+            shader.setFloatUniform("iMergeK", mergeKDp.toPx())
+            shader.setFloatUniform("iWobble", params.wobblePx)
+            shader.setFloatUniform("iPhase", params.phaseRad)
+            shader.setFloatUniform("iSolid", if (solid) 1f else 0f)
+            shader.setFloatUniform("iStrength", params.strength.coerceIn(0.02f, 1.2f))
+            shader.setFloatUniform("iDpr", dpr)
+            drawRect(brush = brush)
+        }
+    }
+
+    return this.drawBehind {
+        updateParams(params)
+        if (params.strength <= 0.01f) return@drawBehind
+        val radPx = cornerRadiusDp.toPx().coerceAtMost(min(params.mainHalfW, params.mainHalfH))
+        val topLeft = Offset(params.mainCenterX - params.mainHalfW, params.mainCenterY - params.mainHalfH)
+        val pillSize = Size(params.mainHalfW * 2f, params.mainHalfH * 2f)
+        val rimStroke = Stroke(width = 1.2.dp.toPx())
+        if (params.drop1RadiusPx > 1f) {
+            drawCircle(
+                color = if (solid) solidTint.copy(alpha = 0.82f) else Color.White.copy(alpha = 0.10f * params.strength),
+                radius = params.drop1RadiusPx,
+                center = Offset(params.drop1X, params.drop1Y),
+            )
+        }
+        if (solid) {
+            drawRoundRect(color = solidTint, topLeft = topLeft, size = pillSize, cornerRadius = CornerRadius(radPx, radPx))
+        } else {
+            drawRoundRect(color = Color.White.copy(alpha = 0.04f * params.strength), topLeft = topLeft, size = pillSize, cornerRadius = CornerRadius(radPx, radPx))
+            drawRoundRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color.White.copy(alpha = 0.62f * params.strength), Color.White.copy(alpha = 0.12f * params.strength), Color.White.copy(alpha = 0.36f * params.strength)),
+                    startY = topLeft.y,
+                    endY = topLeft.y + pillSize.height,
+                ),
+                topLeft = topLeft,
+                size = pillSize,
+                cornerRadius = CornerRadius(radPx, radPx),
+                style = rimStroke,
+            )
+        }
+    }
 }
 
 /**
