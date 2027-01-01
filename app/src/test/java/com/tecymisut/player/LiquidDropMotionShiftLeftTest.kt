@@ -548,8 +548,54 @@ class LiquidDropMotionShiftLeftTest {
         assertTrue("HorizontalPager must only record pagerCaptureLayer on jump snapshots, not every frame", appRootSrc.contains("if (captureJumpSnapshot)"))
         assertTrue("LiquidGlassShader must pool RuntimeShader instances so profile_orb & water drop never recompile mid-animation", motionSrc.contains("cachedSurfaceShader(") && motionSrc.contains("cachedWaterFieldShader("))
         assertTrue("Liquid 3+1 pill must use draw-phase liquidWaterMetaballFieldDeferred instead of BoxWithConstraints subcomposition", appRootSrc.contains("liquidWaterMetaballFieldDeferred("))
-        assertTrue("AppRoot must hoist Home heavy list computations outside HorizontalPager", appRootSrc.contains("val homeAutoTopMix = remember("))
+        assertTrue("AppRoot must hoist Home & Rank heavy list computations outside HorizontalPager", appRootSrc.contains("val homeAutoTopMix = remember(") && appRootSrc.contains("val rankEntries = remember("))
+        assertTrue("HorizontalPager must warm all 5 top-level tabs via pagerKeepAlive so outer->center never composes Rank mid-scroll", appRootSrc.contains("beyondViewportPageCount = pagerKeepAlive"))
+        assertTrue("Skip-jump snapshot must deterministically await drawWithContent via pendingJumpCaptureRef", appRootSrc.contains("pendingJumpCaptureRef[0]?.complete(Unit)"))
+        assertTrue("BottomNavBar must unify drag across full 3+1 row via computeDockRowContinuousSlot & computePillDropVisibility", appRootSrc.contains("computeDockRowContinuousSlot(") && appRootSrc.contains("computePillDropVisibility("))
+        assertTrue("profile_orb must use draw-phase slotVisibilityProvider instead of toggling slotActive DisposableEffect", appRootSrc.contains("slotVisibilityProvider = { popProgress.value }"))
+        assertFalse("BottomNavBar must not unmount/remount 3 tab labels mid-spring via if (showPillLabels)", appRootSrc.contains("if (showPillLabels)"))
         assertTrue("selectTab skip-jump must yield 1 frame before starting spring", appRootSrc.contains("androidx.compose.runtime.withFrameNanos { }"))
+
+        // Shift-Left math verification: full 3+1 dock row mapping is strictly monotonic & continuous in BOTH directions (outer->center & center->outer)
+        for (openFrac in listOf(0f, 1f)) {
+            val rowW = 360f
+            val homeEnd = 54f
+            val pillStart = 63f
+            val pillEnd = if (openFrac > 0.5f) 297f else 360f
+            val profileStart = 306f
+            var prev = -1f
+            for (xInt in 0..360 step 4) {
+                val s = LiquidDropPhysics.computeDockRowContinuousSlot(
+                    xPx = xInt.toFloat(),
+                    rowWidthPx = rowW,
+                    homeEndPx = homeEnd,
+                    pillStartPx = pillStart,
+                    pillEndPx = pillEnd,
+                    profileStartPx = profileStart,
+                    profileOpenFrac = openFrac,
+                )
+                assertTrue("Monotonic dock slot at x=$xInt openFrac=$openFrac: $s >= $prev", s >= prev - 0.0001f)
+                assertTrue("Bounded dock slot [0..4] at x=$xInt: $s", s in 0f..4f)
+                prev = s
+            }
+            assertEquals("Home center maps to 0.0", 0f, LiquidDropPhysics.computeDockRowContinuousSlot(27f, rowW, homeEnd, pillStart, pillEnd, profileStart, openFrac), 0.001f)
+            assertEquals("Right end maps to 4.0", 4f, LiquidDropPhysics.computeDockRowContinuousSlot(360f, rowW, homeEnd, pillStart, pillEnd, profileStart, openFrac), 0.001f)
+        }
+        // Shift-Left symmetry verification: Home<->Search (0..1) and Library<->Profile (3..4) drop visibility are exact mirrors
+        for (step in 0..40) {
+            val p = step * 0.1f
+            assertEquals(
+                "Mirror symmetry of pill drop visibility at p=$p",
+                LiquidDropPhysics.computePillDropVisibility(p),
+                LiquidDropPhysics.computePillDropVisibility(4f - p),
+                0.0001f,
+            )
+        }
+        assertEquals(0f, LiquidDropPhysics.computePillDropVisibility(0f), 0.001f)
+        assertTrue("Mid Home->Search drop visibility must smoothly fade in", LiquidDropPhysics.computePillDropVisibility(0.5f) in 0.4f..0.7f)
+        assertEquals(1f, LiquidDropPhysics.computePillDropVisibility(2f), 0.001f)
+        assertTrue("Mid Profile->Library drop visibility must smoothly fade in", LiquidDropPhysics.computePillDropVisibility(3.5f) in 0.4f..0.7f)
+        assertEquals(0f, LiquidDropPhysics.computePillDropVisibility(4f), 0.001f)
     }
 
     @Test

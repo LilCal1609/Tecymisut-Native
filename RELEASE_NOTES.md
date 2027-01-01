@@ -1,3 +1,10 @@
+### Có gì mới — Xử Lý Triệt Để Lỗi Chuyển Thanh Công Cụ Từ 2 Bên (Trang Chủ / Hồ Sơ) Vào Giữa
+- **Sửa dứt điểm lỗi khựng & lệch khi chuyển từ 2 bên (Trang chủ / Hồ sơ) vào giữa (Tìm kiếm · Rank · Thư viện)**:
+  - Giữ ấm đủ cả 5 trang chính (`pagerKeepAlive`) sau khung hình khởi động và đưa sẵn `rankEntries` ra ngoài `HorizontalPager` — triệt tiêu hoàn toàn việc khởi tạo mới trang `Rank` ngay giữa nhịp lướt `Trang chủ → Tìm kiếm` hay `Hồ sơ → Thư viện`.
+  - Sửa race điều kiện chụp ảnh khung hình rời đi (`pendingJumpCaptureRef`) khi nhảy xa từ **Trang chủ → Rank/Thư viện** hoặc **Hồ sơ → Rank/Tìm kiếm**, hết hoàn toàn hiện tượng khựng/nháy đen.
+  - Gắn cử chỉ kéo liên tục thống nhất trên **toàn bộ hàng 3+1** (cả Android lẫn Web): đặt tay trực tiếp từ ô tròn **Trang chủ** kéo sang phải hoặc từ ô tròn **Hồ sơ** kéo sang trái đều trượt mượt 1:1 theo ngón tay và hiện giọt nước đối xứng tuyệt đối.
+  - Chặn 100% recompose giữa nhịp bung/thu ô tròn Hồ sơ & rời 2 ô tròn (chuyển `CrystalOrbActiveRing`, nhãn 3 tab, `slotVisibilityProvider` và `navScrubSlot` sang draw/graphicsLayer/`snapshotFlow`).
+
 ### Có gì mới — Gỡ 100 Font Tên Nặng Dung Lượng (~33 MB) & Giữ Nguyên Bản Vá Mượt Thanh Công Cụ
 - **Gỡ toàn bộ 100 Font Tên mở rộng & 112 tệp `.ttf` đi kèm**: Giảm mạnh ~33 MB dung lượng APK Android và tài nguyên Web, giữ lại gọn nhẹ bộ **81 Font Tên** cốt lõi (bao gồm font sự kiện Tết & gacha).
 - **Giữ nguyên toàn bộ bản sửa khựng thanh công cụ (`Tìm kiếm → Trang chủ` & `Thư viện → Hồ sơ`)**: Không dùng `BoxWithConstraints` (`SubcomposeLayout`), toàn bộ animation giọt nước đọc trong `drawBehind` (0 recompose), 1 pass `BlurEffect` phần cứng thuần và kéo mép trái/phải liên tục.

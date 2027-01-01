@@ -22,8 +22,13 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -443,6 +448,7 @@ fun AppRoot(
     var navScrubSlot by remember { mutableStateOf<Float?>(null) }
     val pagerCaptureLayer = rememberGraphicsLayer()
     var captureJumpSnapshot by remember { mutableStateOf(false) }
+    val pendingJumpCaptureRef = remember { arrayOfNulls<kotlinx.coroutines.CompletableDeferred<Unit>>(1) }
     var jumpSlideActive by remember { mutableStateOf(false) }
     var jumpForward by remember { mutableStateOf(true) }
     val jumpSlideProgress = remember { Animatable(1f) }
@@ -451,17 +457,22 @@ fun AppRoot(
         navScrubSlot = null
         val fromIdx = tabPagerState.currentPage
         currentTab = target
+        pendingJumpCaptureRef[0]?.cancel()
+        pendingJumpCaptureRef[0] = null
+        captureJumpSnapshot = false
         jumpSlideJob?.cancel()
         if (library.profile.lowSpecMode) {
-            captureJumpSnapshot = false
             jumpSlideActive = false
             jumpSlideJob = scope.launch { tabPagerState.scrollToPage(target.ordinal) }
         } else if (LiquidDropPhysics.shouldUseAdjacentSkipJump(fromIdx, target.ordinal, lowSpec = false)) {
-            // Nhảy xa (>= 2 trang): chỉ chụp đúng 1 khung hình trang rời đi (không ghi đúp offscreen ở mọi khung hình thường!)
+            // Nhảy xa (>= 2 trang): chờ chắc chắn drawWithContent ghi xong khung hình cũ rồi mới mở lớp trượt (tránh race Choreographer ra khung đen!)
             jumpForward = target.ordinal > fromIdx
             jumpSlideJob = scope.launch {
+                val captured = kotlinx.coroutines.CompletableDeferred<Unit>()
+                pendingJumpCaptureRef[0] = captured
                 captureJumpSnapshot = true
-                androidx.compose.runtime.withFrameNanos { }
+                kotlinx.coroutines.withTimeoutOrNull(48L) { captured.await() }
+                pendingJumpCaptureRef[0] = null
                 captureJumpSnapshot = false
                 jumpSlideActive = true
                 jumpSlideProgress.snapTo(0f)
@@ -474,7 +485,6 @@ fun AppRoot(
                 jumpSlideActive = false
             }
         } else {
-            captureJumpSnapshot = false
             jumpSlideActive = false
             jumpSlideJob = scope.launch {
                 tabPagerState.animateScrollToPage(
@@ -484,20 +494,24 @@ fun AppRoot(
             }
         }
     }
-    LaunchedEffect(tabPagerState.settledPage) {
-        if (navScrubSlot == null && !jumpSlideActive) {
-            val settled = NavTab.entries.getOrNull(tabPagerState.settledPage) ?: NavTab.HOME
-            if (currentTab != settled) currentTab = settled
+    LaunchedEffect(tabPagerState) {
+        snapshotFlow { tabPagerState.settledPage }.collectLatest { page ->
+            if (navScrubSlot == null && !jumpSlideActive) {
+                val settled = NavTab.entries.getOrNull(page) ?: NavTab.HOME
+                if (currentTab != settled) currentTab = settled
+            }
         }
     }
-    LaunchedEffect(navScrubSlot) {
-        val s = navScrubSlot ?: return@LaunchedEffect
-        if (jumpSlideActive) {
-            jumpSlideJob?.cancel()
-            jumpSlideActive = false
+    LaunchedEffect(tabPagerState) {
+        snapshotFlow { navScrubSlot }.collectLatest { s ->
+            if (s == null) return@collectLatest
+            if (jumpSlideActive) {
+                jumpSlideJob?.cancel()
+                jumpSlideActive = false
+            }
+            val (page, frac) = LiquidDropPhysics.continuousSlotToPager(s, NavTab.entries.size)
+            tabPagerState.scrollToPage(page, frac)
         }
-        val (page, frac) = LiquidDropPhysics.continuousSlotToPager(s, NavTab.entries.size)
-        tabPagerState.scrollToPage(page, frac)
     }
     var libraryFilter by rememberSaveable { mutableStateOf(LibraryFilter.LIKED) }
     var playerExpanded by rememberSaveable { mutableStateOf(false) }
@@ -1289,6 +1303,24 @@ fun AppRoot(
                 val homeAutoTopMix = remember(library.listenEvents, library.recent, library.liked, library.dislikedIds) {
                     LibraryStore.buildAutoTopMix(library)
                 }
+                // Hoist danh sách Rank & giữ ấm cả 5 trang sau khung hình đầu (0 lag khi đi từ Trang chủ / Hồ sơ vào giữa!)
+                val rankEntries = remember(library.recent, library.liked, visibleLocal, library.listenSecondsByTrack) {
+                    (library.recent + library.liked + visibleLocal)
+                        .distinctBy { it.id }
+                        .mapNotNull { t ->
+                            val sec = library.listenSecOf(t.id)
+                            val tier = com.tecymisut.player.model.TrackMasteryTier.fromListenSeconds(sec) ?: return@mapNotNull null
+                            TrackShowcaseEntry(track = t, listenSec = sec, tier = tier)
+                        }
+                        .sortedByDescending { it.listenSec }
+                }
+                var pagerKeepAlive by remember(lowSpec) { mutableIntStateOf(1) }
+                LaunchedEffect(lowSpec) {
+                    if (!lowSpec) {
+                        kotlinx.coroutines.delay(450L)
+                        pagerKeepAlive = NavTab.entries.lastIndex
+                    }
+                }
                 val dockHasMini = playback.currentTrack != null
                 val dockScrimHeight = when {
                     isLandscape && dockHasMini -> 118.dp
@@ -1345,7 +1377,7 @@ fun AppRoot(
                     HorizontalPager(
                         state = tabPagerState,
                         pageSpacing = if (lowSpec) 0.dp else 12.dp,
-                        beyondViewportPageCount = 1,
+                        beyondViewportPageCount = pagerKeepAlive,
                         userScrollEnabled = !lowSpec && !jumpSlideActive,
                         key = { NavTab.entries[it].name },
                         modifier = Modifier
@@ -1365,6 +1397,7 @@ fun AppRoot(
                                 if (captureJumpSnapshot) {
                                     pagerCaptureLayer.record { this@drawWithContent.drawContent() }
                                     drawLayer(pagerCaptureLayer)
+                                    pendingJumpCaptureRef[0]?.complete(Unit)
                                 } else {
                                     drawContent()
                                 }
@@ -1474,16 +1507,6 @@ fun AppRoot(
                     )
 
                     NavTab.RANK -> {
-                        val rankEntries = remember(library.recent, library.liked, visibleLocal, library.listenSecondsByTrack) {
-                            (library.recent + library.liked + visibleLocal)
-                                .distinctBy { it.id }
-                                .mapNotNull { t ->
-                                    val sec = library.listenSecOf(t.id)
-                                    val tier = com.tecymisut.player.model.TrackMasteryTier.fromListenSeconds(sec) ?: return@mapNotNull null
-                                    TrackShowcaseEntry(track = t, listenSec = sec, tier = tier)
-                                }
-                                .sortedByDescending { it.listenSec }
-                        }
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -2581,19 +2604,22 @@ private fun BottomNavBar(
         prevTab = current
     }
 
-    var dragPillSlot by remember { mutableStateOf<Float?>(null) }
+    var dragContinuousSlot by remember { mutableStateOf<Float?>(null) }
     val currentOnSelect by androidx.compose.runtime.rememberUpdatedState(onSelect)
     val currentOnScrub by androidx.compose.runtime.rememberUpdatedState(onScrubPage)
     val currentTabState by androidx.compose.runtime.rememberUpdatedState(current)
-    val currentPoppedState by androidx.compose.runtime.rememberUpdatedState(profilePopped)
 
     @Composable
-    fun orbSurfaceModifier(slotId: String, slotActive: Boolean = true): Modifier = if (isGlass) {
+    fun orbSurfaceModifier(
+        slotId: String,
+        slotVisibilityProvider: (() -> Float)? = null,
+    ): Modifier = if (isGlass) {
         Modifier.liquidGlassDockSurface(
             slotId = slotId,
             cornerRadius = 999.dp,
             tint = accentTint,
-            slotActive = slotActive,
+            slotActive = true,
+            slotVisibilityProvider = slotVisibilityProvider,
         )
     } else {
         Modifier
@@ -2604,41 +2630,47 @@ private fun BottomNavBar(
 
     @Composable
     fun CrystalOrbActiveRing(active: Boolean) {
-        val ringAlpha by animateFloatAsState(
-            targetValue = if (active) 1f else 0f,
-            animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecFastTween else tween(180),
-            label = "orbRingAlpha",
-        )
-        val ringScale by animateFloatAsState(
-            targetValue = if (active) 1f else 0.78f,
-            animationSpec = if (lowSpec) LiquidMotionSpecs.lowSpecFastTween else bouncySpring,
-            label = "orbRingScale",
-        )
-        if (ringAlpha > 0.01f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(3.5.dp)
-                    .graphicsLayer {
-                        alpha = ringAlpha
-                        scaleX = ringScale
-                        scaleY = ringScale
-                    }
-                    .clip(CircleShape)
-                    .border(
-                        width = 1.15.dp,
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                if (isClassic) OledColors.Accent.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.78f),
-                                if (isClassic) OledColors.Accent.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.14f),
-                                if (isClassic) OledColors.Accent.copy(alpha = 0.52f) else Color.White.copy(alpha = 0.36f),
-                            ),
-                        ),
-                        shape = CircleShape,
-                    ),
-            )
+        // Luôn giữ Box trong cây & đọc Animatable ở graphicsLayer -> 0 recompose khi rời Trang chủ / Hồ sơ!
+        val ringAlpha = remember { Animatable(if (active) 1f else 0f) }
+        val ringScale = remember { Animatable(if (active) 1f else 0.78f) }
+        LaunchedEffect(active, lowSpec) {
+            if (lowSpec) {
+                ringAlpha.snapTo(if (active) 1f else 0f)
+                ringScale.snapTo(if (active) 1f else 0.78f)
+            } else {
+                launch { ringAlpha.animateTo(if (active) 1f else 0f, animationSpec = tween(180)) }
+                launch { ringScale.animateTo(if (active) 1f else 0.78f, animationSpec = bouncySpring) }
+            }
         }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(3.5.dp)
+                .graphicsLayer {
+                    val a = ringAlpha.value
+                    alpha = a
+                    val s = ringScale.value
+                    scaleX = s
+                    scaleY = s
+                }
+                .clip(CircleShape)
+                .border(
+                    width = 1.15.dp,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            if (isClassic) OledColors.Accent.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.78f),
+                            if (isClassic) OledColors.Accent.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.14f),
+                            if (isClassic) OledColors.Accent.copy(alpha = 0.52f) else Color.White.copy(alpha = 0.36f),
+                        ),
+                    ),
+                    shape = CircleShape,
+                ),
+        )
     }
+
+    // Highlight trực quan theo tab gần nhất khi đang kéo (chỉ đổi tối đa 4 lần suốt cú kéo, 0 recompose 120Hz!)
+    val dragRoundedTabIdx by remember { derivedStateOf { dragContinuousSlot?.roundToInt()?.coerceIn(0, NavTab.entries.lastIndex) } }
+    val visualTab = dragRoundedTabIdx?.let { NavTab.entries[it] } ?: current
 
     Row(
         modifier = Modifier
@@ -2649,11 +2681,91 @@ private fun BottomNavBar(
                 end = if (isGlass) LiquidGlassDockTokens.HorizontalPadding else 12.dp,
                 top = 0.dp,
                 bottom = LiquidGlassDockTokens.NavBottomPadding,
-            ),
+            )
+            // Kéo liên tục thống nhất trên TOÀN HÀNG 3+1 (từ ô Trang chủ -> giữa, từ giữa -> 2 bên, VÀ từ ô Hồ sơ -> giữa!)
+            .let { m ->
+                if (lowSpec) m
+                else m.pointerInput(pillTabs) {
+                    val orbPx = orbSize.toPx()
+                    val gapPx = orbGap.toPx()
+                    val slop = viewConfiguration.touchSlop
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val startPos = down.position
+                        var dragging = false
+                        val dragStartOpenFrac = popProgress.value.coerceIn(0f, 1f)
+                        var lastContinuous = currentTabState.ordinal.toFloat()
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Main)
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) {
+                                    if (dragging) {
+                                        change.consume()
+                                        val targetIdx = lastContinuous.roundToInt().coerceIn(0, NavTab.entries.lastIndex)
+                                        val targetTab = NavTab.entries[targetIdx]
+                                        dragContinuousSlot = null
+                                        if (targetTab == NavTab.PROFILE) {
+                                            profilePopped = true
+                                            triggerProfileBounce()
+                                        } else {
+                                            if (targetTab == NavTab.HOME || targetTab == NavTab.SEARCH || lastContinuous < 3.45f) {
+                                                profilePopped = false
+                                            }
+                                            if (targetTab == NavTab.HOME) triggerHomeBounce()
+                                            else {
+                                                val pIdx = pillTabs.indexOf(targetTab)
+                                                if (pIdx >= 0) triggerPillTabBounce(pIdx)
+                                            }
+                                        }
+                                        currentOnSelect(targetTab)
+                                    }
+                                    break
+                                }
+                                val dx = change.position.x - startPos.x
+                                val dy = change.position.y - startPos.y
+                                if (!dragging) {
+                                    if (kotlin.math.abs(dx) > slop && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.1f) {
+                                        dragging = true
+                                    } else if (kotlin.math.abs(dy) > slop * 1.4f) {
+                                        break
+                                    }
+                                }
+                                if (dragging) {
+                                    change.consume()
+                                    val rowW = size.width.toFloat().coerceAtLeast(1f)
+                                    val pillStart = orbPx + gapPx
+                                    val pillEnd = (rowW - (orbPx + gapPx) * dragStartOpenFrac).coerceAtLeast(pillStart + 12f)
+                                    val profileStart = (rowW - orbPx).coerceAtLeast(pillStart + 12f)
+                                    val continuous = LiquidDropPhysics.computeDockRowContinuousSlot(
+                                        xPx = change.position.x,
+                                        rowWidthPx = rowW,
+                                        homeEndPx = orbPx,
+                                        pillStartPx = pillStart,
+                                        pillEndPx = pillEnd,
+                                        profileStartPx = profileStart,
+                                        profileOpenFrac = dragStartOpenFrac,
+                                    )
+                                    lastContinuous = continuous
+                                    dragContinuousSlot = continuous
+                                    currentOnScrub(continuous)
+                                    val targetPop = if (continuous >= 3f) (continuous - 3f).coerceIn(0f, 1f) else 0f
+                                    scope.launch { popProgress.snapTo(targetPop) }
+                                }
+                            }
+                        } finally {
+                            if (dragging && dragContinuousSlot != null) {
+                                dragContinuousSlot = null
+                                scope.launch { popProgress.animateTo(if (profilePopped) 1f else 0f, animationSpec = popSpring) }
+                            }
+                        }
+                    }
+                }
+            },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // 1. Ô tròn Trang chủ tách riêng bên trái (đọc scale/squish trực tiếp trong graphicsLayer để 0 recompose)
-        val homeSelected = current == NavTab.HOME
+        val homeSelected = visualTab == NavTab.HOME
         Box(
             modifier = Modifier
                 .size(orbSize)
@@ -2716,105 +2828,14 @@ private fun BottomNavBar(
                 .border(1.dp, OledColors.Divider, RoundedCornerShape(dockRadius))
         }
 
-        // Chỉ đọc popProgress trong layout/draw phase & derivedStateOf để KHÔNG recompose BottomNavBar 120 lần/giây khi bung Hồ sơ!
-        val showPillLabels by remember { derivedStateOf { popProgress.value < 0.55f } }
-
         Row(
             modifier = pillContainerMod
-                .padding(start = 6.dp, end = 5.dp)
-                .let { m ->
-                    if (lowSpec) m
-                    else m.pointerInput(pillTabs) {
-                        var lastRaw = (pillTabs.indexOf(currentTabState).takeIf { it >= 0 } ?: 0).toFloat()
-                        var totalDragX = 0f
-                        var startedPopped = false
-                        var pulledOverRight = false
-                        var pulledOverLeft = false
-                        detectHorizontalDragGestures(
-                            onDragStart = { offset ->
-                                totalDragX = 0f
-                                startedPopped = currentPoppedState
-                                pulledOverRight = false
-                                pulledOverLeft = false
-                                val w = size.width.toFloat().coerceAtLeast(1f)
-                                val raw = ((offset.x / w) * pillTabs.size - 0.5f)
-                                lastRaw = raw.coerceIn(0f, pillTabs.lastIndex.toFloat())
-                                dragPillSlot = lastRaw
-                                currentOnScrub(lastRaw + 1f)
-                            },
-                            onHorizontalDrag = { change, dragAmount ->
-                                change.consume()
-                                totalDragX += dragAmount
-                                val w = size.width.toFloat().coerceAtLeast(1f)
-                                val raw = (change.position.x / w) * pillTabs.size - 0.5f
-                                if (raw < 0f) {
-                                    // Kéo mượt liên tục từ Tìm kiếm (1.0) sang Trang chủ (0.0) thay vì giật nhảy cóc 1 khung hình!
-                                    pulledOverLeft = raw < -0.32f
-                                    pulledOverRight = false
-                                    dragPillSlot = raw.coerceIn(-0.12f, 0f)
-                                    val homeBlend = (1f + raw / 0.72f).coerceIn(0f, 1f)
-                                    currentOnScrub(homeBlend)
-                                } else if (!startedPopped && (raw > pillTabs.lastIndex + 0.15f || totalDragX > w * 0.28f)) {
-                                    // Kéo mượt liên tục từ Thư viện (3.0) sang Hồ sơ (4.0) cùng lò xo bung ô tròn
-                                    pulledOverRight = raw > pillTabs.lastIndex + 0.32f || totalDragX > w * 0.34f
-                                    pulledOverLeft = false
-                                    val overFrac = ((raw - pillTabs.lastIndex) * 0.95f).coerceIn(0f, 1.08f)
-                                    scope.launch { popProgress.snapTo(overFrac) }
-                                    dragPillSlot = pillTabs.lastIndex.toFloat()
-                                    currentOnScrub((pillTabs.lastIndex + 1f + overFrac.coerceIn(0f, 1f)).coerceIn(3f, 4f))
-                                } else if (startedPopped && totalDragX < -36f) {
-                                    pulledOverRight = false
-                                    val inFrac = (1f + totalDragX / 110f).coerceIn(0f, 1f)
-                                    scope.launch { popProgress.snapTo(inFrac) }
-                                    dragPillSlot = raw.coerceIn(0f, pillTabs.lastIndex.toFloat())
-                                    currentOnScrub((dragPillSlot ?: 2f) + 1f)
-                                } else {
-                                    pulledOverLeft = false
-                                    pulledOverRight = false
-                                    lastRaw = raw.coerceIn(-0.08f, pillTabs.lastIndex + 0.08f)
-                                    dragPillSlot = lastRaw
-                                    currentOnScrub(lastRaw.coerceIn(0f, pillTabs.lastIndex.toFloat()) + 1f)
-                                }
-                            },
-                            onDragEnd = {
-                                val endRaw = dragPillSlot ?: lastRaw
-                                dragPillSlot = null
-                                when {
-                                    pulledOverLeft -> {
-                                        profilePopped = false
-                                        triggerHomeBounce()
-                                        currentOnSelect(NavTab.HOME)
-                                    }
-                                    pulledOverRight || (!startedPopped && popProgress.value > 0.38f) -> {
-                                        profilePopped = true
-                                        triggerProfileBounce()
-                                        currentOnSelect(NavTab.PROFILE)
-                                    }
-                                    startedPopped && popProgress.value < 0.55f -> {
-                                        profilePopped = false
-                                        val idx = endRaw.roundToInt().coerceIn(0, pillTabs.lastIndex)
-                                        triggerPillTabBounce(idx)
-                                        currentOnSelect(pillTabs[idx])
-                                    }
-                                    else -> {
-                                        val idx = endRaw.roundToInt().coerceIn(0, pillTabs.lastIndex)
-                                        triggerPillTabBounce(idx)
-                                        currentOnSelect(pillTabs[idx])
-                                    }
-                                }
-                            },
-                            onDragCancel = {
-                                dragPillSlot = null
-                                scope.launch { popProgress.animateTo(if (profilePopped) 1f else 0f, animationSpec = popSpring) }
-                            },
-                        )
-                    }
-                },
+                .padding(start = 6.dp, end = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Dùng Box thường + draw-phase deferred shader (TUYỆT ĐỐI KHÔNG dùng BoxWithConstraints/SubcomposeLayout để tránh subcompose 72 lần/giây khi bung Hồ sơ hoặc chuyển Tìm kiếm → Trang chủ!)
+            // Dùng Box thường + draw-phase deferred shader (TUYỆT ĐỐI KHÔNG dùng BoxWithConstraints/SubcomposeLayout!)
             val pillCurrentIdx = pillTabs.indexOf(current)
-            val dropTargetAlpha = if (dragPillSlot != null || pillCurrentIdx >= 0) 1f else 0f
+            val dropTargetAlpha = if (pillCurrentIdx >= 0) 1f else 0f
             val dropAlphaAnim = remember { Animatable(dropTargetAlpha) }
             val mainSlotAnim = remember { Animatable(pillCurrentIdx.coerceAtLeast(0).toFloat()) }
             val trailSlotAnim = remember { Animatable(pillCurrentIdx.coerceAtLeast(0).toFloat()) }
@@ -2822,9 +2843,9 @@ private fun BottomNavBar(
                 if (lowSpec) dropAlphaAnim.snapTo(dropTargetAlpha)
                 else dropAlphaAnim.animateTo(dropTargetAlpha, animationSpec = tween(150))
             }
-            val discretePillTarget = dragPillSlot ?: if (pillCurrentIdx >= 0) pillCurrentIdx.toFloat() else if (current == NavTab.HOME) 0f else pillTabs.lastIndex.toFloat()
-            LaunchedEffect(discretePillTarget, dragPillSlot != null, lowSpec) {
-                if (lowSpec || dragPillSlot != null) {
+            val discretePillTarget = if (pillCurrentIdx >= 0) pillCurrentIdx.toFloat() else if (current == NavTab.HOME) 0f else pillTabs.lastIndex.toFloat()
+            LaunchedEffect(discretePillTarget, lowSpec) {
+                if (lowSpec) {
                     mainSlotAnim.snapTo(discretePillTarget)
                     trailSlotAnim.snapTo(discretePillTarget)
                 } else {
@@ -2834,10 +2855,9 @@ private fun BottomNavBar(
             }
             val pillShape = RoundedCornerShape(999.dp)
             val baseStrength = if (isClassic) 0.9f else if (isLiquid26) 1.0f else if (isGlass) 0.88f else 0.68f
-            val latestDragSlot = androidx.compose.runtime.rememberUpdatedState(dragPillSlot)
+            val latestDragContinuous = androidx.compose.runtime.rememberUpdatedState(dragContinuousSlot)
             val latestPagerPos = androidx.compose.runtime.rememberUpdatedState(pagerPositionProvider)
             val latestPagerScrolling = androidx.compose.runtime.rememberUpdatedState(isPagerScrollingProvider)
-            val latestPillIdx = androidx.compose.runtime.rememberUpdatedState(pillCurrentIdx)
 
             val fieldModifier = if (lowSpec) {
                 Modifier
@@ -2851,15 +2871,27 @@ private fun BottomNavBar(
                     val slotW = (size.width / pillTabs.size.toFloat()).coerceAtLeast(1f)
                     val pillH = size.height.coerceAtLeast(1f)
                     val padPx = 4.dp.toPx()
-                    val dragS = latestDragSlot.value
+                    val dragCont = latestDragContinuous.value
                     val scrolling = latestPagerScrolling.value()
                     val pPos = if (scrolling) latestPagerPos.value() else -1f
-                    val liveSlot = when {
-                        dragS != null -> dragS
-                        scrolling && latestPillIdx.value >= 0 && pPos in 0.5f..3.5f -> (pPos - 1f).coerceIn(0f, pillTabs.lastIndex.toFloat())
-                        else -> mainSlotAnim.value
+                    // Đối xứng 100% ở cả 2 chiều: từ 2 bên (Trang chủ/Hồ sơ) vào giữa & từ giữa ra 2 bên đều bám pPos/dragCont mượt!
+                    val liveSlot: Float
+                    val liveAlpha: Float
+                    when {
+                        dragCont != null -> {
+                            liveSlot = (dragCont - 1f).coerceIn(-0.08f, pillTabs.lastIndex + 0.08f)
+                            liveAlpha = LiquidDropPhysics.computePillDropVisibility(dragCont)
+                        }
+                        scrolling && pPos >= 0f -> {
+                            liveSlot = (pPos - 1f).coerceIn(-0.08f, pillTabs.lastIndex + 0.08f)
+                            liveAlpha = LiquidDropPhysics.computePillDropVisibility(pPos)
+                        }
+                        else -> {
+                            liveSlot = mainSlotAnim.value
+                            liveAlpha = dropAlphaAnim.value
+                        }
                     }
-                    val trailS = if (dragS != null || scrolling) liveSlot else trailSlotAnim.value
+                    val trailS = if (dragCont != null || scrolling) liveSlot else trailSlotAnim.value
                     val clampedTrail = liveSlot + (trailS - liveSlot).coerceIn(-0.46f, 0.46f) * 0.62f
                     val mainCx = (liveSlot.coerceIn(-0.10f, pillTabs.lastIndex + 0.10f) + 0.5f) * slotW
                     val drop1Cx = (clampedTrail + 0.5f) * slotW
@@ -2884,7 +2916,7 @@ private fun BottomNavBar(
                     out.drop1RadiusPx = if (sepPx < 3f) 0f else minOf(baseHalfH * 0.72f, sepPx * 0.36f)
                     out.wobblePx = wobbleAnim.value * 2.4.dp.toPx()
                     out.phaseRad = (1f - wobbleAnim.value) * 14f
-                    out.strength = baseStrength * dropAlphaAnim.value
+                    out.strength = baseStrength * liveAlpha
                 }
             }
 
@@ -2898,7 +2930,7 @@ private fun BottomNavBar(
                     modifier = Modifier.fillMaxSize(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    val visualPillIdx = dragPillSlot?.roundToInt()?.coerceIn(0, pillTabs.lastIndex) ?: pillCurrentIdx
+                    val visualPillIdx = pillTabs.indexOf(visualTab)
                     pillTabs.forEachIndexed { idx, tab ->
                         val selected = idx == visualPillIdx
                         val label = tabLabel(tab)
@@ -2937,20 +2969,26 @@ private fun BottomNavBar(
                                 tab.icon,
                                 contentDescription = label,
                                 tint = tint,
-                                modifier = Modifier.size(20.dp),
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .graphicsLayer {
+                                        translationY = popProgress.value.coerceIn(0f, 1f) * 5.dp.toPx()
+                                    },
                             )
-                            if (showPillLabels) {
-                                Spacer(Modifier.height(1.dp))
-                                Text(
-                                    text = label,
-                                    color = tint,
-                                    fontSize = 10.sp,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
+                            Spacer(Modifier.height(1.dp))
+                            // Luôn giữ Text trong cây, chỉ mờ dần ở graphicsLayer (0 recompose khi ô Hồ sơ bung/thu!)
+                            Text(
+                                text = label,
+                                color = tint,
+                                fontSize = 10.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.graphicsLayer {
+                                    alpha = ((0.65f - popProgress.value) / 0.45f).coerceIn(0f, 1f)
+                                },
+                            )
                         }
                     }
                 }
@@ -2991,9 +3029,8 @@ private fun BottomNavBar(
             }
         }
 
-        // 3. Ô tròn Hồ sơ búng đàn hồi bên phải — LUÔN giữ trong composition (không tháo/lắp shader hay AvatarCircle khi bấm Thư viện → Hồ sơ!)
-        val profSelected = current == NavTab.PROFILE
-        val profileSlotActive by remember { derivedStateOf { popProgress.value > 0.04f } }
+        // 3. Ô tròn Hồ sơ búng đàn hồi bên phải — LUÔN giữ trong composition & slotVisibilityProvider đọc ở draw phase (0 recompose / 0 DisposableEffect churn!)
+        val profSelected = visualTab == NavTab.PROFILE
         Box(
             modifier = Modifier
                 .layout { measurable, constraints ->
@@ -3023,7 +3060,7 @@ private fun BottomNavBar(
                         scaleY = (baseOrbScale * ps / kotlin.math.sqrt((1f + pq).coerceAtLeast(0.7f).toDouble()).toFloat()).coerceIn(0.05f, 1.24f)
                         alpha = ((pv - 0.06f) * 1.5f).coerceIn(0f, 1f)
                     }
-                    .then(orbSurfaceModifier("profile_orb", slotActive = profileSlotActive))
+                    .then(orbSurfaceModifier("profile_orb", slotVisibilityProvider = { popProgress.value }))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,

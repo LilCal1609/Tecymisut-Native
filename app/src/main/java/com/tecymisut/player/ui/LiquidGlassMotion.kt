@@ -205,6 +205,60 @@ object LiquidDropPhysics {
         return nearest to frac
     }
 
+    /**
+     * Ánh xạ tọa độ ngón tay X trên toàn hàng thanh công cụ 3+1 (Home orb · Viên thuốc 3 tab · Profile orb)
+     * sang chỉ số trang liên tục [0f..4f] đơn điệu tuyệt đối, không bước nhảy cóc ở cả 2 chiều (giữa→2 bên & 2 bên→giữa).
+     */
+    fun computeDockRowContinuousSlot(
+        xPx: Float,
+        rowWidthPx: Float,
+        homeEndPx: Float,
+        pillStartPx: Float,
+        pillEndPx: Float,
+        profileStartPx: Float,
+        profileOpenFrac: Float,
+    ): Float {
+        if (!xPx.isFinite() || rowWidthPx <= 1f) return 0f
+        val homeCenter = (homeEndPx * 0.5f).coerceAtLeast(1f)
+        val pillW = (pillEndPx - pillStartPx).coerceAtLeast(3f)
+        val searchCenter = pillStartPx + pillW / 6f
+        val libraryCenter = pillStartPx + pillW * (5f / 6f)
+        val orbSpan = homeEndPx.coerceAtLeast(32f)
+        val openFrac = profileOpenFrac.coerceIn(0f, 1f)
+        val closedProfileCenter = pillEndPx
+        val openProfileCenter = profileStartPx + (rowWidthPx - profileStartPx).coerceAtLeast(orbSpan) * 0.5f
+        val profileCenter = (closedProfileCenter + (openProfileCenter - closedProfileCenter) * openFrac)
+            .coerceAtLeast(libraryCenter + 4f)
+        return when {
+            xPx <= homeCenter -> 0f
+            xPx < searchCenter -> {
+                val span = (searchCenter - homeCenter).coerceAtLeast(1f)
+                ((xPx - homeCenter) / span).coerceIn(0f, 1f)
+            }
+            xPx <= libraryCenter -> {
+                val span = (libraryCenter - searchCenter).coerceAtLeast(1f)
+                1f + ((xPx - searchCenter) / span) * 2f
+            }
+            else -> {
+                val span = (profileCenter - libraryCenter).coerceAtLeast(1f)
+                (3f + ((xPx - libraryCenter) / span)).coerceIn(3f, 4f)
+            }
+        }
+    }
+
+    /**
+     * Độ rõ của giọt nước trong thanh 3 tab ứng với vị trí liên tục [0f..4f]:
+     * đối xứng tuyệt đối giữa 2 chiều Trang chủ ↔ Tìm kiếm (0..1) và Thư viện ↔ Hồ sơ (3..4).
+     */
+    fun computePillDropVisibility(continuousPos: Float): Float {
+        if (!continuousPos.isFinite()) return 0f
+        return when {
+            continuousPos <= 1f -> ((continuousPos - 0.12f) / 0.72f).coerceIn(0f, 1f)
+            continuousPos >= 3f -> ((3.88f - continuousPos) / 0.72f).coerceIn(0f, 1f)
+            else -> 1f
+        }
+    }
+
     fun computeMetaballRadii(
         sep1Px: Float,
         sep2Px: Float,
@@ -557,6 +611,7 @@ internal class LiquidGlassBackdropSlot(
     var width: Float = 0f,
     var height: Float = 0f,
     var cornerRadiusPx: Float = 0f,
+    var visibilityProvider: (() -> Float)? = null,
 )
 
 class LiquidGlassBackdropState internal constructor(
@@ -573,6 +628,7 @@ class LiquidGlassBackdropState internal constructor(
         posInRoot: Offset,
         size: IntSize,
         cornerRadiusPx: Float,
+        visibilityProvider: (() -> Float)? = null,
     ) {
         val left = (posInRoot.x - hostOriginInRoot.x).roundToInt().toFloat()
         val top = (posInRoot.y - hostOriginInRoot.y).roundToInt().toFloat()
@@ -584,6 +640,7 @@ class LiquidGlassBackdropState internal constructor(
         }
         val existing = slots[id]
         if (existing != null) {
+            existing.visibilityProvider = visibilityProvider
             if (abs(existing.left - left) < 2f && abs(existing.top - top) < 2f && abs(existing.width - w) < 2f && abs(existing.height - h) < 2f && abs(existing.cornerRadiusPx - cornerRadiusPx) < 1f) {
                 return
             }
@@ -600,6 +657,7 @@ class LiquidGlassBackdropState internal constructor(
                 width = w,
                 height = h,
                 cornerRadiusPx = cornerRadiusPx,
+                visibilityProvider = visibilityProvider,
             )
         }
         slotRevision++
@@ -682,7 +740,8 @@ fun Modifier.liquidGlassBackdropHost(
                 var minTop = Float.MAX_VALUE
                 var maxBottom = 0f
                 for (slot in state.slots.values) {
-                    if (slot.width < 2f || slot.height < 2f) continue
+                    val vis = slot.visibilityProvider?.invoke() ?: 1f
+                    if (vis <= 0.02f || slot.width < 2f || slot.height < 2f) continue
                     if (slot.top < minTop) minTop = slot.top
                     val b = slot.top + slot.height
                     if (b > maxBottom) maxBottom = b
@@ -712,9 +771,10 @@ fun Modifier.liquidGlassBackdropHost(
                         }
                     }
                     for (slot in state.slots.values) {
+                        val vis = slot.visibilityProvider?.invoke() ?: 1f
                         val w = slot.width
                         val h = slot.height
-                        if (w < 2f || h < 2f) continue
+                        if (vis <= 0.02f || w < 2f || h < 2f) continue
                         val clampedR = slot.cornerRadiusPx.coerceAtMost(min(w, h) * 0.5f)
                         clipPath.reset()
                         clipPath.addRoundRect(
@@ -750,6 +810,7 @@ fun Modifier.liquidGlassDockSurface(
     tint: Color = Color.Transparent,
     offsetY: Float = 0f,
     slotActive: Boolean = true,
+    slotVisibilityProvider: (() -> Float)? = null,
 ): Modifier {
     val uiStyle = LocalUiStyle.current
     val lowSpec = LocalLowSpecMode.current
@@ -857,6 +918,7 @@ fun Modifier.liquidGlassDockSurface(
                 posInRoot = Offset(pos.x, pos.y + offsetY),
                 size = coords.size,
                 cornerRadiusPx = cornerRadiusPx,
+                visibilityProvider = slotVisibilityProvider,
             )
         }
     } else Modifier

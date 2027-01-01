@@ -366,7 +366,8 @@ function mountWaterCanvas(key, container, activeSelector, axis, opts, animate = 
   container.querySelectorAll(':scope > .lg-water-canvas').forEach((el) => el.remove());
 
   const activeEl = container.querySelector(activeSelector);
-  const target = measureLocalRect(container, activeEl);
+  const standbyEl = !activeEl && opts.keepStandbyCanvas ? container.querySelector('.nav-item[data-tab]') : null;
+  const target = measureLocalRect(container, activeEl || standbyEl);
   if (!target) {
     container.classList.remove('lg-has-drop');
     return null;
@@ -381,6 +382,11 @@ function mountWaterCanvas(key, container, activeSelector, axis, opts, animate = 
   canvas.setAttribute('aria-hidden', 'true');
   canvas.style.width = `${cssW}px`;
   canvas.style.height = `${cssH}px`;
+  if (!activeEl) {
+    canvas.style.opacity = '0';
+    container.insertBefore(canvas, container.firstChild);
+    return { canvas, cssW, cssH, target, opts, standby: true };
+  }
   container.insertBefore(canvas, container.firstChild);
 
   const tcx = target.x + target.w * 0.5;
@@ -521,6 +527,30 @@ export function computeContinuousNavSlot(relX, navWidth, count) {
   return Math.max(0, Math.min(count - 1, raw));
 }
 
+export function computeDockRowContinuousSlot(xPx, rowWidthPx, homeEndPx, pillStartPx, pillEndPx, profileStartPx, profileOpenFrac) {
+  if (!Number.isFinite(xPx) || !Number.isFinite(rowWidthPx) || rowWidthPx <= 1) return 0;
+  const homeCenter = Math.max(1, homeEndPx * 0.5);
+  const pillW = Math.max(3, pillEndPx - pillStartPx);
+  const searchCenter = pillStartPx + pillW / 6;
+  const libraryCenter = pillStartPx + pillW * (5 / 6);
+  const orbSpan = Math.max(32, homeEndPx);
+  const openFrac = Math.max(0, Math.min(1, profileOpenFrac || 0));
+  const closedProfileCenter = pillEndPx;
+  const openProfileCenter = profileStartPx + Math.max(orbSpan, rowWidthPx - profileStartPx) * 0.5;
+  const profileCenter = Math.max(libraryCenter + 4, closedProfileCenter + (openProfileCenter - closedProfileCenter) * openFrac);
+  if (xPx <= homeCenter) return 0;
+  if (xPx < searchCenter) return Math.max(0, Math.min(1, (xPx - homeCenter) / Math.max(1, searchCenter - homeCenter)));
+  if (xPx <= libraryCenter) return 1 + ((xPx - searchCenter) / Math.max(1, libraryCenter - searchCenter)) * 2;
+  return Math.max(3, Math.min(4, 3 + (xPx - libraryCenter) / Math.max(1, profileCenter - libraryCenter)));
+}
+
+export function computePillDropVisibility(continuousPos) {
+  if (!Number.isFinite(continuousPos)) return 0;
+  if (continuousPos <= 1) return Math.max(0, Math.min(1, (continuousPos - 0.12) / 0.72));
+  if (continuousPos >= 3) return Math.max(0, Math.min(1, (3.88 - continuousPos) / 0.72));
+  return 1;
+}
+
 export function computePagerPaneVisuals(paneIndex, activeSlot, lowSpec = false) {
   if (lowSpec || !Number.isFinite(paneIndex) || !Number.isFinite(activeSlot)) {
     return { scale: 1, opacity: 1 };
@@ -535,9 +565,10 @@ export function computePagerPaneVisuals(paneIndex, activeSlot, lowSpec = false) 
 
 function bindBottomNavScrub(nav, handle, onSelectTab, onScrubProgress) {
   if (!nav || !handle || typeof onSelectTab !== 'function') return;
-  navDropHandles.set(nav, { handle, onSelectTab, onScrubProgress });
-  if (boundNavs.has(nav)) return;
-  boundNavs.add(nav);
+  const host = nav.closest('.bottom-nav-row') || nav;
+  navDropHandles.set(host, { nav, handle, onSelectTab, onScrubProgress });
+  if (boundNavs.has(host)) return;
+  boundNavs.add(host);
 
   let activePointerId = null;
   let dragging = false;
@@ -546,12 +577,12 @@ function bindBottomNavScrub(nav, handle, onSelectTab, onScrubProgress) {
   let lastX = 0;
   let lastT = 0;
   let trailX = 0;
-  let trail2X = 0;
   let phase = 0;
   let activeKey = '';
-  let pullEdge = 0; // -1 left -> home orb, +1 right -> pop out profile orb
+  let lastContinuous = 0;
+  let dragStartOpenFrac = 0;
 
-  nav.addEventListener('pointerdown', (e) => {
+  host.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     if (e.target.closest?.('#nav-pop-btn')) return;
     activePointerId = e.pointerId;
@@ -559,19 +590,19 @@ function bindBottomNavScrub(nav, handle, onSelectTab, onScrubProgress) {
     lastX = e.clientX;
     lastT = performance.now();
     dragging = false;
-    pullEdge = 0;
-    const state = navDropHandles.get(nav);
+    const state = navDropHandles.get(host);
     const t = state?.handle?.target;
     trailX = t ? t.x + t.w * 0.5 : 0;
-    trail2X = trailX;
-    activeKey = nav.querySelector('.nav-item.active')?.dataset?.tab || '';
+    dragStartOpenFrac = host.classList.contains('is-popped') ? 1 : 0;
+    activeKey = host.querySelector('.active[data-tab]')?.dataset?.tab || '';
   }, { passive: true });
 
-  nav.addEventListener('pointermove', (e) => {
+  host.addEventListener('pointermove', (e) => {
     if (activePointerId === null || e.pointerId !== activePointerId) return;
-    const state = navDropHandles.get(nav);
+    const state = navDropHandles.get(host);
+    const pillNav = state?.nav || nav;
     if (!state?.handle?.canvas?.isConnected) return;
-    const items = [...nav.querySelectorAll('.nav-item[data-tab]')];
+    const items = [...pillNav.querySelectorAll('.nav-item[data-tab]')];
     if (items.length < 2) return;
 
     const dx = e.clientX - startX;
@@ -579,18 +610,43 @@ function bindBottomNavScrub(nav, handle, onSelectTab, onScrubProgress) {
       if (Math.abs(dx) < 10) return;
       dragging = true;
       suppressNextClick = true;
-      try { nav.setPointerCapture(e.pointerId); } catch {}
+      try { host.setPointerCapture(e.pointerId); } catch {}
     }
     cancelContainerAnim('bottom-nav');
 
     const { canvas, cssW, cssH, target, opts } = state.handle;
-    const navRect = nav.getBoundingClientRect();
-    const rawRelX = e.clientX - navRect.left;
+    const navRect = pillNav.getBoundingClientRect();
     const isDetachedPill = items.length === 3 && items[0]?.dataset?.tab === 'search';
-    pullEdge = isDetachedPill
-      ? (rawRelX < -14 ? -1 : (rawRelX > navRect.width - 10 || dx > navRect.width * 0.34 ? 1 : 0))
-      : 0;
-    const relX = Math.max(0, Math.min(navRect.width, rawRelX));
+    let pagerSlot = 0;
+    let dropVis = 1;
+    let relX = Math.max(0, Math.min(navRect.width, e.clientX - navRect.left));
+
+    if (isDetachedPill && host.classList.contains('bottom-nav-row')) {
+      const rowRect = host.getBoundingClientRect();
+      const homeOrb = host.querySelector('.nav-home-orb');
+      const homeW = homeOrb ? homeOrb.getBoundingClientRect().width : 54;
+      const pillStart = navRect.left - rowRect.left;
+      const pillEnd = dragStartOpenFrac > 0.5 ? (rowRect.width - homeW - 9) : rowRect.width;
+      const profileStart = Math.max(pillStart + 12, rowRect.width - homeW);
+      pagerSlot = computeDockRowContinuousSlot(
+        e.clientX - rowRect.left,
+        rowRect.width,
+        homeW,
+        pillStart,
+        pillEnd,
+        profileStart,
+        dragStartOpenFrac,
+      );
+      dropVis = computePillDropVisibility(pagerSlot);
+      const pillFrac = Math.max(0, Math.min(items.length - 1, pagerSlot - 1));
+      relX = ((pillFrac + 0.5) / items.length) * cssW;
+    } else {
+      const localSlot = computeContinuousNavSlot(relX, navRect.width, items.length);
+      pagerSlot = localSlot;
+      dropVis = 1;
+    }
+    lastContinuous = pagerSlot;
+
     const hw = target.w * 0.5;
     const hh = target.h * 0.5;
     const cx = Math.max(hw + 4, Math.min(cssW - hw - 4, relX));
@@ -604,56 +660,63 @@ function bindBottomNavScrub(nav, handle, onSelectTab, onScrubProgress) {
 
     trailX += (cx - trailX) * Math.min(1, dt * 15);
     const clampedTrailX = cx + Math.max(-hw * 0.9, Math.min(hw * 0.9, trailX - cx));
-    trail2X = clampedTrailX;
     phase += dt * 16;
 
-    const deform = computeLiquidDropDeform(vel, 'x', false);
-    const sep1 = Math.abs(cx - clampedTrailX);
-    drawWaterFrame(canvas, cssW, cssH, {
-      cx, cy,
-      hw: hw * deform.scaleX,
-      hh: hh * deform.scaleY,
-      d1x: clampedTrailX, d1y: cy, d1r: sep1 > 3 ? Math.min(hh * 0.72, sep1 * 0.36) : 0,
-      d2x: clampedTrailX, d2y: cy, d2r: 0,
-      wobble: Math.min(2.4, Math.abs(vel) * 0.0016),
-      phase,
-    }, opts);
-    prevStates.set('bottom-nav', { cx, cy, hw, hh });
+    canvas.style.opacity = dropVis.toFixed(3);
+    if (dropVis > 0.01) {
+      const deform = computeLiquidDropDeform(vel, 'x', false);
+      const sep1 = Math.abs(cx - clampedTrailX);
+      drawWaterFrame(canvas, cssW, cssH, {
+        cx, cy,
+        hw: hw * deform.scaleX,
+        hh: hh * deform.scaleY,
+        d1x: clampedTrailX, d1y: cy, d1r: sep1 > 3 ? Math.min(hh * 0.72, sep1 * 0.36) : 0,
+        d2x: clampedTrailX, d2y: cy, d2r: 0,
+        wobble: Math.min(2.4, Math.abs(vel) * 0.0016),
+        phase,
+      }, { ...opts, strength: (opts.strength || 0.85) * dropVis });
+      prevStates.set('bottom-nav', { cx, cy, hw, hh });
+    }
 
-    const localSlot = computeContinuousNavSlot(relX, navRect.width, items.length);
-    const pagerSlot = pullEdge === -1 ? 0 : (pullEdge === 1 ? 4 : (isDetachedPill ? localSlot + 1 : localSlot));
     if (typeof state.onScrubProgress === 'function') {
       state.onScrubProgress(pagerSlot, true);
     }
 
-    const idx = Math.max(0, Math.min(items.length - 1, Math.round(localSlot)));
-    const hoveredTab = pullEdge === -1 ? 'home' : (pullEdge === 1 ? 'profile' : items[idx]?.dataset?.tab);
+    const coreOrder = ['home', 'search', 'rank', 'library', 'profile'];
+    const hoveredTab = isDetachedPill
+      ? coreOrder[Math.max(0, Math.min(4, Math.round(pagerSlot)))]
+      : items[Math.max(0, Math.min(items.length - 1, Math.round(pagerSlot)))]?.dataset?.tab;
     if (hoveredTab && hoveredTab !== activeKey) {
       activeKey = hoveredTab;
-      items.forEach((b) => b.classList.toggle('active', b.dataset.tab === activeKey));
+      host.querySelectorAll('.nav-orb[data-tab], .nav-item[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === activeKey));
     }
   }, { passive: true });
 
   const finishDrag = (e) => {
     if (activePointerId === null || e.pointerId !== activePointerId) return;
     const wasDragging = dragging;
-    const edge = pullEdge;
     const pid = activePointerId;
+    const finalSlot = lastContinuous;
     activePointerId = null;
     dragging = false;
-    pullEdge = 0;
-    try { if (nav.hasPointerCapture?.(pid)) nav.releasePointerCapture(pid); } catch {}
+    try { if (host.hasPointerCapture?.(pid)) host.releasePointerCapture(pid); } catch {}
     if (!wasDragging) return;
-    const state = navDropHandles.get(nav);
+    const state = navDropHandles.get(host);
     if (typeof state?.onScrubProgress === 'function') {
       state.onScrubProgress(null, false);
     }
-    const targetTab = edge === -1 ? 'home' : (edge === 1 ? 'profile' : nav.querySelector('.nav-item.active')?.dataset?.tab);
+    const coreOrder = ['home', 'search', 'rank', 'library', 'profile'];
+    const pillNav = state?.nav || nav;
+    const items = [...pillNav.querySelectorAll('.nav-item[data-tab]')];
+    const isDetachedPill = items.length === 3 && items[0]?.dataset?.tab === 'search';
+    const targetTab = isDetachedPill
+      ? coreOrder[Math.max(0, Math.min(4, Math.round(finalSlot)))]
+      : items[Math.max(0, Math.min(items.length - 1, Math.round(finalSlot)))]?.dataset?.tab;
     if (targetTab && state?.onSelectTab) state.onSelectTab(targetTab);
   };
-  nav.addEventListener('pointerup', finishDrag, { passive: true });
-  nav.addEventListener('pointercancel', finishDrag, { passive: true });
-  nav.addEventListener('click', (e) => {
+  host.addEventListener('pointerup', finishDrag, { passive: true });
+  host.addEventListener('pointercancel', finishDrag, { passive: true });
+  host.addEventListener('click', (e) => {
     if (!suppressNextClick) return;
     suppressNextClick = false;
     e.preventDefault();
@@ -675,7 +738,7 @@ export function syncLiquidNavDrops({ lowSpec = false, glass = false, liquid26 = 
   if (bottomNav) {
     const handle = mountWaterCanvas(
       'bottom-nav', bottomNav, '.nav-item.active', 'x',
-      { radius: 999, mergeK: 20, solid: false, strength },
+      { radius: 999, mergeK: 20, solid: false, strength, keepStandbyCanvas: Boolean(bottomNav.closest('.bottom-nav-row')) },
       animate,
     );
     bindBottomNavScrub(bottomNav, handle, onSelectTab, onScrubProgress);

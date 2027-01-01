@@ -3611,11 +3611,11 @@ function extractLatestNotesText(raw) {
 
 // ---- Cập nhật Windows 1 chạm (Kiểm tra + Dự phòng Atom không giới hạn API + Tải trực tiếp) ----
 const WEB_WHATS_NEW = {
-  sig: 'v2027_remove_heavy_100_fonts_keep_smooth_dock_v25',
-  title: 'Có gì mới — Gỡ 100 Font Nặng (~33 MB) & Giữ Thanh Công Cụ Mượt',
+  sig: 'v2027_outer_to_center_dock_symmetry_fix_v26',
+  title: 'Có gì mới — Mượt Tuyệt Đối Cả 2 Chiều Thanh Công Cụ (Trang Chủ / Hồ Sơ → Giữa)',
   bullets: [
-    'Gỡ toàn bộ 100 Font Tên mở rộng và 112 tệp .ttf đi kèm trên cả Android lẫn Web để app nhẹ gọn lại ngay (~33 MB APK), giữ nguyên 81 Font Tên cốt lõi.',
-    'Giữ trọn bản vá sửa khựng thanh công cụ Tìm kiếm → Trang chủ & Thư viện → Hồ sơ (bỏ BoxWithConstraints, đọc giọt nước trong drawBehind 0 recompose, 1 pass BlurEffect phần cứng).',
+    'Giữ ấm đủ cả 5 trang sau khung hình đầu và hoist sẵn danh sách Rank, triệt tiêu hoàn toàn khựng giữa nhịp khi đi từ Trang chủ → Tìm kiếm hoặc Hồ sơ → Thư viện.',
+    'Sửa race chụp khung hình nhảy xa (Trang chủ → Rank/Thư viện & Hồ sơ → Rank/Tìm kiếm), gắn kéo liên tục 1:1 từ cả 2 ô tròn ngoài cùng vào giữa trên Android & Web, và loại bỏ toàn bộ recompose khi thu/bung ô Hồ sơ.',
   ],
 };
 
