@@ -1,3 +1,8 @@
+### Có gì mới — Sửa Dứt Điểm Lỗi Khựng Khi Chuyển Tìm Kiếm → Trang Chủ & Thư Viện → Hồ Sơ
+- **Chặn triệt để cơn bão recompose 120Hz của toàn màn hình `AppRoot`**: Trước đây `tabPagerState.currentPageOffsetFraction` bị đọc trực tiếp ở tầng gốc `AppRoot`, khiến mỗi khung hình lướt **Tìm kiếm → Trang chủ** hay **Thư viện → Hồ sơ** đều vẽ lại toàn bộ cây giao diện. Nay truyền lambda `pagerPositionProvider` xuống riêng thanh đáy để 0 recompose toàn màn hình.
+- **Bỏ ghi đúp texture toàn màn hình (`pagerCaptureLayer.record`) ở mọi khung hình thường**: Chỉ chụp đúng 1 khung hình duy nhất khi nhảy xa (`>= 2` trang), cắt giảm 50% tải GPU offscreen trong mọi thao tác chuyển tab kề nhau.
+- **Không bao giờ tháo/lắp hay biên dịch lại AGSL `RuntimeShader` giữa chừng**: Giữ cố định shader giọt nước `liquidWaterMetaballField` + ô tròn **Hồ sơ** trong composition (đọc lò xo bung trong `Modifier.layout` thay vì recompose 72 khung hình/lần) và gom cache singleton `RuntimeShader` dùng chung.
+
 ### Có gì mới — Mở Rộng +100 Font Tên Mới (12 Bộ Chữ TTF Thật Mới · Tổng 181 Font)
 - **Thêm 100 Font Tên mới trong Cửa hàng Gem (đồng bộ 1:1 Android & Windows/Web)**: Đi kèm **12 bộ chữ TrueType (.ttf) tiếng Việt mới tinh** (*Bebas Neue, Anton, Prata, Yeseva One, Alfa Slab One, Archivo Black, Bangers, Sedgwick Ave Graffiti, Sigmar One, Patrick Hand, Kalam Brush, Righteous Art Deco*) để mỗi kiểu chữ trong 100 font mới có dáng nét thật sự khác biệt rõ rệt (từ điện ảnh, tạp chí thời trang, truyện tranh, graffiti phố, nhật ký lofi cho tới nghệ thuật Art Deco).
 - **Phân cấp độ hiếm & giá Gem cân đối (`Hiếm · Sử Thi · Huyền Thoại · Thần Thoại`)**: Toàn bộ 100 font mới có bản xem trước trực tiếp tên bạn ngay trong Cửa hàng và đồng bộ đầy đủ lên Hồ sơ công khai / Bảng xếp hạng.

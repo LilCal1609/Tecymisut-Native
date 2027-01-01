@@ -34,6 +34,8 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.layout.layout
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.platform.LocalDensity
 import kotlin.math.roundToInt
@@ -440,6 +442,7 @@ fun AppRoot(
     )
     var navScrubSlot by remember { mutableStateOf<Float?>(null) }
     val pagerCaptureLayer = rememberGraphicsLayer()
+    var captureJumpSnapshot by remember { mutableStateOf(false) }
     var jumpSlideActive by remember { mutableStateOf(false) }
     var jumpForward by remember { mutableStateOf(true) }
     val jumpSlideProgress = remember { Animatable(1f) }
@@ -450,16 +453,19 @@ fun AppRoot(
         currentTab = target
         jumpSlideJob?.cancel()
         if (library.profile.lowSpecMode) {
+            captureJumpSnapshot = false
             jumpSlideActive = false
             jumpSlideJob = scope.launch { tabPagerState.scrollToPage(target.ordinal) }
         } else if (LiquidDropPhysics.shouldUseAdjacentSkipJump(fromIdx, target.ordinal, lowSpec = false)) {
-            // Nhảy xa (>= 2 trang): giữ ảnh GPU trang hiện tại, nhảy thẳng tới trang đích và trượt 2 trang sát nhau bỏ qua trang giữa!
+            // Nhảy xa (>= 2 trang): chỉ chụp đúng 1 khung hình trang rời đi (không ghi đúp offscreen ở mọi khung hình thường!)
             jumpForward = target.ordinal > fromIdx
-            jumpSlideActive = true
             jumpSlideJob = scope.launch {
+                captureJumpSnapshot = true
+                androidx.compose.runtime.withFrameNanos { }
+                captureJumpSnapshot = false
+                jumpSlideActive = true
                 jumpSlideProgress.snapTo(0f)
                 tabPagerState.scrollToPage(target.ordinal)
-                // Nhường 1 khung hình để trang đích hoàn tất bố cục trước khi chạy lò xo trượt, tránh khựng khi vào Trang chủ / Hồ sơ
                 androidx.compose.runtime.withFrameNanos { }
                 jumpSlideProgress.animateTo(
                     targetValue = 1f,
@@ -468,6 +474,7 @@ fun AppRoot(
                 jumpSlideActive = false
             }
         } else {
+            captureJumpSnapshot = false
             jumpSlideActive = false
             jumpSlideJob = scope.launch {
                 tabPagerState.animateScrollToPage(
@@ -1355,7 +1362,7 @@ fun AppRoot(
                                 }
                             }
                             .drawWithContent {
-                                if (!jumpSlideActive) {
+                                if (captureJumpSnapshot) {
                                     pagerCaptureLayer.record { this@drawWithContent.drawContent() }
                                     drawLayer(pagerCaptureLayer)
                                 } else {
@@ -1709,8 +1716,6 @@ fun AppRoot(
                     onNext = { playerController.next() },
                 )
                 if (!isLandscape) {
-                    val livePagerPos = (tabPagerState.currentPage + tabPagerState.currentPageOffsetFraction)
-                        .coerceIn(0f, NavTab.entries.lastIndex.toFloat())
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1723,8 +1728,11 @@ fun AppRoot(
                     ) {
                         BottomNavBar(
                             current = currentTab,
-                            pagerPosition = livePagerPos,
-                            isPagerScrolling = tabPagerState.isScrollInProgress,
+                            pagerPositionProvider = {
+                                (tabPagerState.currentPage + tabPagerState.currentPageOffsetFraction)
+                                    .coerceIn(0f, NavTab.entries.lastIndex.toFloat())
+                            },
+                            isPagerScrollingProvider = { tabPagerState.isScrollInProgress },
                             accentTint = activeAccent,
                             navBarStyle = library.profile.navBarStyle,
                             profileAvatarPath = library.profile.avatarPath,
@@ -2186,8 +2194,8 @@ fun AppRoot(
 @Composable
 private fun BottomNavBar(
     current: NavTab,
-    pagerPosition: Float,
-    isPagerScrolling: Boolean,
+    pagerPositionProvider: () -> Float,
+    isPagerScrollingProvider: () -> Boolean,
     accentTint: Color,
     navBarStyle: NavBarStyle = NavBarStyle.LIQUID_3_1,
     profileAvatarPath: String? = null,
@@ -2296,6 +2304,8 @@ private fun BottomNavBar(
                 val slotWidthPx = with(density) { slotWidth.toPx().coerceAtLeast(1f) }
                 val pillHeightPx = with(density) { 48.dp.toPx() }
                 val padPx = with(density) { 5.dp.toPx() }
+                val isPagerScrolling = isPagerScrollingProvider()
+                val pagerPosition = if (isPagerScrolling) pagerPositionProvider() else current.ordinal.toFloat()
                 val isDirectScrub = dragSlot != null || isPagerScrolling
                 val targetSlot = dragSlot ?: if (isPagerScrolling) pagerPosition else current.ordinal.toFloat()
 
@@ -2578,11 +2588,12 @@ private fun BottomNavBar(
     val currentPoppedState by androidx.compose.runtime.rememberUpdatedState(profilePopped)
 
     @Composable
-    fun orbSurfaceModifier(slotId: String): Modifier = if (isGlass) {
+    fun orbSurfaceModifier(slotId: String, slotActive: Boolean = true): Modifier = if (isGlass) {
         Modifier.liquidGlassDockSurface(
             slotId = slotId,
             cornerRadius = 999.dp,
             tint = accentTint,
+            slotActive = slotActive,
         )
     } else {
         Modifier
@@ -2705,13 +2716,12 @@ private fun BottomNavBar(
                 .border(1.dp, OledColors.Divider, RoundedCornerShape(dockRadius))
         }
 
-        val popVal = popProgress.value.coerceIn(0f, 1.18f)
-        val nubFrac = (1f - popVal * 1.4f).coerceIn(0f, 1f)
-        val showPillLabels = popVal < 0.55f
+        // Chỉ đọc popProgress trong layout/draw phase & derivedStateOf để KHÔNG recompose BottomNavBar 120 lần/giây khi bung Hồ sơ!
+        val showPillLabels by remember { derivedStateOf { popProgress.value < 0.55f } }
 
         Row(
             modifier = pillContainerMod
-                .padding(start = 6.dp, end = if (nubFrac > 0.05f) 4.dp else 6.dp)
+                .padding(start = 6.dp, end = 5.dp)
                 .let { m ->
                     if (lowSpec) m
                     else m.pointerInput(pillTabs) {
@@ -2811,6 +2821,8 @@ private fun BottomNavBar(
                 val padPx = with(density) { 4.dp.toPx() }
 
                 val pillCurrentIdx = pillTabs.indexOf(current)
+                val isPagerScrolling = isPagerScrollingProvider()
+                val pagerPosition = if (isPagerScrolling) pagerPositionProvider() else current.ordinal.toFloat()
                 val pagerInPill = isPagerScrolling && pagerPosition in 0.5f..3.5f
                 val showDrop = dragPillSlot != null || pillCurrentIdx >= 0 || pagerInPill
                 val dropAlpha by animateFloatAsState(
@@ -2861,7 +2873,8 @@ private fun BottomNavBar(
                 val wobblePx = if (lowSpec) 0f else wobbleAnim.value * with(density) { 2.4.dp.toPx() }
                 val phaseRad = (1f - wobbleAnim.value) * 14f
 
-                val fieldModifier = if (lowSpec || dropAlpha <= 0.02f) {
+                // Giữ Modifier.liquidWaterMetaballField luôn gắn cố định (không tháo/lắp lại shader khi rời/vào Search ↔ Home hay Library ↔ Profile)
+                val fieldModifier = if (lowSpec) {
                     Modifier
                 } else if (isClassic) {
                     Modifier.liquidWaterMetaballField(
@@ -2975,81 +2988,100 @@ private fun BottomNavBar(
                 }
             }
 
-            // Mũi tên › không viền ở mép phải để chạm/kéo búng ô tròn Hồ sơ
-            if (nubFrac > 0.04f) {
-                Box(
-                    modifier = Modifier
-                        .width(22.dp * nubFrac)
-                        .height(36.dp)
-                        .graphicsLayer { alpha = nubFrac }
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                        ) {
-                            profilePopped = true
-                            triggerProfileBounce()
-                            currentOnSelect(NavTab.PROFILE)
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.ChevronRight,
-                        contentDescription = tabLabel(NavTab.PROFILE),
-                        tint = Color(0xC8F0F2F8),
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
+            // Mũi tên › không viền ở mép phải — tính width trong layout phase (0 recompose)
+            Box(
+                modifier = Modifier
+                    .layout { measurable, constraints ->
+                        val p = popProgress.value.coerceIn(0f, 1.18f)
+                        val frac = (1f - p * 1.4f).coerceIn(0f, 1f)
+                        val wPx = (22.dp.roundToPx() * frac).roundToInt().coerceAtLeast(0)
+                        val hPx = 36.dp.roundToPx()
+                        val placeable = measurable.measure(constraints.copy(minWidth = wPx, maxWidth = wPx, minHeight = hPx, maxHeight = hPx))
+                        layout(wPx, hPx) {
+                            if (wPx > 1) placeable.placeRelative(0, 0)
+                        }
+                    }
+                    .graphicsLayer {
+                        alpha = (1f - popProgress.value.coerceIn(0f, 1.18f) * 1.4f).coerceIn(0f, 1f)
+                    }
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) {
+                        profilePopped = true
+                        triggerProfileBounce()
+                        currentOnSelect(NavTab.PROFILE)
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = tabLabel(NavTab.PROFILE),
+                    tint = Color(0xC8F0F2F8),
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
 
-        // 3. Ô tròn Hồ sơ búng đàn hồi bên phải (chỉ chiếm chỗ khi kéo búng hoặc đang mở Hồ sơ)
-        if (popVal > 0.03f) {
-            val slotFrac = popVal.coerceIn(0f, 1.12f)
-            val profSelected = current == NavTab.PROFILE
-            Spacer(Modifier.width((orbGap * slotFrac.coerceAtMost(1f)).coerceAtLeast(0.dp)))
+        // 3. Ô tròn Hồ sơ búng đàn hồi bên phải — LUÔN giữ trong composition (không tháo/lắp shader hay AvatarCircle khi bấm Thư viện → Hồ sơ!)
+        val profSelected = current == NavTab.PROFILE
+        val profileSlotActive by remember { derivedStateOf { popProgress.value > 0.04f } }
+        Box(
+            modifier = Modifier
+                .layout { measurable, constraints ->
+                    val slotFrac = popProgress.value.coerceIn(0f, 1f)
+                    val orbPx = orbSize.roundToPx()
+                    val gapPx = orbGap.roundToPx()
+                    val totalW = ((orbPx + gapPx) * slotFrac).roundToInt().coerceAtLeast(0)
+                    val placeable = measurable.measure(constraints.copy(minWidth = orbPx, maxWidth = orbPx, minHeight = orbPx, maxHeight = orbPx))
+                    layout(totalW, orbPx) {
+                        if (slotFrac > 0.02f) {
+                            placeable.placeRelative(totalW - orbPx, 0)
+                        }
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
             Box(
                 modifier = Modifier
-                    .width((orbSize * slotFrac.coerceAtMost(1f)).coerceAtLeast(1.dp))
-                    .height(orbSize),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(orbSize)
-                        .graphicsLayer {
-                            val baseOrbScale = (0.28f + slotFrac * 0.72f).coerceIn(0.05f, 1.12f)
-                            val ps = profileScale.value
-                            val pq = profileSquish.value
-                            scaleX = (baseOrbScale * ps * (1f + pq)).coerceIn(0.05f, 1.24f)
-                            scaleY = (baseOrbScale * ps / kotlin.math.sqrt((1f + pq).coerceAtLeast(0.7f).toDouble()).toFloat()).coerceIn(0.05f, 1.24f)
-                            alpha = ((popVal - 0.06f) * 1.5f).coerceIn(0f, 1f)
-                        }
-                        .then(orbSurfaceModifier("profile_orb"))
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                        ) {
+                    .size(orbSize)
+                    .graphicsLayer {
+                        val pv = popProgress.value.coerceIn(0f, 1.18f)
+                        val slotFrac = pv.coerceIn(0f, 1.12f)
+                        val baseOrbScale = (0.28f + slotFrac * 0.72f).coerceIn(0.05f, 1.12f)
+                        val ps = profileScale.value
+                        val pq = profileSquish.value
+                        scaleX = (baseOrbScale * ps * (1f + pq)).coerceIn(0.05f, 1.24f)
+                        scaleY = (baseOrbScale * ps / kotlin.math.sqrt((1f + pq).coerceAtLeast(0.7f).toDouble()).toFloat()).coerceIn(0.05f, 1.24f)
+                        alpha = ((pv - 0.06f) * 1.5f).coerceIn(0f, 1f)
+                    }
+                    .then(orbSurfaceModifier("profile_orb", slotActive = profileSlotActive))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) {
+                        if (popProgress.value > 0.25f) {
                             triggerProfileBounce()
                             currentOnSelect(NavTab.PROFILE)
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CrystalOrbActiveRing(active = profSelected)
-                    if (!profileAvatarPath.isNullOrBlank()) {
-                        AvatarCircle(
-                            avatarPath = profileAvatarPath,
-                            name = profileName,
-                            size = 26.dp,
-                            frame = com.tecymisut.player.model.AvatarFrame.NONE,
-                        )
-                    } else {
-                        Icon(
-                            imageVector = NavTab.PROFILE.icon,
-                            contentDescription = tabLabel(NavTab.PROFILE),
-                            tint = if (profSelected) OledColors.TextPrimary else OledColors.TextSecondary,
-                            modifier = Modifier.size(21.dp),
-                        )
-                    }
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                CrystalOrbActiveRing(active = profSelected)
+                if (!profileAvatarPath.isNullOrBlank()) {
+                    AvatarCircle(
+                        avatarPath = profileAvatarPath,
+                        name = profileName,
+                        size = 26.dp,
+                        frame = com.tecymisut.player.model.AvatarFrame.NONE,
+                    )
+                } else {
+                    Icon(
+                        imageVector = NavTab.PROFILE.icon,
+                        contentDescription = tabLabel(NavTab.PROFILE),
+                        tint = if (profSelected) OledColors.TextPrimary else OledColors.TextSecondary,
+                        modifier = Modifier.size(21.dp),
+                    )
                 }
             }
         }

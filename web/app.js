@@ -3611,11 +3611,11 @@ function extractLatestNotesText(raw) {
 
 // ---- Cập nhật Windows 1 chạm (Kiểm tra + Dự phòng Atom không giới hạn API + Tải trực tiếp) ----
 const WEB_WHATS_NEW = {
-  sig: 'v2027_100_new_name_fonts_12_ttf_v22',
-  title: 'Có gì mới — Thêm 100 Font Tên Mới (12 Bộ Chữ TTF Thật Mới · Tổng 181 Font)',
+  sig: 'v2027_fix_search_home_library_profile_jank_v23',
+  title: 'Có gì mới — Sửa dứt điểm lỗi khựng khi chuyển Tìm kiếm → Trang chủ & Thư viện → Hồ sơ',
   bullets: [
-    'Mở rộng thêm 100 Font Tên mới trong Cửa hàng Gem (đồng bộ 1:1 Android & Windows/Web) dựa trên 12 bộ chữ TrueType tiếng Việt mới tinh: Bebas Neue, Anton, Prata, Yeseva One, Alfa Slab, Archivo Black, Bangers, Sedgwick Graffiti, Sigmar, Patrick Hand, Kalam Brush và Righteous Art Deco.',
-    'Mỗi font mang phong cách chữ riêng biệt (in hoa điện ảnh, tạp chí cao cấp, graffiti đường phố, chữ viết tay lofi, Art Deco tương lai...) với đầy đủ cấp độ Hiếm → Thần Thoại và đồng bộ trực tiếp lên Hồ sơ & BXH.',
+    'Loại bỏ 100% tình trạng recompose toàn màn hình AppRoot ở 120Hz khi lướt Tìm kiếm → Trang chủ và Thư viện → Hồ sơ bằng cách truyền pagerPositionProvider dạng lambda xuống thanh công cụ.',
+    'Ngừng ghi đúp texture toàn màn hình pagerCaptureLayer ở mọi khung hình thường (chỉ chụp 1 khung duy nhất khi nhảy xa >= 2 trang) và giữ cố định shader giọt nước + ô tròn Hồ sơ (cache singleton RuntimeShader, 0 biên dịch lại AGSL giữa animation).',
   ],
 };
 

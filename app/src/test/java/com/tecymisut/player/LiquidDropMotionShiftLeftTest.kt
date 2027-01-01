@@ -89,7 +89,7 @@ class LiquidDropMotionShiftLeftTest {
         assertTrue("AppRoot must host liquidGlassBackdropHost with bottom scrim", appRootSrc.contains("liquidGlassBackdropHost(") && appRootSrc.contains("scrimEnabled"))
         assertTrue("MiniPlayerBar must use unified liquidGlassDockSurface", compSrc.contains("liquidGlassDockSurface(") && compSrc.contains("slotId = \"mini_player\""))
         assertTrue("BottomNavBar must use unified liquidGlassDockSurface", appRootSrc.contains("liquidGlassDockSurface(") && appRootSrc.contains("slotId = \"bottom_nav\""))
-        assertTrue("BottomNavBar must detach Home orb and elastic pop-out Profile orb", appRootSrc.contains("orbSurfaceModifier(\"home_orb\")") && appRootSrc.contains("orbSurfaceModifier(\"profile_orb\")"))
+        assertTrue("BottomNavBar must detach Home orb and elastic pop-out Profile orb", appRootSrc.contains("orbSurfaceModifier(\"home_orb\")") && appRootSrc.contains("orbSurfaceModifier(\"profile_orb\""))
     }
 
     @Test
@@ -101,8 +101,8 @@ class LiquidDropMotionShiftLeftTest {
         val src = motionFile.readText()
         assertFalse("Surface shader must not pass 0.0 to pow()", src.contains("clamp(1.0 - uv.y * 1.45, 0.0, 1.0)"))
         assertFalse("Water field shader must not pass negative base to pow()", src.contains("pow((uv.y -"))
-        assertTrue("Surface shader must be cached via remember", src.contains("remember { LiquidGlassShader.newSurfaceShader() }"))
-        assertTrue("Water field shader must be cached via remember", src.contains("remember { LiquidGlassShader.newWaterFieldShader() }"))
+        assertTrue("Surface shader must be pooled & cached via remember", src.contains("LiquidGlassShader.cachedSurfaceShader("))
+        assertTrue("Water field shader must be pooled & cached via remember", src.contains("LiquidGlassShader.cachedWaterFieldShader("))
         assertTrue("Water field shader must use smooth-min metaball fusion", src.contains("float smin(float a, float b, float k)"))
 
         // Verify pure sminCubic smooth blending and metaball radii scaling
@@ -545,6 +545,9 @@ class LiquidDropMotionShiftLeftTest {
         assertTrue("Host must use 1-pass sharedDockBlurLayer for all dock slots", motionSrc.contains("state.sharedDockBlurLayer.record("))
         assertFalse("Host must not recompile newBackdropRefractionShader inside draw loop", motionSrc.contains("val refractShader = LiquidGlassShader.newBackdropRefractionShader()"))
         assertTrue("HorizontalPager must draw cached pagerCaptureLayer instead of double drawContent()", Regex("pagerCaptureLayer\\.record\\s*\\{\\s*this@drawWithContent\\.drawContent\\(\\)\\s*\\}\\s*drawLayer\\(pagerCaptureLayer\\)").containsMatchIn(appRootSrc))
+        assertTrue("BottomNavBar must receive deferred pagerPositionProvider so AppRoot does not recompose 120Hz on Search->Home or Library->Profile", appRootSrc.contains("pagerPositionProvider = {"))
+        assertTrue("HorizontalPager must only record pagerCaptureLayer on jump snapshots, not every frame", appRootSrc.contains("if (captureJumpSnapshot)"))
+        assertTrue("LiquidGlassShader must pool RuntimeShader instances so profile_orb & water drop never recompile mid-animation", motionSrc.contains("cachedSurfaceShader(") && motionSrc.contains("cachedWaterFieldShader("))
         assertTrue("AppRoot must hoist Home heavy list computations outside HorizontalPager", appRootSrc.contains("val homeAutoTopMix = remember("))
         assertTrue("selectTab skip-jump must yield 1 frame before starting spring", appRootSrc.contains("androidx.compose.runtime.withFrameNanos { }"))
     }

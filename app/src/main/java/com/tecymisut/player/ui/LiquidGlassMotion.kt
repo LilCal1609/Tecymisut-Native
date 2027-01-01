@@ -490,9 +490,18 @@ internal object LiquidGlassShader {
         }
     """
 
+    private val surfaceShaderPool = LinkedHashMap<String, RuntimeShader>()
+    private val waterFieldShaderPool = LinkedHashMap<String, RuntimeShader>()
+
     fun newSurfaceShader(): RuntimeShader = RuntimeShader(AGSL_SURFACE_SOURCE)
     fun newWaterFieldShader(): RuntimeShader = RuntimeShader(AGSL_WATER_FIELD_SOURCE)
     fun newBackdropRefractionShader(): RuntimeShader = RuntimeShader(AGSL_BACKDROP_REFRACTION_SOURCE)
+
+    fun cachedSurfaceShader(key: String): RuntimeShader =
+        surfaceShaderPool.getOrPut(key) { RuntimeShader(AGSL_SURFACE_SOURCE) }
+
+    fun cachedWaterFieldShader(key: String): RuntimeShader =
+        waterFieldShaderPool.getOrPut(key) { RuntimeShader(AGSL_WATER_FIELD_SOURCE) }
 }
 
 /**
@@ -569,9 +578,13 @@ class LiquidGlassBackdropState internal constructor(
         val top = (posInRoot.y - hostOriginInRoot.y).roundToInt().toFloat()
         val w = size.width.toFloat()
         val h = size.height.toFloat()
+        if (w < 4f || h < 4f) {
+            if (slots.remove(id) != null) slotRevision++
+            return
+        }
         val existing = slots[id]
         if (existing != null) {
-            if (existing.left == left && existing.top == top && existing.width == w && existing.height == h && existing.cornerRadiusPx == cornerRadiusPx) {
+            if (abs(existing.left - left) < 2f && abs(existing.top - top) < 2f && abs(existing.width - w) < 2f && abs(existing.height - h) < 2f && abs(existing.cornerRadiusPx - cornerRadiusPx) < 1f) {
                 return
             }
             existing.left = left
@@ -753,6 +766,7 @@ fun Modifier.liquidGlassDockSurface(
     cornerRadius: Dp,
     tint: Color = Color.Transparent,
     offsetY: Float = 0f,
+    slotActive: Boolean = true,
 ): Modifier {
     val uiStyle = LocalUiStyle.current
     val lowSpec = LocalLowSpecMode.current
@@ -760,7 +774,7 @@ fun Modifier.liquidGlassDockSurface(
     val isLiquid26 = uiStyle.isLiquid26()
     val isMotionPro = uiStyle.isMotionPro()
     val backdrop = LocalLiquidGlassBackdrop.current
-    val liveBlur = isGlass && backdrop != null && LiquidGlassDockTokens.supportsLiveBackdropBlur(lowSpec)
+    val liveBlur = isGlass && backdrop != null && LiquidGlassDockTokens.supportsLiveBackdropBlur(lowSpec) && slotActive
     val cornerRadiusPx = with(LocalDensity.current) { cornerRadius.toPx() }
 
     DisposableEffect(backdrop, slotId, liveBlur) {
@@ -796,7 +810,7 @@ fun Modifier.liquidGlassDockSurface(
     } else null
 
     val opticalOverlay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !lowSpec) {
-        val shader = remember { LiquidGlassShader.newSurfaceShader() }
+        val shader = remember(slotId) { LiquidGlassShader.cachedSurfaceShader(slotId) }
         val brush = remember(shader) { ShaderBrush(shader) }
         Modifier.drawWithCache {
             val rad = cornerRadius.toPx()
@@ -987,9 +1001,10 @@ internal fun Modifier.liquidWaterMetaballField(
     solidTint: Color = Color(0xFFF5F5F7),
 ): Modifier {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && (!solid || solidTint == Color(0xFFF5F5F7) || solidTint == OledColors.TextPrimary)) {
-        val shader = remember { LiquidGlassShader.newWaterFieldShader() }
+        val shader = remember { LiquidGlassShader.cachedWaterFieldShader("nav_pill") }
         val brush = remember(shader) { ShaderBrush(shader) }
         return this.drawBehind {
+            if (strength <= 0.01f) return@drawBehind
             val dpr = density.coerceAtLeast(1f)
             shader.setFloatUniform("iMain", mainCenterX, mainCenterY, mainHalfW.coerceAtLeast(2f), mainHalfH.coerceAtLeast(2f))
             shader.setFloatUniform("iRadius", cornerRadiusDp.toPx())
@@ -999,7 +1014,7 @@ internal fun Modifier.liquidWaterMetaballField(
             shader.setFloatUniform("iWobble", wobblePx)
             shader.setFloatUniform("iPhase", phaseRad)
             shader.setFloatUniform("iSolid", if (solid) 1f else 0f)
-            shader.setFloatUniform("iStrength", strength.coerceIn(0.4f, 1.2f))
+            shader.setFloatUniform("iStrength", strength.coerceIn(0.02f, 1.2f))
             shader.setFloatUniform("iDpr", dpr)
             drawRect(brush = brush)
         }
@@ -1007,6 +1022,7 @@ internal fun Modifier.liquidWaterMetaballField(
 
     // Fallback gọn nhẹ cho Android 8–12 hoặc thanh có màu nhấn riêng (Classic)
     return this.drawBehind {
+        if (strength <= 0.01f) return@drawBehind
         val radPx = cornerRadiusDp.toPx().coerceAtMost(min(mainHalfW, mainHalfH))
         val topLeft = Offset(mainCenterX - mainHalfW, mainCenterY - mainHalfH)
         val pillSize = Size(mainHalfW * 2f, mainHalfH * 2f)
