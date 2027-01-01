@@ -46,6 +46,27 @@ enum class ProfileBanner(
         CosmeticRarity.MYTHIC, listOf(0xFF062233, 0xFF2EE6A6, 0xFFA855F7),
         snowballPrice = 1050, isLimit = true, seasonTag = "LIMIT · Đông 2026",
     ),
+    BANNER_TET_2027_FIREWORKS(
+        "Pháo Hoa Giao Thừa 2027", "Midnight Fireworks 2027",
+        "Bầu trời đêm mực đen với pháo hoa vàng kim & đỏ son nở rộ đón Tết Đinh Mùi",
+        "Obsidian New Year's Eve sky illuminated by vermilion & matte gold fireworks",
+        CosmeticRarity.MYTHIC, listOf(0xFF12080A, 0xFFC8281E, 0xFFE5B85B),
+        snowballPrice = 1050, isLimit = true, seasonTag = "LIMIT · Xuân 2027",
+    ),
+    BANNER_TET_2027_BLOSSOM(
+        "Mưa Hoa Mai Đào 2027", "Spring Blossom Drift 2027",
+        "Nền sơn mài đỏ thẫm cùng cánh mai vàng & hoa đào phai bay lượn 60fps",
+        "Deep lacquer backdrop with golden apricot & soft peach petals drifting at 60fps",
+        CosmeticRarity.LEGENDARY, listOf(0xFF220A0D, 0xFFE5B85B, 0xFFFDA4AF),
+        snowballPrice = 680, isLimit = true, seasonTag = "LIMIT · Xuân 2027",
+    ),
+    BANNER_TET_2027_LANTERN(
+        "Phố Lồng Đèn Đêm 30", "Lantern Street 2027",
+        "Dãy lồng đèn lụa đỏ tua vàng đung đưa nhịp nhàng trong đêm trừ tịch ấm áp",
+        "Swaying crimson silk lanterns glowing warmly along a quiet New Year street",
+        CosmeticRarity.EPIC, listOf(0xFF180A09, 0xFFC8281E, 0xFFFACC15),
+        snowballPrice = 400, isLimit = true, seasonTag = "LIMIT · Xuân 2027",
+    ),
     BANNER_CYBER_CITY(
         "Phố Đêm Cyber", "Cyber Skyline",
         "Đường chân trời công nghệ neon với lưới ánh sáng chạy mượt 60fps",
@@ -78,7 +99,7 @@ data class XmasShopItem(
     val kind: XmasRewardKind,
     val targetId: String,
     val snowballCost: Int,
-    val limitTag: String = "LIMIT · Đông 2026",
+    val limitTag: String = "LIMIT · Xuân 2027",
     val repeatable: Boolean = false,
 )
 
@@ -97,22 +118,22 @@ data class XmasQuestStatus(
 }
 
 object XmasEventEngine {
-    const val SEASON_ID = "XMAS_2026"
-    const val LIMIT_TAG = "LIMIT · Đông 2026"
+    const val SEASON_ID = "TET_2027"
+    const val LIMIT_TAG = "LIMIT · Xuân 2027"
 
     val SHOP_ITEMS: List<XmasShopItem> = listOf(
-        XmasShopItem("xshop_frame_frost", XmasRewardKind.FRAME, AvatarFrame.XMAS_2026_FROST_CROWN.name, 1200),
-        XmasShopItem("xshop_banner_aurora", XmasRewardKind.BANNER, ProfileBanner.BANNER_XMAS_2026_AURORA.name, 1050),
-        XmasShopItem("xshop_name_frost", XmasRewardKind.NAME_EFFECT, NameEffect.XMAS_2026_FROST_GLOW.name, 900),
-        XmasShopItem("xshop_frame_wreath", XmasRewardKind.FRAME, AvatarFrame.XMAS_2026_AURORA_WREATH.name, 750),
-        XmasShopItem("xshop_banner_hearth", XmasRewardKind.BANNER, ProfileBanner.BANNER_XMAS_2026_FIREPLACE.name, 680),
-        XmasShopItem("xshop_title_king", XmasRewardKind.TITLE, ProfileTitle.XMAS_2026_FROST_KING.id, 650),
-        XmasShopItem("xshop_font_royal", XmasRewardKind.NAME_FONT, NameFont.XMAS_2026_ROYAL.name, 580),
-        XmasShopItem("xshop_frame_bell", XmasRewardKind.FRAME, AvatarFrame.XMAS_2026_CANDY_BELL.name, 450),
-        XmasShopItem("xshop_banner_snow", XmasRewardKind.BANNER, ProfileBanner.BANNER_XMAS_2026_SNOWFALL.name, 400),
-        XmasShopItem("xshop_title_star", XmasRewardKind.TITLE, ProfileTitle.XMAS_2026_STAR.id, 350),
-        XmasShopItem("xshop_frame_globe", XmasRewardKind.FRAME, AvatarFrame.XMAS_2026_SNOW_GLOBE.name, 260),
-        XmasShopItem("xshop_gacha_ticket", XmasRewardKind.GACHA_TICKET, "GACHA_TICKET_1", 180, repeatable = true),
+        XmasShopItem("tshop_frame_dragon", XmasRewardKind.FRAME, AvatarFrame.TET_2027_IMPERIAL_DRAGON.name, 1200),
+        XmasShopItem("tshop_banner_fireworks", XmasRewardKind.BANNER, ProfileBanner.BANNER_TET_2027_FIREWORKS.name, 1050),
+        XmasShopItem("tshop_name_gold", XmasRewardKind.NAME_EFFECT, NameEffect.TET_2027_GOLD_LEAF.name, 900),
+        XmasShopItem("tshop_frame_apricot", XmasRewardKind.FRAME, AvatarFrame.TET_2027_APRICOT_BLOSSOM.name, 750),
+        XmasShopItem("tshop_banner_blossom", XmasRewardKind.BANNER, ProfileBanner.BANNER_TET_2027_BLOSSOM.name, 680),
+        XmasShopItem("tshop_title_sovereign", XmasRewardKind.TITLE, ProfileTitle.TET_2027_SOVEREIGN.id, 650),
+        XmasShopItem("tshop_font_calli", XmasRewardKind.NAME_FONT, NameFont.TET_2027_CALLIGRAPHY.name, 580),
+        XmasShopItem("tshop_frame_lantern", XmasRewardKind.FRAME, AvatarFrame.TET_2027_PEACH_LANTERN.name, 450),
+        XmasShopItem("tshop_banner_lantern", XmasRewardKind.BANNER, ProfileBanner.BANNER_TET_2027_LANTERN.name, 400),
+        XmasShopItem("tshop_title_lucky", XmasRewardKind.TITLE, ProfileTitle.TET_2027_LUCKY_CHARM.id, 350),
+        XmasShopItem("tshop_frame_envelope", XmasRewardKind.FRAME, AvatarFrame.TET_2027_LUCKY_ENVELOPE.name, 260),
+        XmasShopItem("tshop_gacha_ticket", XmasRewardKind.GACHA_TICKET, "GACHA_TICKET_1", 180, repeatable = true),
     )
 
     fun isOwned(item: XmasShopItem, eco: ProfileEconomy): Boolean {
@@ -142,39 +163,39 @@ object XmasEventEngine {
 
         val defs = listOf(
             XmasQuestStatus(
-                claimKey = "xmas26:$dKey:checkin",
-                title = if (en) "Daily Christmas Check-in" else "Điểm danh Giáng Sinh hôm nay",
-                subtitle = if (en) "Claim 1 free event ticket daily" else "Nhận 1 vé chơi sự kiện mỗi ngày",
+                claimKey = "tet27:$dKey:checkin",
+                title = if (en) "Daily Tet Check-in" else "Điểm danh Khai Xuân hôm nay",
+                subtitle = if (en) "Claim 1 free Tet ticket daily" else "Nhận 1 Vé Tết chơi sự kiện mỗi ngày",
                 current = 1, target = 1, ticketReward = 1,
-                claimed = "xmas26:$dKey:checkin" in eco.claimedQuestKeys,
+                claimed = "tet27:$dKey:checkin" in eco.claimedQuestKeys,
             ),
             XmasQuestStatus(
-                claimKey = "xmas26:$dKey:listen_10",
-                title = if (en) "Listen for 10 mins today" else "Nghe nhạc 10 phút hôm nay",
-                subtitle = if (en) "Listen 10 mins of music to earn 1 ticket" else "Thưởng thức 10 phút nhạc để nhận +1 vé",
+                claimKey = "tet27:$dKey:listen_10",
+                title = if (en) "Listen for 10 mins today" else "Nghe nhạc xuân 10 phút",
+                subtitle = if (en) "Listen 10 mins of music to earn 1 ticket" else "Thưởng thức 10 phút nhạc để nhận +1 Vé Tết",
                 current = listenMin.coerceAtMost(10), target = 10, ticketReward = 1,
-                claimed = "xmas26:$dKey:listen_10" in eco.claimedQuestKeys,
+                claimed = "tet27:$dKey:listen_10" in eco.claimedQuestKeys,
             ),
             XmasQuestStatus(
-                claimKey = "xmas26:$dKey:complete_3",
-                title = if (en) "Finish 3 full songs" else "Nghe trọn vẹn 3 bài hát",
+                claimKey = "tet27:$dKey:complete_3",
+                title = if (en) "Finish 3 full songs" else "Nghe trọn vẹn 3 bài đầu năm",
                 subtitle = if (en) "Complete 3 tracks today" else "Nghe hết 3 bài bất kỳ trong ngày",
                 current = completedToday.coerceAtMost(3), target = 3, ticketReward = 1,
-                claimed = "xmas26:$dKey:complete_3" in eco.claimedQuestKeys,
+                claimed = "tet27:$dKey:complete_3" in eco.claimedQuestKeys,
             ),
             XmasQuestStatus(
-                claimKey = "xmas26:$dKey:like_3",
+                claimKey = "tet27:$dKey:like_3",
                 title = if (en) "Favorite 3 songs today" else "Thả tim 3 bài hát hôm nay",
-                subtitle = if (en) "Heart 3 songs today" else "Thêm 3 bài yêu thích để nhận vé",
+                subtitle = if (en) "Heart 3 songs today" else "Thêm 3 bài yêu thích nhận lộc Vé Tết",
                 current = likesToday.coerceAtMost(3), target = 3, ticketReward = 1,
-                claimed = "xmas26:$dKey:like_3" in eco.claimedQuestKeys,
+                claimed = "tet27:$dKey:like_3" in eco.claimedQuestKeys,
             ),
             XmasQuestStatus(
-                claimKey = "xmas26:$dKey:listen_30",
+                claimKey = "tet27:$dKey:listen_30",
                 title = if (en) "Listen for 30 mins today" else "Nghe nhạc 30 phút hôm nay",
-                subtitle = if (en) "Bonus festival ticket milestone" else "Mốc thưởng chăm chỉ nhận +2 Vé Giáng Sinh",
+                subtitle = if (en) "Bonus Tet milestone +2 Tickets" else "Mốc thưởng chăm chỉ nhận +2 Vé Tết",
                 current = listenMin.coerceAtMost(30), target = 30, ticketReward = 2,
-                claimed = "xmas26:$dKey:listen_30" in eco.claimedQuestKeys,
+                claimed = "tet27:$dKey:listen_30" in eco.claimedQuestKeys,
             ),
         )
         return defs
@@ -265,7 +286,7 @@ object NameStyleGachaEngine {
         var gems = eco.gems.coerceAtLeast(0)
         var tickets = eco.gachaTickets.coerceAtLeast(0)
         if (useTicket && n == 1) {
-            if (tickets < 1) return NameGachaOutcome(false, eco, error = "Chưa đủ Vé Gacha (đổi bằng Bóng Tuyết ở Sự kiện)")
+            if (tickets < 1) return NameGachaOutcome(false, eco, error = "Chưa đủ Vé Gacha (đổi bằng Bao Lì Xì ở Sự kiện Tết 2027)")
             tickets -= 1
         } else {
             val cost = if (n == 10) TEN_COST else SINGLE_COST

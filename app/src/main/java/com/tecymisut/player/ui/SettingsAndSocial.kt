@@ -3340,6 +3340,7 @@ fun ListeningLeaderboardScreen(
             monthSeconds = monthRecap.totalSeconds.toLong(),
             monthKey = SocialClient.currentMonthKey(),
             totalPlays = allRecap.totalPlays,
+            monthPlays = monthRecap.totalPlays,
             topArtist = topArtist,
             avatarFrame = library.profile.avatarFrame,
             nameEffect = library.profile.nameEffect,
@@ -3373,6 +3374,8 @@ fun ListeningLeaderboardScreen(
             totalSeconds = selfEntry.totalSeconds,
             monthSeconds = selfEntry.monthSeconds,
             totalPlays = selfEntry.totalPlays,
+            monthPlays = selfEntry.monthPlays,
+            monthKey = selfEntry.monthKey,
             topTracks = allRecap.topTracks.take(3),
             rankedTracks = LibraryStore.buildRankedTrackStats(library),
             topArtists = allRecap.topArtists.take(3),
@@ -3455,9 +3458,12 @@ fun ListeningLeaderboardScreen(
         friends.filter { it.status == "accepted" }.mapTo(HashSet()) { it.userId }
     }
     val enrichedRemote = remember(remoteRows, profileMap) {
+        val curMonth = SocialClient.currentMonthKey()
         remoteRows.map { row ->
             val sc = profileMap[row.userId] ?: return@map row
+            val scMonthPlays = if (sc.monthKey == curMonth && row.monthKey == curMonth && row.monthSeconds > 0L) sc.monthPlays else 0
             row.copy(
+                monthPlays = maxOf(row.monthPlays, scMonthPlays),
                 avatarFrame = sc.avatarFrame,
                 nameEffect = sc.nameEffect,
                 nameFont = sc.nameFont,
@@ -3482,6 +3488,9 @@ fun ListeningLeaderboardScreen(
 
     fun metricSeconds(entry: LeaderboardEntry): Long =
         if (activeTab == LeaderboardTab.MONTH) entry.monthSeconds else entry.totalSeconds
+
+    fun metricPlays(entry: LeaderboardEntry): Int =
+        if (activeTab == LeaderboardTab.MONTH) entry.monthPlays else entry.totalPlays
 
     viewingProfile?.let { sc ->
         val isMe = sc.userId == selfEntry.userId
@@ -3656,7 +3665,7 @@ fun ListeningLeaderboardScreen(
                             }
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(formatListenTotal(mySec.toInt(), lbLang), color = OledColors.Accent, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
-                                Text("${selfEntry.totalPlays} ${tr("lượt", "plays")}", color = OledColors.TextSecondary, fontSize = 11.sp)
+                                Text("${metricPlays(selfEntry)} ${tr("lượt", "plays")}", color = OledColors.TextSecondary, fontSize = 11.sp)
                             }
                         }
                     }
@@ -3804,12 +3813,14 @@ fun ListeningLeaderboardScreen(
                                         )
                                     }
                                 } else {
+                                    val rowSec = metricSeconds(entry)
+                                    val rowPlays = metricPlays(entry)
                                     val sub = if (entry.totalSeconds == 0L && entry.totalPlays == 0) {
                                         tr("Chưa đồng bộ thời lượng", "Not synced yet")
                                     } else {
                                         buildString {
-                                            append("${entry.totalPlays} ${tr("lượt", "plays")}")
-                                            if (!entry.topArtist.isNullOrBlank()) append(" · ${entry.topArtist}")
+                                            append("$rowPlays ${tr("lượt", "plays")}")
+                                            if (rowSec > 0L && !entry.topArtist.isNullOrBlank()) append(" · ${entry.topArtist}")
                                         }
                                     }
                                     Text(sub, color = OledColors.TextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -3818,7 +3829,7 @@ fun ListeningLeaderboardScreen(
                             Column(horizontalAlignment = Alignment.End) {
                                 val sec = metricSeconds(entry)
                                 Text(
-                                    text = if (sec == 0L && entry.totalPlays == 0) "—" else formatListenTotal(sec.toInt(), lbLang),
+                                    text = if (sec == 0L && metricPlays(entry) == 0 && entry.totalPlays == 0) "—" else formatListenTotal(sec.toInt(), lbLang),
                                     color = if (idx < 3 || isMe) OledColors.Accent else OledColors.TextPrimary,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.ExtraBold,

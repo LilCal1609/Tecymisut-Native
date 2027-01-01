@@ -46,9 +46,9 @@ function renderGumballGachaSection({ library, ui }) {
       <div class="gumball-head-row">
         <div class="row wrap" style="gap:6px">
           ${[
-            ['XMAS', t(`Noel 2026 (${xmasCount})`, `Xmas 2026 (${xmasCount})`)],
-            ['FX', t(`Hiệu ứng Noel (${fxCount})`, `Xmas VFX (${fxCount})`)],
-            ['FONT', t(`Font Noel (${fontCount})`, `Xmas Fonts (${fontCount})`)],
+            ['XMAS', t(`Tết 2027 (${xmasCount})`, `Tet 2027 (${xmasCount})`)],
+            ['FX', t(`Hiệu ứng Tết (${fxCount})`, `Tet VFX (${fxCount})`)],
+            ['FONT', t(`Font Tết (${fontCount})`, `Tet Fonts (${fontCount})`)],
             ['ALL', t(`Tất cả (${allCount})`, `All (${allCount})`)],
           ].map(([k, l]) =>
             `<button class="pill-btn sm ${mode === k ? 'primary' : ''}" data-ngmode="${k}">${l}</button>`
@@ -71,9 +71,9 @@ function renderGumballGachaSection({ library, ui }) {
 
         <div class="gumball-controls-col">
           <div class="gumball-showcase">
-            <div class="gumball-showcase-lbl">${t('ĐỘC QUYỀN GIÁNG SINH 2026 · LIMIT', 'CHRISTMAS 2026 EXCLUSIVE · LIMIT')}</div>
-            <div style="margin:6px 0 4px">${renderStyledName({ text: p.name, effectId: 'XMAS_GACHA_FX_BLIZZARD_CROWN', fontId: 'XMAS_GACHA_FONT_NORTH_STAR', sizePx: 25 })}</div>
-            <div>${renderStyledName({ text: p.name, effectId: 'XMAS_GACHA_FX_AURORA_NOEL', fontId: 'XMAS_GACHA_FONT_FROST_CALLI', sizePx: 20 })}</div>
+            <div class="gumball-showcase-lbl">${t('ĐỘC QUYỀN TẾT ĐINH MÙI 2027 · LIMIT', 'TET 2027 EXCLUSIVE · LIMIT')}</div>
+            <div style="margin:6px 0 4px">${renderStyledName({ text: p.name, effectId: 'TET_GACHA_FX_FIREWORK_KING', fontId: 'TET_GACHA_FONT_ONG_DO', sizePx: 25 })}</div>
+            <div>${renderStyledName({ text: p.name, effectId: 'TET_GACHA_FX_IMPERIAL_LACQUER', fontId: 'TET_GACHA_FONT_AN_TRIEN', sizePx: 20 })}</div>
           </div>
 
           <div class="gumball-pity-grid">
@@ -175,26 +175,30 @@ export function renderChristmasEventTab({ library, ui }) {
       <div class="xmas-stage">
         <div class="xmas-hud-float">
           <span class="xmas-hud-item"><em class="xmas-hud-lbl">${t('Còn', 'Time')}</em> <strong id="xmas-g-time">20s</strong></span>
-          <span class="xmas-hud-center"><strong id="xmas-g-score">0 ❄</strong> <em id="xmas-g-combo" class="xmas-hud-combo">×1</em></span>
-          <span class="xmas-hud-item"><em class="xmas-hud-lbl">${t('Kỷ lục', 'Best')}</em> <strong>${Number(eco.eventBestScore || 0)} ❄</strong></span>
+          <span class="xmas-hud-center"><strong id="xmas-g-score">0 Lì Xì</strong> <em id="xmas-g-combo" class="xmas-hud-combo">×1</em></span>
+          <span class="xmas-hud-item"><em class="xmas-hud-lbl">${t('Kỷ lục', 'Best')}</em> <strong>${Number(eco.eventBestScore || 0)} Lì Xì</strong></span>
         </div>
         <div class="xmas-canvas-wrap">
           <canvas id="xmas-game-canvas" class="xmas-game-canvas" width="760" height="390"></canvas>
           <div class="xmas-game-overlay" id="xmas-game-overlay">
             <div class="xmas-start-clean">
-              <div class="xmas-start-ico">${tecyIcon('snowflake', 28)}</div>
-              <div class="xmas-start-title">${t('Đêm Tuyết Rơi · Chém & Hứng Quà', 'Winter Snowfall · Slice & Catch')}</div>
-              <div class="xmas-start-legend">❄ +1 · ${t('Quà', 'Gift')} +3 · ★ +6 · 🔔 Fever ×2 (+3s) · 💣 -3</div>
-              <div class="track-sub" style="font-size:11.5px;margin-top:4px">${t('Vuốt nhanh để chém dây băng hoặc chạm trực tiếp!', 'Swipe to slice with an ice blade or tap directly!')}</div>
+              <div class="xmas-start-ico" style="color:#E5B85B">
+                <svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor" aria-hidden="true">
+                  <circle cx="12" cy="5.5" r="3.4"/><circle cx="18.2" cy="10" r="3.4"/><circle cx="15.8" cy="17.2" r="3.4"/><circle cx="8.2" cy="17.2" r="3.4"/><circle cx="5.8" cy="10" r="3.4"/><circle cx="12" cy="12" r="2.2" fill="#C8281E"/>
+                </svg>
+              </div>
+              <div class="xmas-start-title">${t('Đêm Giao Thừa · Kích Pháo Hoa', 'Lunar Eve · Firework Rhythm')}</div>
+              <div class="xmas-start-legend">${t('Canh vòng vàng thu sát lõi rồi chạm đúng nhịp để nổ pháo hoa HOÀN HẢO!', 'Tap when the golden timing ring kisses the core for a PERFECT firework bloom!')}</div>
+              <div class="track-sub" style="font-size:11.5px;margin-top:4px;color:#E5B85B">${t('Pháo Đỏ +6 · Lồng Đèn Vàng +10 · Pháo Fever ×2 (+3s) · Tránh dấu × (-4)', 'Crimson Orb +6 · Gold Lantern +10 · Fever ×2 (+3s) · Avoid × (-4)')}</div>
               ${lastRun ? `
                 <div class="xmas-last-inline">
-                  ${t(`Ván trước: +${lastRun.earned} ❄ (Combo ×${lastRun.maxCombo})`, `Last run: +${lastRun.earned} ❄ (Max ×${lastRun.maxCombo})`)}
+                  ${t(`Ván trước: +${lastRun.earned} Bao Lì Xì (Combo ×${lastRun.maxCombo})`, `Last run: +${lastRun.earned} Envelopes (Max ×${lastRun.maxCombo})`)}
                 </div>` : ''}
               <div class="row" style="justify-content:center;gap:8px;margin-top:14px">
                 <button class="pill-btn primary" id="xmas-start-game" ${tickets < 1 ? 'disabled' : ''}>
                   ${tickets >= 1
                     ? t('Bắt đầu · -1 Vé', 'Start · -1 Ticket')
-                    : t('Hết Vé sự kiện', 'No Tickets Left')}
+                    : t('Hết Vé Tết', 'No Tickets Left')}
                 </button>
                 ${tickets < 1 ? `<button class="pill-btn" data-xmastab="quests">${t('Nhận Vé', 'Get Tickets')}</button>` : ''}
               </div>
@@ -264,7 +268,7 @@ export function renderChristmasEventTab({ library, ui }) {
               </div>
               ${owned
                 ? `<button class="pill-btn sm" style="width:100%;justify-content:center" data-xmas-equip="${esc(item.kind)}:${esc(item.targetId)}">${t('Trang bị', 'Equip')}</button>`
-                : `<button class="pill-btn sm ${snowballs >= item.snowballCost ? 'primary' : ''}" style="width:100%;justify-content:center" data-xmas-redeem="${esc(item.id)}">❄ ${item.snowballCost}</button>`}
+                : `<button class="pill-btn sm ${snowballs >= item.snowballCost ? 'primary' : ''}" style="width:100%;justify-content:center" data-xmas-redeem="${esc(item.id)}">${item.snowballCost} Lì Xì</button>`}
             </div>`;
         }).join('')}
       </div>`;
@@ -277,21 +281,21 @@ export function renderChristmasEventTab({ library, ui }) {
           <button class="icon-btn" id="xmas-back" aria-label="Back">←</button>
           <div style="min-width:0">
             <div class="row" style="gap:7px;align-items:center">
-              <h2 style="margin:0;font-size:19px;font-weight:700;letter-spacing:-0.02em">${t('Giáng Sinh 2026', 'Winter 2026')}</h2>
+              <h2 style="margin:0;font-size:19px;font-weight:700;letter-spacing:-0.02em;color:#F4ECE0">${t('Tết Đinh Mùi 2027', 'Tet 2027')}</h2>
               <span class="limit-pill mini">LIMIT</span>
             </div>
           </div>
         </div>
         <div class="xmas-wallet">
-          <span>❄ <strong>${snowballs.toLocaleString()}</strong></span>
+          <span style="color:#E5B85B"><strong>${snowballs.toLocaleString()}</strong> Lì Xì</span>
           <span class="xmas-wallet-sep">·</span>
           <span>${t('Vé', 'Tickets')} <strong>${tickets}</strong></span>
         </div>
       </div>
 
       <div class="xmas-tabs">
-        <button class="xmas-tab ${sub === 'game' ? 'active' : ''}" data-xmastab="game">${t('Chơi hứng tuyết', 'Play')}</button>
-        <button class="xmas-tab ${sub === 'gacha' ? 'active' : ''}" data-xmastab="gacha">${t('Máy Gacha', 'Gumball Gacha')}</button>
+        <button class="xmas-tab ${sub === 'game' ? 'active' : ''}" data-xmastab="game">${t('Kích Pháo Hoa', 'Firework Rhythm')}</button>
+        <button class="xmas-tab ${sub === 'gacha' ? 'active' : ''}" data-xmastab="gacha">${t('Máy Quay Tết', 'Lucky Gacha')}</button>
         <button class="xmas-tab ${sub === 'quests' ? 'active' : ''}" data-xmastab="quests">${t('Nhiệm vụ', 'Quests')}${claimable > 0 ? ` (${claimable})` : ''}</button>
         <button class="xmas-tab ${sub === 'shop' ? 'active' : ''}" data-xmastab="shop">${t('Đổi quà', 'Rewards')}</button>
       </div>
@@ -328,7 +332,7 @@ export function mountGumballMachineCanvas(canvas) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   const domeCx = W * 0.5, domeCy = 132, domeR = 96;
-  const capsulePalette = ['#ff4d6d', '#facc15', '#c084fc', '#34d399', '#38bdf8', '#fb7185', '#fde047', '#a855f7'];
+  const capsulePalette = ['#C8281E', '#E5B85B', '#FDA4AF', '#10B981', '#D97706', '#FDF3D7', '#DC2626', '#F59E0B'];
   const capsules = Array.from({ length: 19 }, (_, i) => {
     const ring = i < 7 ? 0.68 : i < 14 ? 0.44 : 0.22;
     const ang = (i * 1.92) + (i % 3) * 0.3;
@@ -394,10 +398,10 @@ export function mountGumballMachineCanvas(canvas) {
     const spinP = spinning ? Math.min(1, (now - spinStart) / 1150) : 0;
     ctx.clearRect(0, 0, W, H);
 
-    // Subtle soft dark radial backdrop behind machine
+    // Subtle warm lacquer radial backdrop behind machine
     const bg = ctx.createRadialGradient(domeCx, 175, 20, domeCx, 185, 190);
-    bg.addColorStop(0, 'rgba(56, 189, 248, 0.14)');
-    bg.addColorStop(0.65, 'rgba(239, 68, 68, 0.06)');
+    bg.addColorStop(0, 'rgba(229, 184, 91, 0.16)');
+    bg.addColorStop(0.65, 'rgba(200, 40, 30, 0.10)');
     bg.addColorStop(1, 'transparent');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
@@ -450,12 +454,12 @@ export function mountGumballMachineCanvas(canvas) {
       drawCapsule(sx, sy, c.r, c.color, c.angle + swirl * 1.2, 0);
     }
 
-    // Subtle festive snow speckles inside top of glass
-    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    // Subtle drifting golden apricot petals inside glass
+    ctx.fillStyle = 'rgba(229,184,91,0.62)';
     for (let i = 0; i < 10; i++) {
       const fx = domeCx - 64 + ((i * 37) % 128);
       const fy = domeCy - 72 + ((t * 18 + i * 21) % 70);
-      ctx.beginPath(); ctx.arc(fx, fy, 1.6, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(fx, fy, 2.4, 1.4, i, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
 
@@ -590,9 +594,9 @@ export function triggerGumballSpinVisual(rarityColor, onDone) {
 }
 
 // ============================================================================
-// OVERHAULED INDIE-GRADE 60FPS CHRISTMAS SNOWFALL SLICE & CATCH MINI-GAME
-// (Layered Aurora Night Sky · Parallax Pines & Cozy Village · Handcrafted Sprites
-//  Golden Bell FEVER ×2 (+3s) · Swipe-to-Slice Ice Blade Trail · Crystal Shatter Shards)
+// BRAND-NEW 60FPS TET 2027 SPATIAL TIMING-RING FIREWORK RHYTHM MINI-GAME
+// (Shrinking Golden Approach Rings · PERFECT Chrysanthemum Firework Blooms
+//  Múa Lân FEVER ×2 (+3s) · Zero Falling-Sprite Cliché)
 // ============================================================================
 let activeGameStop = null;
 
@@ -615,56 +619,35 @@ export function startSnowballMiniGame({ canvas, onHud, onComplete }) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   const skyNormal = ctx.createLinearGradient(0, 0, 0, H);
-  skyNormal.addColorStop(0, '#040b18');
-  skyNormal.addColorStop(0.55, '#0b1e38');
-  skyNormal.addColorStop(1, '#143052');
+  skyNormal.addColorStop(0, '#100608');
+  skyNormal.addColorStop(0.55, '#1E0B0E');
+  skyNormal.addColorStop(1, '#2A1012');
 
   const skyFever = ctx.createLinearGradient(0, 0, 0, H);
-  skyFever.addColorStop(0, '#091529');
-  skyFever.addColorStop(0.5, '#173642');
-  skyFever.addColorStop(1, '#2d2a16');
+  skyFever.addColorStop(0, '#280B0D');
+  skyFever.addColorStop(0.5, '#471612');
+  skyFever.addColorStop(1, '#3E2610');
 
-  let duration = 20;
+  let duration = 25;
   let score = 0;
   let streak = 0;
   let maxCombo = 1;
   let elapsed = 0;
   let feverLeft = 0;
   let shakeAmp = 0;
-  let spawnTimer = 0;
+  let spawnTimer = 0.65;
   let running = true;
-  let pointerDown = false;
   let lastTs = performance.now();
   let rafId = 0;
   let hudTime = -1, hudScore = -1, hudCombo = '';
 
-  const items = [];
+  const targets = [];
   const popups = [];
   const shards = [];
-  const bladeTrail = [];
-
-  const stars = Array.from({ length: 34 }, (_, i) => ({
-    x: ((i * 89.3 + 17) % W),
-    y: ((i * 31.7 + 9) % (H * 0.52)),
-    r: 0.9 + (i % 3) * 0.55,
-    tw: i * 1.3,
-  }));
-  const bgFlakes = Array.from({ length: 32 }, (_, i) => ({
-    x: (i * 71) % W,
-    y: (i * 43) % H,
-    r: 1.0 + (i % 3) * 0.85,
-    sp: 18 + (i % 4) * 10,
-    drift: (i % 2 === 0 ? 1 : -1) * (8 + (i % 3) * 4),
-  }));
-  const pines = Array.from({ length: 13 }, (_, i) => ({
-    x: (i / 12) * W,
-    h: 36 + (i % 4) * 16,
-    layer: i % 2,
-  }));
 
   function currentMult() {
     if (feverLeft > 0) return 2;
-    return streak >= 8 ? 2 : 1;
+    return streak >= 6 ? 2 : 1;
   }
 
   function pushHud(force = false) {
@@ -677,249 +660,91 @@ export function startSnowballMiniGame({ canvas, onHud, onComplete }) {
     }
   }
 
-  function spawnItem() {
+  function spawnTarget() {
+    if (targets.length >= 6) return;
     const r = Math.random();
     const isFever = feverLeft > 0;
-    let kind = 'snow', radius = 22, speed = 115 + Math.random() * 52, pts = 1;
-    if (r < 0.08 && !isFever) { kind = 'bell'; radius = 22; speed = 148 + Math.random() * 38; pts = 4; }
-    else if (r < 0.19) { kind = 'star'; radius = 20; speed = 175 + Math.random() * 48; pts = 6; }
-    else if (r < 0.42) { kind = 'gift'; radius = 23; speed = 132 + Math.random() * 44; pts = 3; }
-    else if (r < 0.60 && !isFever) { kind = 'coal'; radius = 22; speed = 128 + Math.random() * 45; pts = -3; }
-    items.push({
-      kind, radius, speed, pts,
-      x: 38 + Math.random() * (W - 76),
-      y: -radius - 6,
-      drift: (Math.random() - 0.5) * 34,
-      rot: (Math.random() - 0.5) * 0.4,
-      rotSpd: (Math.random() - 0.5) * 2.4,
-      variant: Math.random() < 0.5 ? 0 : 1,
-    });
+    let kind = 'normal', dur = 1.48;
+    if (r < 0.11 && !isFever) { kind = 'fever'; dur = 1.35; }
+    else if (r < 0.34) { kind = 'gold'; dur = 1.28; }
+    else if (r < 0.52 && !isFever) { kind = 'dud'; dur = 1.55; }
+
+    let x = W * (0.14 + Math.random() * 0.72);
+    let y = H * (0.20 + Math.random() * 0.56);
+    for (let a = 0; a < 6; a++) {
+      const cx = W * (0.14 + Math.random() * 0.72);
+      const cy = H * (0.20 + Math.random() * 0.56);
+      if (targets.every((t) => Math.hypot(t.x - cx, t.y - cy) > 96)) { x = cx; y = cy; break; }
+    }
+    targets.push({ kind, x, y, age: 0, duration: dur, pulse: 0 });
   }
 
-  function spawnShatter(x, y, colors, count = 9) {
+  function spawnBloom(x, y, colors, count = 14, boost = 1) {
     for (let i = 0; i < count; i++) {
-      const a = (i / count) * Math.PI * 2 + Math.random() * 0.4;
-      const spd = 70 + Math.random() * 140;
+      const a = (i / count) * Math.PI * 2 + Math.random() * 0.25;
+      const spd = (80 + Math.random() * 145) * boost;
       shards.push({
         x, y,
         vx: Math.cos(a) * spd,
-        vy: Math.sin(a) * spd - 40,
-        r: 2.5 + Math.random() * 3.5,
+        vy: Math.sin(a) * spd - 25,
+        r: 2.8 + Math.random() * 3.2,
         col: colors[i % colors.length],
         life: 0,
       });
     }
   }
 
-  function hitTestPoint(px, py) {
-    for (let i = items.length - 1; i >= 0; i--) {
-      const it = items[i];
-      const dx = px - it.x;
-      const dy = py - it.y;
-      const hitR = it.radius + 15;
-      if (dx * dx + dy * dy <= hitR * hitR) {
-        items.splice(i, 1);
-        if (it.kind === 'coal') {
-          score = Math.max(0, score - 3);
-          streak = 0;
-          shakeAmp = 8;
-          spawnShatter(it.x, it.y, ['#ef4444', '#f97316', '#334155'], 10);
-          popups.push({ x: it.x, y: it.y, txt: '-3 💣', col: '#f87171', life: 0 });
-        } else if (it.kind === 'bell') {
-          feverLeft = 4.2;
-          duration += 3;
-          streak += 2;
-          const gain = it.pts * 2;
-          score += gain;
-          maxCombo = 2;
-          shakeAmp = 5;
-          spawnShatter(it.x, it.y, ['#fde047', '#f59e0b', '#ffffff', '#2ee6a6'], 14);
-          popups.push({ x: it.x, y: it.y, txt: 'FEVER ×2! +3s', col: '#fde047', life: 0 });
-        } else {
-          const mult = currentMult();
-          const gain = it.pts * mult;
-          score += gain;
-          streak += 1;
-          if (mult > maxCombo) maxCombo = mult;
-          const pal = it.kind === 'star'
-            ? ['#fde047', '#ffffff', '#fbbf24']
-            : it.kind === 'gift'
-              ? ['#38f9ff', '#ef4444', '#fde047']
-              : ['#e0f2fe', '#7dd3fc', '#ffffff'];
-          spawnShatter(it.x, it.y, pal, it.kind === 'star' ? 12 : 8);
-          popups.push({
-            x: it.x, y: it.y,
-            txt: `+${gain}❄${mult > 1 ? ' ×2' : ''}`,
-            col: it.kind === 'star' ? '#fde047' : it.kind === 'gift' ? '#38f9ff' : '#e0f2fe',
-            life: 0,
-          });
-        }
-        pushHud();
-      }
-    }
-  }
-
-  function toCanvasCoords(e) {
-    const rect = canvas.getBoundingClientRect();
-    return {
-      x: ((e.clientX - rect.left) / rect.width) * W,
-      y: ((e.clientY - rect.top) / rect.height) * H,
-    };
-  }
-
   function onPointerDown(e) {
     if (!running) return;
-    pointerDown = true;
-    const pt = toCanvasCoords(e);
-    bladeTrail.push({ x: pt.x, y: pt.y, life: 0 });
-    hitTestPoint(pt.x, pt.y);
+    const rect = canvas.getBoundingClientRect();
+    const px = ((e.clientX - rect.left) / rect.width) * W;
+    const py = ((e.clientY - rect.top) / rect.height) * H;
+    let bestIdx = -1, bestDist = 56;
+    for (let i = targets.length - 1; i >= 0; i--) {
+      const d = Math.hypot(px - targets[i].x, py - targets[i].y);
+      if (d <= bestDist) { bestDist = d; bestIdx = i; }
+    }
+    if (bestIdx < 0) return;
+    const it = targets.splice(bestIdx, 1)[0];
+    const p = it.age / it.duration;
+    if (it.kind === 'dud') {
+      score = Math.max(0, score - 4);
+      streak = 0;
+      shakeAmp = 8;
+      spawnBloom(it.x, it.y, ['#EF4444', '#475569', '#F97316'], 10, 0.8);
+      popups.push({ x: it.x, y: it.y, txt: 'PHÁO XỊT -4', col: '#F87171', life: 0, big: false });
+    } else if (it.kind === 'fever') {
+      feverLeft = 4.6;
+      duration += 3;
+      streak += 2;
+      score += 10;
+      maxCombo = 2;
+      shakeAmp = 6;
+      spawnBloom(it.x, it.y, ['#FDF3D7', '#E5B85B', '#C8281E', '#F59E0B'], 22, 1.25);
+      popups.push({ x: it.x, y: it.y, txt: 'FEVER ×2! +3s', col: '#FDF3D7', life: 0, big: true });
+    } else {
+      const isPerfect = p >= 0.70 && p <= 0.98;
+      const isGood = p >= 0.45 && p <= 1.05;
+      const base = it.kind === 'gold' ? (isPerfect ? 10 : isGood ? 5 : 2) : (isPerfect ? 6 : isGood ? 3 : 1);
+      const mult = currentMult();
+      const gain = base * mult;
+      score += gain;
+      if (isGood) { streak += 1; if (mult > maxCombo) maxCombo = mult; } else { streak = 0; }
+      const pal = it.kind === 'gold' ? ['#FDF3D7', '#E5B85B', '#F59E0B'] : ['#C8281E', '#E5B85B', '#FDA4AF', '#FDF3D7'];
+      spawnBloom(it.x, it.y, pal, isPerfect ? 18 : 10, isPerfect ? 1.15 : 0.85);
+      popups.push({
+        x: it.x, y: it.y,
+        txt: isPerfect ? `HOÀN HẢO +${gain}` : isGood ? `CHUẨN +${gain}` : `SỚM +${gain}`,
+        col: isPerfect ? '#FDF3D7' : isGood ? '#E5B85B' : '#D6C7B2',
+        life: 0,
+        big: isPerfect,
+      });
+    }
+    pushHud();
   }
-
-  function onPointerMove(e) {
-    if (!running || !pointerDown) return;
-    const pt = toCanvasCoords(e);
-    bladeTrail.push({ x: pt.x, y: pt.y, life: 0 });
-    if (bladeTrail.length > 22) bladeTrail.shift();
-    hitTestPoint(pt.x, pt.y);
-  }
-
-  function onPointerUp() { pointerDown = false; }
 
   canvas.addEventListener('pointerdown', onPointerDown, { passive: true });
-  canvas.addEventListener('pointermove', onPointerMove, { passive: true });
-  window.addEventListener('pointerup', onPointerUp, { passive: true });
   pushHud(true);
-
-  function drawSnowflakeSprite(r, rot) {
-    // Translucent frost halo + crystal sphere + 6-arm etched snowflake
-    ctx.fillStyle = 'rgba(125,211,252,0.22)';
-    ctx.beginPath(); ctx.arc(0, 0, r + 5, 0, Math.PI * 2); ctx.fill();
-    const g = ctx.createRadialGradient(-r * 0.3, -r * 0.35, 2, 0, 0, r);
-    g.addColorStop(0, '#ffffff');
-    g.addColorStop(0.55, '#bae6fd');
-    g.addColorStop(1, '#38bdf8');
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
-    ctx.save();
-    ctx.rotate(rot);
-    ctx.strokeStyle = 'rgba(255,255,255,0.88)';
-    ctx.lineWidth = 1.7;
-    ctx.lineCap = 'round';
-    for (let k = 0; k < 6; k++) {
-      const a = (k * Math.PI) / 3;
-      const dx = Math.cos(a), dy = Math.sin(a);
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(dx * r * 0.66, dy * r * 0.66);
-      ctx.stroke();
-    }
-    ctx.restore();
-    ctx.fillStyle = 'rgba(255,255,255,0.65)';
-    ctx.beginPath(); ctx.ellipse(-r * 0.32, -r * 0.36, r * 0.28, r * 0.14, -0.5, 0, Math.PI * 2); ctx.fill();
-  }
-
-  function drawGiftSprite(r, rot, variant) {
-    ctx.rotate(Math.sin(rot) * 0.18);
-    const s = r * 1.48;
-    const half = s * 0.5;
-    // Box body with festive gradient
-    const bg = ctx.createLinearGradient(-half, -half, half, half);
-    if (variant === 0) { bg.addColorStop(0, '#f43f5e'); bg.addColorStop(1, '#9f1239'); }
-    else { bg.addColorStop(0, '#10b981'); bg.addColorStop(1, '#065f46'); }
-    ctx.fillStyle = bg;
-    ctx.beginPath(); ctx.roundRect(-half, -half + 4, s, s - 4, 6); ctx.fill();
-    // Overhanging box lid
-    ctx.fillStyle = variant === 0 ? '#fb7185' : '#34d399';
-    ctx.beginPath(); ctx.roundRect(-half - 2, -half, s + 4, 9, 4); ctx.fill();
-    // Golden ribbon cross
-    ctx.fillStyle = '#fde047';
-    ctx.fillRect(-3.5, -half, 7, s);
-    ctx.fillRect(-half, -1, s, 6);
-    // Double-loop bow on top
-    ctx.strokeStyle = '#fef08a';
-    ctx.lineWidth = 2.6;
-    ctx.beginPath(); ctx.ellipse(-6, -half - 3, 6, 3.8, -0.4, 0, Math.PI * 2); ctx.stroke();
-    ctx.beginPath(); ctx.ellipse(6, -half - 3, 6, 3.8, 0.4, 0, Math.PI * 2); ctx.stroke();
-  }
-
-  function drawStarSprite(r, rot) {
-    // Comet trail behind star
-    const tr = ctx.createLinearGradient(0, -r * 2.4, 0, 0);
-    tr.addColorStop(0, 'transparent');
-    tr.addColorStop(1, 'rgba(253,224,71,0.45)');
-    ctx.fillStyle = tr;
-    ctx.beginPath();
-    ctx.moveTo(-r * 0.45, 0); ctx.lineTo(r * 0.45, 0); ctx.lineTo(0, -r * 2.5); ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = 'rgba(250,204,21,0.26)';
-    ctx.beginPath(); ctx.arc(0, 0, r + 7, 0, Math.PI * 2); ctx.fill();
-    ctx.rotate(rot);
-    ctx.fillStyle = '#fde047';
-    ctx.beginPath();
-    for (let k = 0; k < 16; k++) {
-      const rad = k % 2 === 0 ? (k % 4 === 0 ? r * 1.12 : r * 0.82) : r * 0.36;
-      const a = (k / 16) * Math.PI * 2;
-      if (k === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
-      else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
-    }
-    ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath(); ctx.arc(0, 0, r * 0.32, 0, Math.PI * 2); ctx.fill();
-  }
-
-  function drawBellSprite(r, rot) {
-    ctx.rotate(Math.sin(rot * 2.5) * 0.22);
-    // Warm fever halo
-    ctx.fillStyle = 'rgba(250,204,21,0.32)';
-    ctx.beginPath(); ctx.arc(0, 0, r + 8, 0, Math.PI * 2); ctx.fill();
-    // Bell body
-    const bg = ctx.createLinearGradient(-r, -r, r, r);
-    bg.addColorStop(0, '#fef08a'); bg.addColorStop(0.5, '#facc15'); bg.addColorStop(1, '#b45309');
-    ctx.fillStyle = bg;
-    ctx.beginPath();
-    ctx.moveTo(0, -r * 0.78);
-    ctx.bezierCurveTo(r * 0.65, -r * 0.75, r * 0.75, r * 0.15, r * 0.92, r * 0.52);
-    ctx.lineTo(-r * 0.92, r * 0.52);
-    ctx.bezierCurveTo(-r * 0.75, r * 0.15, -r * 0.65, -r * 0.75, 0, -r * 0.78);
-    ctx.closePath();
-    ctx.fill();
-    // Clapper ball
-    ctx.fillStyle = '#f59e0b';
-    ctx.beginPath(); ctx.arc(0, r * 0.62, r * 0.26, 0, Math.PI * 2); ctx.fill();
-    // Holly leaves & red berries on top
-    ctx.fillStyle = '#10b981';
-    ctx.beginPath(); ctx.ellipse(-7, -r * 0.78, 7, 3.5, -0.45, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(7, -r * 0.78, 7, 3.5, 0.45, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#ef4444';
-    ctx.beginPath(); ctx.arc(-2.5, -r * 0.74, 3, 0, Math.PI * 2); ctx.arc(2.5, -r * 0.74, 3, 0, Math.PI * 2); ctx.fill();
-  }
-
-  function drawCoalSprite(r, rot) {
-    ctx.rotate(rot * 0.7);
-    // Jagged dark spiked charcoal chunk + smoldering red magma cracks
-    ctx.fillStyle = 'rgba(239,68,68,0.22)';
-    ctx.beginPath(); ctx.arc(0, 0, r + 4, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#1e293b';
-    ctx.strokeStyle = '#ef4444';
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    const verts = 9;
-    for (let k = 0; k < verts; k++) {
-      const rad = k % 2 === 0 ? r * 1.04 : r * 0.74;
-      const a = (k / verts) * Math.PI * 2;
-      if (k === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
-      else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
-    }
-    ctx.closePath();
-    ctx.fill(); ctx.stroke();
-    // Glowing magma crack lines
-    ctx.strokeStyle = '#f97316';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(-7, -5); ctx.lineTo(-1, 1); ctx.lineTo(7, -3);
-    ctx.moveTo(-1, 1); ctx.lineTo(3, 8);
-    ctx.stroke();
-  }
 
   function frame(now) {
     if (!running) return;
@@ -930,169 +755,114 @@ export function startSnowballMiniGame({ canvas, onHud, onComplete }) {
     if (shakeAmp > 0) shakeAmp = Math.max(0, shakeAmp - dt * 36);
 
     const timeLeft = duration - elapsed;
-    const spawnInterval = feverLeft > 0 ? 0.27 : timeLeft <= 5 ? 0.30 : 0.40;
+    const interval = feverLeft > 0 ? 0.44 : timeLeft <= 6 ? 0.50 : 0.66;
     spawnTimer += dt;
-    if (spawnTimer >= spawnInterval) {
-      spawnTimer -= spawnInterval;
-      spawnItem();
-    }
+    if (spawnTimer >= interval) { spawnTimer = 0; spawnTarget(); }
 
     ctx.save();
-    if (shakeAmp > 0.2) {
-      ctx.translate((Math.random() - 0.5) * shakeAmp, (Math.random() - 0.5) * shakeAmp);
-    }
+    if (shakeAmp > 0.2) ctx.translate((Math.random() - 0.5) * shakeAmp, (Math.random() - 0.5) * shakeAmp);
 
-    // 1. Night Sky + Twinkling Stars + Crescent Moon + Aurora Ribbons
     ctx.fillStyle = feverLeft > 0 ? skyFever : skyNormal;
     ctx.fillRect(0, 0, W, H);
 
-    for (let i = 0; i < stars.length; i++) {
-      const st = stars[i];
-      const a = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(elapsed * 2.6 + st.tw));
-      ctx.fillStyle = `rgba(224,242,254,${a.toFixed(2)})`;
-      ctx.fillRect(st.x, st.y, st.r * 1.8, st.r * 1.8);
-    }
-
-    // Soft crescent moon top-right
-    const mx = W - 66, my = 56;
-    ctx.fillStyle = 'rgba(254,249,195,0.16)';
-    ctx.beginPath(); ctx.arc(mx, my, 32, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#fef9c3';
-    ctx.beginPath(); ctx.arc(mx, my, 15, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = feverLeft > 0 ? '#0d1d30' : '#061124';
-    ctx.beginPath(); ctx.arc(mx + 6, my - 3, 13, 0, Math.PI * 2); ctx.fill();
-
-    // Flowing Northern Lights Aurora curtain
-    for (let r = 0; r < 2; r++) {
-      ctx.beginPath();
-      const baseY = H * (0.24 + r * 0.13);
-      ctx.moveTo(0, baseY);
-      for (let x = 0; x <= W; x += 48) {
-        const y = baseY + Math.sin(x * 0.011 + elapsed * (1.1 + r * 0.4) + r * 2) * 18;
-        ctx.lineTo(x, y);
-      }
-      ctx.lineTo(W, baseY + 58);
-      ctx.lineTo(0, baseY + 58);
-      ctx.closePath();
-      ctx.fillStyle = feverLeft > 0
-        ? (r === 0 ? 'rgba(250,204,21,0.14)' : 'rgba(46,230,166,0.13)')
-        : (r === 0 ? 'rgba(46,230,166,0.11)' : 'rgba(168,85,247,0.09)');
-      ctx.fill();
-    }
-
-    // 2. Parallax Snow-Capped Pine Silhouettes & Cozy Horizon Snowdrift
-    for (let i = 0; i < pines.length; i++) {
-      const pn = pines[i];
-      ctx.fillStyle = pn.layer === 0 ? 'rgba(7,18,34,0.72)' : 'rgba(4,12,24,0.9)';
-      ctx.beginPath();
-      ctx.moveTo(pn.x, H - pn.h - 14);
-      ctx.lineTo(pn.x - pn.h * 0.44, H - 10);
-      ctx.lineTo(pn.x + pn.h * 0.44, H - 10);
-      ctx.closePath();
-      ctx.fill();
-    }
-    // Snowy ground ridge + warm village cabin glow windows
-    ctx.fillStyle = '#0c1f38';
+    // Warm horizon glow + Pagoda rooftop silhouette
+    const hg = ctx.createRadialGradient(W * 0.5, H * 0.9, 10, W * 0.5, H * 0.9, W * 0.55);
+    hg.addColorStop(0, 'rgba(229,184,91,0.18)'); hg.addColorStop(1, 'transparent');
+    ctx.fillStyle = hg; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(11,4,5,0.88)';
     ctx.beginPath();
-    ctx.moveTo(0, H);
-    ctx.quadraticCurveTo(W * 0.25, H - 24, W * 0.5, H - 14);
-    ctx.quadraticCurveTo(W * 0.78, H - 4, W, H - 22);
-    ctx.lineTo(W, H);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = 'rgba(253,224,71,0.75)';
-    for (let i = 0; i < 4; i++) {
-      ctx.fillRect(W * (0.16 + i * 0.22), H - 17, 5, 5);
-    }
+    ctx.moveTo(0, H); ctx.lineTo(0, H - 22); ctx.lineTo(W * 0.22, H - 36); ctx.lineTo(W * 0.42, H - 20);
+    ctx.lineTo(W * 0.66, H - 44); ctx.lineTo(W * 0.86, H - 22); ctx.lineTo(W, H - 28); ctx.lineTo(W, H);
+    ctx.closePath(); ctx.fill();
 
-    // 3. Ambient Snowfall
-    ctx.fillStyle = 'rgba(255,255,255,0.34)';
-    for (let i = 0; i < bgFlakes.length; i++) {
-      const fl = bgFlakes[i];
-      fl.y += fl.sp * dt;
-      fl.x = (fl.x + fl.drift * dt + W) % W;
-      if (fl.y > H) fl.y -= H;
-      ctx.beginPath(); ctx.arc(fl.x, fl.y, fl.r, 0, Math.PI * 2); ctx.fill();
-    }
-
-    // 4. Falling Interactive Sprites
-    for (let i = items.length - 1; i >= 0; i--) {
-      const it = items[i];
-      it.y += it.speed * dt;
-      it.x = Math.max(28, Math.min(W - 28, it.x + it.drift * dt));
-      it.rot += it.rotSpd * dt;
-      if (it.y > H + it.radius + 14) {
-        if (it.kind !== 'coal') streak = 0;
-        items.splice(i, 1);
+    // Update & Draw Timing-Ring Firework Orbs
+    const coreR = 23;
+    for (let i = targets.length - 1; i >= 0; i--) {
+      const it = targets[i];
+      it.age += dt;
+      it.pulse += dt * 4;
+      if (it.age >= it.duration * 1.08) {
+        if (it.kind !== 'dud') streak = 0;
+        targets.splice(i, 1);
         continue;
       }
+      const p = Math.min(1.08, it.age / it.duration);
+      const ringR = coreR * (2.65 - 1.65 * Math.min(1, p));
+      const sweet = p >= 0.70 && p <= 0.98;
       ctx.save();
       ctx.translate(it.x, it.y);
-      if (it.kind === 'snow') drawSnowflakeSprite(it.radius, it.rot);
-      else if (it.kind === 'gift') drawGiftSprite(it.radius, it.rot, it.variant);
-      else if (it.kind === 'star') drawStarSprite(it.radius, it.rot);
-      else if (it.kind === 'bell') drawBellSprite(it.radius, it.rot);
-      else drawCoalSprite(it.radius, it.rot);
+      if (it.kind === 'normal') {
+        ctx.strokeStyle = sweet ? '#FDF3D7' : 'rgba(229,184,91,0.75)';
+        ctx.lineWidth = sweet ? 3.4 : 2.2;
+        ctx.beginPath(); ctx.arc(0, 0, ringR, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = 'rgba(200,40,30,0.22)'; ctx.beginPath(); ctx.arc(0, 0, coreR + 6, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#C8281E'; ctx.beginPath(); ctx.arc(0, 0, coreR, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#E5B85B'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.fillStyle = '#FDF3D7'; ctx.beginPath(); ctx.arc(0, 0, 4.5, 0, Math.PI * 2); ctx.fill();
+      } else if (it.kind === 'gold') {
+        ctx.strokeStyle = sweet ? '#FFFFFF' : 'rgba(250,204,21,0.85)';
+        ctx.lineWidth = sweet ? 3.8 : 2.4;
+        ctx.beginPath(); ctx.arc(0, 0, ringR, 0, Math.PI * 2); ctx.stroke();
+        const gg = ctx.createRadialGradient(-4, -4, 2, 0, 0, coreR);
+        gg.addColorStop(0, '#FDF3D7'); gg.addColorStop(0.55, '#E5B85B'); gg.addColorStop(1, '#B45309');
+        ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(0, 0, coreR, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#C8281E'; ctx.beginPath(); ctx.arc(0, 0, 6, 0, Math.PI * 2); ctx.fill();
+      } else if (it.kind === 'fever') {
+        ctx.strokeStyle = '#FDF3D7'; ctx.lineWidth = 3.5;
+        ctx.beginPath(); ctx.arc(0, 0, ringR, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = 'rgba(229,184,91,0.28)'; ctx.beginPath(); ctx.arc(0, 0, coreR + 9, 0, Math.PI * 2); ctx.fill();
+        ctx.rotate(it.pulse * 0.8);
+        ctx.strokeStyle = '#E5B85B'; ctx.lineWidth = 2.8; ctx.lineCap = 'round';
+        for (let k = 0; k < 8; k++) {
+          const a = (k * Math.PI) / 4;
+          ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * coreR, Math.sin(a) * coreR); ctx.stroke();
+        }
+        ctx.fillStyle = '#C8281E'; ctx.beginPath(); ctx.arc(0, 0, coreR * 0.45, 0, Math.PI * 2); ctx.fill();
+      } else {
+        ctx.strokeStyle = 'rgba(239,68,68,0.65)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(0, 0, ringR, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = '#1F242D'; ctx.beginPath(); ctx.arc(0, 0, coreR, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#EF4444'; ctx.lineWidth = 2.2; ctx.stroke();
+        ctx.lineWidth = 2.6; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(-8, -8); ctx.lineTo(8, 8); ctx.moveTo(8, -8); ctx.lineTo(-8, 8); ctx.stroke();
+      }
       ctx.restore();
     }
 
-    // 5. Ice Blade Swipe Trail
-    for (let i = bladeTrail.length - 1; i >= 0; i--) {
-      bladeTrail[i].life += dt * 4.5;
-      if (bladeTrail[i].life >= 1) bladeTrail.splice(i, 1);
-    }
-    if (bladeTrail.length >= 2) {
-      ctx.lineCap = 'round';
-      for (let i = 1; i < bladeTrail.length; i++) {
-        const a = Math.max(0, 1 - bladeTrail[i].life);
-        ctx.strokeStyle = feverLeft > 0 ? `rgba(253,224,71,${(a * 0.85).toFixed(2)})` : `rgba(125,211,252,${(a * 0.85).toFixed(2)})`;
-        ctx.lineWidth = Math.max(1.5, a * 7);
-        ctx.beginPath();
-        ctx.moveTo(bladeTrail[i - 1].x, bladeTrail[i - 1].y);
-        ctx.lineTo(bladeTrail[i].x, bladeTrail[i].y);
-        ctx.stroke();
-      }
-    }
-
-    // 6. Crystal Shatter Shards with Gravity
+    // Chrysanthemum Firework Bloom Sparks
     for (let i = shards.length - 1; i >= 0; i--) {
       const sh = shards[i];
-      sh.life += dt * 2.1;
+      sh.life += dt * 1.85;
       sh.x += sh.vx * dt;
       sh.y += sh.vy * dt;
-      sh.vy += 320 * dt;
+      sh.vy += 200 * dt;
       if (sh.life >= 1) { shards.splice(i, 1); continue; }
       ctx.globalAlpha = 1 - sh.life;
       ctx.fillStyle = sh.col;
-      ctx.save();
-      ctx.translate(sh.x, sh.y);
-      ctx.rotate(sh.life * 6);
-      ctx.fillRect(-sh.r * 0.6, -sh.r * 0.6, sh.r * 1.2, sh.r * 1.2);
-      ctx.restore();
+      ctx.beginPath(); ctx.arc(sh.x, sh.y, sh.r * (1 - sh.life * 0.4), 0, Math.PI * 2); ctx.fill();
     }
     ctx.globalAlpha = 1;
 
-    // 7. Floating Score Popups
-    ctx.font = '800 16px "Segoe UI", sans-serif';
+    // Popups + Shockwave rings
+    ctx.font = '800 15px "Segoe UI", sans-serif';
     ctx.textAlign = 'center';
     for (let i = popups.length - 1; i >= 0; i--) {
       const po = popups[i];
-      po.life += dt * 1.9;
+      po.life += dt * 1.85;
       if (po.life >= 1) { popups.splice(i, 1); continue; }
       const alpha = 1 - po.life;
       ctx.strokeStyle = po.col;
-      ctx.globalAlpha = alpha * 0.55;
-      ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(po.x, po.y, 10 + po.life * 28, 0, Math.PI * 2); ctx.stroke();
+      ctx.globalAlpha = alpha * 0.65;
+      ctx.lineWidth = po.big ? 2.8 : 2;
+      ctx.beginPath(); ctx.arc(po.x, po.y, 12 + po.life * (po.big ? 48 : 30), 0, Math.PI * 2); ctx.stroke();
       ctx.globalAlpha = alpha;
       ctx.fillStyle = po.col;
-      ctx.fillText(po.txt, po.x, po.y - po.life * 38);
+      ctx.fillText(po.txt, po.x, po.y - 16 - po.life * 30);
     }
     ctx.globalAlpha = 1;
     ctx.restore();
 
     pushHud();
-
     if (elapsed >= duration) {
       cleanup();
       onComplete?.({ earned: Math.max(4, score), maxCombo });
@@ -1105,11 +875,9 @@ export function startSnowballMiniGame({ canvas, onHud, onComplete }) {
     running = false;
     if (rafId) cancelAnimationFrame(rafId);
     canvas.removeEventListener('pointerdown', onPointerDown);
-    canvas.removeEventListener('pointermove', onPointerMove);
-    window.removeEventListener('pointerup', onPointerUp);
   }
 
   activeGameStop = cleanup;
-  spawnItem();
+  spawnTarget();
   rafId = requestAnimationFrame(frame);
 }

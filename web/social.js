@@ -165,6 +165,8 @@ export function encodePublicProfileShowcase(sc) {
     totalSeconds: Math.max(0, Math.floor(sc.totalSeconds || 0)),
     monthSeconds: Math.max(0, Math.floor(sc.monthSeconds || 0)),
     totalPlays: Math.max(0, Math.floor(sc.totalPlays || 0)),
+    monthPlays: Math.max(0, Math.floor(sc.monthPlays || 0)),
+    monthKey: sc.monthKey || currentMonthKey(),
     topTracks: (sc.topTracks || []).slice(0, 3).map((t) => ({
       trackId: t.trackId, title: String(t.title || '').slice(0, 100), artist: String(t.artist || '').slice(0, 80),
       playCount: Number(t.playCount || 0), totalSec: Number(t.totalSec || 0), thumbUrl: t.thumbUrl || null,
@@ -211,6 +213,8 @@ export function decodePublicProfileShowcase(userId, friendCode, displayName, ava
     totalSeconds: Number(fb.totalSeconds || 0),
     monthSeconds: Number(fb.monthSeconds || 0),
     totalPlays: Number(fb.totalPlays || 0),
+    monthPlays: Number(fb.monthPlays || 0),
+    monthKey: currentMonthKey(),
     topTracks: [],
     rankedTracks: [],
     topArtists: [],
@@ -229,6 +233,10 @@ export function decodePublicProfileShowcase(userId, friendCode, displayName, ava
     updatedAtMs: Math.max(0, Number(payload.nowPlaying.updatedAtMs || 0)),
   } : null;
   const colHex = Number(payload.cardColorHex || 0xFF142E27);
+  const curMonth = currentMonthKey();
+  const isSameMonth = payload.monthKey === curMonth;
+  const resolvedMonthSec = isSameMonth ? Math.max(Number(payload.monthSeconds || 0), base.monthSeconds) : base.monthSeconds;
+  const resolvedMonthPlays = (isSameMonth && resolvedMonthSec > 0) ? Math.max(0, Number(payload.monthPlays || 0)) : 0;
   return {
     ...base,
     displayName: payload.displayName || base.displayName,
@@ -242,8 +250,10 @@ export function decodePublicProfileShowcase(userId, friendCode, displayName, ava
     profileBanner: payload.profileBanner || 'BANNER_DEFAULT',
     titleId: payload.titleId || null,
     totalSeconds: Math.max(Number(payload.totalSeconds || 0), base.totalSeconds),
-    monthSeconds: Math.max(Number(payload.monthSeconds || 0), base.monthSeconds),
+    monthSeconds: resolvedMonthSec,
     totalPlays: Math.max(Number(payload.totalPlays || 0), base.totalPlays),
+    monthPlays: resolvedMonthPlays,
+    monthKey: curMonth,
     topTracks: Array.isArray(payload.topTracks) ? payload.topTracks.slice(0, 3) : [],
     rankedTracks: Array.isArray(payload.rankedTracks) ? payload.rankedTracks.slice(0, 80) : [],
     topArtists: Array.isArray(payload.topArtists) ? payload.topArtists.slice(0, 3) : [],
@@ -264,7 +274,7 @@ function showcaseSig(userId, sc) {
   const raw = [
     sc.displayName, sc.avatarUrl || '', sc.cardColorHex, sc.avatarFrame, sc.nameEffect,
     sc.nameFont, sc.profileCardEffect, sc.profileBanner || 'BANNER_DEFAULT', sc.titleId || '', Math.floor((sc.totalSeconds || 0) / 60),
-    sc.totalPlays || 0, rankedList.length, rankedBucket, sc.profileUpdatedAtMs || 0, sc.nameUpdatedAtMs || 0,
+    sc.totalPlays || 0, sc.monthPlays || 0, sc.monthKey || '', rankedList.length, rankedBucket, sc.profileUpdatedAtMs || 0, sc.nameUpdatedAtMs || 0,
     eco.gems || 0, (eco.ownedFrames || []).length, (eco.ownedCardEffects || []).length,
     (eco.ownedNameEffects || []).length, (eco.ownedNameFonts || []).length,
     (eco.claimedTitleIds || []).length, (eco.claimedQuestKeys || []).length, npPart,

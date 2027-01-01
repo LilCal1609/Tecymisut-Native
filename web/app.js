@@ -899,6 +899,8 @@ function buildOwnShowcasePayload() {
     totalSeconds: all.totalSec,
     monthSeconds: mon.totalSec,
     totalPlays: all.totalPlays,
+    monthPlays: mon.totalPlays,
+    monthKey: `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`,
     topTracks: all.top.slice(0, 3),
     rankedTracks,
     topArtists,
@@ -3609,11 +3611,12 @@ function extractLatestNotesText(raw) {
 
 // ---- Cập nhật Windows 1 chạm (Kiểm tra + Dự phòng Atom không giới hạn API + Tải trực tiếp) ----
 const WEB_WHATS_NEW = {
-  sig: 'v2026_liquid_dock_orb_stall_fix_v20',
-  title: 'Có gì mới — Hết khựng khi bấm 2 ô tròn Trang chủ / Hồ sơ trên thanh Liquid Glass 3+1',
+  sig: 'v2027_tet_dinh_mui_firework_rhythm_month_plays_v21',
+  title: 'Có gì mới — Sự kiện Tết Đinh Mùi 2027, Gameplay Kích Pháo Hoa & Reset Lượt Nghe Tháng',
   bullets: [
-    'Sửa dứt điểm lỗi khựng lâu trên Android khi chuyển qua 2 ô tròn lớn (Trang chủ / Hồ sơ) của thanh Liquid 3+1: gộp 4 lượt GPU Blur + AGSL thành 1 lượt duy nhất và cache sẵn shader (không còn biên dịch lại shader từng khung hình khi bung/nẩy ô tròn).',
-    'Loại bỏ lỗi vẽ đúp toàn màn hình mỗi khung hình ở HorizontalPager và giữ sẵn dữ liệu Trang chủ ngoài Pager để nhảy qua lại mượt tức thì.',
+    'Sự kiện Tết Đinh Mùi 2027 (LIMIT · Xuân 2027): Gỡ bỏ hoàn toàn Giáng Sinh 2026, đưa thẻ vuông Tết 2027 sơn mài đỏ-vàng gọn vào chung hàng Phát gần đây, kèm 4 Khung AVT Tết, 3 Nền động Tết, 14 Hiệu ứng & Font Thư Pháp trong Máy Quay Tết (đồ Giáng Sinh 2026 cũ ai đã đổi vẫn được giữ nguyên).',
+    'Gameplay mới toanh — Kích Pháo Hoa Canh Nhịp Giao Thừa (25s): Bỏ kiểu hứng đồ rơi cũ, canh vòng sáng thu sát lõi để nổ pháo hoa HOÀN HẢO (+6 / +10 Lì Xì), kích Múa Lân FEVER ×2 (+3s) và tránh Pháo Xịt (-4).',
+    'Sửa lỗi BXH Tháng: Khi sang tháng mới, hệ thống reset đồng bộ cả thời gian nghe lẫn lượt nghe tháng (monthPlays) về 0 thay vì giữ nguyên tổng lượt nghe cũ.',
   ],
 };
 
@@ -3895,54 +3898,54 @@ function render() {
           </div>
         </div>` : ''}`;
     const ecoHome = library.profile?.economy || {};
-    const homeSnowTileHtml = `
-      <button class="home-snow-tile" id="home-open-xmas" type="button">
-        <span class="home-snow-flakes" aria-hidden="true">${Array.from({ length: 14 }, (_, i) => {
-          const left = ((i * 19 + 5) % 92) + 4;
-          const dur = (4.2 + (i % 4) * 1.1).toFixed(1);
-          const delay = ((i * 0.65) % 4.5).toFixed(2);
-          const sz = i % 3 === 0 ? 3.5 : 2.2;
-          return `<i style="left:${left}%;width:${sz}px;height:${sz}px;animation-duration:${dur}s;animation-delay:-${delay}s"></i>`;
-        }).join('')}</span>
-        <span class="home-snow-ico">${tecyIcon('snowflake', 20)}</span>
-        <span class="home-snow-copy">
-          <span class="home-snow-title">Giáng Sinh 2026 <span class="limit-pill mini">LIMIT</span></span>
-          <span class="home-snow-sub">Hứng tuyết · Đổi khung & nền giới hạn</span>
-        </span>
-        <span class="home-snow-right">
-          <span class="home-snow-cnt">❄ ${Number(ecoHome.snowballs || 0)}</span>
-          <span class="home-snow-chev">›</span>
-        </span>
-      </button>`;
+    const homeTetCardHtml = `
+      <div class="q-card" id="home-open-xmas" role="button" tabindex="0" title="Tết Đinh Mùi 2027 · Kích Pháo Hoa · Quay Tết">
+        <div class="q-art tet-event-art">
+          <span class="home-snow-flakes" aria-hidden="true">${Array.from({ length: 10 }, (_, i) => {
+            const left = ((i * 23 + 7) % 86) + 7;
+            const dur = (4.6 + (i % 4) * 1.0).toFixed(1);
+            const delay = ((i * 0.65) % 4.5).toFixed(2);
+            const sz = i % 3 === 0 ? 4.8 : 3.4;
+            return `<i class="${i % 3 === 0 ? 'peach' : 'gold'}" style="left:${left}%;width:${sz}px;height:${(sz * 0.62).toFixed(1)}px;animation-duration:${dur}s;animation-delay:-${delay}s"></i>`;
+          }).join('')}</span>
+          <span class="limit-pill mini tet-art-limit">LIMIT</span>
+          <span class="tet-art-emblem">
+            <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor" aria-hidden="true">
+              <circle cx="12" cy="5.5" r="3.4"/><circle cx="18.2" cy="10" r="3.4"/><circle cx="15.8" cy="17.2" r="3.4"/><circle cx="8.2" cy="17.2" r="3.4"/><circle cx="5.8" cy="10" r="3.4"/><circle cx="12" cy="12" r="2.2" fill="#C8281E"/>
+            </svg>
+          </span>
+        </div>
+        <div class="trunc" style="font-weight:600;font-size:13px">Tết 2027</div>
+        <div class="track-sub" style="color:#E5B85B">${Number(ecoHome.snowballs || 0)} Lì Xì</div>
+      </div>`;
     return `
       ${homeHeaderHtml}
-      ${homeSnowTileHtml}
 
-      ${(library.liked.length || autoTopMix.length || fullHistory.length) ? `
-        <div class="sec-title">
-          <span>Phát gần đây</span>
-          ${fullHistory.length ? `<button class="pill-btn sm" id="home-open-history">Lịch sử (${fullHistory.length})</button>` : ''}
-        </div>
-        <div class="h-scroll">
-          ${library.liked.length ? `
-            <div class="q-card" id="play-liked-card">
-              <div class="q-art liked">${ico('heartFill', 32)}<div class="art-play">${ico('play', 22)}</div></div>
-              <div class="trunc" style="font-weight:600;font-size:13px">Đã thích</div>
-              <div class="track-sub">${library.liked.length} bài</div>
-            </div>` : ''}
-          ${autoTopMix.length ? `
-            <div class="q-card" id="home-top50-card">
-              <div class="q-art">${top50Cover ? `<img src="${esc(top50Cover)}" alt="Top 50"/>` : ico('disc', 28)}<div class="art-play">${ico('play', 22)}</div></div>
-              <div class="trunc" style="font-weight:600;font-size:13px">Top 50 của bạn</div>
-              <div class="track-sub">Tự động · ${autoTopMix.length} bài</div>
-            </div>` : ''}
-          ${fullHistory.slice(0, 18).map((t, i) => `
-            <div class="q-card" data-rec="${i}">
-              <div class="q-art">${t.thumbUrl ? `<img src="${esc(t.thumbUrl)}" alt="${esc(t.title)}"/>` : ico('music', 24)}<div class="art-play">${ico('play', 22)}</div></div>
-              <div class="trunc" style="font-weight:600;font-size:13px;color:${t.id === player.track?.id ? 'var(--accent)' : 'var(--text)'}">${esc(t.title)}</div>
-              <div class="track-sub trunc">${esc(t.artist)}</div>
-            </div>`).join('')}
-        </div>` : ''}
+      <div class="sec-title">
+        <span>Phát gần đây</span>
+        ${fullHistory.length ? `<button class="pill-btn sm" id="home-open-history">Lịch sử (${fullHistory.length})</button>` : ''}
+      </div>
+      <div class="h-scroll">
+        ${homeTetCardHtml}
+        ${library.liked.length ? `
+          <div class="q-card" id="play-liked-card">
+            <div class="q-art liked">${ico('heartFill', 32)}<div class="art-play">${ico('play', 22)}</div></div>
+            <div class="trunc" style="font-weight:600;font-size:13px">Đã thích</div>
+            <div class="track-sub">${library.liked.length} bài</div>
+          </div>` : ''}
+        ${autoTopMix.length ? `
+          <div class="q-card" id="home-top50-card">
+            <div class="q-art">${top50Cover ? `<img src="${esc(top50Cover)}" alt="Top 50"/>` : ico('disc', 28)}<div class="art-play">${ico('play', 22)}</div></div>
+            <div class="trunc" style="font-weight:600;font-size:13px">Top 50 của bạn</div>
+            <div class="track-sub">Tự động · ${autoTopMix.length} bài</div>
+          </div>` : ''}
+        ${fullHistory.slice(0, 18).map((t, i) => `
+          <div class="q-card" data-rec="${i}">
+            <div class="q-art">${t.thumbUrl ? `<img src="${esc(t.thumbUrl)}" alt="${esc(t.title)}"/>` : ico('music', 24)}<div class="art-play">${ico('play', 22)}</div></div>
+            <div class="trunc" style="font-weight:600;font-size:13px;color:${t.id === player.track?.id ? 'var(--accent)' : 'var(--text)'}">${esc(t.title)}</div>
+            <div class="track-sub trunc">${esc(t.artist)}</div>
+          </div>`).join('')}
+      </div>
 
       ${radioMixes.length ? `
         <div class="sec-title"><span style="font-size:19px;font-weight:800;letter-spacing:-0.02em">Radio phổ biến</span></div>
@@ -5956,11 +5959,16 @@ async function loadLeaderboardData() {
     ]);
     ui.socialProfileMap = pMap;
     ui.friendsList = friends;
+    const curMonth = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
     const byId = new Map();
     for (const r of remote) {
       const sc = pMap[r.userId];
+      const mSec = r.monthKey === curMonth ? Number(r.monthSeconds || 0) : 0;
+      const mPlays = (mSec > 0 && sc?.monthKey === curMonth) ? Math.max(0, Number(sc?.monthPlays || 0)) : 0;
       byId.set(r.userId, {
         ...r,
+        monthSeconds: mSec,
+        monthPlays: mPlays,
         displayName: sc?.displayName || r.displayName,
         avatarUrl: sc?.avatarUrl || r.avatarUrl,
         avatarFrame: sc?.avatarFrame || 'NONE',
@@ -5975,14 +5983,16 @@ async function loadLeaderboardData() {
     if (s) {
       const own = buildOwnShowcasePayload();
       const prev = byId.get(s.userId);
+      const mergedMonthSec = Math.max(prev?.monthSeconds || 0, own.monthSeconds);
       byId.set(s.userId, {
         userId: s.userId,
         friendCode: own.friendCode,
         displayName: own.displayName,
         avatarUrl: own.avatarUrl,
         totalSeconds: Math.max(prev?.totalSeconds || 0, own.totalSeconds),
-        monthSeconds: Math.max(prev?.monthSeconds || 0, own.monthSeconds),
+        monthSeconds: mergedMonthSec,
         totalPlays: Math.max(prev?.totalPlays || 0, own.totalPlays),
+        monthPlays: mergedMonthSec > 0 ? Math.max(prev?.monthPlays || 0, own.monthPlays || 0) : 0,
         topArtist: own.topArtists[0]?.artist || prev?.topArtist || null,
         avatarFrame: own.avatarFrame,
         nameEffect: own.nameEffect,
@@ -5997,7 +6007,11 @@ async function loadLeaderboardData() {
     if (s) accepted.add(s.userId);
     let rows = [...byId.values()];
     if (ui.lbTab === 'FRIENDS') rows = rows.filter((x) => accepted.has(x.userId));
-    rows.sort((a, b) => ((ui.lbTab === 'MONTH' ? b.monthSeconds - a.monthSeconds : b.totalSeconds - a.totalSeconds) || (b.totalPlays - a.totalPlays)));
+    rows.sort((a, b) => (
+      ui.lbTab === 'MONTH'
+        ? ((b.monthSeconds - a.monthSeconds) || ((b.monthPlays || 0) - (a.monthPlays || 0)))
+        : ((b.totalSeconds - a.totalSeconds) || ((b.totalPlays || 0) - (a.totalPlays || 0)))
+    ));
     ui.lbRows = rows;
   } catch {} finally {
     ui.lbLoading = false;
@@ -6175,14 +6189,14 @@ function bindCosmeticsAndSocialEvents() {
       canvas,
       onHud: ({ timeLeft, score, combo, comboLabel }) => {
         if (timeEl) timeEl.textContent = `${timeLeft}s`;
-        if (scoreEl) scoreEl.textContent = `${score} ❄`;
+        if (scoreEl) scoreEl.textContent = `${score} Lì Xì`;
         if (comboEl) comboEl.textContent = comboLabel || `×${combo}`;
       },
       onComplete: ({ earned, maxCombo }) => {
         eco.snowballs = Number(eco.snowballs || 0) + earned;
         eco.eventBestScore = Math.max(Number(eco.eventBestScore || 0), earned);
         ui.xmasLastRun = { earned, maxCombo };
-        showToast(`Hoàn thành! Nhận +${earned} ❄ Bóng tuyết!`);
+        showToast(`Hoàn thành! Nhận +${earned} Bao Lì Xì Tết!`);
         touchEco();
       },
     });
@@ -6195,7 +6209,7 @@ function bindCosmeticsAndSocialEvents() {
       if ((eco.claimedQuestKeys || []).includes(key)) return;
       eco.claimedQuestKeys = [...new Set([...(eco.claimedQuestKeys || []), key])];
       eco.eventTickets = Number(eco.eventTickets ?? 2) + reward;
-      showToast(`Đã nhận +${reward} Vé Sự Kiện Giáng Sinh!`);
+      showToast(`Đã nhận +${reward} Vé Sự Kiện Tết 2027!`);
       touchEco();
     };
   });
@@ -6205,7 +6219,7 @@ function bindCosmeticsAndSocialEvents() {
       if (!item) return;
       if (isXmasShopItemOwned(item, eco)) { showToast('Bạn đã sở hữu món đồ này!'); return; }
       const balls = Number(eco.snowballs || 0);
-      if (balls < item.snowballCost) { showToast(`Cần ${item.snowballCost} ❄ Bóng tuyết (hiện có ${balls} ❄)`); return; }
+      if (balls < item.snowballCost) { showToast(`Cần ${item.snowballCost} Bao Lì Xì (hiện có ${balls})`); return; }
       eco.snowballs = balls - item.snowballCost;
       if (item.kind === 'frame') { eco.ownedFrames = [...new Set([...(eco.ownedFrames || []), item.targetId])]; library.profile.avatarFrame = item.targetId; }
       else if (item.kind === 'banner') { eco.ownedBanners = [...new Set([...(eco.ownedBanners || []), item.targetId])]; library.profile.profileBanner = item.targetId; }
@@ -6214,7 +6228,7 @@ function bindCosmeticsAndSocialEvents() {
       else if (item.kind === 'title') { eco.claimedTitleIds = [...new Set([...(eco.claimedTitleIds || []), item.targetId])]; library.profile.selectedTitleId = item.targetId; }
       else if (item.kind === 'gacha_ticket') { eco.gachaTickets = Number(eco.gachaTickets ?? 1) + 1; }
       ui.flexNonce += 1;
-      showToast('Đã đổi thành công đồ LIMIT Giáng Sinh 2026!');
+      showToast('Đã đổi thành công đồ LIMIT Tết Đinh Mùi 2027!');
       touchEco();
     };
   });

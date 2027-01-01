@@ -468,7 +468,7 @@ class LibraryStore(private val context: Context) {
         val cur = _state.value
         val eco = cur.profile.economy
         if (XmasEventEngine.isOwned(item, eco)) return Result.failure(IllegalStateException("Bạn đã sở hữu vật phẩm này"))
-        if (eco.snowballs < item.snowballCost) return Result.failure(IllegalStateException("Cần ${item.snowballCost} Bóng Tuyết (hiện có ${eco.snowballs})"))
+        if (eco.snowballs < item.snowballCost) return Result.failure(IllegalStateException("Cần ${item.snowballCost} Bao Lì Xì (hiện có ${eco.snowballs})"))
         val now = System.currentTimeMillis()
         val nextEco = when (item.kind) {
             XmasRewardKind.FRAME -> eco.copy(snowballs = eco.snowballs - item.snowballCost, ownedFrames = eco.ownedFrames + item.targetId, updatedAtMs = now)
@@ -715,7 +715,7 @@ class LibraryStore(private val context: Context) {
             return Result.success(Unit)
         }
         if (effect.gachaPool || effect.eventOnly || effect.gemPrice <= 0) {
-            return Result.failure(IllegalStateException(if (en) "Obtain this effect from Christmas Event / Gacha Machine" else "Hiệu ứng này chỉ nhận qua Sự kiện Giáng Sinh / Máy Gacha"))
+            return Result.failure(IllegalStateException(if (en) "Obtain this effect from Tet 2027 Event / Gacha Machine" else "Hiệu ứng này chỉ nhận qua Sự kiện Tết 2027 / Máy Quay Tết"))
         }
         if (eco.gems < effect.gemPrice) return Result.failure(IllegalStateException(if (en) "Need ${effect.gemPrice - eco.gems} more Gems" else "Cần thêm ${effect.gemPrice - eco.gems} Gem để mua hiệu ứng này"))
         val now = System.currentTimeMillis()
@@ -745,7 +745,7 @@ class LibraryStore(private val context: Context) {
             return Result.success(Unit)
         }
         if (font.gachaPool || font.eventOnly || font.gemPrice <= 0) {
-            return Result.failure(IllegalStateException(if (en) "Obtain this font from Christmas Event / Gacha Machine" else "Phông chữ này chỉ nhận qua Sự kiện Giáng Sinh / Máy Gacha"))
+            return Result.failure(IllegalStateException(if (en) "Obtain this font from Tet 2027 Event / Gacha Machine" else "Phông chữ này chỉ nhận qua Sự kiện Tết 2027 / Máy Quay Tết"))
         }
         if (eco.gems < font.gemPrice) return Result.failure(IllegalStateException(if (en) "Need ${font.gemPrice - eco.gems} more Gems" else "Cần thêm ${font.gemPrice - eco.gems} Gem để mua phông chữ này"))
         val now = System.currentTimeMillis()

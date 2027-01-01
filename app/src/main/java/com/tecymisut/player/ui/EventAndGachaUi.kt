@@ -100,43 +100,30 @@ import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.random.Random
 
-/** Biểu tượng bông tuyết 6 nhánh sắc nét (dùng cho ô Sự kiện ngoài Trang chủ & màn Chơi). */
+/** Biểu tượng hoa mai 5 cánh vàng kim sắc nét (dùng cho ô Sự kiện Tết Đinh Mùi 2027 ngoài Trang chủ & màn Chơi). */
 @Composable
 fun SnowflakeGlyphCanvas(
     size: Dp = 20.dp,
-    tint: Color = Color(0xFFE0F2FE),
+    tint: Color = Color(0xFFE5B85B),
     modifier: Modifier = Modifier,
 ) {
     Canvas(modifier = modifier.size(size)) {
         val cx = this.size.width * 0.5f
         val cy = this.size.height * 0.5f
-        val r = this.size.minDimension * 0.44f
-        val sw = (this.size.minDimension * 0.085f).coerceAtLeast(1.4f)
-        for (i in 0 until 6) {
-            val a = (i * 60.0) * PI / 180.0
-            val dx = cos(a).toFloat()
-            val dy = sin(a).toFloat()
-            drawLine(
-                color = tint,
-                start = Offset(cx, cy),
-                end = Offset(cx + dx * r, cy + dy * r),
-                strokeWidth = sw,
-                cap = StrokeCap.Round,
-            )
-            // 2 nhánh nhỏ ở đầu mỗi cánh tuyết
-            val bx = cx + dx * r * 0.62f
-            val by = cy + dy * r * 0.62f
-            val br = r * 0.28f
-            val a1 = a + 0.65
-            val a2 = a - 0.65
-            drawLine(tint, Offset(bx, by), Offset(bx + cos(a1).toFloat() * br, by + sin(a1).toFloat() * br), sw * 0.78f, StrokeCap.Round)
-            drawLine(tint, Offset(bx, by), Offset(bx + cos(a2).toFloat() * br, by + sin(a2).toFloat() * br), sw * 0.78f, StrokeCap.Round)
+        val r = this.size.minDimension * 0.30f
+        val pr = this.size.minDimension * 0.175f
+        for (i in 0 until 5) {
+            val a = ((i * 72.0) - 90.0) * PI / 180.0
+            val px = cx + cos(a).toFloat() * r
+            val py = cy + sin(a).toFloat() * r
+            drawCircle(tint, pr, Offset(px, py))
         }
-        drawCircle(tint, sw * 0.75f, Offset(cx, cy))
+        drawCircle(Color(0xFFC8281E), this.size.minDimension * 0.11f, Offset(cx, cy))
+        drawCircle(Color(0xFFFDF3D7), this.size.minDimension * 0.05f, Offset(cx, cy))
     }
 }
 
-/** Ô sự kiện Giáng Sinh vừa gọn đặt thẳng ngoài Trang chủ: bông tuyết + tuyết rơi nhẹ 60fps. */
+/** Thẻ vuông Sự kiện Tết 2027 (120dp × 120dp) nằm cùng hàng với Playlist Đã thích / Top 50 ngoài Trang chủ. */
 @Composable
 fun HomeSnowEventTile(
     snowballs: Int,
@@ -145,76 +132,74 @@ fun HomeSnowEventTile(
 ) {
     val lowSpec = LocalLowSpecMode.current
     val phase = if (!lowSpec) {
-        val inf = rememberInfiniteTransition(label = "homeSnowTile")
+        val inf = rememberInfiniteTransition(label = "homeTetTile")
         inf.animateFloat(
             initialValue = 0f,
             targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(7000, easing = LinearEasing), RepeatMode.Restart),
-            label = "homeSnowPhase",
+            animationSpec = infiniteRepeatable(tween(7500, easing = LinearEasing), RepeatMode.Restart),
+            label = "homeTetPhase",
         ).value
     } else 0.35f
 
-    Box(
+    Column(
         modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(Brush.horizontalGradient(listOf(Color(0xFF121722), Color(0xFF111216))))
-            .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(14.dp))
+            .width(120.dp)
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick),
     ) {
-        Canvas(modifier = Modifier.matchParentSize()) {
-            val w = size.width
-            val h = size.height
-            for (i in 0 until 14) {
-                val sx = ((i * 73 % 94) + 3) / 100f
-                val sp = 1f + (i % 3) * 0.35f
-                val py = ((phase * sp + i * 0.17f) % 1f) * (h + 10f) - 5f
-                val px = (sx * w + sin((phase * 6.283f + i).toDouble()).toFloat() * 8f + w) % w
-                val rad = if (i % 3 == 0) 2.2.dp.toPx() else 1.3.dp.toPx()
-                drawCircle(Color.White.copy(alpha = 0.48f), rad, Offset(px, py))
-            }
-        }
-        Row(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 13.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                .size(120.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Brush.verticalGradient(listOf(Color(0xFF2A0D11), Color(0xFF140809))))
+                .border(1.dp, Color(0xFFE5B85B).copy(alpha = 0.28f), RoundedCornerShape(12.dp)),
         ) {
+            Canvas(modifier = Modifier.matchParentSize()) {
+                val w = size.width
+                val h = size.height
+                drawCircle(
+                    Brush.radialGradient(listOf(Color(0x33E5B85B), Color.Transparent), Offset(w * 0.5f, h * 0.52f), w * 0.55f),
+                    w * 0.55f, Offset(w * 0.5f, h * 0.52f),
+                )
+                for (i in 0 until 10) {
+                    val sx = ((i * 37 % 86) + 7) / 100f
+                    val sp = 0.9f + (i % 3) * 0.32f
+                    val py = ((phase * sp + i * 0.19f) % 1f) * (h + 12f) - 6f
+                    val px = (sx * w + sin((phase * 6.283f + i).toDouble()).toFloat() * 7f + w) % w
+                    val col = if (i % 3 == 0) Color(0xFFFDA4AF).copy(alpha = 0.48f) else Color(0xFFE5B85B).copy(alpha = 0.56f)
+                    val pw = if (i % 3 == 0) 4.0.dp.toPx() else 3.0.dp.toPx()
+                    drawOval(col, Offset(px - pw * 0.5f, py - pw * 0.3f), Size(pw, pw * 0.6f))
+                }
+            }
+            LimitPillBadge("LIMIT", compact = true, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp))
             Box(
                 modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(Color.White.copy(alpha = 0.07f)),
+                    .align(Alignment.Center)
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(Color(0xFFC8281E).copy(alpha = 0.28f))
+                    .border(1.dp, Color(0xFFE5B85B).copy(alpha = 0.36f), RoundedCornerShape(13.dp)),
                 contentAlignment = Alignment.Center,
             ) {
-                SnowflakeGlyphCanvas(size = 20.dp, tint = Color(0xFFE0F2FE))
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "Giáng Sinh 2026",
-                        color = Color(0xFFFAFAFA),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    LimitPillBadge("LIMIT", compact = true)
-                }
-                Text(
-                    text = "Hứng tuyết · Đổi khung & nền giới hạn",
-                    color = OledColors.TextSecondary,
-                    fontSize = 11.5.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("❄ $snowballs", color = Color(0xFFE4E4E7), fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = OledColors.TextSecondary, modifier = Modifier.size(18.dp))
+                SnowflakeGlyphCanvas(size = 26.dp, tint = Color(0xFFE5B85B))
             }
         }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "Tết 2027",
+            color = OledColors.TextPrimary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = "$snowballs Lì Xì",
+            color = Color(0xFFE5B85B),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+        )
     }
 }
 
@@ -270,6 +255,74 @@ fun AnimatedProfileBannerCanvas(
         val t = phase * 9f
         val s = (h / 150f).coerceIn(0.65f, 1.8f)
         when (banner) {
+            ProfileBanner.BANNER_TET_2027_FIREWORKS -> {
+                drawRect(Brush.verticalGradient(listOf(Color(0xFF12080A), Color(0xFF240D10), Color(0xFF331112))))
+                val bursts = listOf(
+                    Triple(w * 0.24f, h * 0.34f, Color(0xFFE5B85B)),
+                    Triple(w * 0.56f, h * 0.28f, Color(0xFFC8281E)),
+                    Triple(w * 0.80f, h * 0.42f, Color(0xFFFDF3D7)),
+                )
+                bursts.forEachIndexed { bIdx, (bx, by, bCol) ->
+                    val life = ((phase * 1.45f + bIdx * 0.34f) % 1f)
+                    val maxR = (28f + bIdx * 6f) * s
+                    val alpha = (1f - life).coerceIn(0f, 1f)
+                    drawCircle(bCol.copy(alpha = alpha * 0.22f), maxR * life * 0.7f, Offset(bx, by))
+                    for (k in 0 until 12) {
+                        val a = k * (PI.toFloat() * 2f / 12f)
+                        val r0 = maxR * (life * 0.35f)
+                        val r1 = maxR * life
+                        drawLine(
+                            color = bCol.copy(alpha = alpha * 0.92f),
+                            start = Offset(bx + cos(a) * r0, by + sin(a) * r0),
+                            end = Offset(bx + cos(a) * r1, by + sin(a) * r1),
+                            strokeWidth = 1.6f * s,
+                            cap = StrokeCap.Round,
+                        )
+                    }
+                }
+                for (i in 0 until 20) {
+                    val life = (phase * (1.1f + (i % 3) * 0.3f) + i * 0.17f) % 1f
+                    val x = ((i * 53.7f + sin(t + i) * 12f) % w + w) % w
+                    drawCircle(Color(0xFFE5B85B).copy(alpha = 0.25f + (1f - life) * 0.45f), (1.1f + (i % 2)) * s, Offset(x, life * h))
+                }
+            }
+            ProfileBanner.BANNER_TET_2027_BLOSSOM -> {
+                drawRect(Brush.linearGradient(listOf(Color(0xFF1A090C), Color(0xFF3A1216), Color(0xFF281012))))
+                drawCircle(
+                    Brush.radialGradient(listOf(Color(0x4AE5B85B), Color(0x1EC8281E), Color.Transparent), Offset(w * 0.78f, h * 0.34f), 64f * s),
+                    radius = 64f * s, center = Offset(w * 0.78f, h * 0.34f),
+                )
+                // Dark ink plum branch silhouette
+                drawLine(Color(0xFF120608), Offset(0f, h * 0.22f), Offset(w * 0.46f, h * 0.44f), strokeWidth = 3.2f * s, cap = StrokeCap.Round)
+                drawLine(Color(0xFF120608), Offset(w * 0.22f, h * 0.33f), Offset(w * 0.36f, h * 0.18f), strokeWidth = 2.0f * s, cap = StrokeCap.Round)
+                for (i in 0 until 24) {
+                    val life = (phase * (1.0f + (i % 3) * 0.28f) + i * 0.19f) % 1f
+                    val x = w - life * (w + 26f) + sin(t + i) * 12f
+                    val y = ((i * 27.3f + life * h * 0.85f) % h)
+                    drawOval(
+                        color = if (i % 2 == 0) Color(0xDDE5B85B) else Color(0xCCFDA4AF),
+                        topLeft = Offset(x, y), size = Size(7.5f * s, 4.2f * s),
+                    )
+                }
+            }
+            ProfileBanner.BANNER_TET_2027_LANTERN -> {
+                drawRect(Brush.verticalGradient(listOf(Color(0xFF140709), Color(0xFF2B0E11), Color(0xFF18080A))))
+                drawLine(Color(0x55E5B85B), Offset(0f, h * 0.16f), Offset(w, h * 0.16f), strokeWidth = 1.2f * s)
+                for (i in 0 until 5) {
+                    val lx = w * (0.14f + i * 0.18f)
+                    val sway = sin(t * 1.4f + i * 1.3f) * 4.5f * s
+                    val ly = h * (0.40f + (i % 2) * 0.12f)
+                    drawLine(Color(0x99E5B85B), Offset(lx, h * 0.16f), Offset(lx + sway, ly - 12f * s), strokeWidth = 1.2f * s)
+                    drawCircle(
+                        Brush.radialGradient(listOf(Color(0x55E5B85B), Color(0x28C8281E), Color.Transparent), Offset(lx + sway, ly), 28f * s),
+                        radius = 28f * s, center = Offset(lx + sway, ly),
+                    )
+                    drawOval(Color(0xFFC8281E), Offset(lx + sway - 9f * s, ly - 12f * s), Size(18f * s, 24f * s))
+                    drawRect(Color(0xFFE5B85B), Offset(lx + sway - 5f * s, ly - 13f * s), Size(10f * s, 2.5f * s))
+                    drawRect(Color(0xFFE5B85B), Offset(lx + sway - 5f * s, ly + 11f * s), Size(10f * s, 2.5f * s))
+                    drawLine(Color(0xFFE5B85B), Offset(lx + sway, ly + 13.5f * s), Offset(lx + sway * 1.2f, ly + 23f * s), strokeWidth = 1.5f * s)
+                }
+            }
             ProfileBanner.BANNER_XMAS_2026_AURORA -> {
                 drawRect(Brush.verticalGradient(listOf(Color(0xFF040B1A), Color(0xFF09223B), Color(0xFF0F1B33))))
                 val ribbonCols = listOf(Color(0x552EE6A6), Color(0x4738F9FF), Color(0x44C084FC))
@@ -381,17 +434,15 @@ fun AnimatedProfileBannerCanvas(
     }
 }
 
-private enum class FallingKind { SNOW, GIFT, STAR, BELL, COAL }
+private enum class TetBloomKind { NORMAL, LANTERN_GOLD, FIREWORK_FEVER, DUD }
 
-private class MutableSnowTarget(
-    val kind: FallingKind,
-    var xFrac: Float,
-    var yFrac: Float,
-    val speedFrac: Float,
-    val driftFrac: Float,
-    var rot: Float = 0f,
-    val rotSpd: Float = 1.6f,
-    val variant: Int = 0,
+private class TetBloomTarget(
+    val kind: TetBloomKind,
+    val xFrac: Float,
+    val yFrac: Float,
+    var age: Float = 0f,
+    val duration: Float = 1.45f,
+    var pulsePhase: Float = 0f,
 )
 
 private class HitRippleBurst(
@@ -399,6 +450,7 @@ private class HitRippleBurst(
     val yFrac: Float,
     val color: Color,
     var life: Float = 0f,
+    val isPerfect: Boolean = false,
 )
 
 private class ShatterShard(
@@ -411,14 +463,8 @@ private class ShatterShard(
     var life: Float = 0f,
 )
 
-private class BladeTrailPoint(
-    val x: Float,
-    val y: Float,
-    var life: Float = 0f,
-)
-
 /**
- * Màn Sự kiện Giáng Sinh 2026: Chơi hứng tuyết · Máy Gacha Kẹo Bi · Nhiệm vụ nhận Vé · Đổi đồ LIMIT Đông 2026.
+ * Màn Sự kiện Tết Đinh Mùi 2027: Kích Pháo Hoa Canh Nhịp · Máy Quay Tết · Nhiệm vụ nhận Vé · Đổi đồ LIMIT Xuân 2027.
  */
 @Composable
 fun ChristmasEventDialog(
@@ -441,89 +487,109 @@ fun ChristmasEventDialog(
         XmasEventEngine.evaluateQuests(library.listenEvents, eco, lang)
     }
     val claimableCount = quests.count { it.canClaim }
-    var activeTab by rememberSaveable(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 3)) } // 0: Game, 1: Gumball Gacha, 2: Quests, 3: LIMIT Shop
+    var activeTab by rememberSaveable(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 3)) }
 
-    // Zero-recomposition 60-120fps vsync mini-game state
+    // Brand-new 60-120fps Spatial Timing-Ring Firework Bloom mini-game (zero falling sprites!)
     var gameRunning by remember { mutableStateOf(false) }
-    var timeLeftSec by remember { mutableIntStateOf(20) }
+    var timeLeftSec by remember { mutableIntStateOf(25) }
     var score by remember { mutableIntStateOf(0) }
     var comboCount by remember { mutableIntStateOf(0) }
     var feverActive by remember { mutableStateOf(false) }
+    var judgeText by remember { mutableStateOf("") }
+    var judgeColor by remember { mutableStateOf(Color(0xFFE5B85B)) }
     var lastEarned by remember { mutableIntStateOf(-1) }
     var canvasPx by remember { mutableStateOf(IntSize(1, 1)) }
-    val targets = remember { ArrayList<MutableSnowTarget>(36) }
+    val targets = remember { ArrayList<TetBloomTarget>(18) }
     val bursts = remember { ArrayList<HitRippleBurst>(24) }
-    val shards = remember { ArrayList<ShatterShard>(96) }
-    val blade = remember { ArrayList<BladeTrailPoint>(24) }
-    val starPath = remember { Path() }
-    val coalPath = remember { Path() }
-    val bellPath = remember { Path() }
-    val auroraPath = remember { Path() }
-    val pinePath = remember { Path() }
+    val shards = remember { ArrayList<ShatterShard>(140) }
+    val roofPath = remember { Path() }
     val gameRuntime = remember { FloatArray(4) } // [0]=elapsed, [1]=duration, [2]=feverLeft, [3]=shakeAmp
     var frameTick by remember { mutableLongStateOf(0L) }
 
-    fun spawnShards(cx: Float, cy: Float, palette: List<Color>, count: Int) {
+    fun spawnFireworkBloom(cx: Float, cy: Float, palette: List<Color>, count: Int, speedBoost: Float = 1f) {
         for (i in 0 until count) {
-            val a = (i.toFloat() / count) * (PI.toFloat() * 2f) + Random.nextFloat() * 0.45f
-            val spd = 160f + Random.nextFloat() * 240f
+            val a = (i.toFloat() / count) * (PI.toFloat() * 2f) + Random.nextFloat() * 0.25f
+            val spd = (140f + Random.nextFloat() * 240f) * speedBoost
             shards.add(
                 ShatterShard(
                     x = cx, y = cy,
-                    vx = cos(a) * spd, vy = sin(a) * spd - 90f,
-                    r = 4f + Random.nextFloat() * 5f,
+                    vx = cos(a) * spd, vy = sin(a) * spd - 45f,
+                    r = 3.5f + Random.nextFloat() * 4.5f,
                     color = palette[i % palette.size],
                 )
             )
         }
-        while (shards.size > 120) shards.removeAt(0)
+        while (shards.size > 160) shards.removeAt(0)
     }
 
-    fun hitTest(px: Float, py: Float) {
+    fun tapFirework(px: Float, py: Float) {
         val w = canvasPx.width.coerceAtLeast(1).toFloat()
         val h = canvasPx.height.coerceAtLeast(1).toFloat()
+        var bestIdx = -1
+        var bestDist = 112f
         for (i in targets.lastIndex downTo 0) {
             val it = targets[i]
-            val tx = it.xFrac * w
-            val ty = it.yFrac * h
-            if (hypot(px - tx, py - ty) <= 88f) {
-                targets.removeAt(i)
-                when (it.kind) {
-                    FallingKind.COAL -> {
-                        score = (score - 3).coerceAtLeast(0)
-                        comboCount = 0
-                        gameRuntime[3] = 14f
-                        bursts.add(HitRippleBurst(it.xFrac, it.yFrac, Color(0xFFF87171)))
-                        spawnShards(tx, ty, listOf(Color(0xFFEF4444), Color(0xFFF97316), Color(0xFF334155)), 10)
-                    }
-                    FallingKind.BELL -> {
-                        gameRuntime[2] = 4.2f
-                        gameRuntime[1] += 3f
-                        feverActive = true
-                        comboCount += 2
-                        score += 8
-                        gameRuntime[3] = 8f
-                        bursts.add(HitRippleBurst(it.xFrac, it.yFrac, Color(0xFFFDE047)))
-                        spawnShards(tx, ty, listOf(Color(0xFFFDE047), Color(0xFFF59E0B), Color.White, Color(0xFF2EE6A6)), 14)
-                    }
-                    else -> {
-                        val pts = when (it.kind) {
-                            FallingKind.STAR -> 6
-                            FallingKind.GIFT -> 3
-                            else -> 1
-                        }
-                        val m = if (gameRuntime[2] > 0f || comboCount >= 8) 2 else 1
-                        score += pts * m
-                        comboCount += 1
-                        val pal = when (it.kind) {
-                            FallingKind.STAR -> listOf(Color(0xFFFDE047), Color.White, Color(0xFFFBBF24))
-                            FallingKind.GIFT -> listOf(Color(0xFF38F9FF), Color(0xFFEF4444), Color(0xFFFDE047))
-                            else -> listOf(Color(0xFFE0F2FE), Color(0xFF7DD3FC), Color.White)
-                        }
-                        bursts.add(HitRippleBurst(it.xFrac, it.yFrac, pal.first()))
-                        spawnShards(tx, ty, pal, if (it.kind == FallingKind.STAR) 12 else 8)
-                    }
+            val d = hypot(px - it.xFrac * w, py - it.yFrac * h)
+            if (d <= bestDist) { bestDist = d; bestIdx = i }
+        }
+        if (bestIdx < 0) return
+        val it = targets.removeAt(bestIdx)
+        val tx = it.xFrac * w
+        val ty = it.yFrac * h
+        val progress = (it.age / it.duration).coerceIn(0f, 1.2f)
+        when (it.kind) {
+            TetBloomKind.DUD -> {
+                score = (score - 4).coerceAtLeast(0)
+                comboCount = 0
+                gameRuntime[3] = 16f
+                judgeText = "PHÁO XỊT · -4"
+                judgeColor = Color(0xFFF87171)
+                bursts.add(HitRippleBurst(it.xFrac, it.yFrac, Color(0xFFEF4444)))
+                spawnFireworkBloom(tx, ty, listOf(Color(0xFFEF4444), Color(0xFF475569), Color(0xFFF97316)), 10, 0.85f)
+            }
+            TetBloomKind.FIREWORK_FEVER -> {
+                gameRuntime[2] = 4.6f
+                gameRuntime[1] += 3f
+                feverActive = true
+                comboCount += 2
+                score += 10
+                gameRuntime[3] = 10f
+                judgeText = "MÚA LÂN FEVER ×2 · +3s!"
+                judgeColor = Color(0xFFFDF3D7)
+                bursts.add(HitRippleBurst(it.xFrac, it.yFrac, Color(0xFFE5B85B), isPerfect = true))
+                spawnFireworkBloom(tx, ty, listOf(Color(0xFFFDF3D7), Color(0xFFE5B85B), Color(0xFFC8281E), Color(0xFFF59E0B)), 22, 1.25f)
+            }
+            else -> {
+                val isPerfect = progress in 0.70f..0.98f
+                val isGood = progress in 0.45f..1.05f
+                val basePts = when {
+                    it.kind == TetBloomKind.LANTERN_GOLD && isPerfect -> 10
+                    it.kind == TetBloomKind.LANTERN_GOLD && isGood -> 5
+                    isPerfect -> 6
+                    isGood -> 3
+                    else -> 1
                 }
+                val mult = if (gameRuntime[2] > 0f || comboCount >= 6) 2 else 1
+                val gained = basePts * mult
+                score += gained
+                if (isGood) comboCount += 1 else comboCount = 0
+                judgeText = when {
+                    isPerfect -> "HOÀN HẢO! +$gained"
+                    isGood -> "CHUẨN! +$gained"
+                    else -> "HƠI SỚM +$gained"
+                }
+                judgeColor = when {
+                    isPerfect -> Color(0xFFFDF3D7)
+                    isGood -> Color(0xFFE5B85B)
+                    else -> Color(0xFFD6C7B2)
+                }
+                val pal = if (it.kind == TetBloomKind.LANTERN_GOLD) {
+                    listOf(Color(0xFFFDF3D7), Color(0xFFE5B85B), Color(0xFFF59E0B))
+                } else {
+                    listOf(Color(0xFFC8281E), Color(0xFFE5B85B), Color(0xFFFDA4AF), Color(0xFFFDF3D7))
+                }
+                bursts.add(HitRippleBurst(it.xFrac, it.yFrac, pal.first(), isPerfect = isPerfect))
+                spawnFireworkBloom(tx, ty, pal, if (isPerfect) 18 else 10, if (isPerfect) 1.15f else 0.85f)
             }
         }
     }
@@ -533,16 +599,16 @@ fun ChristmasEventDialog(
         targets.clear()
         bursts.clear()
         shards.clear()
-        blade.clear()
         score = 0
         comboCount = 0
         feverActive = false
-        timeLeftSec = 20
+        judgeText = ""
+        timeLeftSec = 25
         gameRuntime[0] = 0f
-        gameRuntime[1] = 20f
+        gameRuntime[1] = 25f
         gameRuntime[2] = 0f
         gameRuntime[3] = 0f
-        var spawnAcc = 0.40f
+        var spawnAcc = 0.65f
         var prevNanos = 0L
         while (gameRunning && gameRuntime[0] < gameRuntime[1]) {
             withFrameNanos { nowNanos ->
@@ -553,71 +619,70 @@ fun ChristmasEventDialog(
                     gameRuntime[2] = (gameRuntime[2] - dt).coerceAtLeast(0f)
                     if (gameRuntime[2] <= 0f && feverActive) feverActive = false
                 }
-                if (gameRuntime[3] > 0f) gameRuntime[3] = (gameRuntime[3] - dt * 54f).coerceAtLeast(0f)
+                if (gameRuntime[3] > 0f) gameRuntime[3] = (gameRuntime[3] - dt * 52f).coerceAtLeast(0f)
                 val remFloat = (gameRuntime[1] - gameRuntime[0]).coerceAtLeast(0f)
                 val remSec = remFloat.toInt()
                 if (remSec != timeLeftSec) timeLeftSec = remSec
                 val interval = when {
-                    gameRuntime[2] > 0f -> 0.27f
-                    remFloat <= 5f -> 0.30f
-                    else -> 0.40f
+                    gameRuntime[2] > 0f -> 0.44f
+                    remFloat <= 6f -> 0.50f
+                    else -> 0.66f
                 }
                 spawnAcc += dt
-                if (spawnAcc >= interval) {
-                    spawnAcc -= interval
+                if (spawnAcc >= interval && targets.size < 6) {
+                    spawnAcc = 0f
                     val r = Random.nextFloat()
                     val isFever = gameRuntime[2] > 0f
                     val kind = when {
-                        r < 0.08f && !isFever -> FallingKind.BELL
-                        r < 0.19f -> FallingKind.STAR
-                        r < 0.42f -> FallingKind.GIFT
-                        r < 0.60f && !isFever -> FallingKind.COAL
-                        else -> FallingKind.SNOW
+                        r < 0.11f && !isFever -> TetBloomKind.FIREWORK_FEVER
+                        r < 0.34f -> TetBloomKind.LANTERN_GOLD
+                        r < 0.52f && !isFever -> TetBloomKind.DUD
+                        else -> TetBloomKind.NORMAL
+                    }
+                    var nx = 0.16f + Random.nextFloat() * 0.68f
+                    var ny = 0.20f + Random.nextFloat() * 0.56f
+                    for (attempt in 0 until 6) {
+                        val cx = 0.16f + Random.nextFloat() * 0.68f
+                        val cy = 0.20f + Random.nextFloat() * 0.56f
+                        if (targets.none { hypot(it.xFrac - cx, it.yFrac - cy) < 0.21f }) {
+                            nx = cx; ny = cy; break
+                        }
                     }
                     targets.add(
-                        MutableSnowTarget(
+                        TetBloomTarget(
                             kind = kind,
-                            xFrac = 0.10f + Random.nextFloat() * 0.80f,
-                            yFrac = -0.06f,
-                            speedFrac = when (kind) {
-                                FallingKind.STAR -> 0.44f
-                                FallingKind.BELL -> 0.38f
-                                FallingKind.GIFT -> 0.34f
-                                FallingKind.COAL -> 0.32f
-                                FallingKind.SNOW -> 0.28f
-                            } + Random.nextFloat() * 0.10f,
-                            driftFrac = (Random.nextFloat() - 0.5f) * 0.09f,
-                            rotSpd = (Random.nextFloat() - 0.5f) * 2.8f,
-                            variant = if (Random.nextBoolean()) 0 else 1,
+                            xFrac = nx,
+                            yFrac = ny,
+                            duration = when (kind) {
+                                TetBloomKind.LANTERN_GOLD -> 1.28f
+                                TetBloomKind.FIREWORK_FEVER -> 1.35f
+                                TetBloomKind.DUD -> 1.55f
+                                TetBloomKind.NORMAL -> 1.48f
+                            },
                         )
                     )
                 }
                 for (i in targets.lastIndex downTo 0) {
                     val it = targets[i]
-                    it.yFrac += it.speedFrac * dt
-                    it.xFrac = (it.xFrac + it.driftFrac * dt).coerceIn(0.08f, 0.92f)
-                    it.rot += it.rotSpd * dt
-                    if (it.yFrac > 1.08f) {
-                        if (it.kind != FallingKind.COAL) comboCount = 0
+                    it.age += dt
+                    it.pulsePhase += dt * 4f
+                    if (it.age >= it.duration * 1.08f) {
+                        if (it.kind != TetBloomKind.DUD) comboCount = 0
                         targets.removeAt(i)
                     }
                 }
                 for (i in bursts.lastIndex downTo 0) {
                     val b = bursts[i]
-                    b.life += dt * 2.3f
+                    b.life += dt * 2.1f
                     if (b.life >= 1f) bursts.removeAt(i)
                 }
                 for (i in shards.lastIndex downTo 0) {
                     val sh = shards[i]
-                    sh.life += dt * 2.1f
+                    sh.life += dt * 1.85f
                     sh.x += sh.vx * dt
                     sh.y += sh.vy * dt
-                    sh.vy += 580f * dt
+                    sh.vy += 260f * dt
                     if (sh.life >= 1f) shards.removeAt(i)
-                }
-                for (i in blade.lastIndex downTo 0) {
-                    blade[i].life += dt * 4.8f
-                    if (blade[i].life >= 1f) blade.removeAt(i)
                 }
                 frameTick = nowNanos
             }
@@ -628,7 +693,7 @@ fun ChristmasEventDialog(
             val earned = score.coerceAtLeast(4)
             lastEarned = earned
             onFinishGame(earned, earned)
-            Toast.makeText(ctx, "Hoàn thành! Nhận +$earned ❄ Bóng tuyết", Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, "Hoàn thành! Nhận +$earned Bao Lì Xì Tết", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -636,7 +701,7 @@ fun ChristmasEventDialog(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xFF0A0B0E))
+                .background(Color(0xFF12080A))
                 .statusBarsPadding(),
         ) {
             Row(
@@ -648,11 +713,11 @@ fun ChristmasEventDialog(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     IconButton(onClick = { gameRunning = false; onDismiss() }, modifier = Modifier.size(36.dp)) {
-                        Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = Color(0xFFFAFAFA))
+                        Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = Color(0xFFF4ECE0))
                     }
                     Text(
-                        text = if (lang == AppLanguage.EN) "Winter 2026" else "Giáng Sinh 2026",
-                        color = Color(0xFFFAFAFA),
+                        text = if (lang == AppLanguage.EN) "Tet 2027" else "Tết Đinh Mùi 2027",
+                        color = Color(0xFFF4ECE0),
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                     )
@@ -663,13 +728,13 @@ fun ChristmasEventDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text("❄ ${eco.snowballs}", color = Color(0xFFFAFAFA), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    Text("·", color = OledColors.TextSecondary, fontSize = 13.sp)
-                    Text("Vé ${eco.eventTickets}", color = OledColors.TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("${eco.snowballs} Lì Xì", color = Color(0xFFE5B85B), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text("·", color = Color(0xFFD6C7B2), fontSize = 13.sp)
+                    Text("Vé ${eco.eventTickets}", color = Color(0xFFD6C7B2), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
 
-            // 4 Tab gạch chân sạch (Chơi · Máy Gacha · Nhiệm vụ · Đổi quà)
+            // 4 Tab gạch chân sạch (Hứng Lì Xì · Máy Quay Tết · Nhiệm vụ · Đổi quà)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -678,8 +743,8 @@ fun ChristmasEventDialog(
                 horizontalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 listOf(
-                    0 to (if (lang == AppLanguage.EN) "Play" else "Chơi hứng tuyết"),
-                    1 to (if (lang == AppLanguage.EN) "Gumball Gacha" else "Máy Gacha"),
+                    0 to (if (lang == AppLanguage.EN) "Firework Rhythm" else "Kích Pháo Hoa"),
+                    1 to (if (lang == AppLanguage.EN) "Lucky Gacha" else "Máy Quay Tết"),
                     2 to (if (lang == AppLanguage.EN) "Quests" else "Nhiệm vụ") + if (claimableCount > 0) " ($claimableCount)" else "",
                     3 to (if (lang == AppLanguage.EN) "Rewards" else "Đổi quà"),
                 ).forEach { (idx, label) ->
@@ -692,7 +757,7 @@ fun ChristmasEventDialog(
                     ) {
                         Text(
                             text = label,
-                            color = if (sel) Color(0xFFFAFAFA) else OledColors.TextSecondary,
+                            color = if (sel) Color(0xFFE5B85B) else Color(0xFFD6C7B2).copy(alpha = 0.72f),
                             fontSize = 13.5.sp,
                             fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 1,
@@ -702,38 +767,28 @@ fun ChristmasEventDialog(
                             modifier = Modifier
                                 .width(40.dp)
                                 .height(2.dp)
-                                .background(if (sel) Color(0xFFFAFAFA) else Color.Transparent, RoundedCornerShape(99.dp)),
+                                .background(if (sel) Color(0xFFE5B85B) else Color.Transparent, RoundedCornerShape(99.dp)),
                         )
                     }
                 }
             }
-            Box(modifier = Modifier.fillMaxWidth().height(0.8.dp).background(Color.White.copy(alpha = 0.08f)))
+            Box(modifier = Modifier.fillMaxWidth().height(0.8.dp).background(Color(0xFFE5B85B).copy(alpha = 0.14f)))
 
             when (activeTab) {
                 0 -> {
-                    val mult = if (feverActive || comboCount >= 8) 2 else 1
+                    val mult = if (feverActive || comboCount >= 6) 2 else 1
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(14.dp)
                             .clip(RoundedCornerShape(18.dp))
-                            .background(Color(0xFF040B18))
-                            .border(1.dp, if (feverActive) Color(0x99FDE047) else Color.White.copy(alpha = 0.09f), RoundedCornerShape(18.dp))
+                            .background(Color(0xFF140709))
+                            .border(1.dp, if (feverActive) Color(0xFFE5B85B) else Color(0xFFE5B85B).copy(alpha = 0.22f), RoundedCornerShape(18.dp))
                             .onSizeChanged { canvasPx = it }
                             .pointerInput(gameRunning) {
                                 detectTapGestures { offset ->
                                     if (!gameRunning) return@detectTapGestures
-                                    blade.add(BladeTrailPoint(offset.x, offset.y))
-                                    hitTest(offset.x, offset.y)
-                                }
-                            }
-                            .pointerInput(gameRunning) {
-                                detectDragGestures { change, _ ->
-                                    if (!gameRunning) return@detectDragGestures
-                                    val pos = change.position
-                                    blade.add(BladeTrailPoint(pos.x, pos.y))
-                                    if (blade.size > 22) blade.removeAt(0)
-                                    hitTest(pos.x, pos.y)
+                                    tapFirework(offset.x, offset.y)
                                 }
                             },
                     ) {
@@ -742,234 +797,147 @@ fun ChristmasEventDialog(
                             if (tickRead < 0L) return@Canvas
                             val w = size.width
                             val h = size.height
-                            val tSec = gameRuntime[0]
                             val isFever = gameRuntime[2] > 0f
                             val shake = gameRuntime[3]
                             val ox = if (shake > 0.3f) (Random.nextFloat() - 0.5f) * shake else 0f
                             val oy = if (shake > 0.3f) (Random.nextFloat() - 0.5f) * shake else 0f
 
                             withTransform({ translate(ox, oy) }) {
-                                // 1. Layered Winter Night Sky + Twinkling Stars + Moon + Aurora Ribbons
                                 drawRect(
                                     Brush.verticalGradient(
-                                        if (isFever) listOf(Color(0xFF091529), Color(0xFF173642), Color(0xFF2D2A16))
-                                        else listOf(Color(0xFF040B18), Color(0xFF0B1E38), Color(0xFF143052))
+                                        if (isFever) listOf(Color(0xFF280B0D), Color(0xFF471612), Color(0xFF3E2610))
+                                        else listOf(Color(0xFF100608), Color(0xFF1E0B0E), Color(0xFF2A1012))
                                     )
                                 )
-                                for (i in 0 until 26) {
-                                    val sx = ((i * 89.3f + 17f) % w)
-                                    val sy = ((i * 31.7f + 9f) % (h * 0.52f))
-                                    val a = 0.25f + 0.55f * (0.5f + 0.5f * sin(tSec * 2.5f + i * 1.3f))
-                                    drawCircle(Color(0xFFE0F2FE).copy(alpha = a), (1.1f + (i % 3) * 0.5f).dp.toPx(), Offset(sx, sy))
-                                }
-                                // Crescent moon
-                                val mx = w - 42.dp.toPx()
-                                val my = 48.dp.toPx()
-                                drawCircle(Color(0x28FEF9C3), 24.dp.toPx(), Offset(mx, my))
-                                drawCircle(Color(0xFFFEF9C3), 12.dp.toPx(), Offset(mx, my))
-                                drawCircle(if (isFever) Color(0xFF0D1D30) else Color(0xFF061124), 10.5.dp.toPx(), Offset(mx + 5.dp.toPx(), my - 2.dp.toPx()))
+                                drawCircle(
+                                    Brush.radialGradient(listOf(Color(0x2AE5B85B), Color.Transparent), Offset(w * 0.5f, h * 0.88f), w * 0.65f),
+                                    w * 0.65f, Offset(w * 0.5f, h * 0.88f),
+                                )
+                                roofPath.reset()
+                                roofPath.moveTo(0f, h)
+                                roofPath.lineTo(0f, h - 22.dp.toPx())
+                                roofPath.lineTo(w * 0.22f, h - 36.dp.toPx())
+                                roofPath.lineTo(w * 0.42f, h - 20.dp.toPx())
+                                roofPath.lineTo(w * 0.66f, h - 42.dp.toPx())
+                                roofPath.lineTo(w * 0.86f, h - 22.dp.toPx())
+                                roofPath.lineTo(w, h - 28.dp.toPx())
+                                roofPath.lineTo(w, h)
+                                roofPath.close()
+                                drawPath(roofPath, Color(0xDD0B0405))
 
-                                // Aurora curtains
-                                for (r in 0 until 2) {
-                                    val baseY = h * (0.24f + r * 0.13f)
-                                    auroraPath.reset()
-                                    auroraPath.moveTo(0f, baseY)
-                                    for (step in 0..14) {
-                                        val ax = w * (step / 14f)
-                                        val ay = baseY + sin(ax * 0.01f + tSec * (1.1f + r * 0.4f) + r * 2f) * 18.dp.toPx()
-                                        auroraPath.lineTo(ax, ay)
-                                    }
-                                    auroraPath.lineTo(w, baseY + 52.dp.toPx())
-                                    auroraPath.lineTo(0f, baseY + 52.dp.toPx())
-                                    auroraPath.close()
-                                    val aCol = if (isFever) {
-                                        if (r == 0) Color(0x28FACC15) else Color(0x242EE6A6)
-                                    } else {
-                                        if (r == 0) Color(0x202EE6A6) else Color(0x1AA855F7)
-                                    }
-                                    drawPath(auroraPath, aCol)
-                                }
-
-                                // Parallax pine silhouettes + snowy ground + cozy cabin window glints
-                                for (i in 0 until 11) {
-                                    val px = (i / 10f) * w
-                                    val ph = (34f + (i % 4) * 14f).dp.toPx()
-                                    pinePath.reset()
-                                    pinePath.moveTo(px, h - ph - 10.dp.toPx())
-                                    pinePath.lineTo(px - ph * 0.42f, h)
-                                    pinePath.lineTo(px + ph * 0.42f, h)
-                                    pinePath.close()
-                                    drawPath(pinePath, if (i % 2 == 0) Color(0xB8071222) else Color(0xE8040C18))
-                                }
-                                drawRect(Color(0xFF0C1F38), Offset(0f, h - 14.dp.toPx()), Size(w, 14.dp.toPx()))
-                                for (i in 0 until 4) {
-                                    drawRect(Color(0xCCFDE047), Offset(w * (0.16f + i * 0.22f), h - 11.dp.toPx()), Size(4.dp.toPx(), 4.dp.toPx()))
-                                }
-
-                                // 2. Handcrafted Falling Sprites
-                                val snowR = 22.dp.toPx()
-                                val giftSz = 34.dp.toPx()
-                                val starR = 20.dp.toPx()
-                                val bellR = 21.dp.toPx()
-                                val coalR = 21.dp.toPx()
+                                val coreR = 23.dp.toPx()
                                 for (i in 0 until targets.size) {
                                     val it = targets[i]
                                     val cx = it.xFrac * w
                                     val cy = it.yFrac * h
+                                    val p = (it.age / it.duration).coerceIn(0f, 1.08f)
+                                    val ringR = coreR * (2.65f - 1.65f * p.coerceAtMost(1f))
+                                    val inSweetSpot = p in 0.70f..0.98f
                                     when (it.kind) {
-                                        FallingKind.SNOW -> {
-                                            drawCircle(Color(0x387DD3FC), snowR + 5.dp.toPx(), Offset(cx, cy))
-                                            drawCircle(
-                                                Brush.radialGradient(listOf(Color.White, Color(0xFFBAE6FD), Color(0xFF38BDF8)), Offset(cx - 5f, cy - 5f), snowR),
-                                                snowR, Offset(cx, cy),
-                                            )
-                                            for (k in 0 until 6) {
-                                                val a = it.rot + k * (PI.toFloat() / 3f)
-                                                drawLine(
-                                                    Color.White.copy(alpha = 0.88f),
-                                                    Offset(cx, cy),
-                                                    Offset(cx + cos(a) * snowR * 0.65f, cy + sin(a) * snowR * 0.65f),
-                                                    strokeWidth = 1.6.dp.toPx(),
-                                                    cap = StrokeCap.Round,
-                                                )
-                                            }
+                                        TetBloomKind.NORMAL -> {
+                                            val ringCol = if (inSweetSpot) Color(0xFFFDF3D7) else Color(0xFFE5B85B).copy(alpha = 0.75f)
+                                            drawCircle(ringCol, ringR, Offset(cx, cy), style = Stroke(if (inSweetSpot) 3.4.dp.toPx() else 2.2.dp.toPx()))
+                                            drawCircle(Color(0x30C8281E), coreR + 6.dp.toPx(), Offset(cx, cy))
+                                            drawCircle(Color(0xFFC8281E), coreR, Offset(cx, cy))
+                                            drawCircle(Color(0xFFE5B85B), coreR, Offset(cx, cy), style = Stroke(2.dp.toPx()))
+                                            drawCircle(Color(0xFFFDF3D7), 4.5.dp.toPx(), Offset(cx, cy))
                                         }
-                                        FallingKind.GIFT -> {
-                                            rotate(degrees = sin(it.rot) * 11f, pivot = Offset(cx, cy)) {
-                                                val half = giftSz * 0.5f
-                                                val bodyCol = if (it.variant == 0) Color(0xFFE11D48) else Color(0xFF059669)
-                                                val lidCol = if (it.variant == 0) Color(0xFFFB7185) else Color(0xFF34D399)
-                                                drawRoundRect(bodyCol, Offset(cx - half, cy - half + 4.dp.toPx()), Size(giftSz, giftSz - 4.dp.toPx()), CornerRadius(6.dp.toPx()))
-                                                drawRoundRect(lidCol, Offset(cx - half - 2.dp.toPx(), cy - half), Size(giftSz + 4.dp.toPx(), 9.dp.toPx()), CornerRadius(4.dp.toPx()))
-                                                drawRect(Color(0xFFFDE047), Offset(cx - 3.5.dp.toPx(), cy - half), Size(7.dp.toPx(), giftSz))
-                                                drawRect(Color(0xFFFDE047), Offset(cx - half, cy - 1.dp.toPx()), Size(giftSz, 6.dp.toPx()))
-                                                drawCircle(Color(0xFFFEF08A), 4.5.dp.toPx(), Offset(cx - 5.dp.toPx(), cy - half - 3.dp.toPx()), style = Stroke(2.2.dp.toPx()))
-                                                drawCircle(Color(0xFFFEF08A), 4.5.dp.toPx(), Offset(cx + 5.dp.toPx(), cy - half - 3.dp.toPx()), style = Stroke(2.2.dp.toPx()))
-                                            }
+                                        TetBloomKind.LANTERN_GOLD -> {
+                                            val ringCol = if (inSweetSpot) Color.White else Color(0xFFFACC15).copy(alpha = 0.85f)
+                                            drawCircle(ringCol, ringR, Offset(cx, cy), style = Stroke(if (inSweetSpot) 3.8.dp.toPx() else 2.4.dp.toPx()))
+                                            drawCircle(Color(0x3AE5B85B), coreR + 8.dp.toPx(), Offset(cx, cy))
+                                            drawCircle(Brush.radialGradient(listOf(Color(0xFFFDF3D7), Color(0xFFE5B85B), Color(0xFFB45309)), Offset(cx, cy), coreR), coreR, Offset(cx, cy))
+                                            drawCircle(Color(0xFFC8281E), 6.dp.toPx(), Offset(cx, cy))
                                         }
-                                        FallingKind.STAR -> {
-                                            drawLine(
-                                                Brush.verticalGradient(listOf(Color.Transparent, Color(0x80FDE047)), cy - starR * 2.2f, cy),
-                                                Offset(cx, cy - starR * 2.2f), Offset(cx, cy), strokeWidth = 8.dp.toPx(), cap = StrokeCap.Round,
-                                            )
-                                            drawCircle(Color(0x40FACC15), starR + 7.dp.toPx(), Offset(cx, cy))
-                                            starPath.reset()
-                                            for (k in 0 until 16) {
-                                                val rad = if (k % 2 == 0) (if (k % 4 == 0) starR * 1.12f else starR * 0.80f) else starR * 0.36f
-                                                val a = it.rot + (k / 16f) * (PI.toFloat() * 2f)
-                                                if (k == 0) starPath.moveTo(cx + cos(a) * rad, cy + sin(a) * rad)
-                                                else starPath.lineTo(cx + cos(a) * rad, cy + sin(a) * rad)
+                                        TetBloomKind.FIREWORK_FEVER -> {
+                                            drawCircle(Color(0xFFFDF3D7), ringR, Offset(cx, cy), style = Stroke(3.6.dp.toPx()))
+                                            drawCircle(Color(0x48E5B85B), coreR + 10.dp.toPx(), Offset(cx, cy))
+                                            rotate(degrees = it.pulsePhase * 45f, pivot = Offset(cx, cy)) {
+                                                for (k in 0 until 8) {
+                                                    val a = k * (PI.toFloat() / 4f)
+                                                    drawLine(Color(0xFFE5B85B), Offset(cx, cy), Offset(cx + cos(a) * coreR, cy + sin(a) * coreR), 2.8.dp.toPx(), StrokeCap.Round)
+                                                }
                                             }
-                                            starPath.close()
-                                            drawPath(starPath, Color(0xFFFDE047))
-                                            drawCircle(Color.White, starR * 0.30f, Offset(cx, cy))
+                                            drawCircle(Color(0xFFC8281E), coreR * 0.45f, Offset(cx, cy))
                                         }
-                                        FallingKind.BELL -> {
-                                            rotate(degrees = sin(it.rot * 2.4f) * 14f, pivot = Offset(cx, cy)) {
-                                                drawCircle(Color(0x44FACC15), bellR + 7.dp.toPx(), Offset(cx, cy))
-                                                bellPath.reset()
-                                                bellPath.moveTo(cx, cy - bellR * 0.78f)
-                                                bellPath.cubicTo(cx + bellR * 0.65f, cy - bellR * 0.72f, cx + bellR * 0.75f, cy + bellR * 0.15f, cx + bellR * 0.90f, cy + bellR * 0.50f)
-                                                bellPath.lineTo(cx - bellR * 0.90f, cy + bellR * 0.50f)
-                                                bellPath.cubicTo(cx - bellR * 0.75f, cy + bellR * 0.15f, cx - bellR * 0.65f, cy - bellR * 0.72f, cx, cy - bellR * 0.78f)
-                                                bellPath.close()
-                                                drawPath(bellPath, Brush.verticalGradient(listOf(Color(0xFFFEF08A), Color(0xFFFACC15), Color(0xFFB45309)), cy - bellR, cy + bellR))
-                                                drawCircle(Color(0xFFF59E0B), bellR * 0.25f, Offset(cx, cy + bellR * 0.60f))
-                                                drawOval(Color(0xFF10B981), Offset(cx - 11.dp.toPx(), cy - bellR * 0.95f), Size(10.dp.toPx(), 5.dp.toPx()))
-                                                drawOval(Color(0xFF10B981), Offset(cx + 1.dp.toPx(), cy - bellR * 0.95f), Size(10.dp.toPx(), 5.dp.toPx()))
-                                                drawCircle(Color(0xFFEF4444), 3.dp.toPx(), Offset(cx - 2.dp.toPx(), cy - bellR * 0.78f))
-                                                drawCircle(Color(0xFFEF4444), 3.dp.toPx(), Offset(cx + 2.dp.toPx(), cy - bellR * 0.78f))
-                                            }
-                                        }
-                                        FallingKind.COAL -> {
-                                            drawCircle(Color(0x36EF4444), coalR + 4.dp.toPx(), Offset(cx, cy))
-                                            coalPath.reset()
-                                            for (k in 0 until 9) {
-                                                val rad = if (k % 2 == 0) coalR * 1.04f else coalR * 0.72f
-                                                val a = it.rot * 0.6f + (k / 9f) * (PI.toFloat() * 2f)
-                                                if (k == 0) coalPath.moveTo(cx + cos(a) * rad, cy + sin(a) * rad)
-                                                else coalPath.lineTo(cx + cos(a) * rad, cy + sin(a) * rad)
-                                            }
-                                            coalPath.close()
-                                            drawPath(coalPath, Color(0xFF1E293B))
-                                            drawPath(coalPath, Color(0xFFEF4444), style = Stroke(2.2.dp.toPx()))
-                                            drawLine(Color(0xFFF97316), Offset(cx - 6.dp.toPx(), cy - 4.dp.toPx()), Offset(cx, cy + 1.dp.toPx()), 2.dp.toPx(), StrokeCap.Round)
-                                            drawLine(Color(0xFFF97316), Offset(cx, cy + 1.dp.toPx()), Offset(cx + 6.dp.toPx(), cy - 3.dp.toPx()), 2.dp.toPx(), StrokeCap.Round)
+                                        TetBloomKind.DUD -> {
+                                            drawCircle(Color(0xAAEF4444), ringR, Offset(cx, cy), style = Stroke(2.dp.toPx()))
+                                            drawCircle(Color(0xFF1F242D), coreR, Offset(cx, cy))
+                                            drawCircle(Color(0xFFEF4444), coreR, Offset(cx, cy), style = Stroke(2.2.dp.toPx()))
+                                            val xOff = 8.dp.toPx()
+                                            drawLine(Color(0xFFEF4444), Offset(cx - xOff, cy - xOff), Offset(cx + xOff, cy + xOff), 2.6.dp.toPx(), StrokeCap.Round)
+                                            drawLine(Color(0xFFEF4444), Offset(cx + xOff, cy - xOff), Offset(cx - xOff, cy + xOff), 2.6.dp.toPx(), StrokeCap.Round)
                                         }
                                     }
                                 }
 
-                                // 3. Ice Blade Swipe Trail
-                                if (blade.size >= 2) {
-                                    for (i in 1 until blade.size) {
-                                        val a = (1f - blade[i].life).coerceIn(0f, 1f)
-                                        val col = if (isFever) Color(0xFFFDE047).copy(alpha = a * 0.85f) else Color(0xFF7DD3FC).copy(alpha = a * 0.85f)
-                                        drawLine(col, Offset(blade[i - 1].x, blade[i - 1].y), Offset(blade[i].x, blade[i].y), strokeWidth = (a * 7.dp.toPx()).coerceAtLeast(1.5f), cap = StrokeCap.Round)
-                                    }
-                                }
-
-                                // 4. Crystal Shatter Shards + Shockwave Rings
                                 for (i in 0 until shards.size) {
                                     val sh = shards[i]
                                     val a = (1f - sh.life).coerceIn(0f, 1f)
-                                    drawRect(sh.color.copy(alpha = a), Offset(sh.x - sh.r * 0.5f, sh.y - sh.r * 0.5f), Size(sh.r, sh.r))
+                                    drawCircle(sh.color.copy(alpha = a), sh.r * (1f - sh.life * 0.4f), Offset(sh.x, sh.y))
                                 }
                                 for (i in 0 until bursts.size) {
                                     val b = bursts[i]
                                     val a = (1f - b.life).coerceIn(0f, 1f)
-                                    val r = (12.dp.toPx() + b.life * 34.dp.toPx())
-                                    drawCircle(b.color.copy(alpha = a * 0.8f), r, Offset(b.xFrac * w, b.yFrac * h), style = Stroke(2.2.dp.toPx()))
+                                    val maxR = if (b.isPerfect) 56.dp.toPx() else 36.dp.toPx()
+                                    val r = 14.dp.toPx() + b.life * maxR
+                                    drawCircle(b.color.copy(alpha = a * 0.85f), r, Offset(b.xFrac * w, b.yFrac * h), style = Stroke(if (b.isPerfect) 3.dp.toPx() else 2.dp.toPx()))
                                 }
                             }
                         }
 
-                        // Floating translucent HUD
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .align(Alignment.TopCenter)
-                                .background(Brush.verticalGradient(listOf(Color(0xB8060C18), Color.Transparent)))
+                                .background(Brush.verticalGradient(listOf(Color(0xC8140709), Color.Transparent)))
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("${timeLeftSec}s", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("$score ❄", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
-                                Text(
-                                    if (feverActive) "FEVER ×2" else "×$mult",
-                                    color = if (feverActive) Color(0xFFFDE047) else Color(0xFFBAE6FD),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
+                            Text("${timeLeftSec}s", color = Color(0xFFF4ECE0), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("$score Lì Xì", color = Color(0xFFE5B85B), fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                                    Text(
+                                        if (feverActive) "FEVER ×2" else "×$mult",
+                                        color = if (feverActive) Color(0xFFFDF3D7) else Color(0xFFD6C7B2),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                                if (gameRunning && judgeText.isNotBlank()) {
+                                    Text(judgeText, color = judgeColor, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                }
                             }
-                            Text("Kỷ lục ${eco.eventBestScore}❄", color = Color.White.copy(alpha = 0.72f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            Text("Kỷ lục ${eco.eventBestScore}", color = Color(0xFFF4ECE0).copy(alpha = 0.72f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
                         }
 
                         if (!gameRunning) {
                             Box(
-                                modifier = Modifier.fillMaxSize().background(Color(0xA6060C18)).padding(24.dp),
+                                modifier = Modifier.fillMaxSize().background(Color(0xB8140709)).padding(24.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    SnowflakeGlyphCanvas(size = 30.dp, tint = Color(0xFFE0F2FE))
-                                    Text("Đêm Tuyết Rơi · Chém & Hứng", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                                    SnowflakeGlyphCanvas(size = 32.dp, tint = Color(0xFFE5B85B))
+                                    Text("Đêm Giao Thừa · Kích Pháo Hoa", color = Color(0xFFF4ECE0), fontSize = 19.sp, fontWeight = FontWeight.Bold)
                                     Text(
-                                        "❄ +1 · Quà +3 · ★ +6 · 🔔 Fever ×2 (+3s) · 💣 -3",
-                                        color = Color.White.copy(alpha = 0.76f),
+                                        "Canh vòng vàng thu sát lõi rồi chạm đúng nhịp để nổ pháo hoa HOÀN HẢO!",
+                                        color = Color(0xFFD6C7B2),
                                         fontSize = 12.sp,
                                         textAlign = TextAlign.Center,
                                     )
                                     Text(
-                                        "Vuốt nhanh để chém tia băng hoặc chạm trực tiếp!",
-                                        color = Color(0xFFBAE6FD),
+                                        "Pháo Đỏ +6 · Lồng Đèn Vàng +10 · Pháo Fever ×2 (+3s) · Tránh dấu × (-4)",
+                                        color = Color(0xFFE5B85B),
                                         fontSize = 11.5.sp,
+                                        textAlign = TextAlign.Center,
                                     )
                                     if (lastEarned >= 0) {
-                                        Text("Ván trước: +$lastEarned ❄", color = Color(0xFFBAE6FD), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                        Text("Ván trước: +$lastEarned Bao Lì Xì", color = Color(0xFFE5B85B), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                                     }
                                     Spacer(Modifier.height(4.dp))
                                     Button(
@@ -977,11 +945,11 @@ fun ChristmasEventDialog(
                                             if (onSpendTicket()) {
                                                 gameRunning = true
                                             } else {
-                                                Toast.makeText(ctx, "Hết Vé sự kiện — vào Nhiệm vụ nhận thêm!", Toast.LENGTH_SHORT).show()
+                                                Toast.makeText(ctx, "Hết Vé Tết — vào Nhiệm vụ nhận thêm!", Toast.LENGTH_SHORT).show()
                                                 activeTab = 2
                                             }
                                         },
-                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFAFAFA), contentColor = Color(0xFF09090B)),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE5B85B), contentColor = Color(0xFF1A090B)),
                                     ) {
                                         Text(if (eco.eventTickets >= 1) "Bắt đầu · -1 Vé" else "Nhận Vé ở Nhiệm vụ", fontWeight = FontWeight.Bold)
                                     }
@@ -1147,15 +1115,15 @@ fun ChristmasEventDialog(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .clip(RoundedCornerShape(9.dp))
-                                                    .background(if (canBuy) Color(0xFFFAFAFA) else Color(0xFF202127))
+                                                    .background(if (canBuy) Color(0xFFE5B85B) else Color(0xFF241618))
                                                     .clickable {
                                                         val res = onRedeemItem(item)
-                                                        Toast.makeText(ctx, res.getOrElse { it.message ?: "Chưa đủ Bóng Tuyết" }, Toast.LENGTH_SHORT).show()
+                                                        Toast.makeText(ctx, res.getOrElse { it.message ?: "Chưa đủ Bao Lì Xì" }, Toast.LENGTH_SHORT).show()
                                                     }
                                                     .padding(vertical = 7.dp),
                                                 contentAlignment = Alignment.Center,
                                             ) {
-                                                Text("❄ ${item.snowballCost}", color = if (canBuy) Color(0xFF09090B) else OledColors.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                                Text("${item.snowballCost} Lì Xì", color = if (canBuy) Color(0xFF1A090B) else Color(0xFFD6C7B2).copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                             }
                                         }
                                     }
@@ -1244,10 +1212,10 @@ fun ChristmasGumballGachaTab(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        CurrencyBadgePill("🎟 ${eco.gachaTickets} Vé", Color(0xFFC084FC))
-                        CurrencyBadgePill("💎 ${eco.gems}", Color(0xFF38BDF8))
+                        CurrencyBadgePill("${eco.gachaTickets} Vé Quay", Color(0xFFE5B85B))
+                        CurrencyBadgePill("${eco.gems} Gem", Color(0xFFC8281E))
                     }
-                    Text("Mythic ${eco.gachaNamePityMythic}/${NameStyleGachaEngine.PITY_MYTHIC_MAX}", color = Color(0xFFFF4D6D), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("Mythic ${eco.gachaNamePityMythic}/${NameStyleGachaEngine.PITY_MYTHIC_MAX}", color = Color(0xFFE5B85B), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
 
                 Row(
@@ -1255,25 +1223,25 @@ fun ChristmasGumballGachaTab(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     listOf(
-                        NameGachaBannerMode.XMAS to "Noel 2026 ($xmasCount)",
-                        NameGachaBannerMode.FX to "Hiệu ứng Noel ($fxCount)",
-                        NameGachaBannerMode.FONT to "Font Noel ($fontCount)",
+                        NameGachaBannerMode.XMAS to "Tết 2027 ($xmasCount)",
+                        NameGachaBannerMode.FX to "Hiệu ứng Tết ($fxCount)",
+                        NameGachaBannerMode.FONT to "Font Tết ($fontCount)",
                         NameGachaBannerMode.ALL to "Tất cả ($allCount)",
                     ).forEach { (m, lb) ->
                         val sel = mode == m
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(if (sel) Color(0xFFFAFAFA) else Color.White.copy(alpha = 0.08f))
+                                .background(if (sel) Color(0xFFE5B85B) else Color.White.copy(alpha = 0.08f))
                                 .clickable { mode = m }
                                 .padding(horizontal = 11.dp, vertical = 5.dp),
                         ) {
-                            Text(lb, color = if (sel) Color(0xFF09090B) else Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            Text(lb, color = if (sel) Color(0xFF1A090B) else Color(0xFFF4ECE0), fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
 
-                // Interactive Vintage Gumball Machine Canvas (click dial to twist 360° & drop capsule)
+                // Interactive Vintage Lacquer Lucky Capsule Machine (click dial to twist 360° & drop capsule)
                 GumballGachaMachineCanvas(
                     spinProgress = spinProgress,
                     winningColor = winningColor,
@@ -1282,7 +1250,7 @@ fun ChristmasGumballGachaTab(
                 )
 
                 Text(
-                    "Chạm núm xoay trên máy hoặc chọn nút bên dưới · Pity Huyền Thoại ${eco.gachaNamePityLegend}/${NameStyleGachaEngine.PITY_LEGENDARY_MAX}",
+                    "Chạm núm xoay đồng trên máy hoặc chọn nút bên dưới · Pity Huyền Thoại ${eco.gachaNamePityLegend}/${NameStyleGachaEngine.PITY_LEGENDARY_MAX}",
                     color = OledColors.TextSecondary,
                     fontSize = 11.sp,
                     textAlign = TextAlign.Center,
@@ -1290,9 +1258,9 @@ fun ChristmasGumballGachaTab(
 
                 StyledProfileName(
                     text = library.profile.name,
-                    effect = NameEffect.XMAS_GACHA_FX_BLIZZARD_CROWN,
+                    effect = NameEffect.TET_GACHA_FX_FIREWORK_KING,
                     fontSize = 22.sp,
-                    font = NameFont.XMAS_GACHA_FONT_NORTH_STAR,
+                    font = NameFont.TET_GACHA_FONT_ONG_DO,
                 )
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1300,18 +1268,18 @@ fun ChristmasGumballGachaTab(
                         Button(
                             onClick = { triggerPull(1, true) },
                             modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC084FC), contentColor = Color.Black),
-                        ) { Text("🎟 ×1 Vé", fontWeight = FontWeight.Bold, fontSize = 12.sp) }
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE5B85B), contentColor = Color(0xFF1A090B)),
+                        ) { Text("×1 Vé", fontWeight = FontWeight.Bold, fontSize = 12.sp) }
                     }
                     Button(
                         onClick = { triggerPull(1, false) },
                         modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(containerColor = OledColors.SurfaceElevated, contentColor = Color.White),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF281316), contentColor = Color(0xFFF4ECE0)),
                     ) { Text("×1 (${NameStyleGachaEngine.SINGLE_COST})", fontWeight = FontWeight.Bold, fontSize = 12.sp) }
                     Button(
                         onClick = { triggerPull(10, false) },
                         modifier = Modifier.weight(1.2f),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC8281E), contentColor = Color(0xFFFDF3D7)),
                     ) { Text("×10 (${NameStyleGachaEngine.TEN_COST})", fontWeight = FontWeight.Bold, fontSize = 12.sp) }
                 }
             }
@@ -1415,7 +1383,7 @@ private fun GumballGachaMachineCanvas(
     modifier: Modifier = Modifier,
 ) {
     val palette = remember {
-        listOf(Color(0xFFFF4D6D), Color(0xFFFACC15), Color(0xFFC084FC), Color(0xFF34D399), Color(0xFF38BDF8), Color(0xFFFB7185))
+        listOf(Color(0xFFC8281E), Color(0xFFE5B85B), Color(0xFFFDA4AF), Color(0xFF10B981), Color(0xFFD97706), Color(0xFFFDF3D7))
     }
     val lowSpec = LocalLowSpecMode.current
     val idlePhase = if (!lowSpec) {
@@ -1590,8 +1558,8 @@ fun AnimatedBannerPickerDialog(
                                 unlocked -> Button(onClick = { onSelectBanner(b); onDismiss() }, colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black)) {
                                     Text("Áp dụng", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 }
-                                b.snowballPrice > 0 -> Button(onClick = { onDismiss(); onOpenXmasEvent() }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF38BDF8), contentColor = Color.Black)) {
-                                    Text("❄ ${b.snowballPrice}", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                b.snowballPrice > 0 -> Button(onClick = { onDismiss(); onOpenXmasEvent() }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE5B85B), contentColor = Color(0xFF1A090B))) {
+                                    Text("${b.snowballPrice} Lì Xì", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 }
                                 else -> Button(onClick = {
                                     val r = onBuyBanner(b)

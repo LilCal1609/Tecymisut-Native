@@ -417,7 +417,7 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
                       ${f.isLimit ? `<span class="limit-pill mini" style="position:absolute;top:2px;right:4px;z-index:4">LIMIT</span>` : ''}
                       ${renderFramedAvatar({ avatarUrl: p.avatarPath, name: p.name, frameId: f.id, size: 60 })}
                       <span class="trunc ach-frame-lbl">${p.avatarFrame === f.id ? '● ' : ''}${esc(lang === 'EN' ? f.labelEn : f.label)}</span>
-                    </button>`).join('') : `<div class="track-sub">${t('Chưa mở khóa khung nào — thử Sự kiện Giáng Sinh hoặc Cửa hàng!', 'No frames unlocked yet!')}</div>`}
+                    </button>`).join('') : `<div class="track-sub">${t('Chưa mở khóa khung nào — thử Sự kiện Tết 2027 hoặc Cửa hàng!', 'No frames unlocked yet!')}</div>`}
                 </div>
                 ${unlockedFrames.length > 18 ? `<div class="track-sub" style="margin-top:8px">+${unlockedFrames.length - 18} ${t('khung khác trong Tùy chỉnh → Khung AVT', 'more in Customize → Frames')}</div>` : ''}
               ` : achTab === 'titles' ? `
@@ -537,8 +537,8 @@ export function renderProfileTab({ library, authState, player, ui, ico, totalSec
       <!-- 4. Single Unified Compact Menu (Monochrome, zero rainbow buttons) -->
       <div class="compact-menu">
         <button class="menu-row" id="menu-xmas">
-          <span class="menu-ico">${tecyIcon('snowflake', 18)}</span><span class="grow">${t('Sự kiện Giáng Sinh 2026 & Máy Gacha', 'Christmas 2026 Event & Gumball Gacha')} <span class="limit-pill mini" style="margin-left:5px">LIMIT</span></span>
-          <span class="menu-trail">${xmasClaimable > 0 ? `+${xmasClaimable} ${t('vé', 'tix')}` : `${Number(eco.snowballs || 0)} ❄`}</span><span class="menu-chev">›</span>
+          <span class="menu-ico" style="color:#E5B85B">${tecyIcon('sparkles', 18)}</span><span class="grow">${t('Sự kiện Tết Đinh Mùi 2027 & Quay Lì Xì', 'Tet 2027 Event & Lucky Gacha')} <span class="limit-pill mini" style="margin-left:5px">LIMIT</span></span>
+          <span class="menu-trail">${xmasClaimable > 0 ? `+${xmasClaimable} ${t('vé', 'tix')}` : `${Number(eco.snowballs || 0)} Lì Xì`}</span><span class="menu-chev">›</span>
         </button>
         <button class="menu-row" id="hub-quests">
           <span class="menu-ico">${tecyIcon('target', 18)}</span><span class="grow">${t('Nhiệm vụ Gem hàng ngày', 'Daily Gem Quests')}</span>
@@ -1044,7 +1044,7 @@ export function renderCustomizeTab({ library, ui, totalSec }) {
             ${unlocked
               ? `<button class="pill-btn sm ${active ? 'primary' : ''}" style="width:100%" data-equip="banner:${b.id}">${active ? t('Đang dùng', 'Equipped') : t('Áp dụng nền', 'Equip Banner')}</button>`
               : b.snowballPrice > 0
-                ? `<button class="pill-btn sm" style="width:100%" id="goto-xmas-from-cust">❄ ${b.snowballPrice} · ${t('Sự kiện Noel', 'Xmas Event')}</button>`
+                ? `<button class="pill-btn sm" style="width:100%" id="goto-xmas-from-cust">${b.snowballPrice} Lì Xì · ${t('Sự kiện Tết', 'Tet Event')}</button>`
                 : `<button class="pill-btn sm" style="width:100%" data-buy="banner:${b.id}">${tecyIcon('gem', 14)} ${b.gemPrice.toLocaleString()}</button>`}
           </div>`;
       }).join('')}</div>`;
@@ -1439,6 +1439,7 @@ export function renderLeaderboardTab({ library, authState, ui }) {
         ${rows.map((e, i) => {
           const rankCol = i === 0 ? '#ffd54f' : i === 1 ? '#d0d7e2' : i === 2 ? '#e09f67' : 'var(--muted)';
           const sec = tab === 'MONTH' ? e.monthSeconds : e.totalSeconds;
+          const plays = tab === 'MONTH' ? (e.monthPlays || 0) : (e.totalPlays || 0);
           const live = e.nowPlaying && isNowPlayingLive(e.nowPlaying) ? e.nowPlaying : null;
           const isMe = myId && e.userId === myId;
           return `
@@ -1452,7 +1453,7 @@ export function renderLeaderboardTab({ library, authState, ui }) {
                 </div>
                 ${live
                   ? `<div class="trunc" style="font-size:12px;font-weight:700;color:var(--accent);margin-top:2px;display:flex;align-items:center;gap:5px">${tecyIcon('headphones', 13)} <span class="trunc">${t('Đang nghe', 'Listening')}: ${esc(live.title)}</span></div>`
-                  : `<div class="track-sub trunc">${e.totalPlays} ${t('lượt', 'plays')}${e.topArtist ? ` · ${esc(e.topArtist)}` : ''}</div>`}
+                  : `<div class="track-sub trunc">${plays} ${t('lượt', 'plays')}${sec > 0 && e.topArtist ? ` · ${esc(e.topArtist)}` : ''}</div>`}
               </div>
               <div style="text-align:right">
                 <div style="font-weight:900;color:var(--accent);font-size:15px">${fmtTotalLang(sec, lang)}</div>

@@ -67,6 +67,10 @@ fun PeakFrameBackLayer(
             AvatarFrame.XMAS_2026_AURORA_WREATH -> drawXmasAuroraWreathBack(cx, cy, s, p)
             AvatarFrame.XMAS_2026_CANDY_BELL -> drawXmasCandyBellBack(cx, cy, s, p)
             AvatarFrame.XMAS_2026_SNOW_GLOBE -> drawXmasSnowGlobeBack(cx, cy, s, p)
+            AvatarFrame.TET_2027_IMPERIAL_DRAGON -> drawTetDragonBack(cx, cy, s, p)
+            AvatarFrame.TET_2027_APRICOT_BLOSSOM -> drawTetApricotBack(cx, cy, s, p)
+            AvatarFrame.TET_2027_PEACH_LANTERN -> drawTetLanternBack(cx, cy, s, p)
+            AvatarFrame.TET_2027_LUCKY_ENVELOPE -> drawTetEnvelopeBack(cx, cy, s, p)
             else -> Unit
         }
     }
@@ -108,6 +112,10 @@ fun PeakFrameFrontLayer(
             AvatarFrame.XMAS_2026_AURORA_WREATH -> drawXmasAuroraWreathFront(cx, cy, s, p)
             AvatarFrame.XMAS_2026_CANDY_BELL -> drawXmasCandyBellFront(cx, cy, s, p)
             AvatarFrame.XMAS_2026_SNOW_GLOBE -> drawXmasSnowGlobeFront(cx, cy, s, p)
+            AvatarFrame.TET_2027_IMPERIAL_DRAGON -> drawTetDragonFront(cx, cy, s, p)
+            AvatarFrame.TET_2027_APRICOT_BLOSSOM -> drawTetApricotFront(cx, cy, s, p)
+            AvatarFrame.TET_2027_PEACH_LANTERN -> drawTetLanternFront(cx, cy, s, p)
+            AvatarFrame.TET_2027_LUCKY_ENVELOPE -> drawTetEnvelopeFront(cx, cy, s, p)
             else -> Unit
         }
     }
@@ -1464,5 +1472,117 @@ private fun DrawScope.drawXmasSnowGlobeFront(cx: Float, cy: Float, s: Float, p: 
         val x = cx + sin(i * 4.2f + p * TAU) * (REF_R * 0.85f) * s
         val y = cy + (-REF_R + life * REF_R * 2f) * s
         drawCircle(Color.White.copy(alpha = sin(life * PI.toFloat()).coerceIn(0f, 1f) * 0.9f), radius = (2.2f + (i % 2)) * s, center = Offset(x, y))
+    }
+}
+
+// =========================================================================
+// 4 Khung Tết Đinh Mùi 2027 (Sơn Mài Đỏ Son · Vàng Kim · Hoa Mai · Đèn Lồng)
+// =========================================================================
+private fun DrawScope.drawTetDragonBack(cx: Float, cy: Float, s: Float, p: Float) {
+    drawCircle(
+        brush = Brush.radialGradient(
+            0f to Color(0xFFC8281E).copy(alpha = 0.28f),
+            0.7f to Color(0xFFE5B85B).copy(alpha = 0.14f),
+            1f to Color.Transparent,
+            center = Offset(cx, cy), radius = 136f * s,
+        ),
+        radius = 136f * s, center = Offset(cx, cy),
+    )
+}
+
+private fun DrawScope.drawTetDragonFront(cx: Float, cy: Float, s: Float, p: Float) {
+    drawCircle(Color(0xFFC8281E), radius = (REF_R + 5f) * s, center = Offset(cx, cy), style = Stroke(width = 7.5f * s))
+    drawAvatarSpecRim(cx, cy, s, Color(0xFFE5B85B), width = 3.2f)
+    for (i in 0 until 8) {
+        val a = (i / 8f) * TAU + p * TAU * 0.25f
+        val px = cx + cos(a) * (REF_R + 9f) * s
+        val py = cy + sin(a) * (REF_R + 9f) * s
+        drawStar4(px, py, (5.5f + (i % 2) * 2.5f) * s, if (i % 2 == 0) Color(0xFFFDE047) else Color(0xFFF4ECE0))
+    }
+    // Ấn triện vàng trên đỉnh
+    drawRoundRect(
+        color = Color(0xFFC8281E),
+        topLeft = Offset(cx - 14f * s, cy - (REF_R + 18f) * s),
+        size = Size(28f * s, 16f * s),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius(3f * s, 3f * s),
+    )
+    drawRoundRect(
+        color = Color(0xFFE5B85B),
+        topLeft = Offset(cx - 14f * s, cy - (REF_R + 18f) * s),
+        size = Size(28f * s, 16f * s),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius(3f * s, 3f * s),
+        style = Stroke(width = 2.2f * s),
+    )
+}
+
+private fun DrawScope.drawTetApricotBack(cx: Float, cy: Float, s: Float, p: Float) {
+    drawCircle(
+        brush = Brush.radialGradient(
+            0f to Color(0xFFFACC15).copy(alpha = 0.24f),
+            1f to Color.Transparent,
+            center = Offset(cx, cy), radius = 128f * s,
+        ),
+        radius = 128f * s, center = Offset(cx, cy),
+    )
+}
+
+private fun DrawScope.drawTetApricotFront(cx: Float, cy: Float, s: Float, p: Float) {
+    drawAvatarSpecRim(cx, cy, s, Color(0xFFE5B85B), width = 3.6f)
+    // 4 bông hoa mai 5 cánh quanh khung
+    val spots = listOf(-0.6f, 0.7f, 2.3f, 3.8f)
+    spots.forEachIndexed { idx, baseAng ->
+        val bx = cx + cos(baseAng) * (REF_R + 4f) * s
+        val by = cy + sin(baseAng) * (REF_R + 4f) * s
+        val pr = (6.8f + (idx % 2) * 1.4f) * s
+        for (k in 0 until 5) {
+            val ka = (k / 5f) * TAU + p * 0.6f
+            drawCircle(Color(0xFFFACC15), radius = pr * 0.46f, center = Offset(bx + cos(ka) * pr * 0.52f, by + sin(ka) * pr * 0.52f))
+        }
+        drawCircle(Color(0xFFC8281E), radius = pr * 0.24f, center = Offset(bx, by))
+    }
+}
+
+private fun DrawScope.drawTetLanternBack(cx: Float, cy: Float, s: Float, p: Float) {
+    drawCircle(
+        brush = Brush.radialGradient(
+            0f to Color(0xFFC8281E).copy(alpha = 0.24f),
+            1f to Color.Transparent,
+            center = Offset(cx, cy), radius = 126f * s,
+        ),
+        radius = 126f * s, center = Offset(cx, cy),
+    )
+}
+
+private fun DrawScope.drawTetLanternFront(cx: Float, cy: Float, s: Float, p: Float) {
+    drawAvatarSpecRim(cx, cy, s, Color(0xFFC8281E), width = 4.2f)
+    drawCircle(Color(0xFFE5B85B), radius = (REF_R + 5f) * s, center = Offset(cx, cy), style = Stroke(width = 1.6f * s))
+    val sway = sin(p * TAU) * 4f * s
+    val lx = cx + REF_R * 0.76f * s + sway
+    val ly = cy + REF_R * 0.66f * s
+    drawOval(Color(0xFFC8281E), Offset(lx - 11f * s, ly - 13f * s), Size(22f * s, 26f * s))
+    drawOval(Color(0xFFE5B85B), Offset(lx - 11f * s, ly - 13f * s), Size(22f * s, 26f * s), style = Stroke(1.8f * s))
+    drawLine(Color(0xFFE5B85B), Offset(lx, ly + 13f * s), Offset(lx + sway * 0.5f, ly + 25f * s), strokeWidth = 2.4f * s)
+    drawCircle(Color(0xFFFDA4AF), radius = 5.5f * s, center = Offset(cx - REF_R * 0.76f * s, cy - REF_R * 0.64f * s))
+}
+
+private fun DrawScope.drawTetEnvelopeBack(cx: Float, cy: Float, s: Float, p: Float) {
+    drawCircle(
+        brush = Brush.radialGradient(
+            0f to Color(0xFFDC2626).copy(alpha = 0.20f),
+            1f to Color.Transparent,
+            center = Offset(cx, cy), radius = 122f * s,
+        ),
+        radius = 122f * s, center = Offset(cx, cy),
+    )
+}
+
+private fun DrawScope.drawTetEnvelopeFront(cx: Float, cy: Float, s: Float, p: Float) {
+    drawAvatarSpecRim(cx, cy, s, Color(0xFFC8281E), width = 3.8f)
+    for (i in 0 until 4) {
+        val a = (i / 4f) * TAU + p * TAU * 0.5f
+        val x = cx + cos(a) * (REF_R + 5f) * s
+        val y = cy + sin(a) * (REF_R + 5f) * s
+        drawCircle(Color(0xFFE5B85B), radius = 5.5f * s, center = Offset(x, y))
+        drawRect(Color(0xFF140A0A), Offset(x - 2f * s, y - 2f * s), Size(4f * s, 4f * s))
     }
 }

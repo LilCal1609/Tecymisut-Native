@@ -981,6 +981,118 @@ function drawXmasSnowGlobe(ctx, layer, t) {
   }
 }
 
+function drawTetBlossom5(ctx, x, y, r, color) {
+  ctx.fillStyle = color;
+  for (let i = 0; i < 5; i++) {
+    const a = (i * 72 - 90) * Math.PI / 180;
+    ctx.beginPath();
+    ctx.arc(x + Math.cos(a) * r * 0.56, y + Math.sin(a) * r * 0.56, r * 0.38, 0, TAU);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#C8281E';
+  ctx.beginPath();
+  ctx.arc(x, y, r * 0.24, 0, TAU);
+  ctx.fill();
+}
+
+function drawTetDragon(ctx, layer, t) {
+  if (layer === 'back') {
+    const g = ctx.createRadialGradient(0, 0, REF_R * 0.72, 0, 0, 146);
+    g.addColorStop(0, 'rgba(200,40,30,0.34)');
+    g.addColorStop(0.55, 'rgba(229,184,91,0.22)');
+    g.addColorStop(1, 'transparent');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(0, 0, 146, 0, TAU); ctx.fill();
+  } else {
+    drawRim(ctx, '#C8281E', 5.4);
+    drawRim(ctx, '#E5B85B', 2.2);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * TAU + t * 0.4;
+      const rx = Math.cos(a) * (REF_R + 7);
+      const ry = Math.sin(a) * (REF_R + 7);
+      ctx.fillStyle = i % 2 === 0 ? '#E5B85B' : '#FDF3D7';
+      ctx.beginPath(); ctx.arc(rx, ry, i % 2 === 0 ? 3.2 : 1.9, 0, TAU); ctx.fill();
+    }
+    // Golden apricot imperial crest at top
+    drawTetBlossom5(ctx, 0, -REF_R - 8, 12, '#E5B85B');
+    drawTetBlossom5(ctx, -18, -REF_R - 2, 7.5, '#FDE047');
+    drawTetBlossom5(ctx, 18, -REF_R - 2, 7.5, '#FDE047');
+  }
+}
+
+function drawTetApricot(ctx, layer, t) {
+  if (layer === 'back') {
+    const g = ctx.createRadialGradient(0, 0, REF_R * 0.75, 0, 0, 134);
+    g.addColorStop(0, 'rgba(245,158,11,0.26)');
+    g.addColorStop(1, 'transparent');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(0, 0, 134, 0, TAU); ctx.fill();
+  } else {
+    drawRim(ctx, '#3A1D12', 4.6);
+    drawRim(ctx, '#E5B85B', 1.8);
+    const pts = [-145, -105, -60, -25, 35, 135];
+    pts.forEach((deg, idx) => {
+      const a = deg * Math.PI / 180;
+      const r = REF_R + 5 + Math.sin(t * 2 + idx) * 1.4;
+      drawTetBlossom5(ctx, Math.cos(a) * r, Math.sin(a) * r, idx % 2 === 0 ? 9.5 : 7, '#FDE047');
+    });
+  }
+}
+
+function drawTetLantern(ctx, layer, t) {
+  const sway = Math.sin(t * 2.2) * 0.14;
+  if (layer === 'back') {
+    const g = ctx.createRadialGradient(0, 0, REF_R * 0.75, 0, 0, 132);
+    g.addColorStop(0, 'rgba(253,164,175,0.24)');
+    g.addColorStop(0.6, 'rgba(200,40,30,0.16)');
+    g.addColorStop(1, 'transparent');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(0, 0, 132, 0, TAU); ctx.fill();
+  } else {
+    drawRim(ctx, '#C8281E', 3.4);
+    drawRim(ctx, '#FDA4AF', 1.4);
+    [-1, 1].forEach((side) => {
+      ctx.save();
+      ctx.translate(side * (REF_R + 4), 10);
+      ctx.rotate(sway * side);
+      ctx.fillStyle = '#C8281E';
+      ctx.beginPath(); ctx.ellipse(0, 0, 8.5, 12.5, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#E5B85B';
+      ctx.fillRect(-5, -13.5, 10, 2.6);
+      ctx.fillRect(-5, 11, 10, 2.6);
+      ctx.strokeStyle = '#E5B85B';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(0, 13.5); ctx.lineTo(0, 22); ctx.stroke();
+      ctx.restore();
+    });
+    drawTetBlossom5(ctx, -REF_R * 0.65, -REF_R * 0.72, 8.5, '#FDA4AF');
+    drawTetBlossom5(ctx, REF_R * 0.65, -REF_R * 0.72, 7.5, '#FDA4AF');
+  }
+}
+
+function drawTetEnvelope(ctx, layer, t) {
+  if (layer === 'back') {
+    const g = ctx.createRadialGradient(0, 0, REF_R * 0.76, 0, 0, 124);
+    g.addColorStop(0, 'rgba(229,184,91,0.22)');
+    g.addColorStop(1, 'transparent');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(0, 0, 124, 0, TAU); ctx.fill();
+  } else {
+    drawRim(ctx, '#C8281E', 4.0);
+    ctx.strokeStyle = '#E5B85B';
+    ctx.lineWidth = 1.8;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath(); ctx.arc(0, 0, REF_R + 5.5, t * 0.3, t * 0.3 + TAU); ctx.stroke();
+    ctx.setLineDash([]);
+    // Lucky coin charm at bottom-right
+    const cx = REF_R * 0.74, cy = REF_R * 0.72;
+    ctx.fillStyle = '#E5B85B';
+    ctx.beginPath(); ctx.arc(cx, cy, 10, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#18080A';
+    ctx.fillRect(cx - 3.2, cy - 3.2, 6.4, 6.4);
+  }
+}
+
 const PEAK_DRAWERS = {
   PEAK_SOLAR_SERAPH: drawSolarSeraph,
   PEAK_ABYSSAL_VOLT: drawAbyssalVolt,
@@ -996,6 +1108,10 @@ const PEAK_DRAWERS = {
   XMAS_2026_AURORA_WREATH: drawXmasAuroraWreath,
   XMAS_2026_CANDY_BELL: drawXmasCandyBell,
   XMAS_2026_SNOW_GLOBE: drawXmasSnowGlobe,
+  TET_2027_IMPERIAL_DRAGON: drawTetDragon,
+  TET_2027_APRICOT_BLOSSOM: drawTetApricot,
+  TET_2027_PEACH_LANTERN: drawTetLantern,
+  TET_2027_LUCKY_ENVELOPE: drawTetEnvelope,
 };
 
 export function drawPeakFrame(ctx, W, H, frameId, layer, tSec, surge = 0) {

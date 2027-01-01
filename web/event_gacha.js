@@ -5,15 +5,15 @@ import {
 } from './cosmetics.js';
 
 export const SEASON_EVENT_META = {
-  id: 'XMAS_2026',
-  year: 2026,
-  season: 'WINTER',
-  limitTag: 'LIMIT · Đông 2026',
-  limitShort: 'LIMIT 2026',
-  titleVi: 'Lễ Hội Giáng Sinh 2026',
-  titleEn: 'Christmas Festival 2026',
-  subtitleVi: 'Làm nhiệm vụ nhận Vé · Chơi hứng Bóng Tuyết · Đổi đồ LIMIT Mùa Đông 2026',
-  subtitleEn: 'Complete quests for Tickets · Play Snowball Catch · Redeem 2026 LIMIT rewards',
+  id: 'TET_2027',
+  year: 2027,
+  season: 'SPRING',
+  limitTag: 'LIMIT · Xuân 2027',
+  limitShort: 'LIMIT 2027',
+  titleVi: 'Tết Đinh Mùi 2027',
+  titleEn: 'Lunar New Year 2027',
+  subtitleVi: 'Làm nhiệm vụ nhận Vé Tết · Hứng Bao Lì Xì · Đổi đồ LIMIT Xuân 2027',
+  subtitleEn: 'Complete quests for Tet Tickets · Catch Lucky Envelopes · Redeem Spring 2027 LIMIT rewards',
 };
 
 export const PROFILE_BANNERS = [
@@ -32,6 +32,48 @@ export const PROFILE_BANNERS = [
     animated: false,
   },
   {
+    id: 'BANNER_TET_2027_FIREWORKS',
+    label: 'Pháo Hoa Giao Thừa 2027',
+    labelEn: 'Midnight Fireworks 2027',
+    desc: 'Pháo hoa vàng kim & đỏ son nở rộ trên bầu trời sơn mài đêm Giao Thừa',
+    descEn: 'Gilded vermilion fireworks blooming across a matte lacquer New Year sky',
+    rarity: 'MYTHIC',
+    colors: ['#160B0B', '#E5B85B', '#C8281E'],
+    gemPrice: 0,
+    snowballPrice: 1050,
+    isLimit: true,
+    seasonTag: 'LIMIT · Xuân 2027',
+    animated: true,
+  },
+  {
+    id: 'BANNER_TET_2027_BLOSSOM',
+    label: 'Vườn Mai Đào 2027',
+    labelEn: 'Apricot & Peach Garden 2027',
+    desc: 'Cành mai thủy mặc và cánh hoa vàng hồng bay nhẹ trong nắng xuân sớm',
+    descEn: 'Ink-wash plum branch with drifting golden apricot & peach petals',
+    rarity: 'LEGENDARY',
+    colors: ['#240D10', '#E5B85B', '#FDA4AF'],
+    gemPrice: 0,
+    snowballPrice: 680,
+    isLimit: true,
+    seasonTag: 'LIMIT · Xuân 2027',
+    animated: true,
+  },
+  {
+    id: 'BANNER_TET_2027_LANTERN',
+    label: 'Phố Đèn Lồng Xuân 2027',
+    labelEn: 'Spring Lantern Street 2027',
+    desc: 'Dãy đèn lồng lụa son đung đưa tỏa ánh vàng ấm áp đêm ba mươi Tết',
+    descEn: 'Swaying crimson silk lanterns casting warm golden glow on New Year Eve',
+    rarity: 'EPIC',
+    colors: ['#1A090B', '#C8281E', '#E5B85B'],
+    gemPrice: 0,
+    snowballPrice: 400,
+    isLimit: true,
+    seasonTag: 'LIMIT · Xuân 2027',
+    animated: true,
+  },
+  {
     id: 'BANNER_XMAS_2026_SNOWFALL',
     label: 'Đêm Tuyết Giáng Sinh 2026',
     labelEn: 'Christmas Snowfall 2026',
@@ -40,7 +82,7 @@ export const PROFILE_BANNERS = [
     rarity: 'EPIC',
     colors: ['#0B1F3A', '#38BDF8', '#FEF08A'],
     gemPrice: 0,
-    snowballPrice: 400,
+    snowballPrice: 0,
     isLimit: true,
     seasonTag: 'LIMIT · Đông 2026',
     animated: true,
@@ -54,7 +96,7 @@ export const PROFILE_BANNERS = [
     rarity: 'LEGENDARY',
     colors: ['#3B120C', '#F97316', '#FDE047'],
     gemPrice: 0,
-    snowballPrice: 680,
+    snowballPrice: 0,
     isLimit: true,
     seasonTag: 'LIMIT · Đông 2026',
     animated: true,
@@ -68,7 +110,7 @@ export const PROFILE_BANNERS = [
     rarity: 'MYTHIC',
     colors: ['#062233', '#2EE6A6', '#A855F7'],
     gemPrice: 0,
-    snowballPrice: 1050,
+    snowballPrice: 0,
     isLimit: true,
     seasonTag: 'LIMIT · Đông 2026',
     animated: true,
@@ -110,20 +152,20 @@ export function isBannerUnlocked(banner, eco) {
   return (eco?.ownedBanners || []).includes(banner.id);
 }
 
-// Cửa hàng đổi Bóng Tuyết Giáng Sinh 2026 (giá chuẩn cày sự kiện theo độ hiếm, gắn nhãn LIMIT · Đông 2026)
+// Cửa hàng đổi Bao Lì Xì Tết Đinh Mùi 2027 (giá chuẩn cày sự kiện theo độ hiếm, gắn nhãn LIMIT · Xuân 2027)
 export const XMAS_2026_SHOP_ITEMS = [
-  { id: 'xshop_frame_frost', kind: 'frame', targetId: 'XMAS_2026_FROST_CROWN', snowballCost: 1200, limitTag: 'LIMIT · Đông 2026' },
-  { id: 'xshop_banner_aurora', kind: 'banner', targetId: 'BANNER_XMAS_2026_AURORA', snowballCost: 1050, limitTag: 'LIMIT · Đông 2026' },
-  { id: 'xshop_name_frost', kind: 'name', targetId: 'XMAS_2026_FROST_GLOW', snowballCost: 900, limitTag: 'LIMIT · Đông 2026' },
-  { id: 'xshop_frame_wreath', kind: 'frame', targetId: 'XMAS_2026_AURORA_WREATH', snowballCost: 750, limitTag: 'LIMIT · Đông 2026' },
-  { id: 'xshop_banner_hearth', kind: 'banner', targetId: 'BANNER_XMAS_2026_FIREPLACE', snowballCost: 680, limitTag: 'LIMIT · Đông 2026' },
-  { id: 'xshop_title_king', kind: 'title', targetId: 'xmas_2026_frost_king', snowballCost: 650, limitTag: 'LIMIT · Đông 2026' },
-  { id: 'xshop_font_royal', kind: 'font', targetId: 'XMAS_2026_ROYAL', snowballCost: 580, limitTag: 'LIMIT · Đông 2026' },
-  { id: 'xshop_frame_bell', kind: 'frame', targetId: 'XMAS_2026_CANDY_BELL', snowballCost: 450, limitTag: 'LIMIT · Đông 2026' },
-  { id: 'xshop_banner_snow', kind: 'banner', targetId: 'BANNER_XMAS_2026_SNOWFALL', snowballCost: 400, limitTag: 'LIMIT · Đông 2026' },
-  { id: 'xshop_title_star', kind: 'title', targetId: 'xmas_2026_star', snowballCost: 350, limitTag: 'LIMIT · Đông 2026' },
-  { id: 'xshop_frame_globe', kind: 'frame', targetId: 'XMAS_2026_SNOW_GLOBE', snowballCost: 260, limitTag: 'LIMIT · Đông 2026' },
-  { id: 'xshop_gacha_ticket', kind: 'gacha_ticket', targetId: 'GACHA_TICKET_1', snowballCost: 180, limitTag: 'LIMIT · Đông 2026', repeatable: true },
+  { id: 'tshop_frame_dragon', kind: 'frame', targetId: 'TET_2027_IMPERIAL_DRAGON', snowballCost: 1200, limitTag: 'LIMIT · Xuân 2027' },
+  { id: 'tshop_banner_fireworks', kind: 'banner', targetId: 'BANNER_TET_2027_FIREWORKS', snowballCost: 1050, limitTag: 'LIMIT · Xuân 2027' },
+  { id: 'tshop_name_goldleaf', kind: 'name', targetId: 'TET_2027_GOLD_LEAF', snowballCost: 900, limitTag: 'LIMIT · Xuân 2027' },
+  { id: 'tshop_frame_apricot', kind: 'frame', targetId: 'TET_2027_APRICOT_BLOSSOM', snowballCost: 750, limitTag: 'LIMIT · Xuân 2027' },
+  { id: 'tshop_banner_blossom', kind: 'banner', targetId: 'BANNER_TET_2027_BLOSSOM', snowballCost: 680, limitTag: 'LIMIT · Xuân 2027' },
+  { id: 'tshop_title_sovereign', kind: 'title', targetId: 'tet_2027_sovereign', snowballCost: 650, limitTag: 'LIMIT · Xuân 2027' },
+  { id: 'tshop_font_calli', kind: 'font', targetId: 'TET_2027_CALLIGRAPHY', snowballCost: 580, limitTag: 'LIMIT · Xuân 2027' },
+  { id: 'tshop_frame_lantern', kind: 'frame', targetId: 'TET_2027_PEACH_LANTERN', snowballCost: 450, limitTag: 'LIMIT · Xuân 2027' },
+  { id: 'tshop_banner_lantern', kind: 'banner', targetId: 'BANNER_TET_2027_LANTERN', snowballCost: 400, limitTag: 'LIMIT · Xuân 2027' },
+  { id: 'tshop_title_charm', kind: 'title', targetId: 'tet_2027_lucky_charm', snowballCost: 350, limitTag: 'LIMIT · Xuân 2027' },
+  { id: 'tshop_frame_envelope', kind: 'frame', targetId: 'TET_2027_LUCKY_ENVELOPE', snowballCost: 260, limitTag: 'LIMIT · Xuân 2027' },
+  { id: 'tshop_gacha_ticket', kind: 'gacha_ticket', targetId: 'GACHA_TICKET_1', snowballCost: 180, limitTag: 'LIMIT · Xuân 2027', repeatable: true },
 ];
 
 export function resolveXmasShopItemMeta(item, lang = 'VI') {
@@ -152,9 +194,9 @@ export function resolveXmasShopItemMeta(item, lang = 'VI') {
     const n = NAME_EFFECT_BY_ID[item.targetId];
     return {
       label: en ? (n?.labelEn || item.targetId) : (n?.label || item.targetId),
-      desc: en ? 'Seasonal animated frost name glow' : 'Hiệu ứng tên băng tuyết lấp lánh mùa Giáng Sinh',
+      desc: en ? 'Seasonal gilded lacquer name VFX' : 'Hiệu ứng tên sơn mài dát vàng Tết Đinh Mùi 2027',
       rarity: n?.rarity || 'MYTHIC',
-      color: n?.colors?.[0] || '#7DD3FC',
+      color: n?.colors?.[0] || '#E5B85B',
       kindLabel: en ? 'Name VFX' : 'Hiệu ứng Tên',
     };
   }
@@ -162,9 +204,9 @@ export function resolveXmasShopItemMeta(item, lang = 'VI') {
     const fn = NAME_FONT_BY_ID[item.targetId];
     return {
       label: en ? (fn?.labelEn || item.targetId) : (fn?.label || item.targetId),
-      desc: en ? 'Seasonal festive display font' : 'Phông chữ Hoàng Gia phiên bản Mùa Đông 2026',
+      desc: en ? 'Seasonal calligraphy display font' : 'Phông chữ Thư Pháp Khai Xuân 2027',
       rarity: fn?.rarity || 'LEGENDARY',
-      color: fn?.accent || '#FDE047',
+      color: fn?.accent || '#E5B85B',
       kindLabel: en ? 'Name Font' : 'Font Tên',
     };
   }
@@ -211,25 +253,25 @@ export function evaluateXmasQuests(library, lang = 'VI', nowMs = Date.now()) {
 
   const list = [
     {
-      claimKey: `xmas26:${dKey}:checkin`,
-      icon: 'snowflake',
-      title: en ? 'Daily Christmas Check-in' : 'Điểm danh Giáng Sinh hôm nay',
-      subtitle: en ? 'Claim 1 free event ticket daily' : 'Nhận 1 vé chơi sự kiện mỗi ngày',
+      claimKey: `tet27:${dKey}:checkin`,
+      icon: 'sparkles',
+      title: en ? 'Daily Tet Check-in' : 'Điểm danh Khai Xuân hôm nay',
+      subtitle: en ? 'Claim 1 free Tet ticket daily' : 'Nhận 1 vé chơi sự kiện Tết mỗi ngày',
       current: 1,
       target: 1,
       ticketReward: 1,
     },
     {
-      claimKey: `xmas26:${dKey}:listen_10`,
+      claimKey: `tet27:${dKey}:listen_10`,
       icon: 'headphones',
-      title: en ? 'Listen for 10 mins today' : 'Nghe nhạc 10 phút hôm nay',
-      subtitle: en ? 'Listen 10 minutes of music to earn a ticket' : 'Thưởng thức 10 phút nhạc để nhận +1 vé',
+      title: en ? 'Listen for 10 mins today' : 'Nghe nhạc 10 phút đầu xuân',
+      subtitle: en ? 'Listen 10 minutes of music to earn a ticket' : 'Thưởng thức 10 phút nhạc để nhận +1 Vé Tết',
       current: Math.min(listenMin, 10),
       target: 10,
       ticketReward: 1,
     },
     {
-      claimKey: `xmas26:${dKey}:complete_3`,
+      claimKey: `tet27:${dKey}:complete_3`,
       icon: 'music_note',
       title: en ? 'Finish 3 full songs' : 'Nghe trọn vẹn 3 bài hát',
       subtitle: en ? 'Complete 3 tracks without skipping' : 'Nghe hết 3 bài bất kỳ trong ngày',
@@ -238,19 +280,19 @@ export function evaluateXmasQuests(library, lang = 'VI', nowMs = Date.now()) {
       ticketReward: 1,
     },
     {
-      claimKey: `xmas26:${dKey}:like_3`,
+      claimKey: `tet27:${dKey}:like_3`,
       icon: 'heart',
       title: en ? 'Favorite 3 tracks today' : 'Thả tim 3 bài hát hôm nay',
-      subtitle: en ? 'Save 3 songs to Favorites' : 'Thêm 3 bài yêu thích để nhận vé',
+      subtitle: en ? 'Save 3 songs to Favorites' : 'Thêm 3 bài yêu thích để nhận Vé Tết',
       current: Math.min(likesToday, 3),
       target: 3,
       ticketReward: 1,
     },
     {
-      claimKey: `xmas26:${dKey}:listen_30`,
+      claimKey: `tet27:${dKey}:listen_30`,
       icon: 'sparkles',
-      title: en ? 'Listen for 30 mins today' : 'Nghe nhạc 30 phút hôm nay',
-      subtitle: en ? 'Bonus festival ticket milestone' : 'Mốc thưởng chăm chỉ nhận +2 Vé Giáng Sinh',
+      title: en ? 'Listen for 30 mins today' : 'Nghe nhạc 30 phút đón Tết',
+      subtitle: en ? 'Bonus Tet festival ticket milestone' : 'Mốc thưởng chăm chỉ nhận +2 Vé Tết 2027',
       current: Math.min(listenMin, 30),
       target: 30,
       ticketReward: 2,
@@ -331,7 +373,7 @@ export function runNameStyleGachaPull(eco, count = 1, bannerMode = 'XMAS', useTi
   let costTickets = 0;
 
   if (useTicket && n === 1) {
-    if (tickets < 1) return { success: false, error: 'Chưa đủ Vé Gacha (đổi bằng Bóng Tuyết ở Sự kiện)', results: [] };
+    if (tickets < 1) return { success: false, error: 'Chưa đủ Vé Quay (đổi bằng Bao Lì Xì ở Sự kiện Tết 2027)', results: [] };
     tickets -= 1;
     costTickets = 1;
   } else {
@@ -419,6 +461,121 @@ export function runNameStyleGachaPull(eco, count = 1, bannerMode = 'XMAS', useTi
 export function drawProfileBanner(ctx, W, H, bannerId, tSec, cardHex = '#142E27') {
   ctx.clearRect(0, 0, W, H);
   const s = Math.max(0.65, Math.min(1.6, H / 150));
+
+  if (bannerId === 'BANNER_TET_2027_FIREWORKS') {
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, '#12080A');
+    bg.addColorStop(0.55, '#240D10');
+    bg.addColorStop(1, '#331112');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    const bursts = [
+      [W * 0.24, H * 0.34, '#E5B85B'],
+      [W * 0.56, H * 0.28, '#C8281E'],
+      [W * 0.80, H * 0.42, '#FDF3D7'],
+    ];
+    bursts.forEach(([bx, by, col], bIdx) => {
+      const life = ((tSec * 0.48 + bIdx * 0.34) % 1);
+      const maxR = (28 + bIdx * 6) * s;
+      const alpha = Math.max(0, 1 - life);
+      ctx.save();
+      ctx.globalAlpha = alpha * 0.22;
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.arc(bx, by, maxR * life * 0.72, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = alpha * 0.92;
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1.6 * s;
+      ctx.lineCap = 'round';
+      for (let k = 0; k < 12; k++) {
+        const a = (k / 12) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(bx + Math.cos(a) * maxR * life * 0.35, by + Math.sin(a) * maxR * life * 0.35);
+        ctx.lineTo(bx + Math.cos(a) * maxR * life, by + Math.sin(a) * maxR * life);
+        ctx.stroke();
+      }
+      ctx.restore();
+    });
+    for (let i = 0; i < 20; i++) {
+      const life = (tSec * (0.14 + (i % 3) * 0.04) + i * 0.17) % 1;
+      const x = ((i * 53.7 + Math.sin(tSec + i) * 12) % W + W) % W;
+      ctx.fillStyle = `rgba(229,184,91,${(0.25 + (1 - life) * 0.45).toFixed(2)})`;
+      ctx.beginPath(); ctx.arc(x, life * H, (1.1 + (i % 2)) * s, 0, Math.PI * 2); ctx.fill();
+    }
+    return;
+  }
+
+  if (bannerId === 'BANNER_TET_2027_BLOSSOM') {
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#1A090C');
+    bg.addColorStop(0.55, '#3A1216');
+    bg.addColorStop(1, '#281012');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    const glow = ctx.createRadialGradient(W * 0.78, H * 0.34, 4, W * 0.78, H * 0.34, 68 * s);
+    glow.addColorStop(0, 'rgba(229,184,91,0.34)');
+    glow.addColorStop(0.5, 'rgba(200,40,30,0.14)');
+    glow.addColorStop(1, 'transparent');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.strokeStyle = '#120608';
+    ctx.lineWidth = 3.2 * s;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0, H * 0.22); ctx.lineTo(W * 0.46, H * 0.44);
+    ctx.moveTo(W * 0.22, H * 0.33); ctx.lineTo(W * 0.36, H * 0.18);
+    ctx.stroke();
+
+    for (let i = 0; i < 24; i++) {
+      const life = (tSec * (0.14 + (i % 3) * 0.04) + i * 0.19) % 1;
+      const x = W - life * (W + 30) + Math.sin(tSec * 1.2 + i) * 14;
+      const y = ((i * 27.3 + life * H * 0.85) % H);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(tSec + i);
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(229,184,91,0.88)' : 'rgba(253,164,175,0.80)';
+      ctx.beginPath(); ctx.ellipse(0, 0, 4.2 * s, 2.2 * s, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+    return;
+  }
+
+  if (bannerId === 'BANNER_TET_2027_LANTERN') {
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, '#140709');
+    bg.addColorStop(0.55, '#2B0E11');
+    bg.addColorStop(1, '#18080A');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.strokeStyle = 'rgba(229,184,91,0.34)';
+    ctx.lineWidth = 1.2 * s;
+    ctx.beginPath(); ctx.moveTo(0, H * 0.16); ctx.lineTo(W, H * 0.16); ctx.stroke();
+
+    for (let i = 0; i < 5; i++) {
+      const lx = W * (0.14 + i * 0.18);
+      const sway = Math.sin(tSec * 1.5 + i * 1.3) * 4.5 * s;
+      const ly = H * (0.40 + (i % 2) * 0.12);
+      ctx.strokeStyle = 'rgba(229,184,91,0.6)';
+      ctx.beginPath(); ctx.moveTo(lx, H * 0.16); ctx.lineTo(lx + sway, ly - 12 * s); ctx.stroke();
+      const lg = ctx.createRadialGradient(lx + sway, ly, 2, lx + sway, ly, 28 * s);
+      lg.addColorStop(0, 'rgba(229,184,91,0.36)');
+      lg.addColorStop(0.5, 'rgba(200,40,30,0.18)');
+      lg.addColorStop(1, 'transparent');
+      ctx.fillStyle = lg;
+      ctx.beginPath(); ctx.arc(lx + sway, ly, 28 * s, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#C8281E';
+      ctx.beginPath(); ctx.ellipse(lx + sway, ly, 9 * s, 12 * s, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#E5B85B';
+      ctx.fillRect(lx + sway - 5 * s, ly - 13 * s, 10 * s, 2.5 * s);
+      ctx.fillRect(lx + sway - 5 * s, ly + 11 * s, 10 * s, 2.5 * s);
+      ctx.strokeStyle = '#E5B85B';
+      ctx.beginPath(); ctx.moveTo(lx + sway, ly + 13.5 * s); ctx.lineTo(lx + sway * 1.2, ly + 23 * s); ctx.stroke();
+    }
+    return;
+  }
 
   if (bannerId === 'BANNER_XMAS_2026_AURORA') {
     const sky = ctx.createLinearGradient(0, 0, 0, H);

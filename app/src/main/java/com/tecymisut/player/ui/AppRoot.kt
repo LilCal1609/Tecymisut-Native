@@ -385,6 +385,8 @@ fun AppRoot(
                 totalSeconds = allRecap.totalSeconds.toLong(),
                 monthSeconds = monthRecap.totalSeconds.toLong(),
                 totalPlays = allRecap.totalPlays,
+                monthPlays = monthRecap.totalPlays,
+                monthKey = SocialClient.currentMonthKey(),
                 topTracks = allRecap.topTracks.take(3),
                 rankedTracks = LibraryStore.buildRankedTrackStats(library),
                 topArtists = allRecap.topArtists.take(3),
@@ -3495,85 +3497,80 @@ private fun HomeScreen(
             }
         }
 
-        // Ô Sự kiện Giáng Sinh vừa gọn ngay ngoài Trang chủ (bông tuyết + tuyết rơi nhẹ)
-        item(key = "home_xmas_tile") {
-            HomeSnowEventTile(
-                snowballs = snowballs,
-                onClick = onOpenXmasEvent,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
+        // Hàng Nghe nhanh & Sự kiện Tết 2027: đặt chung hàng vuông 120dp cùng Đã thích · Top 50 · Phát gần đây
+        item(key = "recent_head") {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(end = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SectionHeader(str.recentlyPlayed)
+                if (recent.isNotEmpty()) {
+                    TextButton(onClick = onOpenHistory) {
+                        Text("Lịch sử (${recent.size})", color = OledColors.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
         }
-
-        // Hàng Nghe nhanh: Đã thích · Top 50 tự động · Phát gần đây (gom gọn, không chồng banner trùng lặp)
-        if (likedTracks.isNotEmpty() || autoTopMix.isNotEmpty() || recent.isNotEmpty()) {
-            item(key = "recent_head") {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(end = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    SectionHeader(str.recentlyPlayed)
-                    if (recent.isNotEmpty()) {
-                        TextButton(onClick = onOpenHistory) {
-                            Text("Lịch sử (${recent.size})", color = OledColors.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        item(key = "recent_row") {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item(key = "home_xmas_tile") {
+                    HomeSnowEventTile(
+                        snowballs = snowballs,
+                        onClick = onOpenXmasEvent,
+                    )
+                }
+                if (likedTracks.isNotEmpty()) {
+                    item(key = "liked_hero_card") {
+                        Column(
+                            modifier = Modifier
+                                .width(120.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { onPlay(likedTracks.first(), likedTracks, QueueOrigin.LIKED) },
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(120.dp)
+                                    .glassSurface(cornerRadius = 12.dp, elevated = true),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Rounded.Favorite, contentDescription = str.likedSongs, tint = OledColors.Accent, modifier = Modifier.size(34.dp))
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(str.likedSongs, color = OledColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${likedTracks.size} bài", color = OledColors.TextSecondary, fontSize = 11.sp, maxLines = 1)
                         }
                     }
                 }
-            }
-            item(key = "recent_row") {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    if (likedTracks.isNotEmpty()) {
-                        item(key = "liked_hero_card") {
-                            Column(
-                                modifier = Modifier
-                                    .width(120.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable { onPlay(likedTracks.first(), likedTracks, QueueOrigin.LIKED) },
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(120.dp)
-                                        .glassSurface(cornerRadius = 12.dp, elevated = true),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(Icons.Rounded.Favorite, contentDescription = str.likedSongs, tint = OledColors.Accent, modifier = Modifier.size(34.dp))
-                                }
-                                Spacer(Modifier.height(6.dp))
-                                Text(str.likedSongs, color = OledColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("${likedTracks.size} bài", color = OledColors.TextSecondary, fontSize = 11.sp, maxLines = 1)
-                            }
+                if (autoTopMix.isNotEmpty()) {
+                    item(key = "auto_top_50_card") {
+                        val topCover = autoTopMix.firstOrNull()?.track?.highResThumb(260)
+                        Column(
+                            modifier = Modifier
+                                .width(120.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { onOpenAutoTopMix() },
+                        ) {
+                            CoverArt(url = topCover, size = 120.dp, cornerRadius = 12.dp)
+                            Spacer(Modifier.height(6.dp))
+                            Text("Top 50 của bạn", color = OledColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("Tự động · ${autoTopMix.size} bài", color = OledColors.TextSecondary, fontSize = 11.sp, maxLines = 1)
                         }
-                    }
-                    if (autoTopMix.isNotEmpty()) {
-                        item(key = "auto_top_50_card") {
-                            val topCover = autoTopMix.firstOrNull()?.track?.highResThumb(260)
-                            Column(
-                                modifier = Modifier
-                                    .width(120.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable { onOpenAutoTopMix() },
-                            ) {
-                                CoverArt(url = topCover, size = 120.dp, cornerRadius = 12.dp)
-                                Spacer(Modifier.height(6.dp))
-                                Text("Top 50 của bạn", color = OledColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("Tự động · ${autoTopMix.size} bài", color = OledColors.TextSecondary, fontSize = 11.sp, maxLines = 1)
-                            }
-                        }
-                    }
-                    items(recent.take(18), key = { "rec:${it.id}" }) { track ->
-                        QuickCard(
-                            track = track,
-                            isActive = track.id == activeTrackId,
-                            playCount = playCountOf(track.id),
-                            onClick = { onPlay(track, recent, QueueOrigin.PLAYLIST) },
-                        )
                     }
                 }
-                Spacer(Modifier.height(6.dp))
+                items(recent.take(18), key = { "rec:${it.id}" }) { track ->
+                    QuickCard(
+                        track = track,
+                        isActive = track.id == activeTrackId,
+                        playCount = playCountOf(track.id),
+                        onClick = { onPlay(track, recent, QueueOrigin.PLAYLIST) },
+                    )
+                }
             }
+            Spacer(Modifier.height(6.dp))
         }
 
         // Hàng Radio phổ biến / Mix kiểu Spotify (nền pastel + 3 chân dung tròn lồng nhau)

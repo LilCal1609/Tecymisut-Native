@@ -316,24 +316,26 @@ class LiquidDropMotionShiftLeftTest {
         assertEquals(0f, bwdStart.outgoingTx, 0.01f)
         assertEquals(-1020f, bwdStart.incomingTx, 0.01f)
 
-        // +50 new Fonts (72 total) & +50 new Name Effects (81 total) + Shop gacha-leak prevention + Christmas Gumball Machine
-        assertEquals(72, com.tecymisut.player.model.NameFont.entries.size)
-        assertEquals(81, com.tecymisut.player.model.NameEffect.entries.size)
+        // Retired Christmas 2026 frames stay preserved for existing owners; active event is Tết Đinh Mùi 2027
+        assertEquals(81, com.tecymisut.player.model.NameFont.entries.size)
+        assertEquals(88, com.tecymisut.player.model.NameEffect.entries.size)
         val gachaFonts = com.tecymisut.player.model.NameFont.entries.filter { it.gachaPool }
         assertTrue("Gacha fonts must NEVER be unlocked for free", gachaFonts.all { !it.isUnlocked(emptySet()) && !it.isStoreItem })
         val shopUiSrc = File("$rootPrefixCheck/com/tecymisut/player/ui/ProfileGamificationUi.kt").readText()
         assertTrue("Android Shop must exclude gachaPool & eventOnly fonts", shopUiSrc.contains("NameFont.entries.filter { it.isStoreItem && !it.gachaPool && !it.eventOnly }"))
-        assertTrue("Christmas Event must embed Gumball Gacha machine & Fever Bell mini-game", eventUiSrc.contains("GumballGachaMachineCanvas") && eventUiSrc.contains("FallingKind.BELL"))
+        assertTrue("Tet 2027 Event must embed Lucky Capsule Gacha machine & Firework Timing mini-game", eventUiSrc.contains("GumballGachaMachineCanvas") && eventUiSrc.contains("TetBloomKind.FIREWORK_FEVER"))
 
-        val xmasFxPool = com.tecymisut.player.model.NameStyleGachaEngine.pool(com.tecymisut.player.model.NameGachaBannerMode.FX)
-        val xmasFontPool = com.tecymisut.player.model.NameStyleGachaEngine.pool(com.tecymisut.player.model.NameGachaBannerMode.FONT)
+        val tetFxPool = com.tecymisut.player.model.NameStyleGachaEngine.pool(com.tecymisut.player.model.NameGachaBannerMode.FX)
+        val tetFontPool = com.tecymisut.player.model.NameStyleGachaEngine.pool(com.tecymisut.player.model.NameGachaBannerMode.FONT)
         val pool = com.tecymisut.player.model.NameStyleGachaEngine.pool(com.tecymisut.player.model.NameGachaBannerMode.XMAS)
-        assertEquals(10, xmasFxPool.size)
-        assertEquals(15, xmasFontPool.size)
-        assertEquals(3, pool.count { it.rarity == com.tecymisut.player.model.CosmeticRarity.MYTHIC })
-        assertEquals(5, pool.count { it.rarity == com.tecymisut.player.model.CosmeticRarity.LEGENDARY })
-        assertEquals(10, pool.count { it.rarity == com.tecymisut.player.model.CosmeticRarity.EPIC })
-        assertEquals(7, pool.count { it.rarity == com.tecymisut.player.model.CosmeticRarity.UNCOMMON })
+        assertEquals(6, tetFxPool.size)
+        assertEquals(8, tetFontPool.size)
+        assertEquals(14, pool.size)
+        assertTrue("Active seasonal gacha pool must contain only TET_2027 items (0 Xmas)", pool.all { it.id.startsWith("TET_GACHA_") })
+        assertEquals(4, pool.count { it.rarity == com.tecymisut.player.model.CosmeticRarity.MYTHIC })
+        assertEquals(4, pool.count { it.rarity == com.tecymisut.player.model.CosmeticRarity.LEGENDARY })
+        assertEquals(3, pool.count { it.rarity == com.tecymisut.player.model.CosmeticRarity.EPIC })
+        assertEquals(3, pool.count { it.rarity == com.tecymisut.player.model.CosmeticRarity.UNCOMMON })
 
         val out = com.tecymisut.player.model.NameStyleGachaEngine.pull(
             eco = com.tecymisut.player.model.ProfileEconomy(gems = 1080),
@@ -545,5 +547,89 @@ class LiquidDropMotionShiftLeftTest {
         assertTrue("HorizontalPager must draw cached pagerCaptureLayer instead of double drawContent()", Regex("pagerCaptureLayer\\.record\\s*\\{\\s*this@drawWithContent\\.drawContent\\(\\)\\s*\\}\\s*drawLayer\\(pagerCaptureLayer\\)").containsMatchIn(appRootSrc))
         assertTrue("AppRoot must hoist Home heavy list computations outside HorizontalPager", appRootSrc.contains("val homeAutoTopMix = remember("))
         assertTrue("selectTab skip-jump must yield 1 frame before starting spring", appRootSrc.contains("androidx.compose.runtime.withFrameNanos { }"))
+    }
+
+    @Test
+    fun `monthly leaderboard resets both monthSeconds and monthPlays on new month while preserving all-time totals`() {
+        val staleUser = com.tecymisut.player.model.LeaderboardEntry(
+            userId = "u_old",
+            friendCode = "OLD1",
+            displayName = "Alpha",
+            avatarUrl = null,
+            totalSeconds = 90000L,
+            monthSeconds = 12000L,
+            monthKey = "2026-12",
+            totalPlays = 240,
+            monthPlays = 42,
+        )
+        val freshUser = com.tecymisut.player.model.LeaderboardEntry(
+            userId = "u_new",
+            friendCode = "NEW1",
+            displayName = "Beta",
+            avatarUrl = null,
+            totalSeconds = 600L,
+            monthSeconds = 600L,
+            monthKey = "2027-01",
+            totalPlays = 3,
+            monthPlays = 3,
+        )
+        val rankedMonth = com.tecymisut.player.data.SocialClient.mergeAndRankLeaderboard(
+            remote = listOf(staleUser, freshUser),
+            selfEntry = null,
+            tab = com.tecymisut.player.model.LeaderboardTab.MONTH,
+            currentMonth = "2027-01",
+        )
+        assertEquals("u_new", rankedMonth[0].userId)
+        assertEquals(600L, rankedMonth[0].monthSeconds)
+        assertEquals(3, rankedMonth[0].monthPlays)
+        // Stale Dec 2026 user must reset BOTH monthSeconds and monthPlays to 0 in Jan 2027, keeping all-time totalPlays intact
+        val resetStale = rankedMonth.first { it.userId == "u_old" }
+        assertEquals(0L, resetStale.monthSeconds)
+        assertEquals(0, resetStale.monthPlays)
+        assertEquals(240, resetStale.totalPlays)
+
+        // Stale showcase payload from an older month must zero monthSeconds & monthPlays
+        val staleJson = org.json.JSONObject()
+            .put("monthKey", "2026-12")
+            .put("monthSeconds", 15000L)
+            .put("monthPlays", 55)
+            .put("totalSeconds", 99000L)
+            .put("totalPlays", 300)
+        val decoded = com.tecymisut.player.data.SocialClient.decodePublicProfileShowcase(
+            userId = "u_old",
+            friendCode = "OLD1",
+            displayName = "Alpha",
+            avatarUrl = null,
+            payload = staleJson,
+        )
+        assertEquals(0L, decoded.monthSeconds)
+        assertEquals(0, decoded.monthPlays)
+        assertEquals(300, decoded.totalPlays)
+    }
+
+    @Test
+    fun `Tet Dinh Mui 2027 replaces active Christmas event cleanly while preserving retired Xmas items`() {
+        assertEquals("TET_2027", com.tecymisut.player.model.XmasEventEngine.SEASON_ID)
+        assertEquals("LIMIT · Xuân 2027", com.tecymisut.player.model.XmasEventEngine.LIMIT_TAG)
+        assertEquals(12, com.tecymisut.player.model.XmasEventEngine.SHOP_ITEMS.size)
+        assertTrue(
+            "Active event shop must contain zero Christmas 2026 items",
+            com.tecymisut.player.model.XmasEventEngine.SHOP_ITEMS.none { it.targetId.contains("XMAS", ignoreCase = true) },
+        )
+        val tetFrames = com.tecymisut.player.model.AvatarFrame.entries.filter { it.name.startsWith("TET_2027_") }
+        assertEquals(4, tetFrames.size)
+        assertTrue(tetFrames.all { it.isLimit && it.eventOnly && it.seasonTag == "LIMIT · Xuân 2027" })
+
+        val quests = com.tecymisut.player.model.XmasEventEngine.evaluateQuests(emptyList(), com.tecymisut.player.model.ProfileEconomy())
+        assertEquals(5, quests.size)
+        assertTrue(quests.all { it.claimKey.startsWith("tet27:") })
+
+        // Retired Xmas 2026 frames & banners remain intact for existing collectors
+        val retiredFrame = com.tecymisut.player.model.AvatarFrame.XMAS_2026_FROST_CROWN
+        assertTrue(retiredFrame.isUnlocked(totalListenSec = 0, ownedFrames = setOf(retiredFrame.name)))
+        assertEquals(
+            com.tecymisut.player.model.ProfileBanner.BANNER_TET_2027_FIREWORKS,
+            com.tecymisut.player.model.ProfileBanner.byId("BANNER_TET_2027_FIREWORKS"),
+        )
     }
 }

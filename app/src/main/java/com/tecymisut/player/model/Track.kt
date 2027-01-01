@@ -389,6 +389,7 @@ data class LeaderboardEntry(
     val monthSeconds: Long,
     val monthKey: String,
     val totalPlays: Int,
+    val monthPlays: Int = 0,
     val topArtist: String? = null,
     val avatarFrame: AvatarFrame = AvatarFrame.NONE,
     val nameEffect: NameEffect = NameEffect.DEFAULT,
@@ -992,6 +993,43 @@ enum class AvatarFrame(
         desc = "Vành thủy tinh băng trong suốt với bông tuyết nhỏ rơi dịu mắt",
         descEn = "Frosted crystal glass rim with softly drifting winter snowflakes",
         isPeak = true, isLimit = true, eventOnly = true, seasonTag = "LIMIT · Đông 2026",
+    ),
+    // --- 4 KHUNG TẾT ĐINH MÙI 2027 ĐỘC QUYỀN THEO MÙA (LIMIT · Xuân 2027) ---
+    TET_2027_IMPERIAL_DRAGON(
+        label = "Hoàng Long Khai Xuân 2027", labelEn = "Imperial Spring Dragon 2027",
+        unlockHint = "Sự kiện Tết 2027 · LIMIT", unlockHintEn = "Lunar New Year 2027 Event · LIMIT",
+        minListenMin = 0, colors = listOf(0xFFE5B85B, 0xFFC8281E, 0xFFF4ECE0),
+        animated = true, gemPrice = 0, rarity = CosmeticRarity.MYTHIC,
+        desc = "Viền sơn mài đỏ son dát vàng kim 24K, ấn triện đầu năm & hoa văn mây rồng xoay mượt",
+        descEn = "Vermilion lacquer & 24K matte gold bezel with imperial cloud crest & drifting gold sparks",
+        isPeak = true, isLimit = true, eventOnly = true, seasonTag = "LIMIT · Xuân 2027",
+    ),
+    TET_2027_APRICOT_BLOSSOM(
+        label = "Cành Mai Hoàng Kim 2027", labelEn = "Golden Apricot Blossom 2027",
+        unlockHint = "Sự kiện Tết 2027 · LIMIT", unlockHintEn = "Lunar New Year 2027 Event · LIMIT",
+        minListenMin = 0, colors = listOf(0xFFFACC15, 0xFFF59E0B, 0xFF991B1B),
+        animated = true, gemPrice = 0, rarity = CosmeticRarity.LEGENDARY,
+        desc = "Cành mai vàng năm cánh uốn quanh khung cùng cánh mai bay nhẹ đầu xuân 2027",
+        descEn = "Five-petal golden apricot branches framing your avatar with softly drifting petals",
+        isPeak = true, isLimit = true, eventOnly = true, seasonTag = "LIMIT · Xuân 2027",
+    ),
+    TET_2027_PEACH_LANTERN(
+        label = "Đèn Lồng Hoa Đào 2027", labelEn = "Crimson Lantern & Peach 2027",
+        unlockHint = "Sự kiện Tết 2027 · LIMIT", unlockHintEn = "Lunar New Year 2027 Event · LIMIT",
+        minListenMin = 0, colors = listOf(0xFFC8281E, 0xFFFDA4AF, 0xFFE5B85B),
+        animated = true, gemPrice = 0, rarity = CosmeticRarity.EPIC,
+        desc = "Cặp đèn lồng lụa đỏ tua vàng đung đưa cạnh hoa đào phai đêm giao thừa",
+        descEn = "Swaying silk crimson lanterns paired with soft pink peach blossoms",
+        isPeak = true, isLimit = true, eventOnly = true, seasonTag = "LIMIT · Xuân 2027",
+    ),
+    TET_2027_LUCKY_ENVELOPE(
+        label = "Lì Xì Tài Lộc 2027", labelEn = "Lucky Red Envelope 2027",
+        unlockHint = "Sự kiện Tết 2027 · LIMIT", unlockHintEn = "Lunar New Year 2027 Event · LIMIT",
+        minListenMin = 0, colors = listOf(0xFFDC2626, 0xFFE5B85B, 0xFFF4ECE0),
+        animated = true, gemPrice = 0, rarity = CosmeticRarity.RARE,
+        desc = "Vành đỏ son tối giản đính đồng xu kim tiền xoay nhẹ mang lộc đầu năm",
+        descEn = "Minimalist vermilion rim accented with rotating golden lucky coins",
+        isPeak = true, isLimit = true, eventOnly = true, seasonTag = "LIMIT · Xuân 2027",
     );
 
     val isStoreItem: Boolean get() = gemPrice > 0
@@ -1191,17 +1229,26 @@ enum class NameEffect(
     GACHA_FX_SKY_CLOUD("Lam Mây Trời", "Sky Cloud", "Gacha Hiệu ứng Tên (Phổ Thông)", "Name Style Gacha (Uncommon)", 0, listOf(0xFFBAE6FD, 0xFF93C5FD), false, glowColorHex = 0x4493C5FD, rarity = CosmeticRarity.UNCOMMON, vfxStyle = NameVfxStyle.NONE, gachaPool = true),
     GACHA_FX_LAVENDER_SOFT("Oải Hương Dịu", "Soft Lavender", "Gacha Hiệu ứng Tên (Phổ Thông)", "Name Style Gacha (Uncommon)", 0, listOf(0xFFDDD6FE, 0xFFC4B5FD), false, glowColorHex = 0x44C4B5FD, rarity = CosmeticRarity.UNCOMMON, vfxStyle = NameVfxStyle.NONE, gachaPool = true),
 
-    // --- 10 HIỆU ỨNG TÊN GIÁNG SINH GACHA (Tuyết rơi · Cực quang · Lò sưởi · Chuông vàng · LIMIT Đông 2026) ---
-    XMAS_GACHA_FX_BLIZZARD_CROWN("Bão Tuyết Đế Vương", "Blizzard Sovereign", "Máy Gacha Giáng Sinh 2026 (Thần Thoại)", "Christmas Gacha 2026 (Mythic)", 0, listOf(0xFFFFFFFF, 0xFFBAE6FD, 0xFF38BDF8, 0xFFE0F2FE), true, glowColorHex = 0xCC38BDF8, rarity = CosmeticRarity.MYTHIC, vfxStyle = NameVfxStyle.SNOWFALL, isLimit = true, gachaPool = true, seasonTag = "LIMIT · Đông 2026"),
-    XMAS_GACHA_FX_AURORA_NOEL("Cực Quang Đêm Thánh", "Holy Night Aurora", "Máy Gacha Giáng Sinh 2026 (Thần Thoại)", "Christmas Gacha 2026 (Mythic)", 0, listOf(0xFF2EE6A6, 0xFF38F9FF, 0xFFC084FC, 0xFFFDE047), true, glowColorHex = 0xCC2EE6A6, rarity = CosmeticRarity.MYTHIC, vfxStyle = NameVfxStyle.AURORA, isLimit = true, gachaPool = true, seasonTag = "LIMIT · Đông 2026"),
-    XMAS_GACHA_FX_SNOWFALL_DREAM("Tuyết Rơi Giáng Sinh", "Christmas Snowfall", "Máy Gacha Giáng Sinh 2026 (Huyền Thoại)", "Christmas Gacha 2026 (Legendary)", 0, listOf(0xFFF8FAFC, 0xFF7DD3FC, 0xFFE0F2FE, 0xFFFFFFFF), true, glowColorHex = 0xAA7DD3FC, rarity = CosmeticRarity.LEGENDARY, vfxStyle = NameVfxStyle.SNOWFALL, isLimit = true, gachaPool = true, seasonTag = "LIMIT · Đông 2026"),
-    XMAS_GACHA_FX_HEARTH_EMBER("Lò Sưởi Đêm Đông", "Cozy Hearth Embers", "Máy Gacha Giáng Sinh 2026 (Huyền Thoại)", "Christmas Gacha 2026 (Legendary)", 0, listOf(0xFFFF6B35, 0xFFFDE047, 0xFFEF4444, 0xFFFDBA74), true, glowColorHex = 0xAAF97316, rarity = CosmeticRarity.LEGENDARY, vfxStyle = NameVfxStyle.EMBER, isLimit = true, gachaPool = true, seasonTag = "LIMIT · Đông 2026"),
-    XMAS_GACHA_FX_GOLDEN_BELL("Chuông Vàng Ngân Vang", "Golden Jingle Glow", "Máy Gacha Giáng Sinh 2026 (Huyền Thoại)", "Christmas Gacha 2026 (Legendary)", 0, listOf(0xFFFFFBEB, 0xFFFACC15, 0xFFF59E0B, 0xFFFEF08A), true, glowColorHex = 0xAAFACC15, rarity = CosmeticRarity.LEGENDARY, vfxStyle = NameVfxStyle.SPARKLE, isLimit = true, gachaPool = true, seasonTag = "LIMIT · Đông 2026"),
-    XMAS_GACHA_FX_CANDY_FROST("Kẹo Gậy Tuyết Phủ", "Candy Cane Snow", "Máy Gacha Giáng Sinh 2026 (Sử Thi)", "Christmas Gacha 2026 (Epic)", 0, listOf(0xFFEF4444, 0xFFFFFFFF, 0xFFFB7185, 0xFFE0F2FE), true, glowColorHex = 0x88EF4444, rarity = CosmeticRarity.EPIC, vfxStyle = NameVfxStyle.SNOWFALL, isLimit = true, gachaPool = true, seasonTag = "LIMIT · Đông 2026"),
-    XMAS_GACHA_FX_PINE_FROST("Thông Xanh Đóng Băng", "Frosted Pine", "Máy Gacha Giáng Sinh 2026 (Sử Thi)", "Christmas Gacha 2026 (Epic)", 0, listOf(0xFF34D399, 0xFFE0F2FE, 0xFF10B981, 0xFF7DD3FC), true, glowColorHex = 0x8834D399, rarity = CosmeticRarity.EPIC, vfxStyle = NameVfxStyle.FROST, isLimit = true, gachaPool = true, seasonTag = "LIMIT · Đông 2026"),
-    XMAS_GACHA_FX_GINGERBREAD_GLOW("Bánh Gừng Ấm Áp", "Warm Gingerbread", "Máy Gacha Giáng Sinh 2026 (Sử Thi)", "Christmas Gacha 2026 (Epic)", 0, listOf(0xFFF59E0B, 0xFFFDE68A, 0xFFD97706), true, glowColorHex = 0x88F59E0B, rarity = CosmeticRarity.EPIC, vfxStyle = NameVfxStyle.EMBER, isLimit = true, gachaPool = true, seasonTag = "LIMIT · Đông 2026"),
-    XMAS_GACHA_FX_STAR_BETHLEHEM("Ngôi Sao Đêm Noel", "Christmas Starlight", "Máy Gacha Giáng Sinh 2026 (Sử Thi)", "Christmas Gacha 2026 (Epic)", 0, listOf(0xFFFEF9C3, 0xFF93C5FD, 0xFFFFFFFF), true, glowColorHex = 0x88FEF08A, rarity = CosmeticRarity.EPIC, vfxStyle = NameVfxStyle.SPARKLE, isLimit = true, gachaPool = true, seasonTag = "LIMIT · Đông 2026"),
-    XMAS_GACHA_FX_WINTER_MIST("Sương Tuyết Đầu Mùa", "First Snowfall Mist", "Máy Gacha Giáng Sinh 2026 (Phổ Thông)", "Christmas Gacha 2026 (Uncommon)", 0, listOf(0xFFE2E8F0, 0xFFBAE6FD, 0xFFF8FAFC), true, glowColorHex = 0x66BAE6FD, rarity = CosmeticRarity.UNCOMMON, vfxStyle = NameVfxStyle.SNOWFALL, isLimit = true, gachaPool = true, seasonTag = "LIMIT · Đông 2026"),
+    // --- 10 HIỆU ỨNG TÊN GIÁNG SINH 2026 ĐÃ ĐÓNG BỂ (giữ lại cho người đã sở hữu) ---
+    XMAS_GACHA_FX_BLIZZARD_CROWN("Bão Tuyết Đế Vương", "Blizzard Sovereign", "Giáng Sinh 2026 · Đã kết thúc", "Christmas 2026 · Retired", 0, listOf(0xFFFFFFFF, 0xFFBAE6FD, 0xFF38BDF8, 0xFFE0F2FE), true, glowColorHex = 0xCC38BDF8, rarity = CosmeticRarity.MYTHIC, vfxStyle = NameVfxStyle.SNOWFALL, isLimit = true, eventOnly = true, gachaPool = false, seasonTag = "LIMIT · Đông 2026"),
+    XMAS_GACHA_FX_AURORA_NOEL("Cực Quang Đêm Thánh", "Holy Night Aurora", "Giáng Sinh 2026 · Đã kết thúc", "Christmas 2026 · Retired", 0, listOf(0xFF2EE6A6, 0xFF38F9FF, 0xFFC084FC, 0xFFFDE047), true, glowColorHex = 0xCC2EE6A6, rarity = CosmeticRarity.MYTHIC, vfxStyle = NameVfxStyle.AURORA, isLimit = true, eventOnly = true, gachaPool = false, seasonTag = "LIMIT · Đông 2026"),
+    XMAS_GACHA_FX_SNOWFALL_DREAM("Tuyết Rơi Giáng Sinh", "Christmas Snowfall", "Giáng Sinh 2026 · Đã kết thúc", "Christmas 2026 · Retired", 0, listOf(0xFFF8FAFC, 0xFF7DD3FC, 0xFFE0F2FE, 0xFFFFFFFF), true, glowColorHex = 0xAA7DD3FC, rarity = CosmeticRarity.LEGENDARY, vfxStyle = NameVfxStyle.SNOWFALL, isLimit = true, eventOnly = true, gachaPool = false, seasonTag = "LIMIT · Đông 2026"),
+    XMAS_GACHA_FX_HEARTH_EMBER("Lò Sưởi Đêm Đông", "Cozy Hearth Embers", "Giáng Sinh 2026 · Đã kết thúc", "Christmas 2026 · Retired", 0, listOf(0xFFFF6B35, 0xFFFDE047, 0xFFEF4444, 0xFFFDBA74), true, glowColorHex = 0xAAF97316, rarity = CosmeticRarity.LEGENDARY, vfxStyle = NameVfxStyle.EMBER, isLimit = true, eventOnly = true, gachaPool = false, seasonTag = "LIMIT · Đông 2026"),
+    XMAS_GACHA_FX_GOLDEN_BELL("Chuông Vàng Ngân Vang", "Golden Jingle Glow", "Giáng Sinh 2026 · Đã kết thúc", "Christmas 2026 · Retired", 0, listOf(0xFFFFFBEB, 0xFFFACC15, 0xFFF59E0B, 0xFFFEF08A), true, glowColorHex = 0xAAFACC15, rarity = CosmeticRarity.LEGENDARY, vfxStyle = NameVfxStyle.SPARKLE, isLimit = true, eventOnly = true, gachaPool = false, seasonTag = "LIMIT · Đông 2026"),
+    XMAS_GACHA_FX_CANDY_FROST("Kẹo Gậy Tuyết Phủ", "Candy Cane Snow", "Giáng Sinh 2026 · Đã kết thúc", "Christmas 2026 · Retired", 0, listOf(0xFFEF4444, 0xFFFFFFFF, 0xFFFB7185, 0xFFE0F2FE), true, glowColorHex = 0x88EF4444, rarity = CosmeticRarity.EPIC, vfxStyle = NameVfxStyle.SNOWFALL, isLimit = true, eventOnly = true, gachaPool = false, seasonTag = "LIMIT · Đông 2026"),
+    XMAS_GACHA_FX_PINE_FROST("Thông Xanh Đóng Băng", "Frosted Pine", "Giáng Sinh 2026 · Đã kết thúc", "Christmas 2026 · Retired", 0, listOf(0xFF34D399, 0xFFE0F2FE, 0xFF10B981, 0xFF7DD3FC), true, glowColorHex = 0x8834D399, rarity = CosmeticRarity.EPIC, vfxStyle = NameVfxStyle.FROST, isLimit = true, eventOnly = true, gachaPool = false, seasonTag = "LIMIT · Đông 2026"),
+    XMAS_GACHA_FX_GINGERBREAD_GLOW("Bánh Gừng Ấm Áp", "Warm Gingerbread", "Giáng Sinh 2026 · Đã kết thúc", "Christmas 2026 · Retired", 0, listOf(0xFFF59E0B, 0xFFFDE68A, 0xFFD97706), true, glowColorHex = 0x88F59E0B, rarity = CosmeticRarity.EPIC, vfxStyle = NameVfxStyle.EMBER, isLimit = true, eventOnly = true, gachaPool = false, seasonTag = "LIMIT · Đông 2026"),
+    XMAS_GACHA_FX_STAR_BETHLEHEM("Ngôi Sao Đêm Noel", "Christmas Starlight", "Giáng Sinh 2026 · Đã kết thúc", "Christmas 2026 · Retired", 0, listOf(0xFFFEF9C3, 0xFF93C5FD, 0xFFFFFFFF), true, glowColorHex = 0x88FEF08A, rarity = CosmeticRarity.EPIC, vfxStyle = NameVfxStyle.SPARKLE, isLimit = true, eventOnly = true, gachaPool = false, seasonTag = "LIMIT · Đông 2026"),
+    XMAS_GACHA_FX_WINTER_MIST("Sương Tuyết Đầu Mùa", "First Snowfall Mist", "Giáng Sinh 2026 · Đã kết thúc", "Christmas 2026 · Retired", 0, listOf(0xFFE2E8F0, 0xFFBAE6FD, 0xFFF8FAFC), true, glowColorHex = 0x66BAE6FD, rarity = CosmeticRarity.UNCOMMON, vfxStyle = NameVfxStyle.SNOWFALL, isLimit = true, eventOnly = true, gachaPool = false, seasonTag = "LIMIT · Đông 2026"),
+
+    // --- HIỆU ỨNG TÊN TẾT ĐINH MÙI 2027 (Shop Sự Kiện + Máy Quay Tết · LIMIT Xuân 2027) ---
+    TET_2027_GOLD_LEAF("Dát Vàng Khai Xuân", "Imperial Gold Leaf 2027", "Sự kiện Tết 2027 · LIMIT", "Lunar New Year 2027 · LIMIT", 0, listOf(0xFFFFF3C4, 0xFFE5B85B, 0xFFC8281E, 0xFFFACC15), true, glowColorHex = 0xAAE5B85B, rarity = CosmeticRarity.MYTHIC, vfxStyle = NameVfxStyle.SPARKLE, isLimit = true, eventOnly = true, seasonTag = "LIMIT · Xuân 2027"),
+    TET_GACHA_FX_FIREWORK_KING("Pháo Hoa Giao Thừa", "Midnight Fireworks", "Máy Quay Tết 2027 (Thần Thoại)", "Tet 2027 Gacha (Mythic)", 0, listOf(0xFFFDE047, 0xFFC8281E, 0xFFFFFBEB, 0xFFF59E0B), true, glowColorHex = 0xCCFACC15, rarity = CosmeticRarity.MYTHIC, vfxStyle = NameVfxStyle.SPARKLE, isLimit = true, gachaPool = true, seasonTag = "LIMIT · Xuân 2027"),
+    TET_GACHA_FX_IMPERIAL_LACQUER("Sơn Mài Hoàng Cung", "Imperial Lacquer Gold", "Máy Quay Tết 2027 (Thần Thoại)", "Tet 2027 Gacha (Mythic)", 0, listOf(0xFFC8281E, 0xFFE5B85B, 0xFFEF4444, 0xFFF4ECE0), true, glowColorHex = 0xCCC8281E, rarity = CosmeticRarity.MYTHIC, vfxStyle = NameVfxStyle.EMBER, isLimit = true, gachaPool = true, seasonTag = "LIMIT · Xuân 2027"),
+    TET_GACHA_FX_GOLD_APRICOT("Mai Vàng Rơi Nhẹ", "Golden Apricot Drift", "Máy Quay Tết 2027 (Huyền Thoại)", "Tet 2027 Gacha (Legendary)", 0, listOf(0xFFFEF08A, 0xFFFACC15, 0xFFEAB308, 0xFFF4ECE0), true, glowColorHex = 0xAAFACC15, rarity = CosmeticRarity.LEGENDARY, vfxStyle = NameVfxStyle.PETALS, isLimit = true, gachaPool = true, seasonTag = "LIMIT · Xuân 2027"),
+    TET_GACHA_FX_LANTERN_GLOW("Đèn Lồng Đêm 30", "Lantern Glow", "Máy Quay Tết 2027 (Huyền Thoại)", "Tet 2027 Gacha (Legendary)", 0, listOf(0xFFEF4444, 0xFFF97316, 0xFFFDE047, 0xFFDC2626), true, glowColorHex = 0xAAEF4444, rarity = CosmeticRarity.LEGENDARY, vfxStyle = NameVfxStyle.EMBER, isLimit = true, gachaPool = true, seasonTag = "LIMIT · Xuân 2027"),
+    TET_GACHA_FX_PEACH_PETALS("Cánh Đào Phai Xuân", "Peach Blossom Petals", "Máy Quay Tết 2027 (Sử Thi)", "Tet 2027 Gacha (Epic)", 0, listOf(0xFFFDA4AF, 0xFFF4ECE0, 0xFFFB7185, 0xFFE5B85B), true, glowColorHex = 0x88FDA4AF, rarity = CosmeticRarity.EPIC, vfxStyle = NameVfxStyle.PETALS, isLimit = true, gachaPool = true, seasonTag = "LIMIT · Xuân 2027"),
+    TET_GACHA_FX_SPRING_MIST("Sương Xuân Đầu Năm", "Early Spring Ink", "Máy Quay Tết 2027 (Phổ Thông)", "Tet 2027 Gacha (Uncommon)", 0, listOf(0xFFF4ECE0, 0xFFE5B85B, 0xFFD6CFC4), true, glowColorHex = 0x66E5B85B, rarity = CosmeticRarity.UNCOMMON, vfxStyle = NameVfxStyle.SPARKLE, isLimit = true, gachaPool = true, seasonTag = "LIMIT · Xuân 2027"),
 
     // --- 40 HIỆU ỨNG TÊN CỬA HÀNG MỚI ---
     SHOP_FX_MIDNIGHT_SAKURA("Anh Đào Đêm Khuya", "Midnight Sakura", "Mua bằng 950 Gem", "Buy for 950 Gems", 0, listOf(0xFFF472B6, 0xFFC084FC, 0xFFFBCFE8), true, gemPrice = 950, glowColorHex = 0x88F472B6, rarity = CosmeticRarity.RARE, vfxStyle = NameVfxStyle.PETALS),
@@ -1300,22 +1347,33 @@ enum class NameFont(
     GACHA_FONT_ITALIC_LUX("Nghiêng Thanh Thoát", "Sleek Italic", "Gacha Font Tên (Phổ Thông)", "Name Style Gacha (Uncommon)", 0, CosmeticRarity.UNCOMMON, 1.02f, 0xFF34D399, gachaPool = true, baseFamilyKey = "serif", italic = true),
     GACHA_FONT_WIDE_CLEAN("Rộng Tối Giản", "Clean Wide", "Gacha Font Tên (Phổ Thông)", "Name Style Gacha (Uncommon)", 0, CosmeticRarity.UNCOMMON, 0.94f, 0xFF34D399, gachaPool = true, baseFamilyKey = "sans", letterSpacingSp = 1.6f),
 
-    // --- 15 FONT TÊN GIÁNG SINH GACHA (LIMIT · Đông 2026) ---
-    XMAS_GACHA_FONT_NORTH_STAR("Bắc Đẩu Hoàng Kim", "North Star Imperial", "Máy Gacha Giáng Sinh 2026 (Thần Thoại)", "Christmas Gacha 2026 (Mythic)", 0, CosmeticRarity.MYTHIC, 1.12f, 0xFFFDE047, isLimit = true, gachaPool = true, seasonTag = "LIMIT · Đông 2026", baseFamilyKey = "royal", letterSpacingSp = 2.0f, allCaps = true),
-    XMAS_GACHA_FONT_FROST_CALLI("Thư Pháp Sương Tuyết", "Frostbite Calligraphy", "Máy Gacha Giáng Sinh 2026 (Huyền Thoại)", "Christmas Gacha 2026 (Legendary)", 0, CosmeticRarity.LEGENDARY, 1.12f, 0xFF7DD3FC, isLimit = true, gachaPool = true, seasonTag = "LIMIT · Đông 2026", baseFamilyKey = "calli", italic = true, letterSpacingSp = 0.6f),
-    XMAS_GACHA_FONT_SLEIGH_SCRIPT("Chữ Ký Đêm Noel", "Santa Sleigh Script", "Máy Gacha Giáng Sinh 2026 (Huyền Thoại)", "Christmas Gacha 2026 (Legendary)", 0, CosmeticRarity.LEGENDARY, 1.10f, 0xFFEF4444, isLimit = true, gachaPool = true, seasonTag = "LIMIT · Đông 2026", baseFamilyKey = "script", letterSpacingSp = 0.5f),
-    XMAS_GACHA_FONT_GLACIER_TECH("Băng Giáp Cyber", "Glacier Cyber", "Máy Gacha Giáng Sinh 2026 (Sử Thi)", "Christmas Gacha 2026 (Epic)", 0, CosmeticRarity.EPIC, 1.02f, 0xFF38F9FF, isLimit = true, gachaPool = true, seasonTag = "LIMIT · Đông 2026", baseFamilyKey = "cyber", letterSpacingSp = 1.3f, allCaps = true),
-    XMAS_GACHA_FONT_PINE_STENCIL("Rừng Thông Stencil", "Alpine Stencil", "Máy Gacha Giáng Sinh 2026 (Sử Thi)", "Christmas Gacha 2026 (Epic)", 0, CosmeticRarity.EPIC, 1.0f, 0xFF34D399, isLimit = true, gachaPool = true, seasonTag = "LIMIT · Đông 2026", baseFamilyKey = "stencil", letterSpacingSp = 1.2f, allCaps = true),
-    XMAS_GACHA_FONT_CANDY_BLOCK("Kẹo Gậy Nổi Bật", "Candy Cane Block", "Máy Gacha Giáng Sinh 2026 (Sử Thi)", "Christmas Gacha 2026 (Epic)", 0, CosmeticRarity.EPIC, 0.96f, 0xFFFB7185, isLimit = true, gachaPool = true, seasonTag = "LIMIT · Đông 2026", baseFamilyKey = "street", letterSpacingSp = 0.7f),
-    XMAS_GACHA_FONT_WINTER_PIXEL("Tuyết Rơi 8-Bit", "Winter 8-Bit", "Máy Gacha Giáng Sinh 2026 (Sử Thi)", "Christmas Gacha 2026 (Epic)", 0, CosmeticRarity.EPIC, 1.20f, 0xFFBAE6FD, isLimit = true, gachaPool = true, seasonTag = "LIMIT · Đông 2026", baseFamilyKey = "pixel", letterSpacingSp = 0.5f),
-    XMAS_GACHA_FONT_AURORA_SERIF("Cực Quang Cổ Điển", "Aurora Editorial", "Máy Gacha Giáng Sinh 2026 (Sử Thi)", "Christmas Gacha 2026 (Epic)", 0, CosmeticRarity.EPIC, 1.06f, 0xFF2EE6A6, isLimit = true, gachaPool = true, seasonTag = "LIMIT · Đông 2026", baseFamilyKey = "royal", italic = true, letterSpacingSp = 0.8f),
-    XMAS_GACHA_FONT_NOEL_GOTHIC("Giáng Sinh Gothic", "Noel Gothic", "Máy Gacha Giáng Sinh 2026 (Sử Thi)", "Christmas Gacha 2026 (Epic)", 0, CosmeticRarity.EPIC, 1.04f, 0xFFC084FC, isLimit = true, gachaPool = true, seasonTag = "LIMIT · Đông 2026", baseFamilyKey = "serif", letterSpacingSp = 1.4f, allCaps = true),
-    XMAS_GACHA_FONT_SNOW_MONO("Bông Tuyết Mono", "Snowflake Mono", "Máy Gacha Giáng Sinh 2026 (Phổ Thông)", "Christmas Gacha 2026 (Uncommon)", 0, CosmeticRarity.UNCOMMON, 0.96f, 0xFFE0F2FE, isLimit = true, gachaPool = true, seasonTag = "LIMIT · Đông 2026", baseFamilyKey = "mono", letterSpacingSp = 0.9f),
-    XMAS_GACHA_FONT_COCOA_SOFT("Ca Cao Ấm Áp", "Warm Cocoa Sans", "Máy Gacha Giáng Sinh 2026 (Phổ Thông)", "Christmas Gacha 2026 (Uncommon)", 0, CosmeticRarity.UNCOMMON, 1.02f, 0xFFFDBA74, isLimit = true, gachaPool = true, seasonTag = "LIMIT · Đông 2026", baseFamilyKey = "sans", letterSpacingSp = 0.4f),
-    XMAS_GACHA_FONT_HOLLY_ITALIC("Nhựa Ruồi Thanh Mảnh", "Holly Italic", "Máy Gacha Giáng Sinh 2026 (Phổ Thông)", "Christmas Gacha 2026 (Uncommon)", 0, CosmeticRarity.UNCOMMON, 1.04f, 0xFF4ADE80, isLimit = true, gachaPool = true, seasonTag = "LIMIT · Đông 2026", baseFamilyKey = "serif", italic = true, letterSpacingSp = 0.5f),
-    XMAS_GACHA_FONT_ICICLE_SLIM("Băng Nhọn Cao Gọn", "Icicle Condensed", "Máy Gacha Giáng Sinh 2026 (Phổ Thông)", "Christmas Gacha 2026 (Uncommon)", 0, CosmeticRarity.UNCOMMON, 1.02f, 0xFF93C5FD, isLimit = true, gachaPool = true, seasonTag = "LIMIT · Đông 2026", baseFamilyKey = "sans", allCaps = true, letterSpacingSp = 0.8f),
-    XMAS_GACHA_FONT_CHIME_WIDE("Chuông Ngân Thưa", "Jingle Wide", "Máy Gacha Giáng Sinh 2026 (Phổ Thông)", "Christmas Gacha 2026 (Uncommon)", 0, CosmeticRarity.UNCOMMON, 0.94f, 0xFFFDE68A, isLimit = true, gachaPool = true, seasonTag = "LIMIT · Đông 2026", baseFamilyKey = "sans", letterSpacingSp = 1.9f),
-    XMAS_GACHA_FONT_HEARTH_SERIF("Lò Sưởi Cổ Điển", "Hearth Serif", "Máy Gacha Giáng Sinh 2026 (Phổ Thông)", "Christmas Gacha 2026 (Uncommon)", 0, CosmeticRarity.UNCOMMON, 1.04f, 0xFFFB923C, isLimit = true, gachaPool = true, seasonTag = "LIMIT · Đông 2026", baseFamilyKey = "serif", letterSpacingSp = 0.6f),
+    // --- 15 FONT TÊN GIÁNG SINH 2026 ĐÃ ĐÓNG BỂ (giữ lại cho người đã sở hữu) ---
+    XMAS_GACHA_FONT_NORTH_STAR("Bắc Đẩu Hoàng Kim", "North Star Imperial", "Giáng Sinh 2026 · Đã kết thúc", "Christmas 2026 · Retired", 0, CosmeticRarity.MYTHIC, 1.12f, 0xFFFDE047, isLimit = true, eventOnly = true, gachaPool = false, seasonTag = "LIMIT · Đông 2026", baseFamilyKey = "royal", letterSpacingSp = 2.0f, allCaps = true),
+    XMAS_GACHA_FONT_FROST_CALLI("Thư Pháp Sương Tuyết", "Frostbite Calligraphy", "Giáng Sinh 2026 · Đã kết thúc", "Christmas 2026 · Retired", 0, CosmeticRarity.LEGENDARY, 1.12f, 0xFF7DD3FC, isLimit = true, eventOnly = true, gachaPool = false, seasonTag = "LIMIT · Đông 2026", baseFamilyKey = "calli", italic = true, letterSpacingSp = 0.6f),
+    XMAS_GACHA_FONT_SLEIGH_SCRIPT("Chữ Ký Đêm Noel", "Santa Sleigh Script", "Giáng Sinh 2026 · Đã kết thúc", "Christmas 2026 · Retired", 0, CosmeticRarity.LEGENDARY, 1.10f, 0xFFEF4444, isLimit = true, eventOnly = true, gachaPool = false, seasonTag = "LIMIT · Đông 2026", baseFamilyKey = "script", letterSpacingSp = 0.5f),
+    XMAS_GACHA_FONT_GLACIER_TECH("Băng Giáp Cyber", "Glacier Cyber", "Giáng Sinh 2026 · Đã kết thúc", "Christmas 2026 · Retired", 0, CosmeticRarity.EPIC, 1.02f, 0xFF38F9FF, isLimit = true, eventOnly = true, gachaPool = false, seasonTag = "LIMIT · Đông 2026", baseFamilyKey = "cyber", letterSpacingSp = 1.3f, allCaps = true),
+    XMAS_GACHA_FONT_PINE_STENCIL("Rừng Thông Stencil", "Alpine Stencil", "Giáng Sinh 2026 · Đã kết thúc", "Christmas 2026 · Retired", 0, CosmeticRarity.EPIC, 1.0f, 0xFF34D399, isLimit = true, eventOnly = true, gachaPool = false, seasonTag = "LIMIT · Đông 2026", baseFamilyKey = "stencil", letterSpacingSp = 1.2f, allCaps = true),
+    XMAS_GACHA_FONT_CANDY_BLOCK("Kẹo Gậy Nổi Bật", "Candy Cane Block", "Giáng Sinh 2026 · Đã kết thúc", "Christmas 2026 · Retired", 0, CosmeticRarity.EPIC, 0.96f, 0xFFFB7185, isLimit = true, eventOnly = true, gachaPool = false, seasonTag = "LIMIT · Đông 2026", baseFamilyKey = "street", letterSpacingSp = 0.7f),
+    XMAS_GACHA_FONT_WINTER_PIXEL("Tuyết Rơi 8-Bit", "Winter 8-Bit", "Giáng Sinh 2026 · Đã kết thúc", "Christmas 2026 · Retired", 0, CosmeticRarity.EPIC, 1.20f, 0xFFBAE6FD, isLimit = true, eventOnly = true, gachaPool = false, seasonTag = "LIMIT · Đông 2026", baseFamilyKey = "pixel", letterSpacingSp = 0.5f),
+    XMAS_GACHA_FONT_AURORA_SERIF("Cực Quang Cổ Điển", "Aurora Editorial", "Giáng Sinh 2026 · Đã kết thúc", "Christmas 2026 · Retired", 0, CosmeticRarity.EPIC, 1.06f, 0xFF2EE6A6, isLimit = true, eventOnly = true, gachaPool = false, seasonTag = "LIMIT · Đông 2026", baseFamilyKey = "royal", italic = true, letterSpacingSp = 0.8f),
+    XMAS_GACHA_FONT_NOEL_GOTHIC("Giáng Sinh Gothic", "Noel Gothic", "Giáng Sinh 2026 · Đã kết thúc", "Christmas 2026 · Retired", 0, CosmeticRarity.EPIC, 1.04f, 0xFFC084FC, isLimit = true, eventOnly = true, gachaPool = false, seasonTag = "LIMIT · Đông 2026", baseFamilyKey = "serif", letterSpacingSp = 1.4f, allCaps = true),
+    XMAS_GACHA_FONT_SNOW_MONO("Bông Tuyết Mono", "Snowflake Mono", "Giáng Sinh 2026 · Đã kết thúc", "Christmas 2026 · Retired", 0, CosmeticRarity.UNCOMMON, 0.96f, 0xFFE0F2FE, isLimit = true, eventOnly = true, gachaPool = false, seasonTag = "LIMIT · Đông 2026", baseFamilyKey = "mono", letterSpacingSp = 0.9f),
+    XMAS_GACHA_FONT_COCOA_SOFT("Ca Cao Ấm Áp", "Warm Cocoa Sans", "Giáng Sinh 2026 · Đã kết thúc", "Christmas 2026 · Retired", 0, CosmeticRarity.UNCOMMON, 1.02f, 0xFFFDBA74, isLimit = true, eventOnly = true, gachaPool = false, seasonTag = "LIMIT · Đông 2026", baseFamilyKey = "sans", letterSpacingSp = 0.4f),
+    XMAS_GACHA_FONT_HOLLY_ITALIC("Nhựa Ruồi Thanh Mảnh", "Holly Italic", "Giáng Sinh 2026 · Đã kết thúc", "Christmas 2026 · Retired", 0, CosmeticRarity.UNCOMMON, 1.04f, 0xFF4ADE80, isLimit = true, eventOnly = true, gachaPool = false, seasonTag = "LIMIT · Đông 2026", baseFamilyKey = "serif", italic = true, letterSpacingSp = 0.5f),
+    XMAS_GACHA_FONT_ICICLE_SLIM("Băng Nhọn Cao Gọn", "Icicle Condensed", "Giáng Sinh 2026 · Đã kết thúc", "Christmas 2026 · Retired", 0, CosmeticRarity.UNCOMMON, 1.02f, 0xFF93C5FD, isLimit = true, eventOnly = true, gachaPool = false, seasonTag = "LIMIT · Đông 2026", baseFamilyKey = "sans", allCaps = true, letterSpacingSp = 0.8f),
+    XMAS_GACHA_FONT_CHIME_WIDE("Chuông Ngân Thưa", "Jingle Wide", "Giáng Sinh 2026 · Đã kết thúc", "Christmas 2026 · Retired", 0, CosmeticRarity.UNCOMMON, 0.94f, 0xFFFDE68A, isLimit = true, eventOnly = true, gachaPool = false, seasonTag = "LIMIT · Đông 2026", baseFamilyKey = "sans", letterSpacingSp = 1.9f),
+    XMAS_GACHA_FONT_HEARTH_SERIF("Lò Sưởi Cổ Điển", "Hearth Serif", "Giáng Sinh 2026 · Đã kết thúc", "Christmas 2026 · Retired", 0, CosmeticRarity.UNCOMMON, 1.04f, 0xFFFB923C, isLimit = true, eventOnly = true, gachaPool = false, seasonTag = "LIMIT · Đông 2026", baseFamilyKey = "serif", letterSpacingSp = 0.6f),
+
+    // --- FONT TÊN TẾT ĐINH MÙI 2027 (Shop Sự Kiện + 8 Font Máy Quay Tết · LIMIT Xuân 2027) ---
+    TET_2027_CALLIGRAPHY("Thư Pháp Ông Đồ 2027", "Spring Calligraphy 2027", "Sự kiện Tết 2027 · LIMIT", "Lunar New Year 2027 · LIMIT", 0, CosmeticRarity.LEGENDARY, 1.12f, 0xFFE5B85B, isLimit = true, eventOnly = true, seasonTag = "LIMIT · Xuân 2027", baseFamilyKey = "calli", italic = true, letterSpacingSp = 0.6f),
+    TET_GACHA_FONT_ONG_DO("Mực Tàu Giấy Đỏ", "Master Calligrapher", "Máy Quay Tết 2027 (Thần Thoại)", "Tet 2027 Gacha (Mythic)", 0, CosmeticRarity.MYTHIC, 1.14f, 0xFFE5B85B, isLimit = true, gachaPool = true, seasonTag = "LIMIT · Xuân 2027", baseFamilyKey = "calli", letterSpacingSp = 1.1f),
+    TET_GACHA_FONT_AN_TRIEN("Ấn Triện Hoàng Gia", "Imperial Seal Caps", "Máy Quay Tết 2027 (Thần Thoại)", "Tet 2027 Gacha (Mythic)", 0, CosmeticRarity.MYTHIC, 1.10f, 0xFFC8281E, isLimit = true, gachaPool = true, seasonTag = "LIMIT · Xuân 2027", baseFamilyKey = "royal", letterSpacingSp = 2.0f, allCaps = true),
+    TET_GACHA_FONT_HOANG_CUNG("Kinh Thành Cổ Tự", "Palace Editorial", "Máy Quay Tết 2027 (Huyền Thoại)", "Tet 2027 Gacha (Legendary)", 0, CosmeticRarity.LEGENDARY, 1.08f, 0xFFFACC15, isLimit = true, gachaPool = true, seasonTag = "LIMIT · Xuân 2027", baseFamilyKey = "royal", italic = true, letterSpacingSp = 0.9f),
+    TET_GACHA_FONT_SON_MAI("Sơn Mài Khắc Chữ", "Lacquer Script", "Máy Quay Tết 2027 (Huyền Thoại)", "Tet 2027 Gacha (Legendary)", 0, CosmeticRarity.LEGENDARY, 1.10f, 0xFFEF4444, isLimit = true, gachaPool = true, seasonTag = "LIMIT · Xuân 2027", baseFamilyKey = "script", letterSpacingSp = 0.5f),
+    TET_GACHA_FONT_PHAO_HOA("Pháo Hoa Khai Hội", "Firework Stencil", "Máy Quay Tết 2027 (Sử Thi)", "Tet 2027 Gacha (Epic)", 0, CosmeticRarity.EPIC, 1.02f, 0xFFF97316, isLimit = true, gachaPool = true, seasonTag = "LIMIT · Xuân 2027", baseFamilyKey = "stencil", letterSpacingSp = 1.3f, allCaps = true),
+    TET_GACHA_FONT_MAI_VANG("Mai Vàng Thanh Nét", "Apricot Serif", "Máy Quay Tết 2027 (Sử Thi)", "Tet 2027 Gacha (Epic)", 0, CosmeticRarity.EPIC, 1.06f, 0xFFFEF08A, isLimit = true, gachaPool = true, seasonTag = "LIMIT · Xuân 2027", baseFamilyKey = "serif", italic = true, letterSpacingSp = 0.7f),
+    TET_GACHA_FONT_XUAN_THU("Xuân Thu Tối Giản", "Spring Mono", "Máy Quay Tết 2027 (Phổ Thông)", "Tet 2027 Gacha (Uncommon)", 0, CosmeticRarity.UNCOMMON, 0.98f, 0xFFF4ECE0, isLimit = true, gachaPool = true, seasonTag = "LIMIT · Xuân 2027", baseFamilyKey = "mono", letterSpacingSp = 1.0f),
+    TET_GACHA_FONT_DINH_MUI("Đinh Mùi 2027 Wide", "Spring 2027 Wide", "Máy Quay Tết 2027 (Phổ Thông)", "Tet 2027 Gacha (Uncommon)", 0, CosmeticRarity.UNCOMMON, 0.96f, 0xFFE5B85B, isLimit = true, gachaPool = true, seasonTag = "LIMIT · Xuân 2027", baseFamilyKey = "sans", letterSpacingSp = 1.8f, allCaps = true),
 
     // --- 35 FONT TÊN CỬA HÀNG MỚI ---
     SHOP_FONT_IMPERIAL_CAPS("Hoàng Đế In Hoa", "Imperial Caps", "Mua bằng 950 Gem", "Buy for 950 Gems", 950, CosmeticRarity.EPIC, 1.06f, 0xFFFACC15, baseFamilyKey = "royal", letterSpacingSp = 1.8f, allCaps = true),
@@ -1587,8 +1645,10 @@ enum class ProfileTitle(
     HYPER_SYNC("hyper_sync", "Đồng Bộ 100%", "100% Neural Sync", "signal", 0xFF0EA5E9, "Nghe tích lũy 10 giờ & lưu 20 bài Yêu thích", "Listen 10+ hours & favorite 20+ songs", 100),
     ECLIPSE_MONARCH("eclipse_monarch", "Quân Vương Nhật Thực", "Eclipse Monarch", "moon", 0xFFFFB300, "Đạt mốc 2.500 giờ nghe nhạc tích lũy", "Reach 2,500 total listening hours", 350, category = TitleCategory.MYTHIC),
     ETERNAL_LISTENER("eternal_listener", "Huyền Thoại Vượt Thời Gian", "Timeless Legend", "infinity", 0xFFFFE082, "Duy trì chuỗi nghe nhạc liên tiếp 100 ngày", "Maintain an unbroken 100-day listening streak", 500, category = TitleCategory.MYTHIC),
-    XMAS_2026_FROST_KING("xmas_2026_frost_king", "Chúa Tể Mùa Đông 2026", "Winter Sovereign 2026", "snowflake", 0xFF38BDF8, "Đổi bằng 150 Bóng Tuyết tại Sự kiện Giáng Sinh 2026 · LIMIT", "Redeem for 150 Snowballs in Christmas 2026 Event · LIMIT", 0, category = TitleCategory.MYTHIC, isLimit = true, seasonTag = "LIMIT · Đông 2026"),
-    XMAS_2026_STAR("xmas_2026_star", "Ngôi Sao Đêm Thánh 2026", "Silent Night Star 2026", "sparkles", 0xFFFDE047, "Đổi bằng 90 Bóng Tuyết tại Sự kiện Giáng Sinh 2026 · LIMIT", "Redeem for 90 Snowballs in Christmas 2026 Event · LIMIT", 0, category = TitleCategory.GENERAL, isLimit = true, seasonTag = "LIMIT · Đông 2026");
+    XMAS_2026_FROST_KING("xmas_2026_frost_king", "Chúa Tể Mùa Đông 2026", "Winter Sovereign 2026", "snowflake", 0xFF38BDF8, "Sự kiện Giáng Sinh 2026 · LIMIT (Đã kết thúc)", "Christmas 2026 Event · LIMIT (Retired)", 0, category = TitleCategory.MYTHIC, isLimit = true, seasonTag = "LIMIT · Đông 2026"),
+    XMAS_2026_STAR("xmas_2026_star", "Ngôi Sao Đêm Thánh 2026", "Silent Night Star 2026", "sparkles", 0xFFFDE047, "Sự kiện Giáng Sinh 2026 · LIMIT (Đã kết thúc)", "Christmas 2026 Event · LIMIT (Retired)", 0, category = TitleCategory.GENERAL, isLimit = true, seasonTag = "LIMIT · Đông 2026"),
+    TET_2027_SOVEREIGN("tet_2027_sovereign", "Khai Xuân Đại Cát 2027", "Spring Sovereign 2027", "crown", 0xFFE5B85B, "Đổi bằng 650 Bao Lì Xì tại Sự kiện Tết 2027 · LIMIT", "Redeem for 650 Lucky Envelopes in Tet 2027 Event · LIMIT", 0, category = TitleCategory.MYTHIC, isLimit = true, seasonTag = "LIMIT · Xuân 2027"),
+    TET_2027_LUCKY_CHARM("tet_2027_lucky_charm", "Hái Lộc Đầu Năm 2027", "First Fortune 2027", "sparkles", 0xFFC8281E, "Đổi bằng 350 Bao Lì Xì tại Sự kiện Tết 2027 · LIMIT", "Redeem for 350 Lucky Envelopes in Tet 2027 Event · LIMIT", 0, category = TitleCategory.GENERAL, isLimit = true, seasonTag = "LIMIT · Xuân 2027");
 
     fun badge(lang: AppLanguage): String = if (lang == AppLanguage.EN) badgeEn else badge
     fun displayBadge(lang: AppLanguage, revealed: Boolean): String =
@@ -1890,6 +1950,8 @@ data class PublicProfileShowcase(
     val totalSeconds: Long = 0L,
     val monthSeconds: Long = 0L,
     val totalPlays: Int = 0,
+    val monthPlays: Int = 0,
+    val monthKey: String = "",
     val topTracks: List<TrackStat> = emptyList(),
     val rankedTracks: List<TrackStat> = emptyList(),
     val topArtists: List<ArtistStat> = emptyList(),

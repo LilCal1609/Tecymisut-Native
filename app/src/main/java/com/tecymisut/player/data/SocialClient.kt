@@ -830,19 +830,29 @@ object SocialClient {
     ): List<LeaderboardEntry> {
         val byId = LinkedHashMap<String, LeaderboardEntry>()
         remote.forEach { e ->
-            val normalizedMonthSec = if (e.monthKey == currentMonth) e.monthSeconds else 0L
-            byId[e.userId] = e.copy(monthSeconds = normalizedMonthSec, monthKey = currentMonth)
+            val sameMonth = e.monthKey == currentMonth
+            val normalizedMonthSec = if (sameMonth) e.monthSeconds else 0L
+            val normalizedMonthPlays = if (sameMonth && normalizedMonthSec > 0L) e.monthPlays.coerceAtLeast(0) else 0
+            byId[e.userId] = e.copy(
+                monthSeconds = normalizedMonthSec,
+                monthPlays = normalizedMonthPlays,
+                monthKey = currentMonth,
+            )
         }
         if (selfEntry != null) {
             val prev = byId[selfEntry.userId]
             val merged = if (prev != null) {
+                val mergedMonthSec = maxOf(prev.monthSeconds, selfEntry.monthSeconds)
                 selfEntry.copy(
                     totalSeconds = maxOf(prev.totalSeconds, selfEntry.totalSeconds),
-                    monthSeconds = maxOf(prev.monthSeconds, selfEntry.monthSeconds),
+                    monthSeconds = mergedMonthSec,
                     totalPlays = maxOf(prev.totalPlays, selfEntry.totalPlays),
+                    monthPlays = if (mergedMonthSec > 0L) maxOf(prev.monthPlays, selfEntry.monthPlays) else 0,
                     topArtist = selfEntry.topArtist ?: prev.topArtist,
                 )
-            } else selfEntry
+            } else {
+                selfEntry.copy(monthPlays = if (selfEntry.monthSeconds > 0L) selfEntry.monthPlays else 0)
+            }
             byId[selfEntry.userId] = merged
         }
         val filtered = when (tab) {
@@ -855,8 +865,9 @@ object SocialClient {
         return filtered.sortedWith(
             compareByDescending<LeaderboardEntry> {
                 if (tab == LeaderboardTab.MONTH) it.monthSeconds else it.totalSeconds
-            }.thenByDescending { it.totalPlays }
-                .thenBy { it.displayName.lowercase(Locale.ROOT) }
+            }.thenByDescending {
+                if (tab == LeaderboardTab.MONTH) it.monthPlays else it.totalPlays
+            }.thenBy { it.displayName.lowercase(Locale.ROOT) }
         )
     }
 
@@ -912,6 +923,8 @@ object SocialClient {
             .put("totalSeconds", showcase.totalSeconds.coerceAtLeast(0L))
             .put("monthSeconds", showcase.monthSeconds.coerceAtLeast(0L))
             .put("totalPlays", showcase.totalPlays.coerceAtLeast(0))
+            .put("monthPlays", showcase.monthPlays.coerceAtLeast(0))
+            .put("monthKey", showcase.monthKey.ifBlank { currentMonthKey() })
             .put("topTracks", tracksArr)
             .put("rankedTracks", rankedArr)
             .put("topArtists", artistsArr)
@@ -1037,6 +1050,11 @@ object SocialClient {
                 updatedAtMs = np.optLong("updatedAtMs", 0L).coerceAtLeast(0L),
             )
         }
+        val curMonth = currentMonthKey()
+        val payloadMonthKey = payload.optString("monthKey")
+        val isSameMonth = payloadMonthKey == curMonth
+        val resolvedMonthSec = if (isSameMonth) maxOf(payload.optLong("monthSeconds", 0L), fallbackMonthSec) else fallbackMonthSec
+        val resolvedMonthPlays = if (isSameMonth && resolvedMonthSec > 0L) payload.optInt("monthPlays", 0).coerceAtLeast(0) else 0
         return PublicProfileShowcase(
             userId = userId,
             friendCode = friendCode.ifBlank { friendCodeOf(userId) },
@@ -1050,8 +1068,10 @@ object SocialClient {
             profileBanner = bannerId,
             titleId = titleId,
             totalSeconds = maxOf(payload.optLong("totalSeconds", 0L), fallbackTotalSec),
-            monthSeconds = maxOf(payload.optLong("monthSeconds", 0L), fallbackMonthSec),
+            monthSeconds = resolvedMonthSec,
             totalPlays = maxOf(payload.optInt("totalPlays", 0), fallbackPlays),
+            monthPlays = resolvedMonthPlays,
+            monthKey = curMonth,
             topTracks = topTracks,
             rankedTracks = rankedTracks,
             topArtists = topArtists,
@@ -1077,6 +1097,8 @@ object SocialClient {
             append(showcase.totalSeconds / 60L).append('|')
             append(showcase.monthSeconds / 60L).append('|')
             append(showcase.totalPlays).append('|')
+            append(showcase.monthPlays).append('|')
+            append(showcase.monthKey.ifBlank { currentMonthKey() }).append('|')
             append(showcase.rankedTracks.size).append('|')
             append(showcase.rankedTracks.sumOf { it.totalSec / 600 }).append('|')
             showcase.topTracks.take(3).forEach { append(it.trackId).append(':').append(it.playCount).append(',') }

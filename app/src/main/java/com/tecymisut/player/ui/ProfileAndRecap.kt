@@ -4149,9 +4149,9 @@ fun ProfileScreen(
             ) {
                 ProfileCompactRow(
                     icon = Icons.Rounded.AutoAwesome,
-                    title = tr("Sự kiện Giáng Sinh 2026 & Máy Gacha · LIMIT", "Christmas 2026 Event & Gumball · LIMIT"),
-                    trailing = if (xmasClaimableCount > 0) "+$xmasClaimableCount vé" else "${profile.economy.snowballs} ❄",
-                    trailingAccent = false,
+                    title = tr("Sự kiện Tết Đinh Mùi 2027 & Quay Lì Xì · LIMIT", "Tet 2027 Event & Lucky Gacha · LIMIT"),
+                    trailing = if (xmasClaimableCount > 0) "+$xmasClaimableCount vé" else "${profile.economy.snowballs} Lì Xì",
+                    trailingAccent = xmasClaimableCount > 0,
                     onClick = onOpenXmasEvent,
                 )
                 Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(OledColors.Divider))
