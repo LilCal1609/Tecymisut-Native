@@ -1,3 +1,7 @@
+### Có gì mới — Gỡ 100 Font Tên Nặng Dung Lượng (~33 MB) & Giữ Nguyên Bản Vá Mượt Thanh Công Cụ
+- **Gỡ toàn bộ 100 Font Tên mở rộng & 112 tệp `.ttf` đi kèm**: Giảm mạnh ~33 MB dung lượng APK Android và tài nguyên Web, giữ lại gọn nhẹ bộ **81 Font Tên** cốt lõi (bao gồm font sự kiện Tết & gacha).
+- **Giữ nguyên toàn bộ bản sửa khựng thanh công cụ (`Tìm kiếm → Trang chủ` & `Thư viện → Hồ sơ`)**: Không dùng `BoxWithConstraints` (`SubcomposeLayout`), toàn bộ animation giọt nước đọc trong `drawBehind` (0 recompose), 1 pass `BlurEffect` phần cứng thuần và kéo mép trái/phải liên tục.
+
 ### Có gì mới — Thay Toàn Bộ 100 Font Tên Thành 100 Bộ Chữ .TTF Khác Nhau 100% & Xử Lý Triệt Để Khựng Thanh Công Cụ
 - **100 Font Tên mới = 100 tệp font `.ttf` tiếng Việt riêng biệt (không lặp bất kỳ bộ chữ nào)**: Thay thế hoàn toàn 100 font dùng chung nét cũ bằng **100 bộ chữ TrueType khác nhau hoàn toàn** (đã kiểm tra mã chữ tiếng Việt `đ / ệ / ơ` và mã băm SHA-256 từng tệp, tải lười theo nhu cầu không làm chậm lúc mở app — từ *Bungee 3D Shade, Monoton Neon, Rubik Glitch, Nosifer Drip, Cinzel Decorative, Grenze Gothic, Jacquard Pixel, Tilt Prism 3D, Sixyfour CRT, Sedgwick Graffiti, Prata Couture...*).
 - **Xử lý tận gốc lỗi khựng thanh công cụ khi chuyển Tìm kiếm → Trang chủ & Thư viện → Hồ sơ**:

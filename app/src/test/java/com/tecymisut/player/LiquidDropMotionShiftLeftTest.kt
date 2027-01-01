@@ -316,8 +316,8 @@ class LiquidDropMotionShiftLeftTest {
         assertEquals(0f, bwdStart.outgoingTx, 0.01f)
         assertEquals(-1020f, bwdStart.incomingTx, 0.01f)
 
-        // Retired Christmas 2026 frames stay preserved for existing owners; active event is Tết Đinh Mùi 2027 (+100 new shop fonts = 181 total)
-        assertEquals(181, com.tecymisut.player.model.NameFont.entries.size)
+        // Retired Christmas 2026 frames stay preserved for existing owners; active event is Tết Đinh Mùi 2027 (81 name fonts)
+        assertEquals(81, com.tecymisut.player.model.NameFont.entries.size)
         assertEquals(88, com.tecymisut.player.model.NameEffect.entries.size)
         val gachaFonts = com.tecymisut.player.model.NameFont.entries.filter { it.gachaPool }
         assertTrue("Gacha fonts must NEVER be unlocked for free", gachaFonts.all { !it.isUnlocked(emptySet()) && !it.isStoreItem })
@@ -548,9 +548,6 @@ class LiquidDropMotionShiftLeftTest {
         assertTrue("HorizontalPager must only record pagerCaptureLayer on jump snapshots, not every frame", appRootSrc.contains("if (captureJumpSnapshot)"))
         assertTrue("LiquidGlassShader must pool RuntimeShader instances so profile_orb & water drop never recompile mid-animation", motionSrc.contains("cachedSurfaceShader(") && motionSrc.contains("cachedWaterFieldShader("))
         assertTrue("Liquid 3+1 pill must use draw-phase liquidWaterMetaballFieldDeferred instead of BoxWithConstraints subcomposition", appRootSrc.contains("liquidWaterMetaballFieldDeferred("))
-        val unique100 = com.tecymisut.player.model.NameFont.entries.filter { Regex("^SHOP_FONT_U\\d{3}$").matches(it.name) }
-        assertEquals(100, unique100.size)
-        assertEquals("All 100 new fonts must map to 100 distinct TTF baseFamilyKeys", 100, unique100.map { it.baseFamilyKey }.toSet().size)
         assertTrue("AppRoot must hoist Home heavy list computations outside HorizontalPager", appRootSrc.contains("val homeAutoTopMix = remember("))
         assertTrue("selectTab skip-jump must yield 1 frame before starting spring", appRootSrc.contains("androidx.compose.runtime.withFrameNanos { }"))
     }

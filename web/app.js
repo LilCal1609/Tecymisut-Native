@@ -3611,11 +3611,11 @@ function extractLatestNotesText(raw) {
 
 // ---- Cập nhật Windows 1 chạm (Kiểm tra + Dự phòng Atom không giới hạn API + Tải trực tiếp) ----
 const WEB_WHATS_NEW = {
-  sig: 'v2027_100_truly_unique_ttf_and_zero_subcompose_dock_v24',
-  title: 'Có gì mới — 100 Bộ Chữ .TTF Khác Nhau 100% & Hết Khựng Tìm Kiếm → Trang Chủ / Thư Viện → Hồ Sơ',
+  sig: 'v2027_remove_heavy_100_fonts_keep_smooth_dock_v25',
+  title: 'Có gì mới — Gỡ 100 Font Nặng (~33 MB) & Giữ Thanh Công Cụ Mượt',
   bullets: [
-    'Thay toàn bộ 100 Font Tên mới bằng 100 tệp font .ttf tiếng Việt hoàn toàn khác nhau (không lặp 1 nét nào: Bungee 3D, Monoton Neon, Rubik Glitch, Nosifer, Cinzel Decorative, Grenze Gothic, Jacquard Pixel, Tilt Prism 3D, Sedgwick Graffiti...), tải lười theo nhu cầu.',
-    'Sửa tận gốc lỗi khựng thanh công cụ Android từ Tìm kiếm → Trang chủ & Thư viện → Hồ sơ: bỏ BoxWithConstraints (SubcomposeLayout), đọc toàn bộ animation giọt nước trong drawBehind (0 recompose), bỏ chuỗi FBO kép AGSL+Blur và sửa kéo mép trái/phải trượt mượt liên tục thay vì nhảy cóc.',
+    'Gỡ toàn bộ 100 Font Tên mở rộng và 112 tệp .ttf đi kèm trên cả Android lẫn Web để app nhẹ gọn lại ngay (~33 MB APK), giữ nguyên 81 Font Tên cốt lõi.',
+    'Giữ trọn bản vá sửa khựng thanh công cụ Tìm kiếm → Trang chủ & Thư viện → Hồ sơ (bỏ BoxWithConstraints, đọc giọt nước trong drawBehind 0 recompose, 1 pass BlurEffect phần cứng).',
   ],
 };
 
