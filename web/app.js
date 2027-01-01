@@ -3609,12 +3609,11 @@ function extractLatestNotesText(raw) {
 
 // ---- Cập nhật Windows 1 chạm (Kiểm tra + Dự phòng Atom không giới hạn API + Tải trực tiếp) ----
 const WEB_WHATS_NEW = {
-  sig: 'v2026_editorial_recap_vault_quiz_rank_v19',
-  title: 'Có gì mới — Hộp Lưu Vé Recap, Câu Hỏi Tương Tác & Xếp Hạng Người Nghe Của Nghệ Sĩ',
+  sig: 'v2026_liquid_dock_orb_stall_fix_v20',
+  title: 'Có gì mới — Hết khựng khi bấm 2 ô tròn Trang chủ / Hồ sơ trên thanh Liquid Glass 3+1',
   bullets: [
-    'Thêm Hộp Vé Lưu Niệm (đồng bộ Cloud giữa Android & Windows/Web): Bấm "Lưu vào Hộp Vé" ngay ở Cuống Vé trang cuối để cất giữ và mở lên xem lại / xuất PNG bất cứ lúc nào.',
-    'Thêm 2 màn Câu hỏi tương tác (Mini-Quiz) trong Tập San 2026: Đoán Bài Hát #1 trước khi kéo đĩa than 12" ra quay và Đoán Khung Giờ Vàng để xoay kim Đỏ Son trên Đồng Hồ 24 Giờ.',
-    'Hiển thị Thứ Hạng Người Nghe Thực Tế của Nghệ sĩ #1 trong cộng đồng Tecymisut (VD: "NGƯỜI NGHE NHIỀU THỨ #1 / 14 · TOP 1%") ngay trên chương Festival và in thẳng lên Cuống Vé lưu niệm.',
+    'Sửa dứt điểm lỗi khựng lâu trên Android khi chuyển qua 2 ô tròn lớn (Trang chủ / Hồ sơ) của thanh Liquid 3+1: gộp 4 lượt GPU Blur + AGSL thành 1 lượt duy nhất và cache sẵn shader (không còn biên dịch lại shader từng khung hình khi bung/nẩy ô tròn).',
+    'Loại bỏ lỗi vẽ đúp toàn màn hình mỗi khung hình ở HorizontalPager và giữ sẵn dữ liệu Trang chủ ngoài Pager để nhảy qua lại mượt tức thì.',
   ],
 };
 

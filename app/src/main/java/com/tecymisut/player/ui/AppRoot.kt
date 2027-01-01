@@ -457,6 +457,8 @@ fun AppRoot(
             jumpSlideJob = scope.launch {
                 jumpSlideProgress.snapTo(0f)
                 tabPagerState.scrollToPage(target.ordinal)
+                // Nhường 1 khung hình để trang đích hoàn tất bố cục trước khi chạy lò xo trượt, tránh khựng khi vào Trang chủ / Hồ sơ
+                androidx.compose.runtime.withFrameNanos { }
                 jumpSlideProgress.animateTo(
                     targetValue = 1f,
                     animationSpec = spring(dampingRatio = 0.90f, stiffness = 380f),
@@ -1268,6 +1270,16 @@ fun AppRoot(
                 }
 
                 val dockBackdropState = rememberLiquidGlassBackdropState()
+                // Hoist tính toán O(N) của Trang chủ ra ngoài HorizontalPager để bấm ô tròn Trang chủ không phải tính lại từ đầu
+                val homeTopTracks = remember(library.listenEvents) {
+                    LibraryStore.buildRecap(library.listenEvents, RecapPeriod.ALL).topTracks.take(5)
+                }
+                val homeFullHistory = remember(library.recent, library.listenEvents, library.dislikedIds) {
+                    LibraryStore.buildFullHistory(library)
+                }
+                val homeAutoTopMix = remember(library.listenEvents, library.recent, library.liked, library.dislikedIds) {
+                    LibraryStore.buildAutoTopMix(library)
+                }
                 val dockHasMini = playback.currentTrack != null
                 val dockScrimHeight = when {
                     isLandscape && dockHasMini -> 118.dp
@@ -1343,8 +1355,10 @@ fun AppRoot(
                             .drawWithContent {
                                 if (!jumpSlideActive) {
                                     pagerCaptureLayer.record { this@drawWithContent.drawContent() }
+                                    drawLayer(pagerCaptureLayer)
+                                } else {
+                                    drawContent()
                                 }
-                                drawContent()
                             },
                     ) { pageIndex ->
                         Box(
@@ -1363,20 +1377,11 @@ fun AppRoot(
                         ) {
                         when (NavTab.entries[pageIndex]) {
                     NavTab.HOME -> {
-                        val topTracks = remember(library.listenEvents) {
-                            LibraryStore.buildRecap(library.listenEvents, RecapPeriod.ALL).topTracks.take(5)
-                        }
-                        val fullHistory = remember(library.recent, library.listenEvents, library.dislikedIds) {
-                            LibraryStore.buildFullHistory(library)
-                        }
-                        val autoTopMix = remember(library.listenEvents, library.recent, library.liked, library.dislikedIds) {
-                            LibraryStore.buildAutoTopMix(library)
-                        }
                         HomeScreen(
                             profileName = library.profile.name,
                             avatarPath = library.profile.avatarPath,
                             linkedCollections = library.linkedCollections,
-                            autoTopMix = autoTopMix,
+                            autoTopMix = homeAutoTopMix,
                             playback = playback,
                             sections = visibleSections,
                             selectedGenres = library.profile.selectedGenres,
@@ -1384,8 +1389,8 @@ fun AppRoot(
                             loading = if (library.profile.selectedGenres.isNotEmpty()) genreLoading else homeLoading,
                             error = homeError,
                             likedTracks = library.liked,
-                            recent = fullHistory,
-                            topTracks = topTracks,
+                            recent = homeFullHistory,
+                            topTracks = homeTopTracks,
                             localTracks = visibleLocal,
                             activeTrackId = playback.currentTrack?.id,
                             likedIds = library.likedIds,
@@ -2634,16 +2639,16 @@ private fun BottomNavBar(
             ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 1. Ô tròn Trang chủ tách riêng bên trái (nẩy jelly khi chạm/đáp)
+        // 1. Ô tròn Trang chủ tách riêng bên trái (đọc scale/squish trực tiếp trong graphicsLayer để 0 recompose)
         val homeSelected = current == NavTab.HOME
-        val homeSx = (homeScale.value * (1f + homeSquish.value)).coerceIn(0.78f, 1.24f)
-        val homeSy = (homeScale.value / kotlin.math.sqrt((1f + homeSquish.value).coerceAtLeast(0.7f).toDouble()).toFloat()).coerceIn(0.78f, 1.24f)
         Box(
             modifier = Modifier
                 .size(orbSize)
                 .graphicsLayer {
-                    scaleX = homeSx
-                    scaleY = homeSy
+                    val hs = homeScale.value
+                    val hq = homeSquish.value
+                    scaleX = (hs * (1f + hq)).coerceIn(0.78f, 1.24f)
+                    scaleY = (hs / kotlin.math.sqrt((1f + hq).coerceAtLeast(0.7f).toDouble()).toFloat()).coerceIn(0.78f, 1.24f)
                 }
                 .then(orbSurfaceModifier("home_orb"))
                 .clickable(
@@ -2999,9 +3004,6 @@ private fun BottomNavBar(
         if (popVal > 0.03f) {
             val slotFrac = popVal.coerceIn(0f, 1.12f)
             val profSelected = current == NavTab.PROFILE
-            val baseOrbScale = (0.28f + slotFrac * 0.72f).coerceIn(0.05f, 1.12f)
-            val pSx = (baseOrbScale * profileScale.value * (1f + profileSquish.value)).coerceIn(0.05f, 1.24f)
-            val pSy = (baseOrbScale * profileScale.value / kotlin.math.sqrt((1f + profileSquish.value).coerceAtLeast(0.7f).toDouble()).toFloat()).coerceIn(0.05f, 1.24f)
             Spacer(Modifier.width((orbGap * slotFrac.coerceAtMost(1f)).coerceAtLeast(0.dp)))
             Box(
                 modifier = Modifier
@@ -3013,8 +3015,11 @@ private fun BottomNavBar(
                     modifier = Modifier
                         .size(orbSize)
                         .graphicsLayer {
-                            scaleX = pSx
-                            scaleY = pSy
+                            val baseOrbScale = (0.28f + slotFrac * 0.72f).coerceIn(0.05f, 1.12f)
+                            val ps = profileScale.value
+                            val pq = profileSquish.value
+                            scaleX = (baseOrbScale * ps * (1f + pq)).coerceIn(0.05f, 1.24f)
+                            scaleY = (baseOrbScale * ps / kotlin.math.sqrt((1f + pq).coerceAtLeast(0.7f).toDouble()).toFloat()).coerceIn(0.05f, 1.24f)
                             alpha = ((popVal - 0.06f) * 1.5f).coerceIn(0f, 1f)
                         }
                         .then(orbSurfaceModifier("profile_orb"))

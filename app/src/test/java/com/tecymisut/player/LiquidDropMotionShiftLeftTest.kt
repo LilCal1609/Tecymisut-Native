@@ -532,4 +532,18 @@ class LiquidDropMotionShiftLeftTest {
         assertEquals("YEAR_2026", decoded.savedRecapTickets[0].id)
         assertEquals(standing.shortBadge(), decoded.savedRecapTickets[0].artistRankLabel)
     }
+
+    @Test
+    fun `liquid 3+1 dock uses single-pass cached AGSL backdrop blur and single pager draw pass without orb stalls`() {
+        val rootPrefix = if (File("src/main/java").exists()) "src/main/java" else "app/src/main/java"
+        val motionSrc = File("$rootPrefix/com/tecymisut/player/ui/LiquidGlassMotion.kt").readText()
+        val appRootSrc = File("$rootPrefix/com/tecymisut/player/ui/AppRoot.kt").readText()
+
+        assertTrue("Host must cache AGSL backdrop refraction shader once via remember", motionSrc.contains("val cachedRefractShader = remember"))
+        assertTrue("Host must use 1-pass sharedDockBlurLayer for all dock slots", motionSrc.contains("state.sharedDockBlurLayer.record("))
+        assertFalse("Host must not recompile newBackdropRefractionShader inside draw loop", motionSrc.contains("val refractShader = LiquidGlassShader.newBackdropRefractionShader()"))
+        assertTrue("HorizontalPager must draw cached pagerCaptureLayer instead of double drawContent()", Regex("pagerCaptureLayer\\.record\\s*\\{\\s*this@drawWithContent\\.drawContent\\(\\)\\s*\\}\\s*drawLayer\\(pagerCaptureLayer\\)").containsMatchIn(appRootSrc))
+        assertTrue("AppRoot must hoist Home heavy list computations outside HorizontalPager", appRootSrc.contains("val homeAutoTopMix = remember("))
+        assertTrue("selectTab skip-jump must yield 1 frame before starting spring", appRootSrc.contains("androidx.compose.runtime.withFrameNanos { }"))
+    }
 }

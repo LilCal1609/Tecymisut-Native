@@ -32,7 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -75,6 +75,7 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -542,36 +543,34 @@ object LiquidGlassDockTokens {
 
 internal class LiquidGlassBackdropSlot(
     val id: String,
-    val blurLayer: GraphicsLayer,
     var left: Float = 0f,
     var top: Float = 0f,
     var width: Float = 0f,
     var height: Float = 0f,
     var cornerRadiusPx: Float = 0f,
-    var cachedEffectW: Int = -1,
-    var cachedEffectH: Int = -1,
-    var cachedBlurPx: Float = -1f,
 )
 
 class LiquidGlassBackdropState internal constructor(
     internal val contentLayer: GraphicsLayer,
+    internal val sharedDockBlurLayer: GraphicsLayer,
 ) {
     internal var hostOriginInRoot: Offset = Offset.Zero
-    internal val slots = mutableStateMapOf<String, LiquidGlassBackdropSlot>()
+    internal val slots = LinkedHashMap<String, LiquidGlassBackdropSlot>()
+    internal var slotRevision by mutableIntStateOf(0)
+        private set
 
     internal fun updateSlot(
         id: String,
-        blurLayer: GraphicsLayer,
         posInRoot: Offset,
         size: IntSize,
         cornerRadiusPx: Float,
     ) {
-        val existing = slots[id]
-        val left = posInRoot.x - hostOriginInRoot.x
-        val top = posInRoot.y - hostOriginInRoot.y
+        val left = (posInRoot.x - hostOriginInRoot.x).roundToInt().toFloat()
+        val top = (posInRoot.y - hostOriginInRoot.y).roundToInt().toFloat()
         val w = size.width.toFloat()
         val h = size.height.toFloat()
-        if (existing != null && existing.blurLayer === blurLayer) {
+        val existing = slots[id]
+        if (existing != null) {
             if (existing.left == left && existing.top == top && existing.width == w && existing.height == h && existing.cornerRadiusPx == cornerRadiusPx) {
                 return
             }
@@ -580,12 +579,9 @@ class LiquidGlassBackdropState internal constructor(
             existing.width = w
             existing.height = h
             existing.cornerRadiusPx = cornerRadiusPx
-            // Trigger lightweight draw-pass refresh by re-assigning map entry only when bounds actually change
-            slots[id] = existing
         } else {
             slots[id] = LiquidGlassBackdropSlot(
                 id = id,
-                blurLayer = blurLayer,
                 left = left,
                 top = top,
                 width = w,
@@ -593,10 +589,11 @@ class LiquidGlassBackdropState internal constructor(
                 cornerRadiusPx = cornerRadiusPx,
             )
         }
+        slotRevision++
     }
 
     internal fun unregister(id: String) {
-        slots.remove(id)
+        if (slots.remove(id) != null) slotRevision++
     }
 }
 
@@ -605,14 +602,18 @@ val LocalLiquidGlassBackdrop = staticCompositionLocalOf<LiquidGlassBackdropState
 @Composable
 fun rememberLiquidGlassBackdropState(): LiquidGlassBackdropState {
     val contentLayer = rememberGraphicsLayer()
-    return remember(contentLayer) { LiquidGlassBackdropState(contentLayer) }
+    val sharedDockBlurLayer = rememberGraphicsLayer()
+    return remember(contentLayer, sharedDockBlurLayer) {
+        LiquidGlassBackdropState(contentLayer, sharedDockBlurLayer)
+    }
 }
 
 /**
  * Bao quanh nội dung cuộn phía sau thanh nổi (HorizontalPager) để:
  * 1) Ghi 1 lần vào GPU GraphicsLayer (zero CPU copy)
  * 2) Phủ lớp Bottom Gradient Scrim làm dịu nội dung trước khi trượt vào vùng thanh nổi
- * 3) Vẽ phần nền mờ Gaussian 120fps (+ khúc xạ viền cong AGSL trên Android 13+) khớp từng pixel vào Mini-Player & Bottom Nav.
+ * 3) Chạy DUY NHẤT 1 pass GPU Blur + AGSL (cache sẵn RuntimeShader & RenderEffect, không bao giờ biên dịch lại
+ *    khi ô tròn Trang chủ / Hồ sơ bung nở) rồi cắt vẽ vào toàn bộ các slot Mini-Player & Bottom Nav ở 120fps.
  */
 @Composable
 fun Modifier.liquidGlassBackdropHost(
@@ -624,6 +625,14 @@ fun Modifier.liquidGlassBackdropHost(
     val blurPx = with(LocalDensity.current) { LiquidGlassDockTokens.BlurRadius.toPx() }
     val scrimHeightPx = with(LocalDensity.current) { scrimHeightDp.toPx() }
     val clipPath = remember { Path() }
+    // Cache duy nhất 1 RuntimeShader AGSL trọn vòng đời host (tuyệt đối không compile lại trong lúc animation!)
+    val cachedRefractShader = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching { LiquidGlassShader.newBackdropRefractionShader() }.getOrNull()
+        } else null
+    }
+    val effectCache = remember { IntArray(3) { -1 } } // [0]=stripW, [1]=stripH, [2]=blurPxInt
+
     return this
         .onGloballyPositioned { coords ->
             state.hostOriginInRoot = coords.positionInRoot()
@@ -659,56 +668,72 @@ fun Modifier.liquidGlassBackdropHost(
                 )
             }
 
-            // Vẽ vùng nền mờ GPU thật (API 31+) + khúc xạ cạnh cong AGSL (API 33+) cho từng thanh nổi đã đăng ký
-            if (hardwareBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val pad = blurPx.toInt().coerceIn(8, 64)
+            // 1-pass GPU Blur + AGSL chung cho toàn dải Dock dưới cùng (zero shader recompile khi bung/nẩy ô tròn!)
+            val rev = state.slotRevision
+            if (hardwareBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && rev >= 0 && state.slots.isNotEmpty()) {
+                val pad = blurPx.toInt().coerceIn(8, 32)
+                var minTop = Float.MAX_VALUE
+                var maxBottom = 0f
+                var maxRadius = 24f
                 for (slot in state.slots.values) {
-                    val w = slot.width
-                    val h = slot.height
-                    if (w < 2f || h < 2f) continue
-                    val recW = (w.toInt() + pad * 2).coerceAtLeast(2)
-                    val recH = (h.toInt() + pad * 2).coerceAtLeast(2)
-                    val clampedR = slot.cornerRadiusPx.coerceAtMost(min(w, h) * 0.5f)
-                    if (slot.cachedEffectW != recW || slot.cachedEffectH != recH || slot.cachedBlurPx != blurPx) {
-                        slot.cachedEffectW = recW
-                        slot.cachedEffectH = recH
-                        slot.cachedBlurPx = blurPx
-                        slot.blurLayer.renderEffect = runCatching {
+                    if (slot.width < 2f || slot.height < 2f) continue
+                    if (slot.top < minTop) minTop = slot.top
+                    val b = slot.top + slot.height
+                    if (b > maxBottom) maxBottom = b
+                    val r = slot.cornerRadiusPx.coerceAtMost(min(slot.width, slot.height) * 0.5f)
+                    if (r > maxRadius) maxRadius = r
+                }
+                if (maxBottom > minTop && size.width >= 2f && size.height >= 2f) {
+                    val stripTop = (minTop - pad).coerceAtLeast(0f)
+                    val stripBottom = (maxBottom + pad).coerceAtMost(size.height)
+                    val stripW = size.width.toInt().coerceAtLeast(2)
+                    val stripH = (stripBottom - stripTop).toInt().coerceAtLeast(2)
+                    val blurInt = (blurPx * 10f).toInt()
+                    if (abs(effectCache[0] - stripW) >= 32 || abs(effectCache[1] - stripH) >= 32 || effectCache[2] != blurInt) {
+                        effectCache[0] = stripW
+                        effectCache[1] = stripH
+                        effectCache[2] = blurInt
+                        state.sharedDockBlurLayer.renderEffect = runCatching {
                             val blur = AndroidRenderEffect.createBlurEffect(
                                 blurPx,
                                 blurPx,
                                 AndroidShader.TileMode.CLAMP,
                             )
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                val refractShader = LiquidGlassShader.newBackdropRefractionShader()
-                                refractShader.setFloatUniform("iSize", w, h)
-                                refractShader.setFloatUniform("iRadius", clampedR)
-                                refractShader.setFloatUniform("iPad", pad.toFloat())
-                                val refract = AndroidRenderEffect.createRuntimeShaderEffect(refractShader, "composable")
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && cachedRefractShader != null) {
+                                cachedRefractShader.setFloatUniform("iSize", stripW.toFloat(), stripH.toFloat())
+                                cachedRefractShader.setFloatUniform("iRadius", maxRadius)
+                                cachedRefractShader.setFloatUniform("iPad", pad.toFloat())
+                                val refract = AndroidRenderEffect.createRuntimeShaderEffect(cachedRefractShader, "composable")
                                 AndroidRenderEffect.createChainEffect(refract, blur).asComposeRenderEffect()
                             } else {
                                 blur.asComposeRenderEffect()
                             }
                         }.getOrNull()
                     }
-                    slot.blurLayer.record(size = IntSize(recW, recH)) {
-                        translate(left = -slot.left + pad, top = -slot.top + pad) {
+                    state.sharedDockBlurLayer.record(size = IntSize(stripW, stripH)) {
+                        translate(left = 0f, top = -stripTop) {
                             drawLayer(state.contentLayer)
                         }
                     }
-                    clipPath.reset()
-                    clipPath.addRoundRect(
-                        RoundRect(
-                            left = slot.left,
-                            top = slot.top,
-                            right = slot.left + w,
-                            bottom = slot.top + h,
-                            cornerRadius = CornerRadius(clampedR, clampedR),
-                        ),
-                    )
-                    clipPath(clipPath) {
-                        translate(left = slot.left - pad, top = slot.top - pad) {
-                            drawLayer(slot.blurLayer)
+                    for (slot in state.slots.values) {
+                        val w = slot.width
+                        val h = slot.height
+                        if (w < 2f || h < 2f) continue
+                        val clampedR = slot.cornerRadiusPx.coerceAtMost(min(w, h) * 0.5f)
+                        clipPath.reset()
+                        clipPath.addRoundRect(
+                            RoundRect(
+                                left = slot.left,
+                                top = slot.top,
+                                right = slot.left + w,
+                                bottom = slot.top + h,
+                                cornerRadius = CornerRadius(clampedR, clampedR),
+                            ),
+                        )
+                        clipPath(clipPath) {
+                            translate(left = 0f, top = stripTop) {
+                                drawLayer(state.sharedDockBlurLayer)
+                            }
                         }
                     }
                 }
@@ -736,7 +761,6 @@ fun Modifier.liquidGlassDockSurface(
     val isMotionPro = uiStyle.isMotionPro()
     val backdrop = LocalLiquidGlassBackdrop.current
     val liveBlur = isGlass && backdrop != null && LiquidGlassDockTokens.supportsLiveBackdropBlur(lowSpec)
-    val slotBlurLayer = rememberGraphicsLayer()
     val cornerRadiusPx = with(LocalDensity.current) { cornerRadius.toPx() }
 
     DisposableEffect(backdrop, slotId, liveBlur) {
@@ -833,7 +857,6 @@ fun Modifier.liquidGlassDockSurface(
             val pos = coords.positionInRoot()
             backdrop.updateSlot(
                 id = slotId,
-                blurLayer = slotBlurLayer,
                 posInRoot = Offset(pos.x, pos.y + offsetY),
                 size = coords.size,
                 cornerRadiusPx = cornerRadiusPx,

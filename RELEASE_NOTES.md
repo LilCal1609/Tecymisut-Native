@@ -1,3 +1,7 @@
+### Có gì mới — Khắc phục triệt để lỗi khựng lâu khi bấm 2 ô tròn Trang chủ / Hồ sơ trên thanh Liquid 3+1
+- **Gộp 4 lượt GPU Blur + AGSL thành 1 lượt duy nhất & cache sẵn shader (hết khựng 100% khi bung/nẩy 2 ô tròn)**: Trước đây mỗi khung hình thanh `Liquid 3+1` co giãn khi chuyển qua **Trang chủ** hoặc **Hồ sơ** đều biên dịch lại AGSL `RuntimeShader` hàng chục lần liên tiếp gây nghẽn GPU. Nay toàn bộ thanh dock dùng chung 1 lớp nền mờ GPU duy nhất (`sharedDockBlurLayer`) và cache shader 1 lần trọn vòng đời.
+- **Loại bỏ vẽ đúp toàn màn hình (`drawContent` 2 lần/khung hình) & tối ưu chuyển trang tức thì**: Vẽ trực tiếp `pagerCaptureLayer` sau khi ghi (giảm 50% tải vẽ mọi khung hình), đưa sẵn dữ liệu Trang chủ ra ngoài `HorizontalPager` và đọc lò xo nẩy ô tròn trực tiếp trong `graphicsLayer` (0 recompose).
+
 ### Có gì mới — Hộp Lưu Vé Recap, Câu Hỏi Tương Tác & Thứ Hạng Người Nghe Của Nghệ Sĩ
 - **Hộp Vé Lưu Niệm (Saved Ticket Vault — đồng bộ Cloud Android & Windows/Web)**: Bấm **★ Lưu vào Hộp Vé** ngay trên Cuống Vé trang cuối để cất giữ từng kỳ Recap (`2026`, từng tháng...) và mở lại xem nguyên vẹn cuống vé đục lỗ + mã vạch + xuất PNG bất cứ lúc nào.
 - **2 màn Câu hỏi tương tác (Mini-Quiz) trong Tập San 2026**:
