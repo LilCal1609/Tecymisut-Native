@@ -3611,12 +3611,11 @@ function extractLatestNotesText(raw) {
 
 // ---- Cập nhật Windows 1 chạm (Kiểm tra + Dự phòng Atom không giới hạn API + Tải trực tiếp) ----
 const WEB_WHATS_NEW = {
-  sig: 'v2027_tet_dinh_mui_firework_rhythm_month_plays_v21',
-  title: 'Có gì mới — Sự kiện Tết Đinh Mùi 2027, Gameplay Kích Pháo Hoa & Reset Lượt Nghe Tháng',
+  sig: 'v2027_100_new_name_fonts_12_ttf_v22',
+  title: 'Có gì mới — Thêm 100 Font Tên Mới (12 Bộ Chữ TTF Thật Mới · Tổng 181 Font)',
   bullets: [
-    'Sự kiện Tết Đinh Mùi 2027 (LIMIT · Xuân 2027): Gỡ bỏ hoàn toàn Giáng Sinh 2026, đưa thẻ vuông Tết 2027 sơn mài đỏ-vàng gọn vào chung hàng Phát gần đây, kèm 4 Khung AVT Tết, 3 Nền động Tết, 14 Hiệu ứng & Font Thư Pháp trong Máy Quay Tết (đồ Giáng Sinh 2026 cũ ai đã đổi vẫn được giữ nguyên).',
-    'Gameplay mới toanh — Kích Pháo Hoa Canh Nhịp Giao Thừa (25s): Bỏ kiểu hứng đồ rơi cũ, canh vòng sáng thu sát lõi để nổ pháo hoa HOÀN HẢO (+6 / +10 Lì Xì), kích Múa Lân FEVER ×2 (+3s) và tránh Pháo Xịt (-4).',
-    'Sửa lỗi BXH Tháng: Khi sang tháng mới, hệ thống reset đồng bộ cả thời gian nghe lẫn lượt nghe tháng (monthPlays) về 0 thay vì giữ nguyên tổng lượt nghe cũ.',
+    'Mở rộng thêm 100 Font Tên mới trong Cửa hàng Gem (đồng bộ 1:1 Android & Windows/Web) dựa trên 12 bộ chữ TrueType tiếng Việt mới tinh: Bebas Neue, Anton, Prata, Yeseva One, Alfa Slab, Archivo Black, Bangers, Sedgwick Graffiti, Sigmar, Patrick Hand, Kalam Brush và Righteous Art Deco.',
+    'Mỗi font mang phong cách chữ riêng biệt (in hoa điện ảnh, tạp chí cao cấp, graffiti đường phố, chữ viết tay lofi, Art Deco tương lai...) với đầy đủ cấp độ Hiếm → Thần Thoại và đồng bộ trực tiếp lên Hồ sơ & BXH.',
   ],
 };
 

@@ -1311,6 +1311,18 @@ body.glass .mini-player {
 @font-face { font-family: 'TecyStreetBold'; src: url('./assets/fonts/font_street_bold.ttf') format('truetype'); font-weight: 100 900; font-style: normal; font-display: swap; }
 @font-face { font-family: 'TecyStencilTactical'; src: url('./assets/fonts/font_stencil_tactical.ttf') format('truetype'); font-weight: 100 900; font-style: normal; font-display: swap; }
 @font-face { font-family: 'TecyRetroScript'; src: url('./assets/fonts/font_retro_script.ttf') format('truetype'); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: 'TecyBebas'; src: url('./assets/fonts/font_bebas.ttf') format('truetype'); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: 'TecyAnton'; src: url('./assets/fonts/font_anton.ttf') format('truetype'); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: 'TecyPrata'; src: url('./assets/fonts/font_prata.ttf') format('truetype'); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: 'TecyYeseva'; src: url('./assets/fonts/font_yeseva.ttf') format('truetype'); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: 'TecyAlfaSlab'; src: url('./assets/fonts/font_alfaslab.ttf') format('truetype'); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: 'TecyArchivo'; src: url('./assets/fonts/font_archivo.ttf') format('truetype'); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: 'TecyBangers'; src: url('./assets/fonts/font_bangers.ttf') format('truetype'); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: 'TecySedgwick'; src: url('./assets/fonts/font_sedgwick.ttf') format('truetype'); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: 'TecySigmar'; src: url('./assets/fonts/font_sigmar.ttf') format('truetype'); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: 'TecyPatrick'; src: url('./assets/fonts/font_patrick.ttf') format('truetype'); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: 'TecyKalam'; src: url('./assets/fonts/font_kalam.ttf') format('truetype'); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: 'TecyRighteous'; src: url('./assets/fonts/font_righteous.ttf') format('truetype'); font-weight: 100 900; font-style: normal; font-display: swap; }
 
 /* ---- Framed Avatars & 10,000h Supreme 3D Flapping Wings + Spinning Halo ---- */
 .af-box {

@@ -316,8 +316,8 @@ class LiquidDropMotionShiftLeftTest {
         assertEquals(0f, bwdStart.outgoingTx, 0.01f)
         assertEquals(-1020f, bwdStart.incomingTx, 0.01f)
 
-        // Retired Christmas 2026 frames stay preserved for existing owners; active event is Tết Đinh Mùi 2027
-        assertEquals(81, com.tecymisut.player.model.NameFont.entries.size)
+        // Retired Christmas 2026 frames stay preserved for existing owners; active event is Tết Đinh Mùi 2027 (+100 new shop fonts = 181 total)
+        assertEquals(181, com.tecymisut.player.model.NameFont.entries.size)
         assertEquals(88, com.tecymisut.player.model.NameEffect.entries.size)
         val gachaFonts = com.tecymisut.player.model.NameFont.entries.filter { it.gachaPool }
         assertTrue("Gacha fonts must NEVER be unlocked for free", gachaFonts.all { !it.isUnlocked(emptySet()) && !it.isStoreItem })
